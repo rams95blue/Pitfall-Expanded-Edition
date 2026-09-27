@@ -1,0 +1,66 @@
+# Engine notes
+
+Addresses are VAs in the (un)packed exe; names are in `src/game/addresses.h` / `symbols/`.
+
+## Startup (`GameMain` 0x60D430)
+
+1. `CreateMutexA` single-instance check.
+2. **`Settings_Load(regPath)`** (0x6E99E0) -- see below.
+3. Create window `"PITFALL CLASS"` / `"PitFall - The Lost Expedition"` at `width x height`.
+4. **Kiosk mode**: 17x `RegisterHotKey` (Tab/Esc with Alt, Ctrl+Esc, Win keys, apps key, Alt keys),
+   `SetWindowPos(HWND_TOPMOST)`, `EnableWindow(Shell_TrayWnd, FALSE)` (disables the taskbar),
+   `InstallKeyboardHook` (0x60D290): loads `Kbhook.dll`, `SetWindowsHookExA(WH_KEYBOARD_LL, MyKeyboardProc)`.
+   The hook eats Alt+Tab, Ctrl/Alt+Esc, both Win keys and **VK_LMENU/VK_RMENU system-wide**.
+   If Kbhook is missing it falls back to `SetSystemKeysDisabled` (0x60D370, Win9x SPI tricks).
+5. A registry key obfuscated with `~byte` is checked for value `"Gebe__tooWasHere"` (not investigated yet).
+6. `Input_Init` (0x6E9F10) -> **`Settings_Load` again** (zeroes + reloads the struct), `DirectInput8Create`.
+7. Graphics init -> main loop.
+
+## Settings (`GameSettings` at 0x940D90)
+
+`Settings_Load` reads `config.cfg` from the working directory if it exists (tokens: `fsaa`,
+`qualityshadows`, `res=<0..4>`, `dist=<0..100>`, `fog`, `pa=`, `ke=`, `gp=`, `k<n>=<vk>`), otherwise
+`Settings_LoadFromRegistry` reads `HKCU\Software\Aspyr Media\PITFALL The Lost Expedition\Settings`
+(values `dist`, `options` bitmask, `resolution`, `pad0`, `pad1`, `k%i_%i`), which is what Start.exe writes.
+
+`resolution` is only an **index into two 5-entry tables** (`0x8B0C5C` widths / `0x8B0C48` heights:
+640x480 ... 1600x1200). The game never enumerates arbitrary modes.
+
+`options` bits: 0 fog, 1 quality shadows, 2/3/4/8 unknown, 5 FSAA.
+
+## Renderer
+
+- `EGraphics_InitResolutions` (0x6679A0): `Direct3DCreate9(31)`, `GetAdapterModeCount/EnumAdapterModes(X8R8G8B8)`,
+  builds mode 0 from the settings width/height, 60 Hz (50 Hz on PAL flag `0x873AB8`).
+- `ERenderer_CreateDevice` (0x697DE0): `D3DPRESENT_PARAMETERS` at `this+0xED4` --
+  X8R8G8B8, 2 back buffers, DISCARD, fullscreen, D24S8 + DISCARD_DEPTHSTENCIL, refresh 0, interval DEFAULT.
+  `fsaa` -> `MultiSampleType = 2`. Flags `HWVP|MULTITHREADED` (0x44), fallback `SWVP|MULTITHREADED` (0x24),
+  then walks the resolution table downwards, then 640x480. Also creates a 512x512 D24S8 depth surface
+  (shadow/RT pass).
+- Renderer object: global `0x920DF0`, vtable `0x8AC0C0` (54 slots). Slot 31 `GetAspectRatio` returns the
+  constant **4/3** at `0x87D928`.
+
+## Cameras and projection
+
+- `ECamera` (vtable `0x8A61F8`), params block at `+0x220`: `+0x38 fovDeg, +0x3C aspect, +0x40 near,
+  +0x44 far, +0x48 farScale`. Ctor default aspect **4/3** (imm at 0x634719).
+- `ECamera::SetPerspective` (slot 9, 0x634AA0) -> `D3DXMatrixPerspectiveFovRH(fov*pi/180, aspect, near, far*scale)`
+  (0x710E9C, static D3DX). **FOV is vertical**, so aspect = width/height gives Hor+.
+- `EGameCamera` (vtable `0x8A6DE0`) embeds an `ECamera` at `+0x10`; `InitDefaults` (0x646C30) sets
+  fov 50, aspect **4/3**, near 1, far 300; `ApplyPerspective` (0x647280) calls
+  `camera.SetPerspective(fov + fovOffset, aspect + aspectOffset, near, far)`.
+- Cutscenes: `ECinematicCam_BlendAspect` (0x46E7B0) lerps the camera aspect toward **16/9** (`0x8738A4`);
+  `ECinematicCam_Letterbox` (0x46E4D0) draws bars sized from `GetAspectRatio()/(16/9)`.
+  So cutscenes were authored 16:9 and letterboxed on 4:3.
+- A UI "3D window" class also defaults to 4/3 (imm at 0x7F566D).
+
+## Leftovers worth a look
+
+- `d:\tweak.txt` (0x4CB530) -- dev tuning file: `_camDefaultPitch`, `_camFollowRad`, `_maxGroundSpeed`,
+  `_jumpHeight`, `_slingCamera*` ... Loaded from drive D: literally.
+- `DEBUG_SCREEN_SHOT`, `c:\sstile_%d_%d.tga` (tiled hi-res screenshot), `FB_texture%d.bmp`.
+- Input actions include `EMULATOR_*` (the Atari 2600 emulator for the unlockable Pitfall!/Pitfall II),
+  `ENABLE_CHEAT`, `SKIP_ALL_INTRO_SCREENS`.
+- Autosplitter anchors (LiveSplit ASL for this exe): zone hash `0x917088`, isLoading `0x923735`,
+  item flags `0x8EEBA4.. stride 0x1C`, player `[0x9170A0]` (+0x638 health). (The ASL lists them
+  module-relative, e.g. `0x517088`.)

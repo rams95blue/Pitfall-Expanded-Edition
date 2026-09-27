@@ -1,0 +1,124 @@
+#include "patch.h"
+
+#include <cstdlib>
+#include <cstring>
+#include <vector>
+
+#include "log.h"
+
+namespace patch {
+namespace {
+
+class Unprotect {
+public:
+    Unprotect(uintptr_t addr, size_t size) : addr_(addr), size_(size) {
+        ok_ = VirtualProtect(reinterpret_cast<void*>(addr_), size_, PAGE_EXECUTE_READWRITE, &old_) != 0;
+    }
+    ~Unprotect() {
+        if (ok_) {
+            DWORD tmp;
+            VirtualProtect(reinterpret_cast<void*>(addr_), size_, old_, &tmp);
+            FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<void*>(addr_), size_);
+        }
+    }
+    bool ok() const { return ok_; }
+
+private:
+    uintptr_t addr_;
+    size_t size_;
+    DWORD old_ = 0;
+    bool ok_;
+};
+
+std::vector<int> ParseHex(const char* hex) {
+    std::vector<int> out;
+    for (const char* p = hex; *p;) {
+        while (*p == ' ') ++p;
+        if (!*p) break;
+        if (p[0] == '?') {
+            out.push_back(-1);
+            p += (p[1] == '?') ? 2 : 1;
+            continue;
+        }
+        char buf[3] = {p[0], p[1], 0};
+        out.push_back(static_cast<int>(strtoul(buf, nullptr, 16)));
+        p += 2;
+    }
+    return out;
+}
+
+bool MatchesVec(uintptr_t addr, const std::vector<int>& expected) {
+    const auto* mem = reinterpret_cast<const uint8_t*>(addr);
+    for (size_t i = 0; i < expected.size(); ++i) {
+        if (expected[i] >= 0 && mem[i] != static_cast<uint8_t>(expected[i])) return false;
+    }
+    return true;
+}
+
+}  // namespace
+
+bool Matches(uintptr_t addr, std::initializer_list<int> expected) {
+    return MatchesVec(addr, std::vector<int>(expected));
+}
+
+bool MatchesHex(uintptr_t addr, const char* hex) { return MatchesVec(addr, ParseHex(hex)); }
+
+bool Write(uintptr_t addr, const void* data, size_t size) {
+    Unprotect u(addr, size);
+    if (!u.ok()) {
+        LOG("patch: VirtualProtect failed at %08X", static_cast<unsigned>(addr));
+        return false;
+    }
+    std::memcpy(reinterpret_cast<void*>(addr), data, size);
+    return true;
+}
+
+bool Jmp(uintptr_t at, const void* to, size_t total) {
+    if (total < 5) return false;
+    std::vector<uint8_t> code(total, 0x90);
+    code[0] = 0xE9;
+    const int32_t rel = static_cast<int32_t>(reinterpret_cast<uintptr_t>(to) - (at + 5));
+    std::memcpy(&code[1], &rel, 4);
+    return Write(at, code.data(), code.size());
+}
+
+bool RedirectCall(uintptr_t callSite, const void* to) {
+    if (*reinterpret_cast<const uint8_t*>(callSite) != 0xE8) {
+        LOG("patch: %08X is not an E8 call", static_cast<unsigned>(callSite));
+        return false;
+    }
+    const int32_t rel = static_cast<int32_t>(reinterpret_cast<uintptr_t>(to) - (callSite + 5));
+    return Write(callSite + 1, &rel, 4);
+}
+
+bool RedirectIndirectCall(uintptr_t callSite, uintptr_t iatSlot, const void* to) {
+    const auto* p = reinterpret_cast<const uint8_t*>(callSite);
+    uint32_t slot;
+    std::memcpy(&slot, p + 2, 4);
+    if (p[0] != 0xFF || p[1] != 0x15 || slot != iatSlot) {
+        LOG("patch: %08X is not call [%08X]", static_cast<unsigned>(callSite), static_cast<unsigned>(iatSlot));
+        return false;
+    }
+    uint8_t code[6] = {0xE8, 0, 0, 0, 0, 0x90};
+    const int32_t rel = static_cast<int32_t>(reinterpret_cast<uintptr_t>(to) - (callSite + 5));
+    std::memcpy(&code[1], &rel, 4);
+    return Write(callSite, code, sizeof(code));
+}
+
+bool ReplaceFunction(uintptr_t fn, const char* expectedPrologueHex, const void* to) {
+    if (!MatchesHex(fn, expectedPrologueHex)) {
+        LOG("patch: prologue mismatch at %08X, not hooking", static_cast<unsigned>(fn));
+        return false;
+    }
+    return Jmp(fn, to, 5);
+}
+
+void* VtableSwap(void* comObject, size_t slot, void* replacement) {
+    auto** vtbl = *reinterpret_cast<void***>(comObject);
+    void* old = vtbl[slot];
+    if (old == replacement) return old;
+    if (!Write(reinterpret_cast<uintptr_t>(&vtbl[slot]), &replacement, sizeof(void*))) return nullptr;
+    return old;
+}
+
+}  // namespace patch

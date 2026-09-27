@@ -1,0 +1,207 @@
+// Display/graphics QoL: resolution override, MSAA, anisotropic filtering, refresh rate,
+// borderless window.
+//
+// Hooks:
+//   - GameMain's call to Settings_Load (0x60D4B9): apply resolution override right after
+//     the game reads its settings, before the window and device are created.
+//   - Direct3DCreate9 import thunk (0x70F022): wrap IDirect3D9::CreateDevice.
+//   - IDirect3DDevice9::Reset / SetSamplerState via vtable.
+#include <d3d9.h>
+#include <windows.h>
+
+#include "../core/config.h"
+#include "../core/log.h"
+#include "../core/patch.h"
+#include "../game/addresses.h"
+#include "../game/types.h"
+#include "../game/widescreen_state.h"
+
+namespace gfx {
+namespace {
+
+// ---------------------------------------------------------------- settings / resolution
+using SettingsLoad_t = void(__cdecl*)(const char*);
+const auto Settings_Load_Orig = reinterpret_cast<SettingsLoad_t>(addr::Settings_Load);
+
+void DesktopResolution(unsigned& w, unsigned& h) {
+    DEVMODEA dm = {};
+    dm.dmSize = sizeof(dm);
+    if (EnumDisplaySettingsA(nullptr, ENUM_CURRENT_SETTINGS, &dm)) {
+        w = dm.dmPelsWidth;
+        h = dm.dmPelsHeight;
+    } else {
+        w = static_cast<unsigned>(GetSystemMetrics(SM_CXSCREEN));
+        h = static_cast<unsigned>(GetSystemMetrics(SM_CYSCREEN));
+    }
+}
+
+void __cdecl Settings_Load_Hook(const char* regPath) {
+    Settings_Load_Orig(regPath);
+    auto& s = GameGlobal<GameSettings>(addr::g_Settings);
+    LOG("settings: game chose %ux%u fsaa=%u shadows=%u fog=%u dist=%u", s.width, s.height, s.fsaa,
+        s.qualityShadows, s.fog, s.drawDistance);
+
+    unsigned w = static_cast<unsigned>(g_cfg.width), h = static_cast<unsigned>(g_cfg.height);
+    if (w == 0 || h == 0) DesktopResolution(w, h);
+    if (w >= 320 && h >= 240) {
+        s.width = w;
+        s.height = h;
+    }
+    if (g_cfg.msaa >= 0) s.fsaa = g_cfg.msaa > 0 ? 1 : 0;
+    LOG("settings: using %ux%u", s.width, s.height);
+    ws::SetResolution(s.width, s.height);
+}
+
+// ---------------------------------------------------------------- D3D9
+using Direct3DCreate9_t = IDirect3D9*(WINAPI*)(UINT);
+using CreateDevice_t = HRESULT(STDMETHODCALLTYPE*)(IDirect3D9*, UINT, D3DDEVTYPE, HWND, DWORD,
+                                                   D3DPRESENT_PARAMETERS*, IDirect3DDevice9**);
+using Reset_t = HRESULT(STDMETHODCALLTYPE*)(IDirect3DDevice9*, D3DPRESENT_PARAMETERS*);
+using SetSamplerState_t = HRESULT(STDMETHODCALLTYPE*)(IDirect3DDevice9*, DWORD, D3DSAMPLERSTATETYPE, DWORD);
+
+CreateDevice_t g_origCreateDevice = nullptr;
+Reset_t g_origReset = nullptr;
+SetSamplerState_t g_origSetSamplerState = nullptr;
+IDirect3D9* g_d3d = nullptr;
+UINT g_adapter = 0;
+D3DDEVTYPE g_devType = D3DDEVTYPE_HAL;
+DWORD g_maxAniso = 0;
+
+D3DMULTISAMPLE_TYPE PickMsaa(const D3DPRESENT_PARAMETERS& pp) {
+    for (int n = g_cfg.msaa; n >= 2; --n) {
+        const auto t = static_cast<D3DMULTISAMPLE_TYPE>(n);
+        if (SUCCEEDED(g_d3d->CheckDeviceMultiSampleType(g_adapter, g_devType, pp.BackBufferFormat, pp.Windowed, t, nullptr)) &&
+            (!pp.EnableAutoDepthStencil ||
+             SUCCEEDED(g_d3d->CheckDeviceMultiSampleType(g_adapter, g_devType, pp.AutoDepthStencilFormat, pp.Windowed, t, nullptr))))
+            return t;
+    }
+    return D3DMULTISAMPLE_NONE;
+}
+
+bool FullscreenModeExists(UINT w, UINT h, UINT hz, D3DFORMAT fmt) {
+    const UINT n = g_d3d->GetAdapterModeCount(g_adapter, fmt);
+    for (UINT i = 0; i < n; ++i) {
+        D3DDISPLAYMODE m;
+        if (SUCCEEDED(g_d3d->EnumAdapterModes(g_adapter, fmt, i, &m)) && m.Width == w && m.Height == h && m.RefreshRate == hz)
+            return true;
+    }
+    return false;
+}
+
+void MakeBorderless(HWND hwnd, UINT w, UINT h) {
+    HMONITOR mon = MonitorFromWindow(hwnd, MONITOR_DEFAULTTOPRIMARY);
+    MONITORINFO mi = {};
+    mi.cbSize = sizeof(mi);
+    GetMonitorInfoA(mon, &mi);
+    const int mw = mi.rcMonitor.right - mi.rcMonitor.left, mh = mi.rcMonitor.bottom - mi.rcMonitor.top;
+    const int x = mi.rcMonitor.left + (mw - static_cast<int>(w)) / 2;
+    const int y = mi.rcMonitor.top + (mh - static_cast<int>(h)) / 2;
+    SetWindowLongA(hwnd, GWL_STYLE, WS_POPUP | WS_VISIBLE);
+    SetWindowLongA(hwnd, GWL_EXSTYLE, 0);
+    SetWindowPos(hwnd, HWND_TOP, x, y, static_cast<int>(w), static_cast<int>(h), SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+}
+
+void ApplyPresentOverrides(D3DPRESENT_PARAMETERS& pp, HWND hwnd) {
+    if (g_cfg.windowMode == 1) {
+        pp.Windowed = TRUE;
+        pp.FullScreen_RefreshRateInHz = 0;
+        MakeBorderless(hwnd ? hwnd : pp.hDeviceWindow, pp.BackBufferWidth, pp.BackBufferHeight);
+    } else if (g_cfg.refreshRate > 0 && !pp.Windowed) {
+        if (FullscreenModeExists(pp.BackBufferWidth, pp.BackBufferHeight, static_cast<UINT>(g_cfg.refreshRate), pp.BackBufferFormat))
+            pp.FullScreen_RefreshRateInHz = static_cast<UINT>(g_cfg.refreshRate);
+    }
+    if (g_cfg.msaa >= 0) {
+        pp.MultiSampleType = g_cfg.msaa >= 2 ? PickMsaa(pp) : D3DMULTISAMPLE_NONE;
+        pp.MultiSampleQuality = 0;
+    }
+}
+
+HRESULT STDMETHODCALLTYPE SetSamplerState_Hook(IDirect3DDevice9* dev, DWORD s, D3DSAMPLERSTATETYPE t, DWORD v) {
+    if (g_maxAniso > 1 && s < 16) {
+        if (t == D3DSAMP_MINFILTER && (v == D3DTEXF_LINEAR || v == D3DTEXF_ANISOTROPIC)) {
+            g_origSetSamplerState(dev, s, D3DSAMP_MAXANISOTROPY, g_maxAniso);
+            v = D3DTEXF_ANISOTROPIC;
+        } else if (t == D3DSAMP_MAXANISOTROPY) {
+            v = g_maxAniso;
+        }
+    }
+    return g_origSetSamplerState(dev, s, t, v);
+}
+
+HRESULT STDMETHODCALLTYPE Reset_Hook(IDirect3DDevice9* dev, D3DPRESENT_PARAMETERS* pp) {
+    D3DPRESENT_PARAMETERS original = *pp;
+    ApplyPresentOverrides(*pp, pp->hDeviceWindow);
+    HRESULT hr = g_origReset(dev, pp);
+    if (FAILED(hr)) {
+        LOG("d3d: Reset with overrides failed (%08lX), retrying game params", static_cast<unsigned long>(hr));
+        *pp = original;
+        hr = g_origReset(dev, pp);
+    }
+    return hr;
+}
+
+void HookDevice(IDirect3DDevice9* dev) {
+    D3DCAPS9 caps;
+    if (SUCCEEDED(dev->GetDeviceCaps(&caps))) {
+        const DWORD want = g_cfg.anisotropy > 1 ? static_cast<DWORD>(g_cfg.anisotropy) : 0;
+        g_maxAniso = (want && (caps.TextureFilterCaps & D3DPTFILTERCAPS_MINFANISOTROPIC)) ? (want < caps.MaxAnisotropy ? want : caps.MaxAnisotropy) : 0;
+        LOG("d3d: device caps MaxAnisotropy=%lu -> using %lu", static_cast<unsigned long>(caps.MaxAnisotropy),
+            static_cast<unsigned long>(g_maxAniso));
+    }
+    if (!g_origReset) g_origReset = reinterpret_cast<Reset_t>(patch::VtableSwap(dev, 16, reinterpret_cast<void*>(&Reset_Hook)));
+    if (!g_origSetSamplerState)
+        g_origSetSamplerState = reinterpret_cast<SetSamplerState_t>(patch::VtableSwap(dev, 69, reinterpret_cast<void*>(&SetSamplerState_Hook)));
+}
+
+HRESULT STDMETHODCALLTYPE CreateDevice_Hook(IDirect3D9* self, UINT adapter, D3DDEVTYPE type, HWND focus, DWORD flags,
+                                            D3DPRESENT_PARAMETERS* pp, IDirect3DDevice9** out) {
+    g_adapter = adapter;
+    g_devType = type;
+    D3DPRESENT_PARAMETERS original = *pp;
+    ApplyPresentOverrides(*pp, focus);
+    LOG("d3d: CreateDevice %ux%u %s msaa=%d hz=%u flags=%08lX", pp->BackBufferWidth, pp->BackBufferHeight,
+        pp->Windowed ? "windowed" : "fullscreen", static_cast<int>(pp->MultiSampleType), pp->FullScreen_RefreshRateInHz,
+        static_cast<unsigned long>(flags));
+    HRESULT hr = g_origCreateDevice(self, adapter, type, focus, flags, pp, out);
+    if (FAILED(hr)) {
+        LOG("d3d: CreateDevice with overrides failed (%08lX), retrying game params", static_cast<unsigned long>(hr));
+        *pp = original;
+        hr = g_origCreateDevice(self, adapter, type, focus, flags, pp, out);
+        LOG("d3d: CreateDevice (game params) -> %08lX", static_cast<unsigned long>(hr));
+    } else {
+        LOG("d3d: CreateDevice ok");
+    }
+    if (SUCCEEDED(hr) && out && *out) HookDevice(*out);
+    return hr;
+}
+
+IDirect3D9* WINAPI Direct3DCreate9_Hook(UINT sdk) {
+    const auto real = *reinterpret_cast<Direct3DCreate9_t*>(addr::iat_Direct3DCreate9);
+    IDirect3D9* d3d = real(sdk);
+    LOG("d3d: Direct3DCreate9(%u) -> %p", sdk, static_cast<void*>(d3d));
+    if (d3d) {
+        g_d3d = d3d;
+        void* prev = patch::VtableSwap(d3d, 16, reinterpret_cast<void*>(&CreateDevice_Hook));
+        if (!g_origCreateDevice && prev != reinterpret_cast<void*>(&CreateDevice_Hook))
+            g_origCreateDevice = reinterpret_cast<CreateDevice_t>(prev);
+    }
+    return d3d;
+}
+
+}  // namespace
+
+void Install() {
+    // Settings_Load runs twice: in GameMain (window size) and again in Input_Init, which
+    // zeroes the struct and reloads it right before the D3D device is created.
+    int n = 0;
+    n += patch::RedirectCall(addr::site_GameMain_SettingsLoad, reinterpret_cast<void*>(&Settings_Load_Hook));
+    n += patch::RedirectCall(addr::site_InputInit_SettingsLoad, reinterpret_cast<void*>(&Settings_Load_Hook));
+    LOG("gfx: settings hook installed at %d/2 call sites", n);
+    if (patch::MatchesHex(addr::Direct3DCreate9_thunk, "FF 25 BC 92 86 00") &&
+        patch::Jmp(addr::Direct3DCreate9_thunk, reinterpret_cast<void*>(&Direct3DCreate9_Hook), 6))
+        LOG("gfx: Direct3DCreate9 hook installed");
+    else
+        LOG("gfx: Direct3DCreate9 thunk not recognised, D3D features off");
+}
+
+}  // namespace gfx

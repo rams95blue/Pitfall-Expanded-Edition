@@ -1,0 +1,42 @@
+cmake_minimum_required(VERSION 3.16)
+project(ptlefix VERSION 0.1.0 LANGUAGES CXX)
+
+# The game is a 32-bit process: build Win32/x86 only.
+if(NOT CMAKE_SIZEOF_VOID_P EQUAL 4)
+  message(FATAL_ERROR "ptlefix must be built for 32-bit x86 (use -A Win32 or the mingw i686 toolchain)")
+endif()
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+add_library(ptlefix SHARED
+  src/dllmain.cpp
+  src/dinput8.def
+  src/core/config.cpp
+  src/core/log.cpp
+  src/core/patch.cpp
+  src/core/reimpl.cpp
+  src/game/camera.cpp
+  src/game/renderer.cpp
+  src/game/system.cpp
+  src/qol/desktop.cpp
+  src/qol/graphics.cpp
+  src/qol/widescreen.cpp
+)
+set_target_properties(ptlefix PROPERTIES OUTPUT_NAME dinput8 PREFIX "")
+target_compile_definitions(ptlefix PRIVATE
+  PTLEFIX_VERSION="${PROJECT_VERSION}" WIN32_LEAN_AND_MEAN NOMINMAX _CRT_SECURE_NO_WARNINGS)
+
+if(MSVC)
+  # Static CRT: no redistributable needed on the target machine.
+  set_property(TARGET ptlefix PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+  target_compile_options(ptlefix PRIVATE /W4 /permissive- /Zc:threadSafeInit-)
+  target_link_options(ptlefix PRIVATE /SAFESEH:NO)
+else()
+  target_compile_options(ptlefix PRIVATE -Wall -Wextra -Wno-cast-function-type -O2)
+  target_link_options(ptlefix PRIVATE -static -static-libgcc -static-libstdc++ -Wl,--enable-stdcall-fixup -Wl,--kill-at)
+endif()
+target_link_libraries(ptlefix PRIVATE user32)
+
+install(TARGETS ptlefix RUNTIME DESTINATION .)
+install(FILES dist/ptlefix.ini DESTINATION .)
