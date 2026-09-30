@@ -11,21 +11,22 @@
 // Settings_LoadFromRegistry (HKCU\Software\Aspyr Media\PITFALL The Lost Expedition\Settings,
 // written by Start.exe). Registry "options" bits in brackets.
 struct GameSettings {
-    uint8_t fsaa;             // 0x00 [bit5] "fsaa"  -> 2x MSAA in ERenderer_CreateDevice
-    uint8_t qualityShadows;   // 0x01 [bit1] "qualityshadows"
-    uint8_t fog;              // 0x02 [bit0] "fog" (config.cfg: only with "dist")
-    uint8_t option4;          // 0x03 [bit4]
-    uint8_t option2;          // 0x04 [bit2]
-    uint8_t option3;          // 0x05 [bit3]
-    uint8_t option8;          // 0x06 [bit8]
+    uint8_t fsaa;             // 0x00 [bit5] "full screen anti-aliasing" -> 2x MSAA
+    uint8_t qualityShadows;   // 0x01 [bit1] "Detailed Shadows"
+    uint8_t fog;              // 0x02 [bit0] "Enable fog"                (hidden in launcher)
+    uint8_t hiResWater;       // 0x03 [bit4] "Enable hi-res water"
+    uint8_t particles;        // 0x04 [bit2] "Particles"                 (hidden)
+    uint8_t hqModels;         // 0x05 [bit3] "High quality models"       (hidden)
+    uint8_t distanceClip;     // 0x06 [bit8] "Enable distance clipping"  (hidden)
     uint8_t _pad07;
     uint32_t width;           // 0x08 from k_ResWidths["resolution" index 0..4]
     uint32_t height;          // 0x0C from k_ResHeights
-    uint32_t drawDistance;    // 0x10 "dist" 0..100 (0 = default)
-    float drawDistanceF;      // 0x14 derived from drawDistance
+    uint32_t distance;        // 0x10 "distance" slider 0..100 (0 = unset)
+    int32_t distanceUnits;    // 0x14 (int)(distance * 5 + 95) when distance != 0
 };
 PTLE_ASSERT_OFFSET(GameSettings, width, 0x08);
-PTLE_ASSERT_OFFSET(GameSettings, drawDistance, 0x10);
+PTLE_ASSERT_OFFSET(GameSettings, distance, 0x10);
+PTLE_ASSERT_OFFSET(GameSettings, distanceUnits, 0x14);
 
 // Engine camera parameter block, pointed to by ECamera+0x220.
 struct ECameraParams {

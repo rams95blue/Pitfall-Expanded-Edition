@@ -9,26 +9,25 @@ loads our `dinput8.dll`, which swaps original functions for C++ reimplementation
 time (`PTLE_REIMPL`). The exe keeps working at every step, and QoL features are just
 reimplementations that behave better than the originals.
 
-## For players: ptlefix 0.1
+## For players: ptlefix 0.2
 
 Copy `dinput8.dll` and `ptlefix.ini` into the **Game** folder, next to
-`PITFALL The Lost Expedition.exe`. Settings live in the ini.
+`PITFALL The Lost Expedition.exe`, and start that exe directly. The launcher (`Start.exe`,
+which also has a CD check) is no longer needed. Press **F1** in game for the settings menu.
 
-| Feature | Default | Notes |
-|---|---|---|
-| Any resolution | desktop res | The game only knew 5 modes (640x480 to 1600x1200) |
-| Hor+ widescreen | on | 3D view keeps the 50° vertical FOV and widens horizontally. Cutscenes: 16:9 without bars on 16:9 screens, still correct on ultrawide |
-| MSAA | 4x | 2/4/8, clamped to what the GPU supports (the game's own option was fixed 2x) |
-| Anisotropic filtering | 16x | |
-| Refresh rate | 60 Hz | The game passed 0 (driver default) |
-| Borderless window | off | `WindowMode=1` |
-| Desktop-friendly | on | No Kbhook.dll keyboard hook, no global hotkeys, taskbar not disabled, Alt keys work |
+| Area | Feature |
+|---|---|
+| Display | Any resolution (desktop res by default; the game knew only 5), Hor+ widescreen, live FOV offset, refresh rate (60 Hz default), borderless window, FPS counter |
+| Graphics | MSAA 2/4/8x, anisotropic filtering up to 16x, plus the launcher's options, including 4 it hides (fog, particles, high-quality models, distance clipping) |
+| Controls | Rebindable keys **and mouse buttons**, primary + secondary per action, modern preset (WASD / Space / Shift / Ctrl / F / mouse), walk toggle or hold (CapsLock), quick items on 1–4, experimental mouse camera, input monitor |
+| System | No Kbhook keyboard hook, no global hotkeys, taskbar left alone, **Alt+Tab no longer quits the game**, pause on focus loss, working Alt+F4, optional background audio |
 
 Every patch checks the original bytes first. On an unknown exe build, nothing is patched and the
 DLL only acts as a dinput8 passthrough. `ptlefix.log` shows what was applied.
 
-**Known issue:** the 2D HUD and menus are still drawn in 4:3 space stretched to the screen.
-Pillarboxing the HUD is the next milestone.
+**Known issues:** the 2D HUD and menus are still drawn in 4:3 space stretched to the screen, and
+buttons `0x100`/`0x400` (originally both on Space) are unidentified. The in-game input monitor
+shows them.
 
 ## For RE work
 
@@ -70,7 +69,10 @@ Add the address to `src/game/addresses.h`, then run `verify_sites.py`. Structure
 ```
 src/core/     patching, reimpl registry, config, log
 src/game/     decompiled game code: addresses.h, types.h, camera/renderer/system.cpp
-src/qol/      graphics (D3D9 hooks), widescreen, desktop
+src/qol/      graphics (D3D9 hooks), widescreen, desktop, audio
+src/input/    key names, bindings/presets, input layer (poll/controller hooks)
+src/ui/       in-game menu (Dear ImGui, vendored in third_party/imgui)
+tools/overlay_host/  renders the menu without the game (UI work / screenshots)
 tools/unpack/ PECompact emulator-unpacker + PE rebuilder
 tools/re/     xref / decompile helpers
 symbols/      generated symbol maps (CSV, Ghidra, r2)

@@ -17,6 +17,13 @@ constexpr uintptr_t g_pRenderer         = 0x920DF0;  // ERenderer* (vtable 0x8AC
 constexpr uintptr_t g_pD3D              = 0x94107C;  // IDirect3D9*
 constexpr uintptr_t g_pD3DDevice        = 0x941080;  // IDirect3DDevice9*
 constexpr uintptr_t g_hKbHook           = 0x917690;  // HMODULE of Kbhook.dll (0 if absent)
+constexpr uintptr_t g_pDirectInput      = 0x941070;  // IDirectInput8A*
+constexpr uintptr_t g_pKeyboard         = 0x941074;  // IDirectInputDevice8A* (keyboard)
+constexpr uintptr_t g_KeyState          = 0x940EC0;  // uint8[256] DIK state (current)
+constexpr uintptr_t g_KeyStatePrev      = 0x940C90;  // uint8[256] previous poll
+constexpr uintptr_t g_KeyTable          = 0x940FC0;  // uint32[2][0x2C]: 20 key slots + pad map per player
+constexpr uintptr_t g_PadDevices        = 0x940C88;  // IDirectInputDevice8A*[2]
+constexpr uintptr_t g_PadState          = 0x940B78;  // DIJOYSTATE2[2] (0x110 each)
 
 // ---------------------------------------------------------------- constants (.rdata)
 constexpr uintptr_t k_RendererAspect    = 0x87D928;  // float 4/3, returned by ERenderer::GetAspectRatio
@@ -31,6 +38,7 @@ constexpr uintptr_t iat_Direct3DCreate9 = 0x8692BC;
 constexpr uintptr_t iat_RegisterHotKey  = 0x869238;
 constexpr uintptr_t iat_SetWindowPos    = 0x86923C;
 constexpr uintptr_t iat_EnableWindow    = 0x869244;
+constexpr uintptr_t iat_DirectSoundCreate8 = 0x86901C;  // DSOUND ordinal 11
 
 // ---------------------------------------------------------------- functions
 constexpr uintptr_t CrtEntry                    = 0x824B53;  // WinMainCRTStartup (true OEP)
@@ -55,6 +63,12 @@ constexpr uintptr_t EGameCamera_ApplyPerspective= 0x647280;  // thiscall(bool up
 constexpr uintptr_t ECinematicCam_Letterbox     = 0x46E4D0;  // letterbox bars from aspect / (16/9)
 constexpr uintptr_t ECinematicCam_BlendAspect   = 0x46E7B0;  // lerps camera aspect toward 16/9
 constexpr uintptr_t Input_Init                  = 0x6E9F10;  // reloads settings, DirectInput8Create
+constexpr uintptr_t IsKeyDown                   = 0x6E87D0;  // cdecl bool(int dik); DIK 1 (Esc) edge-triggered
+constexpr uintptr_t Keyboard_Poll               = 0x6E8A80;  // cdecl: prev=cur, GetDeviceState(256)
+constexpr uintptr_t Pad_GetState                = 0x6E8660;  // cdecl DIJOYSTATE2*(int player) or NULL
+constexpr uintptr_t PCController_Update         = 0x663B80;  // thiscall; sticks at +0x5C.., copies +0x70..
+constexpr uintptr_t PCController_GetButtons     = 0x664320;  // thiscall -> button mask
+constexpr uintptr_t DirectSoundCreate8_thunk    = 0x797C56;  // jmp [iat_DirectSoundCreate8]
 constexpr uintptr_t TweakFile_Load              = 0x4CB530;  // reads d:\tweak.txt (dev leftover)
 
 // ---------------------------------------------------------------- patch sites
@@ -66,6 +80,12 @@ constexpr uintptr_t imm_ECamera_DefaultAspect   = 0x634719;  // mov [edx+3Ch], 3
 constexpr uintptr_t imm_UI3DWindow_Aspect       = 0x7F566D;  // mov [esi+3Ch], 3FAAAAABh
 constexpr uintptr_t imm_CreateDevice_Msaa       = 0x697F74;  // mov [edx+0EE4h], 2  (fsaa option)
 constexpr uintptr_t imm_CreateDevice_MsaaRetry  = 0x698031;  // mov [eax+0EE4h], 2  (mode fallback loop)
+constexpr uintptr_t imm_HardwiredEnter          = 0x664B6D;  // push 1Ch -> IsKeyDown (ORs Jump 0x40)
+constexpr uintptr_t imm_HardwiredSpace          = 0x664C86;  // push 39h -> IsKeyDown (ORs 0x400)
+constexpr uintptr_t site_Update_GetPad          = 0x663BAD;  // call Pad_GetState
+constexpr uintptr_t site_Update_PollKeyboard    = 0x663BBE;  // call Keyboard_Poll
+constexpr uintptr_t site_ControllerUpdate_A     = 0x665296;  // call PCController_Update
+constexpr uintptr_t site_ControllerUpdate_B     = 0x6653A5;  // call PCController_Update
 
 // The 17 RegisterHotKey call sites in GameMain (swallow Win/Alt+Tab/Alt+Esc...).
 constexpr uintptr_t site_RegisterHotKey[] = {

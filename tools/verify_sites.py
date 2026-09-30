@@ -63,6 +63,15 @@ for site in ("site_GameMain_SettingsLoad", "site_InputInit_SettingsLoad"):
     tgt = A[site] + 5 + struct.unpack("<i", e8[1:])[0]
     check(e8[0] == 0xE8 and tgt == A["Settings_Load"], f"{site} -> Settings_Load @ {A[site]:#x}")
 check(hexmatch(A["Direct3DCreate9_thunk"], "FF 25 BC 92 86 00"), "Direct3DCreate9 thunk")
+check(hexmatch(A["DirectSoundCreate8_thunk"], "FF 25 1C 90 86 00"), "DirectSoundCreate8 thunk")
+for site, target in (("site_Update_GetPad", "Pad_GetState"), ("site_Update_PollKeyboard", "Keyboard_Poll"),
+                     ("site_ControllerUpdate_A", "PCController_Update"), ("site_ControllerUpdate_B", "PCController_Update")):
+    e8 = rd(A[site], 5)
+    tgt = A[site] + 5 + struct.unpack("<i", e8[1:])[0]
+    check(e8[0] == 0xE8 and tgt == A[target], f"{site} -> {target} @ {A[site]:#x}")
+check(rd(A["imm_HardwiredEnter"] - 1, 2) == b"\x6a\x1c", "hard-wired Enter push 1Ch")
+check(rd(A["imm_HardwiredSpace"] - 1, 2) == b"\x6a\x39", "hard-wired Space push 39h")
+check(hexmatch(A["IsKeyDown"], "8B 44 24 04 83 F8 FF 75 03 32 C0 C3 83 F8 01"), "IsKeyDown body")
 
 
 def ff15(site, iat):

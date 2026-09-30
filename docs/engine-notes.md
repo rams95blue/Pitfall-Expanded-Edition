@@ -16,6 +16,14 @@ Addresses are VAs in the (un)packed exe; names are in `src/game/addresses.h` / `
 6. `Input_Init` (0x6E9F10) -> **`Settings_Load` again** (zeroes + reloads the struct), `DirectInput8Create`.
 7. Graphics init -> main loop.
 
+## Window procedure (0x60CF30) -- quits on focus loss
+
+- `WM_ACTIVATE` with `WA_INACTIVE` -> `PostMessage(hwnd, WM_CLOSE)`, and `WM_CLOSE` sets the quit
+  flags + `PostQuitMessage`. **Losing focus exits the game.** The kiosk lockdown hid this; once
+  Alt+Tab works it has to be suppressed (ptlefix does, in its WndProc subclass).
+- `WM_SYSKEYDOWN..WM_SYSCHAR` and `WM_SYSCOMMAND` are swallowed, so Alt+F4 never becomes WM_CLOSE.
+- `WM_ACTIVATEAPP`, `WM_NCACTIVATE`, `WM_CHAR` also return 0.
+
 ## Settings (`GameSettings` at 0x940D90)
 
 `Settings_Load` reads `config.cfg` from the working directory if it exists (tokens: `fsaa`,
@@ -26,7 +34,43 @@ Addresses are VAs in the (un)packed exe; names are in `src/game/addresses.h` / `
 `resolution` is only an **index into two 5-entry tables** (`0x8B0C5C` widths / `0x8B0C48` heights:
 640x480 ... 1600x1200). The game never enumerates arbitrary modes.
 
-`options` bits: 0 fog, 1 quality shadows, 2/3/4/8 unknown, 5 FSAA.
+`options` bits (from Start.exe's dialog, IDs mapped in its save routine 0x4041DA):
+
+| bit | global | launcher checkbox | shown |
+|---|---|---|---|
+| 0 | 0x940D92 | Enable fog | hidden |
+| 1 | 0x940D91 | Detailed Shadows | yes |
+| 2 | 0x940D94 | Particles | hidden |
+| 3 | 0x940D95 | High quality models | hidden |
+| 4 | 0x940D93 | Enable hi-res water | yes |
+| 5 | 0x940D90 | full screen anti-aliasing | yes |
+| 8 | 0x940D96 | Enable distance clipping (+ Near..Far slider -> `distance`) | hidden |
+
+`distance` (1..100) -> `0x940DA4 = (int)(distance*5 + 95)` units.
+Start.exe writes through MFC `WriteProfileInt` (HKCU\Software\Aspyr Media\<app>\Settings) and
+checks for the Play Disk; the game itself has no CD check.
+
+## Input
+
+- `Keyboard_Poll` (0x6E8A80): prev (0x940C90) = cur (0x940EC0); `GetDeviceState(256)`.
+- `IsKeyDown(dik)` (0x6E87D0): `keyState[dik] != 0`; DIK 1 (Esc) is edge-triggered.
+- Per-player block at `0x940FC0 + p*0xB0`: 20 keyboard slots (DIK codes) then the pad map.
+  Launcher defaults (Start.exe 0x424608): W S A D, Up Down Left Right, KP2 KP8 KP4 KP6 KP1 KP3
+  KP7 KP9, Esc, Space, KP5, -.
+- `PCController_Update` (0x663B80, called from 0x665296/0x6653A5): `Pad_GetState`, `Keyboard_Poll`,
+  `PCController_GetButtons` (0x664320) -> mask at `+0x58`; left stick `+0x5C/+0x60` (digital +-1 from
+  keys), right stick `+0x64/+0x68`; copies at `+0x6C..+0x7C`.
+- Button bits: 0x40 jump, 0x10 crouch, 0x80 strike, 0x20 run, 0x01 look, 0x02 sneak, 0x04/0x08 look
+  left/right, 0x200 toggle item, 0x800 pause, 0x100 / 0x400 unlabelled. Item keys set 0x100000..
+  (right stick) or, with Toggle Item held, 0x1000.. (item select). **Enter is hard-wired to 0x40 and
+  Space to 0x400** (`push 1Ch` @0x664B6C, `push 39h` @0x664C85).
+- Input action names (`SKIP_CINEMATIC`, `DISMISS_DIALOG`, ...) are hashed at startup (0x848Cxx);
+  their mapping to buttons lives in data.
+
+## Audio
+
+`DirectSoundCreate8` (DSOUND ordinal 11, thunk 0x797C56) from the sound manager (0x6782C7); Bink
+gets the same device via `BinkOpenDirectSound`.
 
 ## Renderer
 

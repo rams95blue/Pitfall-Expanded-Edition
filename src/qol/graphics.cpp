@@ -15,6 +15,9 @@
 #include "../game/addresses.h"
 #include "../game/types.h"
 #include "../game/widescreen_state.h"
+#include "../input/bindings.h"
+#include "../ui/overlay.h"
+#include "graphics.h"
 
 namespace gfx {
 namespace {
@@ -35,11 +38,38 @@ void DesktopResolution(unsigned& w, unsigned& h) {
     }
 }
 
+void Override(uint8_t& field, int value) {
+    if (value >= 0) field = value ? 1 : 0;
+}
+
+}  // namespace
+
+void ApplyGameOptions(GameSettings& s) {
+    Override(s.qualityShadows, g_cfg.shadows);
+    Override(s.hiResWater, g_cfg.hiResWater);
+    Override(s.fog, g_cfg.fog);
+    Override(s.particles, g_cfg.particles);
+    Override(s.hqModels, g_cfg.hqModels);
+    Override(s.distanceClip, g_cfg.distClip);
+    if (g_cfg.distance >= 1 && g_cfg.distance <= 100) {
+        s.distance = static_cast<uint32_t>(g_cfg.distance);
+        s.distanceUnits = g_cfg.distance * 5 + 95;
+    } else if (g_cfg.distance == 0) {
+        s.distance = 0;
+        s.distanceUnits = 0;
+    }
+}
+
+namespace {
+
 void __cdecl Settings_Load_Hook(const char* regPath) {
     Settings_Load_Orig(regPath);
     auto& s = GameGlobal<GameSettings>(addr::g_Settings);
-    LOG("settings: game chose %ux%u fsaa=%u shadows=%u fog=%u dist=%u", s.width, s.height, s.fsaa,
-        s.qualityShadows, s.fog, s.drawDistance);
+    LOG("settings: game chose %ux%u fsaa=%u shadows=%u water=%u fog=%u particles=%u hqmodels=%u clip=%u dist=%u",
+        s.width, s.height, s.fsaa, s.qualityShadows, s.hiResWater, s.fog, s.particles, s.hqModels, s.distanceClip,
+        s.distance);
+    ApplyGameOptions(s);
+    bindings::ApplyToGame();
 
     unsigned w = static_cast<unsigned>(g_cfg.width), h = static_cast<unsigned>(g_cfg.height);
     if (w == 0 || h == 0) DesktopResolution(w, h);
@@ -66,6 +96,8 @@ IDirect3D9* g_d3d = nullptr;
 UINT g_adapter = 0;
 D3DDEVTYPE g_devType = D3DDEVTYPE_HAL;
 DWORD g_maxAniso = 0;
+DWORD g_capsMaxAniso = 0;
+bool g_capsAniso = false;
 
 D3DMULTISAMPLE_TYPE PickMsaa(const D3DPRESENT_PARAMETERS& pp) {
     for (int n = g_cfg.msaa; n >= 2; --n) {
@@ -131,20 +163,47 @@ HRESULT STDMETHODCALLTYPE SetSamplerState_Hook(IDirect3DDevice9* dev, DWORD s, D
 HRESULT STDMETHODCALLTYPE Reset_Hook(IDirect3DDevice9* dev, D3DPRESENT_PARAMETERS* pp) {
     D3DPRESENT_PARAMETERS original = *pp;
     ApplyPresentOverrides(*pp, pp->hDeviceWindow);
+    overlay::BeforeReset();
     HRESULT hr = g_origReset(dev, pp);
     if (FAILED(hr)) {
         LOG("d3d: Reset with overrides failed (%08lX), retrying game params", static_cast<unsigned long>(hr));
         *pp = original;
         hr = g_origReset(dev, pp);
     }
+    if (SUCCEEDED(hr)) overlay::AfterReset();
     return hr;
 }
+
+}  // namespace
+
+void RefreshAnisotropy() {
+    const DWORD want = g_cfg.anisotropy > 1 ? static_cast<DWORD>(g_cfg.anisotropy) : 0;
+    g_maxAniso = (want && g_capsAniso) ? (want < g_capsMaxAniso ? want : g_capsMaxAniso) : 0;
+}
+
+void DebugSetD3D(IDirect3D9* d3d) { g_d3d = d3d; }
+
+std::vector<Mode> DisplayModes() {
+    std::vector<Mode> out;
+    if (!g_d3d) return out;
+    const UINT n = g_d3d->GetAdapterModeCount(g_adapter, D3DFMT_X8R8G8B8);
+    for (UINT i = 0; i < n; ++i) {
+        D3DDISPLAYMODE m;
+        if (FAILED(g_d3d->EnumAdapterModes(g_adapter, D3DFMT_X8R8G8B8, i, &m))) continue;
+        if (m.Width < 640 || m.Height < 480) continue;
+        out.push_back({m.Width, m.Height, m.RefreshRate});
+    }
+    return out;
+}
+
+namespace {
 
 void HookDevice(IDirect3DDevice9* dev) {
     D3DCAPS9 caps;
     if (SUCCEEDED(dev->GetDeviceCaps(&caps))) {
-        const DWORD want = g_cfg.anisotropy > 1 ? static_cast<DWORD>(g_cfg.anisotropy) : 0;
-        g_maxAniso = (want && (caps.TextureFilterCaps & D3DPTFILTERCAPS_MINFANISOTROPIC)) ? (want < caps.MaxAnisotropy ? want : caps.MaxAnisotropy) : 0;
+        g_capsMaxAniso = caps.MaxAnisotropy;
+        g_capsAniso = (caps.TextureFilterCaps & D3DPTFILTERCAPS_MINFANISOTROPIC) != 0;
+        RefreshAnisotropy();
         LOG("d3d: device caps MaxAnisotropy=%lu -> using %lu", static_cast<unsigned long>(caps.MaxAnisotropy),
             static_cast<unsigned long>(g_maxAniso));
     }
@@ -171,7 +230,10 @@ HRESULT STDMETHODCALLTYPE CreateDevice_Hook(IDirect3D9* self, UINT adapter, D3DD
     } else {
         LOG("d3d: CreateDevice ok");
     }
-    if (SUCCEEDED(hr) && out && *out) HookDevice(*out);
+    if (SUCCEEDED(hr) && out && *out) {
+        HookDevice(*out);
+        overlay::OnDeviceCreated(*out, pp->hDeviceWindow ? pp->hDeviceWindow : focus);
+    }
     return hr;
 }
 

@@ -1,0 +1,29 @@
+#pragma once
+#include <cstdint>
+
+namespace input {
+
+void Install();
+
+// Raw (pre-injection) DirectInput keyboard state of the last poll, and mouse buttons.
+bool RawDown(uint8_t code);
+// Newly pressed code since last call to CapturePress (keyboard via GetAsyncKeyState + mouse),
+// used by the menu to rebind. Returns 0 if nothing new.
+uint8_t CapturePress();
+
+// Menu integration
+void SetBlocked(bool blocked);   // block all game input (menu open)
+void AddMouseDelta(int dx, int dy);
+void PulsePause();                // press Esc for exactly one poll (pause on focus loss)
+
+// Debug/monitor
+struct Monitor {
+    uint32_t buttons = 0;
+    float lx = 0, ly = 0, rx = 0, ry = 0;
+    bool walking = false;
+    bool padPresent = false;
+};
+const Monitor& GetMonitor();
+bool Walking();
+
+}  // namespace input

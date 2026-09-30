@@ -1,22 +1,141 @@
 #include "config.h"
 
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
 #include <windows.h>
 
-FixConfig g_cfg;
+#include "../input/bindings.h"
+#include "../input/keys.h"
 
-static int ReadInt(const char* ini, const char* sec, const char* key, int def) {
-    return static_cast<int>(GetPrivateProfileIntA(sec, key, def, ini));
+FixConfig g_cfg;
+bool g_gameAttached = false;
+
+namespace {
+char g_path[MAX_PATH] = {};
+
+int GetInt(const char* sec, const char* key, int def) {
+    return static_cast<int>(GetPrivateProfileIntA(sec, key, def, g_path));
+}
+bool GetBool(const char* sec, const char* key, bool def) { return GetInt(sec, key, def ? 1 : 0) != 0; }
+float GetFloat(const char* sec, const char* key, float def) {
+    char buf[64];
+    GetPrivateProfileStringA(sec, key, "", buf, sizeof(buf), g_path);
+    return buf[0] ? static_cast<float>(atof(buf)) : def;
+}
+uint8_t GetKey(const char* sec, const char* key, uint8_t def) {
+    char buf[64];
+    GetPrivateProfileStringA(sec, key, "", buf, sizeof(buf), g_path);
+    if (!buf[0]) return def;
+    return keys::FromName(buf);
 }
 
+bool PutStr(const char* sec, const char* key, const char* v) {
+    return WritePrivateProfileStringA(sec, key, v, g_path) != 0;
+}
+bool PutInt(const char* sec, const char* key, int v) {
+    char b[32];
+    snprintf(b, sizeof(b), "%d", v);
+    return PutStr(sec, key, b);
+}
+bool PutFloat(const char* sec, const char* key, float v) {
+    char b[32];
+    snprintf(b, sizeof(b), "%.3f", v);
+    return PutStr(sec, key, b);
+}
+}  // namespace
+
+const char* ConfigPath() { return g_path; }
+
 void LoadConfig(const char* ini) {
+    strncpy(g_path, ini, MAX_PATH - 1);
     FixConfig& c = g_cfg;
-    c.width = ReadInt(ini, "Display", "Width", c.width);
-    c.height = ReadInt(ini, "Display", "Height", c.height);
-    c.windowMode = ReadInt(ini, "Display", "WindowMode", c.windowMode);
-    c.refreshRate = ReadInt(ini, "Display", "RefreshRate", c.refreshRate);
-    c.msaa = ReadInt(ini, "Graphics", "MSAA", c.msaa);
-    c.anisotropy = ReadInt(ini, "Graphics", "Anisotropy", c.anisotropy);
-    c.widescreen = ReadInt(ini, "Widescreen", "Enabled", c.widescreen) != 0;
-    c.desktopFriendly = ReadInt(ini, "System", "DesktopFriendly", c.desktopFriendly) != 0;
-    c.log = ReadInt(ini, "System", "Log", c.log) != 0;
+    c.width = GetInt("Display", "Width", c.width);
+    c.height = GetInt("Display", "Height", c.height);
+    c.windowMode = GetInt("Display", "WindowMode", c.windowMode);
+    c.refreshRate = GetInt("Display", "RefreshRate", c.refreshRate);
+    c.widescreen = GetBool("Widescreen", "Enabled", c.widescreen);
+    c.fovExtra = GetFloat("Display", "FovExtra", c.fovExtra);
+    c.showFps = GetBool("Display", "ShowFps", c.showFps);
+
+    c.msaa = GetInt("Graphics", "MSAA", c.msaa);
+    c.anisotropy = GetInt("Graphics", "Anisotropy", c.anisotropy);
+
+    c.shadows = GetInt("Game", "DetailedShadows", c.shadows);
+    c.hiResWater = GetInt("Game", "HiResWater", c.hiResWater);
+    c.fog = GetInt("Game", "Fog", c.fog);
+    c.particles = GetInt("Game", "Particles", c.particles);
+    c.hqModels = GetInt("Game", "HighQualityModels", c.hqModels);
+    c.distClip = GetInt("Game", "DistanceClipping", c.distClip);
+    c.distance = GetInt("Game", "Distance", c.distance);
+
+    c.overrideBindings = GetBool("Controls", "OverrideBindings", c.overrideBindings);
+    c.menuKey = GetKey("Controls", "MenuKey", c.menuKey);
+    c.walkKey = GetKey("Controls", "WalkKey", c.walkKey);
+    c.walkMode = GetInt("Controls", "WalkMode", c.walkMode);
+    c.walkSpeed = GetFloat("Controls", "WalkSpeed", c.walkSpeed);
+    c.quickItems = GetBool("Controls", "QuickItems", c.quickItems);
+    for (int i = 0; i < 4; ++i) {
+        char k[16];
+        snprintf(k, sizeof(k), "QuickItem%d", i + 1);
+        c.quickItemKeys[i] = GetKey("Controls", k, c.quickItemKeys[i]);
+    }
+    c.mouseCamera = GetBool("Controls", "MouseCamera", c.mouseCamera);
+    c.mouseSens = GetFloat("Controls", "MouseSensitivity", c.mouseSens);
+    c.mouseInvertY = GetBool("Controls", "MouseInvertY", c.mouseInvertY);
+
+    c.desktopFriendly = GetBool("System", "DesktopFriendly", c.desktopFriendly);
+    c.backgroundAudio = GetBool("System", "BackgroundAudio", c.backgroundAudio);
+    c.altF4Quits = GetBool("System", "AltF4Quits", c.altF4Quits);
+    c.pauseOnFocusLoss = GetBool("System", "PauseOnFocusLoss", c.pauseOnFocusLoss);
+    c.log = GetBool("System", "Log", c.log);
+
+    bindings::Load(g_path);
+}
+
+bool SaveConfig() {
+    const FixConfig& c = g_cfg;
+    bool ok = true;
+    ok &= PutInt("Display", "Width", c.width);
+    ok &= PutInt("Display", "Height", c.height);
+    ok &= PutInt("Display", "WindowMode", c.windowMode);
+    ok &= PutInt("Display", "RefreshRate", c.refreshRate);
+    ok &= PutFloat("Display", "FovExtra", c.fovExtra);
+    ok &= PutInt("Display", "ShowFps", c.showFps);
+    ok &= PutInt("Widescreen", "Enabled", c.widescreen);
+
+    ok &= PutInt("Graphics", "MSAA", c.msaa);
+    ok &= PutInt("Graphics", "Anisotropy", c.anisotropy);
+
+    ok &= PutInt("Game", "DetailedShadows", c.shadows);
+    ok &= PutInt("Game", "HiResWater", c.hiResWater);
+    ok &= PutInt("Game", "Fog", c.fog);
+    ok &= PutInt("Game", "Particles", c.particles);
+    ok &= PutInt("Game", "HighQualityModels", c.hqModels);
+    ok &= PutInt("Game", "DistanceClipping", c.distClip);
+    ok &= PutInt("Game", "Distance", c.distance);
+
+    ok &= PutInt("Controls", "OverrideBindings", c.overrideBindings);
+    ok &= PutStr("Controls", "MenuKey", keys::Name(c.menuKey));
+    ok &= PutStr("Controls", "WalkKey", keys::Name(c.walkKey));
+    ok &= PutInt("Controls", "WalkMode", c.walkMode);
+    ok &= PutFloat("Controls", "WalkSpeed", c.walkSpeed);
+    ok &= PutInt("Controls", "QuickItems", c.quickItems);
+    for (int i = 0; i < 4; ++i) {
+        char k[16];
+        snprintf(k, sizeof(k), "QuickItem%d", i + 1);
+        ok &= PutStr("Controls", k, keys::Name(c.quickItemKeys[i]));
+    }
+    ok &= PutInt("Controls", "MouseCamera", c.mouseCamera);
+    ok &= PutFloat("Controls", "MouseSensitivity", c.mouseSens);
+    ok &= PutInt("Controls", "MouseInvertY", c.mouseInvertY);
+
+    ok &= PutInt("System", "DesktopFriendly", c.desktopFriendly);
+    ok &= PutInt("System", "BackgroundAudio", c.backgroundAudio);
+    ok &= PutInt("System", "AltF4Quits", c.altF4Quits);
+    ok &= PutInt("System", "PauseOnFocusLoss", c.pauseOnFocusLoss);
+    ok &= PutInt("System", "Log", c.log);
+
+    ok &= bindings::Save(g_path);
+    return ok;
 }

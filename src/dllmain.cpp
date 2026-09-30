@@ -7,6 +7,7 @@
 // redirected at their call sites instead of through the IAT.
 #include <windows.h>
 #include <unknwn.h>
+#include <d3d9.h>
 
 #include <cstring>
 #include <string>
@@ -17,8 +18,11 @@
 #include "core/reimpl.h"
 #include "game/addresses.h"
 
-namespace gfx { void Install(); }
+#include "input/input.h"
+#include "qol/graphics.h"
+
 namespace desktop { void Install(); }
+namespace audio { void Install(); }
 
 namespace {
 
@@ -36,6 +40,10 @@ std::string ExeDir() {
 bool IsSupportedBuild() {
     const auto base = reinterpret_cast<uintptr_t>(GetModuleHandleA(nullptr));
     if (base != 0x400000) return false;
+    // Check the image size before reading any game address (another exe may also load at 0x400000).
+    const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
+    const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS32*>(base + dos->e_lfanew);
+    if (nt->OptionalHeader.SizeOfImage != 0x569000) return false;
     // Signatures from the 2004-09-08 US retail build (packed or unpacked).
     return patch::MatchesHex(addr::Direct3DCreate9_thunk, "FF 25 BC 92 86 00") &&
            patch::MatchesHex(addr::CrtEntry, "6A 60 68 30 75 8C 00") &&
@@ -59,10 +67,13 @@ void Init() {
         return;
     }
     MakeDpiAware();
+    g_gameAttached = true;
     const int n = reimpl::InstallAll();
     LOG("reimpl: %d functions replaced", n);
     gfx::Install();
     desktop::Install();
+    input::Install();
+    audio::Install();
 }
 
 HMODULE RealDInput8() {
@@ -104,6 +115,13 @@ extern "C" HRESULT WINAPI Proxy_DllRegisterServer() {
 extern "C" HRESULT WINAPI Proxy_DllUnregisterServer() {
     auto fn = Real<HRESULT(WINAPI*)()>("DllUnregisterServer");
     return fn ? fn() : E_FAIL;
+}
+
+// Test hook: lets a standalone D3D9 host render the menu without the game (tools/overlay_host).
+namespace overlay { void DebugAttach(IDirect3DDevice9*, HWND, IDirect3D9*, int tab); }
+extern "C" __declspec(dllexport) void __cdecl PtlefixDebugAttach(IDirect3DDevice9* dev, HWND hwnd, IDirect3D9* d3d, int tab) {
+    if (g_gameAttached) return;
+    overlay::DebugAttach(dev, hwnd, d3d, tab);
 }
 
 BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID) {

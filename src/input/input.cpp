@@ -1,0 +1,204 @@
+// Input layer between DirectInput and the game's controller logic.
+//
+//   PCController_Update (0x663B80)            <- wrapped at both call sites
+//     Pad_GetState(player)   (0x6E8660)       <- wrapped: returns NULL while the menu is open
+//     Keyboard_Poll()        (0x6E8A80)       <- wrapped: post-processes keyState[256]
+//     PCController_GetButtons -> mask, sticks
+//
+// After Keyboard_Poll we rewrite keyState so the unmodified game logic sees:
+//   - nothing at all while the ptlefix menu is open
+//   - mouse buttons at codes 0xF1..0xF5 (bindable like keys)
+//   - secondary binds pressed as their slot's primary
+//   - quick item keys as Toggle Item + Item direction
+// After PCController_Update we scale the left stick for walking and add mouse camera.
+#include "input.h"
+
+#include <cmath>
+#include <cstring>
+#include <windows.h>
+
+#include "../core/config.h"
+#include "../core/log.h"
+#include "../core/patch.h"
+#include "../game/addresses.h"
+#include "bindings.h"
+#include "keys.h"
+
+namespace input {
+namespace {
+
+using Poll_t = void(__cdecl*)();
+using GetPad_t = void*(__cdecl*)(int);
+using Update_t = void(__thiscall*)(void*);
+
+const auto Keyboard_Poll_Orig = reinterpret_cast<Poll_t>(addr::Keyboard_Poll);
+const auto Pad_GetState_Orig = reinterpret_cast<GetPad_t>(addr::Pad_GetState);
+const auto Update_Orig = reinterpret_cast<Update_t>(addr::PCController_Update);
+
+uint8_t g_raw[256];
+bool g_mouse[6];
+volatile bool g_blocked = false;
+volatile bool g_pausePulse = false;
+bool g_walkToggled = false;
+volatile LONG g_mouseDx = 0, g_mouseDy = 0;
+Monitor g_mon;
+
+bool GameHasFocus() {
+    HWND h = *reinterpret_cast<HWND*>(addr::g_hWnd);
+    return h && GetForegroundWindow() == h;
+}
+
+void ReadMouse() {
+    const bool focus = GameHasFocus();
+    static const int vks[6] = {0, VK_LBUTTON, VK_RBUTTON, VK_MBUTTON, VK_XBUTTON1, VK_XBUTTON2};
+    for (int i = 1; i <= 5; ++i) g_mouse[i] = focus && (GetAsyncKeyState(vks[i]) & 0x8000);
+}
+
+bool Down(uint8_t code) {
+    if (code == 0) return false;
+    if (keys::IsMouse(code)) return g_mouse[code - keys::kMouse1 + 1];
+    return (g_raw[code] & 0x80) != 0;
+}
+
+void __cdecl Keyboard_Poll_Hook() {
+    Keyboard_Poll_Orig();
+    auto* state = reinterpret_cast<uint8_t*>(addr::g_KeyState);
+    std::memcpy(g_raw, state, 256);
+    ReadMouse();
+
+    if (g_pausePulse) {  // one-poll Esc edge: IsKeyDown(1) fires when cur=down && prev=up
+        g_pausePulse = false;
+        state[0x01] = 0x80;
+        reinterpret_cast<uint8_t*>(addr::g_KeyStatePrev)[0x01] = 0;
+        return;
+    }
+    if (g_blocked) {
+        std::memset(state, 0, 256);
+        return;
+    }
+    if (!g_cfg.overrideBindings) return;
+
+    // Mouse buttons live at 0xF1..0xF5 in the game's view.
+    for (int i = 1; i <= 5; ++i) state[keys::kMouse1 + i - 1] = g_mouse[i] ? 0x80 : 0;
+
+    // Secondary binds press the slot's game code.
+    for (int s = 0; s < bindings::kSlots; ++s) {
+        const auto& b = bindings::g_binds[s];
+        const uint8_t code = bindings::GameCode(s);
+        if (code && b.secondary && Down(b.secondary)) state[code] = 0x80;
+    }
+
+    // Quick items: 1..4 = Toggle Item + Up/Right/Down/Left.
+    if (g_cfg.quickItems) {
+        static const int dirSlot[4] = {4, 7, 5, 6};
+        const uint8_t toggle = bindings::GameCode(18);
+        for (int i = 0; i < 4; ++i) {
+            if (!Down(g_cfg.quickItemKeys[i])) continue;
+            const uint8_t dir = bindings::GameCode(dirSlot[i]);
+            if (toggle && dir) {
+                state[toggle] = 0x80;
+                state[dir] = 0x80;
+            }
+        }
+    }
+
+    // Walk toggle / hold.
+    static bool walkPrev = false;
+    const bool walkNow = Down(g_cfg.walkKey);
+    if (g_cfg.walkMode == 0 && walkNow && !walkPrev) g_walkToggled = !g_walkToggled;
+    walkPrev = walkNow;
+}
+
+void* __cdecl Pad_GetState_Hook(int player) {
+    void* p = Pad_GetState_Orig(player);
+    g_mon.padPresent = p != nullptr;
+    return g_blocked ? nullptr : p;
+}
+
+inline float& F(void* c, int off) { return *reinterpret_cast<float*>(static_cast<char*>(c) + off); }
+inline uint32_t& U(void* c, int off) { return *reinterpret_cast<uint32_t*>(static_cast<char*>(c) + off); }
+float Clamp1(float v) { return v < -1.f ? -1.f : (v > 1.f ? 1.f : v); }
+
+void __fastcall PCController_Update_Hook(void* self, void* /*edx*/) {
+    Update_Orig(self);
+    if (g_blocked) {
+        g_mouseDx = g_mouseDy = 0;
+        return;
+    }
+    // Left stick at +0x5C/+0x60 (copied to +0x70/+0x74), right stick +0x64/+0x68 (+0x78/+0x7C).
+    if (Walking()) {
+        const float lx = F(self, 0x5C), ly = F(self, 0x60);
+        const float mag = std::sqrt(lx * lx + ly * ly);
+        const float target = g_cfg.walkSpeed;
+        if (mag > target && mag > 0.0001f) {
+            const float k = target / mag;
+            F(self, 0x5C) = lx * k;
+            F(self, 0x60) = ly * k;
+            F(self, 0x70) = lx * k;
+            F(self, 0x74) = ly * k;
+        }
+    }
+    if (g_cfg.mouseCamera) {
+        const LONG dx = InterlockedExchange(&g_mouseDx, 0);
+        const LONG dy = InterlockedExchange(&g_mouseDy, 0);
+        const float k = 0.02f * g_cfg.mouseSens;
+        const float rx = Clamp1(F(self, 0x64) + static_cast<float>(dx) * k);
+        const float ry = Clamp1(F(self, 0x68) + static_cast<float>(g_cfg.mouseInvertY ? dy : -dy) * k);
+        F(self, 0x64) = rx;
+        F(self, 0x68) = ry;
+        F(self, 0x78) = rx;
+        F(self, 0x7C) = ry;
+    }
+    g_mon.buttons = U(self, 0x6C);
+    g_mon.lx = F(self, 0x70);
+    g_mon.ly = F(self, 0x74);
+    g_mon.rx = F(self, 0x78);
+    g_mon.ry = F(self, 0x7C);
+    g_mon.walking = Walking();
+}
+
+}  // namespace
+
+bool RawDown(uint8_t code) { return Down(code); }
+
+uint8_t CapturePress() {
+    static bool prev[256];
+    int n;
+    const keys::KeyInfo* all = keys::All(&n);
+    uint8_t found = 0;
+    for (int i = 0; i < n; ++i) {
+        const int vk = all[i].vk;
+        if (!vk) continue;
+        const bool down = (GetAsyncKeyState(vk) & 0x8000) != 0;
+        if (down && !prev[all[i].dik] && !found) found = all[i].dik;
+        prev[all[i].dik] = down;
+    }
+    return found;
+}
+
+void SetBlocked(bool b) { g_blocked = b; }
+void PulsePause() { g_pausePulse = true; }
+
+void AddMouseDelta(int dx, int dy) {
+    if (!g_cfg.mouseCamera || g_blocked) return;
+    InterlockedExchangeAdd(&g_mouseDx, dx);
+    InterlockedExchangeAdd(&g_mouseDy, dy);
+}
+
+const Monitor& GetMonitor() { return g_mon; }
+
+bool Walking() {
+    if (g_cfg.walkMode == 1) return Down(g_cfg.walkKey);
+    return g_walkToggled;
+}
+
+void Install() {
+    int n = 0;
+    n += patch::RedirectCall(addr::site_Update_PollKeyboard, reinterpret_cast<void*>(&Keyboard_Poll_Hook));
+    n += patch::RedirectCall(addr::site_Update_GetPad, reinterpret_cast<void*>(&Pad_GetState_Hook));
+    n += patch::RedirectCall(addr::site_ControllerUpdate_A, reinterpret_cast<void*>(&PCController_Update_Hook));
+    n += patch::RedirectCall(addr::site_ControllerUpdate_B, reinterpret_cast<void*>(&PCController_Update_Hook));
+    LOG("input: %d/4 hooks installed", n);
+}
+
+}  // namespace input

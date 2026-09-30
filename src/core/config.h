@@ -1,21 +1,56 @@
 #pragma once
+#include <cstdint>
 
+// Everything ptlefix reads from / writes to ptlefix.ini. The in-game menu edits this
+// struct directly and calls SaveConfig().
 struct FixConfig {
     // [Display]
-    int width = 0;          // 0 = desktop resolution
+    int width = 0;            // 0 = desktop resolution
     int height = 0;
-    int windowMode = 0;     // 0 fullscreen, 1 borderless window
-    int refreshRate = 60;   // fullscreen refresh; 0 = driver default
+    int windowMode = 0;       // 0 fullscreen, 1 borderless window
+    int refreshRate = 60;     // fullscreen refresh; 0 = driver default
+    bool widescreen = true;   // Hor+ aspect correction
+    float fovExtra = 0.0f;    // degrees added to the vertical FOV (live)
+    bool showFps = false;
+
     // [Graphics]
-    int msaa = 4;           // -1 = game's own "fsaa" setting, 0 off, 2/4/8
-    int anisotropy = 16;    // 0/1 off, else max anisotropy
-    // [Widescreen]
-    bool widescreen = true; // Hor+ aspect correction for the 3D view
+    int msaa = 4;             // -1 = launcher's FSAA (2x), 0 off, 2/4/8
+    int anisotropy = 16;      // 0/1 off
+
+    // [Game] launcher options, -1 = keep whatever the launcher/registry says
+    int shadows = -1;         // "Detailed shadows"
+    int hiResWater = -1;      // "Enable hi-res water" (breaks eel / raft-bowling current effects)
+    int fog = -1;             // hidden in the launcher
+    int particles = -1;       // hidden
+    int hqModels = -1;        // hidden "High quality models"
+    int distClip = -1;        // hidden "Enable distance clipping"
+    int distance = -1;        // hidden slider 1..100 (far plane = dist*5+95)
+
+    // [Controls]
+    bool overrideBindings = true;  // use the [Keyboard] section instead of the launcher's keys
+    uint8_t menuKey = 0x3B;        // F1
+    uint8_t walkKey = 0x3A;        // CapsLock
+    int walkMode = 0;              // 0 toggle, 1 hold
+    float walkSpeed = 0.45f;       // stick magnitude while walking
+    bool quickItems = true;
+    uint8_t quickItemKeys[4] = {0x02, 0x03, 0x04, 0x05};  // 1 2 3 4
+    bool mouseCamera = false;      // experimental
+    float mouseSens = 1.0f;
+    bool mouseInvertY = false;
+
     // [System]
-    bool desktopFriendly = true;  // no Kbhook, no global hotkeys, don't disable the taskbar
+    bool desktopFriendly = true;
+    bool backgroundAudio = false;
+    bool altF4Quits = true;
+    bool pauseOnFocusLoss = true;
     bool log = true;
 };
 
 extern FixConfig g_cfg;
+// True once ptlefix has verified it is inside the supported game exe and patched it.
+// False in the overlay test host: nothing may touch game addresses then.
+extern bool g_gameAttached;
 
 void LoadConfig(const char* iniPath);
+bool SaveConfig();
+const char* ConfigPath();

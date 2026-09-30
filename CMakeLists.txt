@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(ptlefix VERSION 0.1.0 LANGUAGES CXX)
+project(ptlefix VERSION 0.2.0 LANGUAGES CXX)
 
 # The game is a 32-bit process: build Win32/x86 only.
 if(NOT CMAKE_SIZEOF_VOID_P EQUAL 4)
@@ -22,7 +22,19 @@ add_library(ptlefix SHARED
   src/qol/desktop.cpp
   src/qol/graphics.cpp
   src/qol/widescreen.cpp
+  src/qol/audio.cpp
+  src/input/keys.cpp
+  src/input/bindings.cpp
+  src/input/input.cpp
+  src/ui/overlay.cpp
+  third_party/imgui/imgui.cpp
+  third_party/imgui/imgui_draw.cpp
+  third_party/imgui/imgui_tables.cpp
+  third_party/imgui/imgui_widgets.cpp
+  third_party/imgui/backends/imgui_impl_dx9.cpp
+  third_party/imgui/backends/imgui_impl_win32.cpp
 )
+target_include_directories(ptlefix PRIVATE third_party/imgui)
 set_target_properties(ptlefix PROPERTIES OUTPUT_NAME dinput8 PREFIX "")
 target_compile_definitions(ptlefix PRIVATE
   PTLEFIX_VERSION="${PROJECT_VERSION}" WIN32_LEAN_AND_MEAN NOMINMAX _CRT_SECURE_NO_WARNINGS)
@@ -34,9 +46,13 @@ if(MSVC)
   target_link_options(ptlefix PRIVATE /SAFESEH:NO)
 else()
   target_compile_options(ptlefix PRIVATE -Wall -Wextra -Wno-cast-function-type -O2)
-  target_link_options(ptlefix PRIVATE -static -static-libgcc -static-libstdc++ -Wl,--enable-stdcall-fixup -Wl,--kill-at)
+  set_source_files_properties(${CMAKE_SOURCE_DIR}/third_party/imgui/imgui.cpp ${CMAKE_SOURCE_DIR}/third_party/imgui/imgui_draw.cpp
+    ${CMAKE_SOURCE_DIR}/third_party/imgui/imgui_tables.cpp ${CMAKE_SOURCE_DIR}/third_party/imgui/imgui_widgets.cpp
+    ${CMAKE_SOURCE_DIR}/third_party/imgui/backends/imgui_impl_dx9.cpp ${CMAKE_SOURCE_DIR}/third_party/imgui/backends/imgui_impl_win32.cpp
+    PROPERTIES COMPILE_OPTIONS "-w")
+  target_link_options(ptlefix PRIVATE -static -static-libgcc -static-libstdc++ -Wl,--enable-stdcall-fixup -Wl,--kill-at -s)
 endif()
-target_link_libraries(ptlefix PRIVATE user32)
+target_link_libraries(ptlefix PRIVATE user32 gdi32 dwmapi)
 
 install(TARGETS ptlefix RUNTIME DESTINATION .)
 install(FILES dist/ptlefix.ini DESTINATION .)

@@ -38,3 +38,36 @@ void __fastcall EGameCamera_InitDefaults(EGameCamera* self, void* /*edx*/) {
     EGameCamera_ApplyPerspective(self, true);
 }
 PTLE_REIMPL(addr::EGameCamera_InitDefaults, EGameCamera_InitDefaults, "55 8B EC 51 89 4D FC 8B 45 FC C7 80 60 5D 00 00");
+
+// 0x647280  EGameCamera::ApplyPerspective(bool updateChildren)   thiscall, ret 4
+// Pushes fov/aspect/near/far into the embedded ECamera (+0x10) through its vslot 9
+// (ECamera::SetPerspective -> D3DXMatrixPerspectiveFovRH), then copies nearZ into every
+// attached object (+0x120) and refreshes it. 21 callers (gameplay + cutscene cameras), so
+// the FOV offset from the menu applies live.
+namespace {
+using SetPerspective_t = void(__thiscall*)(void*, float, float, float, float);
+using Refresh_t = void(__thiscall*)(void*);
+const auto EObj_RefreshNearPlane = reinterpret_cast<Refresh_t>(0x677870);
+struct CameraChildNode {
+    void* object;  // +0
+    void* unk4;    // +4
+    CameraChildNode* next;  // +8
+};
+}  // namespace
+
+void __fastcall EGameCamera_ApplyPerspectiveImpl(EGameCamera* self, void* /*edx*/, bool updateChildren) {
+    void* cam = reinterpret_cast<char*>(self) + 0x10;
+    auto setPerspective = reinterpret_cast<SetPerspective_t>((*reinterpret_cast<void***>(cam))[9]);
+    setPerspective(cam, self->fovDeg + self->fovOffset + ws::FovExtra(), self->aspect + self->aspectOffset,
+                   self->nearZ, self->farZ);
+    if (!updateChildren) return;
+    auto* node = *reinterpret_cast<CameraChildNode**>(reinterpret_cast<char*>(self) + 0x5CD0);
+    while (node) {
+        CameraChildNode* next = node->next;
+        *reinterpret_cast<float*>(static_cast<char*>(node->object) + 0x120) = self->nearZ;
+        EObj_RefreshNearPlane(node->object);
+        node = next;
+    }
+}
+PTLE_REIMPL(addr::EGameCamera_ApplyPerspective, EGameCamera_ApplyPerspectiveImpl,
+            "55 8B EC 83 EC 14 89 4D EC 8B 45 EC 8B 88 64 5D 00 00");

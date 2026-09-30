@@ -52,6 +52,7 @@ void PatchConstAspect(uintptr_t constAddr, uint32_t expectBits, float value, con
 }  // namespace
 
 float DisplayAspect() { return g_displayAspect; }
+float FovExtra() { return g_cfg.fovExtra; }
 float CameraAspect() { return g_cfg.widescreen ? g_displayAspect : 4.0f / 3.0f; }
 
 void SetResolution(unsigned width, unsigned height) {
