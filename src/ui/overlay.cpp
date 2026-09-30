@@ -46,6 +46,14 @@ bool g_releaseWait = false;  // keep input blocked until keys/mouse are released
 bool g_menuKeyPrev = false;
 float g_scale = 1.0f;
 
+// WndProc runs on the game's main thread, Present on its render thread (e_thread.cpp), so
+// ImGui's input queue is touched from two threads. One lock around both.
+CRITICAL_SECTION g_lock;
+struct Lock {
+    Lock() { EnterCriticalSection(&g_lock); }
+    ~Lock() { LeaveCriticalSection(&g_lock); }
+};
+
 // Capture state for rebinding: target byte to write, nullptr when idle.
 uint8_t* g_captureTarget = nullptr;
 const char* g_captureLabel = "";
@@ -53,7 +61,77 @@ int g_captureWait = 0;  // frames to ignore after starting (the click that start
 volatile uint8_t g_capturedMsg = 0;  // key/button seen by WndProc while capturing (catches short taps)
 
 void Quit();
-int g_forceTab = -1;  // test host: select this tab on first frame
+int g_forceTab = -1;
+
+// ---------------------------------------------------------------- debug
+volatile LONG g_dbgMouseMoves = 0, g_dbgClicks = 0, g_dbgMsgs = 0;
+DWORD g_dbgWndThread = 0;
+int g_frame = 0, g_dumps = 0;
+
+void WriteBmp(const char* path, const void* bits, int pitch, UINT w, UINT h) {
+    FILE* f = fopen(path, "wb");
+    if (!f) return;
+    BITMAPFILEHEADER fh = {};
+    BITMAPINFOHEADER ih = {};
+    ih.biSize = sizeof(ih);
+    ih.biWidth = static_cast<LONG>(w);
+    ih.biHeight = -static_cast<LONG>(h);
+    ih.biPlanes = 1;
+    ih.biBitCount = 32;
+    fh.bfType = 0x4D42;
+    fh.bfOffBits = sizeof(fh) + sizeof(ih);
+    fh.bfSize = fh.bfOffBits + w * h * 4;
+    fwrite(&fh, sizeof(fh), 1, f);
+    fwrite(&ih, sizeof(ih), 1, f);
+    for (UINT y = 0; y < h; ++y) fwrite(static_cast<const char*>(bits) + y * pitch, 4, w, f);
+    fclose(f);
+}
+
+// Resolve the (possibly multisampled) back buffer into system memory and save it.
+void DumpFrame(IDirect3DDevice9* dev) {
+    IDirect3DSurface9 *bb = nullptr, *rt = nullptr, *sys = nullptr;
+    if (FAILED(dev->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &bb))) return;
+    D3DSURFACE_DESC d;
+    bb->GetDesc(&d);
+    if (SUCCEEDED(dev->CreateRenderTarget(d.Width, d.Height, d.Format, D3DMULTISAMPLE_NONE, 0, FALSE, &rt, nullptr)) &&
+        SUCCEEDED(dev->StretchRect(bb, nullptr, rt, nullptr, D3DTEXF_NONE)) &&
+        SUCCEEDED(dev->CreateOffscreenPlainSurface(d.Width, d.Height, d.Format, D3DPOOL_SYSTEMMEM, &sys, nullptr)) &&
+        SUCCEEDED(dev->GetRenderTargetData(rt, sys))) {
+        D3DLOCKED_RECT lr;
+        if (SUCCEEDED(sys->LockRect(&lr, nullptr, D3DLOCK_READONLY))) {
+            char path[MAX_PATH];
+            snprintf(path, sizeof(path), "%sptlefix_frame_%05d.bmp", ConfigPath() , g_frame);
+            // ConfigPath() is the ini path; put the dump next to it
+            char* slash = strrchr(path, '\\');
+            char name[64];
+            snprintf(name, sizeof(name), "ptlefix_frame_%05d.bmp", g_frame);
+            if (slash) strcpy(slash + 1, name);
+            WriteBmp(path, lr.pBits, lr.Pitch, d.Width, d.Height);
+            sys->UnlockRect();
+            LOG("debug: dumped frame %d", g_frame);
+        }
+    }
+    if (sys) sys->Release();
+    if (rt) rt->Release();
+    bb->Release();
+}
+
+void DebugInputTick() {
+    static DWORD last = 0;
+    const DWORD now = GetTickCount();
+    if (now - last < 1000) return;
+    last = now;
+    const ImGuiIO& io = ImGui::GetIO();
+    POINT cp;
+    GetCursorPos(&cp);
+    LOG("debug: wndproc msgs %ld moves %ld clicks %ld | io.MousePos %.0f,%.0f down %d wantMouse %d | cursor %ld,%ld | "
+        "threads present %lu wndproc %lu | fg %p ours %p",
+        InterlockedExchange(&g_dbgMsgs, 0), InterlockedExchange(&g_dbgMouseMoves, 0), InterlockedExchange(&g_dbgClicks, 0),
+        io.MousePos.x, io.MousePos.y, io.MouseDown[0], io.WantCaptureMouse, cp.x, cp.y,
+        static_cast<unsigned long>(GetCurrentThreadId()), static_cast<unsigned long>(g_dbgWndThread),
+        static_cast<void*>(GetForegroundWindow()), static_cast<void*>(g_hwnd));
+}
+  // test host: select this tab on first frame
 
 const GameSettings& Settings() {
     static GameSettings dummy{1, 1, 0, 0, 1, 1, 0, 0, 1920, 1080, 0, 0};
@@ -504,17 +582,23 @@ void InitImGui() {
 
 HRESULT STDMETHODCALLTYPE Present_Hook(IDirect3DDevice9* dev, const RECT* src, const RECT* dst, HWND wnd, const RGNDATA* dirty) {
     if (dev == g_dev && g_hwnd) {
-        if (!g_imguiReady) InitImGui();
+        if (!g_imguiReady) {
+            InitImGui();
+            if (g_cfg.debugOpenMenu) g_open = true;
+        }
         UpdateToggle();
         if ((g_open || g_cfg.showFps) && dev->TestCooperativeLevel() == D3D_OK) {
             if (g_open) UpdateCapture();
-            ImGui_ImplDX9_NewFrame();
-            ImGui_ImplWin32_NewFrame();
-            ImGui::NewFrame();
-            if (g_open) DrawMenu();
-            if (g_cfg.showFps) DrawFps();
-            ImGui::EndFrame();
-            ImGui::Render();
+            {
+                Lock lock;
+                ImGui_ImplDX9_NewFrame();
+                ImGui_ImplWin32_NewFrame();
+                ImGui::NewFrame();
+                if (g_open) DrawMenu();
+                if (g_cfg.showFps) DrawFps();
+                ImGui::EndFrame();
+                ImGui::Render();
+            }
             IDirect3DSurface9* oldRt = nullptr;
             IDirect3DSurface9* bb = nullptr;
             dev->GetRenderTarget(0, &oldRt);
@@ -527,6 +611,13 @@ HRESULT STDMETHODCALLTYPE Present_Hook(IDirect3DDevice9* dev, const RECT* src, c
             if (oldRt && bb && bb != oldRt) dev->SetRenderTarget(0, oldRt);
             if (bb) bb->Release();
             if (oldRt) oldRt->Release();
+            if (g_cfg.debugInputLog) DebugInputTick();
+        }
+        ++g_frame;
+        if (g_cfg.debugDumpEvery > 0 && g_frame > g_cfg.debugDumpStart && g_dumps < g_cfg.debugDumpMax &&
+            g_frame % g_cfg.debugDumpEvery == 0) {
+            DumpFrame(dev);
+            ++g_dumps;
         }
     }
     return g_origPresent(dev, src, dst, wnd, dirty);
@@ -543,6 +634,12 @@ void Quit() {
 }
 
 LRESULT CALLBACK WndProc_Hook(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    if (g_cfg.debugInputLog) {
+        g_dbgWndThread = GetCurrentThreadId();
+        InterlockedIncrement(&g_dbgMsgs);
+        if (msg == WM_MOUSEMOVE) InterlockedIncrement(&g_dbgMouseMoves);
+        if (msg == WM_LBUTTONDOWN) InterlockedIncrement(&g_dbgClicks);
+    }
     switch (msg) {
         case WM_INPUT: {
             RAWINPUT ri;
@@ -580,7 +677,10 @@ LRESULT CALLBACK WndProc_Hook(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         if (c && !g_capturedMsg) g_capturedMsg = c;
     }
     if (g_open && g_imguiReady) {
-        ImGui_ImplWin32_WndProcHandler(hwnd, msg, wp, lp);
+        {
+            Lock lock;
+            ImGui_ImplWin32_WndProcHandler(hwnd, msg, wp, lp);
+        }
         switch (msg) {
             case WM_MOUSEMOVE: case WM_LBUTTONDOWN: case WM_LBUTTONUP: case WM_LBUTTONDBLCLK:
             case WM_RBUTTONDOWN: case WM_RBUTTONUP: case WM_RBUTTONDBLCLK: case WM_MBUTTONDOWN: case WM_MBUTTONUP:
@@ -603,6 +703,11 @@ void OnDeviceCreated(IDirect3DDevice9* dev, HWND__* hwnd) {
     g_dev = dev;
     if (!g_origPresent)
         g_origPresent = reinterpret_cast<Present_t>(patch::VtableSwap(dev, 17, reinterpret_cast<void*>(&Present_Hook)));
+    static bool lockInit = false;
+    if (!lockInit) {
+        InitializeCriticalSection(&g_lock);
+        lockInit = true;
+    }
     if (hwnd && hwnd != g_hwnd) {
         g_hwnd = hwnd;
         g_origWndProc = reinterpret_cast<WNDPROC>(SetWindowLongPtrA(hwnd, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(&WndProc_Hook)));

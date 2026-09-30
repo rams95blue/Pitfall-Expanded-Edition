@@ -44,6 +44,13 @@ struct FixConfig {
     bool altF4Quits = true;
     bool pauseOnFocusLoss = true;
     bool log = true;
+
+    // [Debug] (read-only, not written by the menu)
+    bool debugOpenMenu = false;   // open the menu on the first frame
+    int debugDumpEvery = 0;       // dump every Nth presented frame to ptlefix_frame_NNNN.bmp
+    int debugDumpMax = 0;         // stop after this many dumps
+    int debugDumpStart = 0;       // skip this many frames first
+    bool debugInputLog = false;   // log mouse message counts + ImGui io state once per second
 };
 
 extern FixConfig g_cfg;

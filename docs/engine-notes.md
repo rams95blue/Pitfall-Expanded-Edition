@@ -108,3 +108,18 @@ gets the same device via `BinkOpenDirectSound`.
 - Autosplitter anchors (LiveSplit ASL for this exe): zone hash `0x917088`, isLoading `0x923735`,
   item flags `0x8EEBA4.. stride 0x1C`, player `[0x9170A0]` (+0x638 health). (The ASL lists them
   module-relative, e.g. `0x517088`.)
+
+## Threads and the message pump
+
+- Main thread (`GameLoop` 0x68EBC0, called from WinMain 0x60E015) owns the window. After start-up it
+  sets `g_pumpOff` (0x923AB8) and loops `Sleep(50)`; it only calls PeekMessage/DispatchMessage when
+  `!g_pumpOff || g_hKbHook` (0x917690), i.e. **only when Kbhook.dll is loaded** (its WH_KEYBOARD_LL
+  hook requires a pumping thread). With the hook it also calls SetFocus/SetForegroundWindow every
+  iteration (focus stealing). `g_pumpOff` is cleared by the quit paths (EPauseMain 0x52A75D, WndProc
+  0x60D19C). Dispatch skips WM_SYSCOMMAND (except SC_CLOSE), WM_SETFOCUS, WM_ACTIVATEAPP and menu
+  messages. Without Kbhook the window therefore receives no posted input at all; keyboard and pads
+  come through DirectInput / XInput polling. ptlefix NOPs the gate (0x68EC4B) and shortens the
+  sleep to 10 ms (0x68F229).
+- Render thread (created through `e_thread.cpp` 0x6FD550, entry 0x699CE4) calls
+  `IDirect3DDevice9::Present` (0x69A01B), so overlay code in Present runs on a different thread
+  than the WndProc.

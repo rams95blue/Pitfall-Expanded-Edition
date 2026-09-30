@@ -90,6 +90,12 @@ void LoadConfig(const char* ini) {
     c.pauseOnFocusLoss = GetBool("System", "PauseOnFocusLoss", c.pauseOnFocusLoss);
     c.log = GetBool("System", "Log", c.log);
 
+    c.debugOpenMenu = GetBool("Debug", "OpenMenu", c.debugOpenMenu);
+    c.debugDumpEvery = GetInt("Debug", "DumpEvery", c.debugDumpEvery);
+    c.debugDumpMax = GetInt("Debug", "DumpMax", c.debugDumpMax);
+    c.debugDumpStart = GetInt("Debug", "DumpStart", c.debugDumpStart);
+    c.debugInputLog = GetBool("Debug", "InputLog", c.debugInputLog);
+
     bindings::Load(g_path);
 }
 

@@ -3,7 +3,12 @@
 //   - EnableWindow(Shell_TrayWnd, FALSE) (disables the taskbar!)            -> no-op
 //   - Kbhook.dll low-level keyboard hook -> see game/system.cpp (reimplemented)
 //   - SetWindowPos(HWND_TOPMOST) -> HWND_TOP when running in a borderless window
+//   - main-thread message pump: the game only pumped window messages while Kbhook.dll was
+//     loaded (a WH_KEYBOARD_LL hook needs its thread to pump). Without it the window never
+//     received mouse/raw input messages, so the ptlefix menu and mouse camera were dead.
 #include <windows.h>
+
+#include <cstdint>
 
 #include "../core/config.h"
 #include "../core/log.h"
@@ -28,6 +33,17 @@ BOOL WINAPI SetWindowPos_NoTopmost(HWND hwnd, HWND after, int x, int y, int cx, 
 }  // namespace
 
 void Install() {
+    // GameLoop 0x68EBC0: `if (!g_pumpOff || g_hKbHook) PeekMessage/Dispatch...` -> always pump
+    if (patch::MatchesHex(addr::site_MainLoop_PumpGate, "0F 84 89 00 00 00")) {
+        const uint8_t nop6[6] = {0x66, 0x0F, 0x1F, 0x44, 0x00, 0x00};
+        patch::Write(addr::site_MainLoop_PumpGate, nop6, sizeof(nop6));
+        // and pump at ~100 Hz instead of every 50 ms (the loop only sleeps otherwise)
+        if (patch::MatchesHex(addr::site_MainLoop_Sleep50, "6A 32")) patch::WriteValue<uint8_t>(addr::site_MainLoop_Sleep50 + 1, 10);
+        LOG("desktop: main thread always pumps window messages");
+    } else {
+        LOG("desktop: main-loop pump gate not found, mouse input may not reach the window");
+    }
+
     if (g_cfg.windowMode == 1 &&
         patch::RedirectIndirectCall(addr::site_GameMain_TopmostPos, addr::iat_SetWindowPos,
                                     reinterpret_cast<void*>(&SetWindowPos_NoTopmost)))

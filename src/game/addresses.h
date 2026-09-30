@@ -73,6 +73,8 @@ constexpr uintptr_t TweakFile_Load              = 0x4CB530;  // reads d:\tweak.t
 
 // ---------------------------------------------------------------- patch sites
 constexpr uintptr_t site_GameMain_SettingsLoad  = 0x60D4B9;  // call Settings_Load (before window creation)
+constexpr uintptr_t site_MainLoop_PumpGate     = 0x68EC4B;  // je skip-pump when Kbhook.dll absent (0F 84 rel32)
+constexpr uintptr_t site_MainLoop_Sleep50      = 0x68F229;  // push 0x32 ; call Sleep  (main thread idle)
 constexpr uintptr_t site_InputInit_SettingsLoad = 0x6E9F7E;  // call Settings_Load again (zeroes + reloads!)
 constexpr uintptr_t site_GameMain_TopmostPos    = 0x60D68F;  // call [SetWindowPos] (HWND_TOPMOST)
 constexpr uintptr_t site_GameMain_DisableTray   = 0x60DFD4;  // call [EnableWindow](Shell_TrayWnd, FALSE)
