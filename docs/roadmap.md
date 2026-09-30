@@ -25,8 +25,8 @@
 3. **`d:\tweak.txt`.** Redirect it to the game folder to expose camera distance/pitch/FOV tuning.
 4. **Frame pacing / high refresh.** Profile the main loop, then decide between a limiter and a
    decoupled render rate.
-5. **Symbols from prototypes.** Hidden Palace has a Jun 2003 PS2 and a Nov 2003 Xbox prototype.
-   Check their ELF/XBE for symbols and match the shared `E*` engine code to the PC exe.
+5. **More names from prototypes.** Done for the Xbox debug build (see xbox-prototype.md); next:
+   `default_test.xbe`, the PS2 Jun 2003 prototype ELF.
 6. **Data formats.** `.arc`/`index.ind`: PitfallARCTool (UltiNaruto). `.geb`: unknown, TBD.
 7. **Matching decomp (long-term).** The game code is unoptimised MSVC 7.1 (VS.NET 2003), a good
    candidate for byte-matching with reccmp-style tooling.

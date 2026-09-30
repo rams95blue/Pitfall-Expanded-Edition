@@ -40,8 +40,10 @@ python tools/verify_sites.py     # every address/signature the DLL uses vs the b
 ```
 
 - **Ghidra:** import `PITFALL_unpacked.exe` (x86:LE:32 Visual Studio), analyze, then run
-  `ImportSymbolsScript.py` on `symbols/ptle_pc_ghidra.txt`.
-- **radare2 + r2ghidra:** `r2 -i symbols/ptle_pc.r2 work/PITFALL_unpacked.exe`, then `pdg @ Settings_Load`.
+  `tools/ghidra/ImportPtleSymbols.py` on `symbols/ptle_pc_full.csv`: about 2,600 names, 196 class
+  vtables and original source files for 3,100 functions, recovered from the Xbox debug prototype
+  (see `docs/xbox-prototype.md`).
+- **radare2 + r2ghidra:** `r2 -i symbols/ptle_pc_full.r2 work/PITFALL_unpacked.exe`, then `pdg @ Settings_Load`.
 - `tools/re/xref.py` finds strings, imm32 xrefs and rel32 callers without full analysis.
 
 ### Adding a reimplemented function
@@ -76,7 +78,9 @@ tools/overlay_host/  renders the menu without the game (UI work / screenshots)
 tools/unpack/ PECompact emulator-unpacker + PE rebuilder
 tools/re/     xref / decompile helpers
 symbols/      generated symbol maps (CSV, Ghidra, r2)
-docs/         binary.md, engine-notes.md, roadmap.md
+tools/xbox/   XBE parser + Xbox-debug -> PC function matcher and namer
+tools/ghidra/ Ghidra import script
+docs/         binary.md, engine-notes.md, xbox-prototype.md, roadmap.md
 ```
 
 The game's files are not included and never should be. `orig/` and `work/` are git-ignored.
