@@ -56,3 +56,21 @@ so the rebuilt exe has the *original* 168 imports, not a synthesised table.
 | `.rdata` | `0x869000-0x8E4000` | import directory/name strings end at `~0x8E3xxx` |
 | `.data` | `0x8E4000-0x95B000` | lowest page written by code; `__security_cookie` at `0x90BC48` |
 | `.rsrc` | `0x95B000-0x969000` | unchanged (tail holds the PECompact stub) |
+
+## Retail CD build vs the packed exe
+
+The retail discs (Aspyr, InstallShield Express MSI `Win\PITFALL The Lost Expedition.msi` +
+`Win\Data1.cab` on CD 1) install an **unpacked** exe (5,349,376 bytes, SizeOfImage 0x55B000,
+same OEP 0x824B53, same .text/.rdata/.data VAs). The PECompact-packed exe ptlefix targets
+(SizeOfImage 0x569000) differs from it only in GameMain's CD check (0x60D6F6-0x60DF70, plus
+0x60DF92, 0x60E052, 0x60E937, 0x6A7A7E, 0x6A7AAA) and in the media paths:
+
+| retail (CD 2, volume label `PTLE CD2`) | packed exe |
+|---|---|
+| `%c:/Data/Dee/%08x.dee` (music, Bink audio) | `./Data/Dee/%08x.dee` |
+| `%c:/Data/Smo/001b.smo` ... `004.smo` (Aspyr/Activision intros, cutscenes) | `./Data/Smo/...` |
+
+The installer never copies `Data\Dee` (159 MB) or `Data\Smo` (44 MB); they stay on CD 2. With the
+packed exe they have to be copied into `Game\data\` or the game runs without music and movies.
+`movies.arc` is 0 bytes in the retail install too. CD 1's root `setup.exe` (+ `setup.W02-W04` on
+CD 2) is a Russian-language Wise wrapper from the disc publisher, not the Aspyr installer.
