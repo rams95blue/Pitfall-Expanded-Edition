@@ -1,0 +1,78 @@
+# Harry's skeleton (76 nodes), from the anim.req dump in Heart of the Jungle
+# index parent name
+  0  -1 Bip01
+  1   0 Bip01 Footsteps
+  2   0 Bip01 Pelvis
+  3   2 Bip01 Spine
+  4   3 Bip01 L Thigh
+  5   4 Bip01 L Calf
+  6   5 Bip01 L Foot
+  7   6 Bip01 L Toe0
+  8   7 Dummy04
+  9   3 Bip01 R Thigh
+ 10   9 Bip01 R Calf
+ 11  10 Bip01 R Foot
+ 12  11 Bip01 R Toe0
+ 13  12 Dummy03
+ 14   3 Bip01 Spine1
+ 15  14 Bip01 Spine2
+ 16  15 BackPackBone
+ 17  16 BackPFlapBone_1
+ 18  17 BackPFlapBone_2
+ 19  15 Bip01 Spine3
+ 20  19 Bip01 Neck
+ 21  20 Bip01 L Clavicle
+ 22  21 Bip01 L UpperArm
+ 23  22 Bip01 L Forearm
+ 24  23 Bip01 L Hand
+ 25  24 Bip01 L Finger0
+ 26  25 Bip01 L Finger01
+ 27  26 Dummy02
+ 28  24 Bip01 L Finger1
+ 29  28 Bip01 L Finger11
+ 30  29 Dummy07
+ 31  24 Bip01 L Finger2
+ 32  31 Bip01 L Finger21
+ 33  32 Dummy09
+ 34  24 Bip01 L Finger3
+ 35  34 Bip01 L Finger31
+ 36  35 Dummy11
+ 37  20 Bip01 Neck1
+ 38  37 Bip01 Head
+ 39  38 Dummy05
+ 40  38 EyeLidBone
+ 41  38 F_HairBone
+ 42  38 HatBone
+ 43  38 JawBone
+ 44  43 BottomLipBone
+ 45  38 L_EyeBall
+ 46  38 L_EyeBrowBone
+ 47  38 L_HairBone
+ 48  38 L_LipBone
+ 49  38 R_EyeBall
+ 50  38 R_EyeBrowBone
+ 51  38 R_HairBone
+ 52  38 R_LipBone
+ 53  52 R_LipBone_end
+ 54  38 UpperLipBone
+ 55  20 Bip01 R Clavicle
+ 56  55 Bip01 R UpperArm
+ 57  56 Bip01 R Forearm
+ 58  57 Bip01 R Hand
+ 59  58 Bip01 R Finger0
+ 60  59 Bip01 R Finger01
+ 61  60 Dummy01
+ 62  58 Bip01 R Finger1
+ 63  62 Bip01 R Finger11
+ 64  63 Dummy06
+ 65  58 Bip01 R Finger2
+ 66  65 Bip01 R Finger21
+ 67  66 Dummy08
+ 68  58 Bip01 R Finger3
+ 69  68 Bip01 R Finger31
+ 70  69 Dummy10
+ 71  58 R_HandHold
+ 72   2 L_LegHold
+ 73   2 SlingBone_1
+ 74  73 SlingBone_2
+ 75  74 SlingBone_3
