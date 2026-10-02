@@ -32,7 +32,20 @@ BOOL WINAPI SetWindowPos_NoTopmost(HWND hwnd, HWND after, int x, int y, int cx, 
 
 }  // namespace
 
+// Startup logo movies (Aspyr, Activision, NVIDIA, Edge of Reality) are Data\Smo\001b, 001,
+// 001c and 002.smo; 003 is the title-screen loop and 004 the attract intro. The game skips a
+// movie whose file is missing, so pointing those four names at a file that does not exist
+// skips them.
+void SkipIntroMovies() {
+    static const uintptr_t paths[] = {addr::str_Movie001b, addr::str_Movie001, addr::str_Movie001c, addr::str_Movie002};
+    int n = 0;
+    for (uintptr_t p : paths)
+        if (patch::MatchesHex(p, "2E 2F 44 61 74 61 2F 53 6D 6F 2F 30")) n += patch::WriteValue<uint8_t>(p + 11, '_');
+    LOG("desktop: %d/4 startup logo movies skipped", n);
+}
+
 void Install() {
+    if (g_cfg.skipIntros) SkipIntroMovies();
     // GameLoop 0x68EBC0: `if (!g_pumpOff || g_hKbHook) PeekMessage/Dispatch...` -> always pump
     if (patch::MatchesHex(addr::site_MainLoop_PumpGate, "0F 84 89 00 00 00")) {
         const uint8_t nop6[6] = {0x66, 0x0F, 0x1F, 0x44, 0x00, 0x00};

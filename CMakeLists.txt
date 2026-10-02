@@ -23,9 +23,12 @@ add_library(ptlefix SHARED
   src/qol/graphics.cpp
   src/qol/widescreen.cpp
   src/qol/audio.cpp
+  src/qol/mousecam.cpp
+  src/qol/d3dtrace.cpp
   src/input/keys.cpp
   src/input/bindings.cpp
   src/input/input.cpp
+  src/input/xpad.cpp
   src/ui/menu.cpp
   src/ui/overlay.cpp
   third_party/imgui/imgui.cpp
@@ -66,6 +69,7 @@ add_executable(ptlefix_launcher WIN32
   src/core/patch.cpp
   src/input/keys.cpp
   src/input/bindings.cpp
+  src/input/xpad.cpp
   third_party/imgui/imgui.cpp
   third_party/imgui/imgui_draw.cpp
   third_party/imgui/imgui_tables.cpp

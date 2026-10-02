@@ -34,15 +34,23 @@ struct FixConfig {
     float walkSpeed = 0.45f;       // stick magnitude while walking
     bool quickItems = true;
     uint8_t quickItemKeys[4] = {0x02, 0x03, 0x04, 0x05};  // 1 2 3 4
-    bool mouseCamera = false;      // experimental
+    bool mouseCamera = true;       // mouse look on the follow camera (ini: MouseLook)
     float mouseSens = 1.0f;
+    bool mouseInvertX = false;
+    float mouseHold = 3.0f;        // seconds the camera stays put after mouse/stick input
     bool mouseInvertY = false;
+    bool xinput = true;            // native Xbox/XInput controller (hides the DirectInput pad)
+    float padDeadzone = 0.24f;
+    float padCameraSpeed = 1.0f;   // right stick camera turn speed
+    bool padInvertX = false;
+    bool padInvertY = false;
 
     // [System]
     bool desktopFriendly = true;
     bool backgroundAudio = false;
     bool altF4Quits = true;
     bool pauseOnFocusLoss = true;
+    bool skipIntros = true;       // skip the four startup logo movies
     bool log = true;
 
     // [Debug] (read-only, not written by the menu)
@@ -50,7 +58,8 @@ struct FixConfig {
     int debugDumpEvery = 0;       // dump every Nth presented frame to ptlefix_frame_NNNN.bmp
     int debugDumpMax = 0;         // stop after this many dumps
     int debugDumpStart = 0;       // skip this many frames first
-    bool debugInputLog = false;   // log mouse message counts + ImGui io state once per second
+    bool debugInputLog = false;
+    bool debugDumpKey = false;    // F11 dumps the current frame   // log mouse message counts + ImGui io state once per second
 };
 
 extern FixConfig g_cfg;

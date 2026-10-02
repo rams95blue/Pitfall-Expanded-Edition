@@ -7,6 +7,7 @@
 
 #include "../input/bindings.h"
 #include "../input/keys.h"
+#include "../input/xpad.h"
 
 FixConfig g_cfg;
 bool g_gameAttached = false;
@@ -80,14 +81,29 @@ void LoadConfig(const char* ini) {
         snprintf(k, sizeof(k), "QuickItem%d", i + 1);
         c.quickItemKeys[i] = GetKey("Controls", k, c.quickItemKeys[i]);
     }
-    c.mouseCamera = GetBool("Controls", "MouseCamera", c.mouseCamera);
+    c.mouseCamera = GetBool("Controls", "MouseLook", c.mouseCamera);  // 0.2 "MouseCamera" (right stick) is gone
     c.mouseSens = GetFloat("Controls", "MouseSensitivity", c.mouseSens);
+    c.mouseInvertX = GetBool("Controls", "MouseInvertX", c.mouseInvertX);
+    c.mouseHold = GetFloat("Controls", "CameraHold", c.mouseHold);
     c.mouseInvertY = GetBool("Controls", "MouseInvertY", c.mouseInvertY);
+    c.xinput = GetBool("Gamepad", "XInput", c.xinput);
+    c.padDeadzone = GetFloat("Gamepad", "Deadzone", c.padDeadzone);
+    c.padCameraSpeed = GetFloat("Gamepad", "CameraSpeed", c.padCameraSpeed);
+    c.padInvertX = GetBool("Gamepad", "InvertX", c.padInvertX);
+    c.padInvertY = GetBool("Gamepad", "InvertY", c.padInvertY);
+    xpad::DefaultMap();
+    for (int b = 0; b < xpad::kButtons; ++b) {
+        char buf[32];
+        GetPrivateProfileStringA("Gamepad", xpad::ButtonName(b), "", buf, sizeof(buf), g_path);
+        const int a = buf[0] ? xpad::ActionFromName(buf) : -1;
+        if (a >= 0) xpad::g_map[b] = a;
+    }
 
     c.desktopFriendly = GetBool("System", "DesktopFriendly", c.desktopFriendly);
     c.backgroundAudio = GetBool("System", "BackgroundAudio", c.backgroundAudio);
     c.altF4Quits = GetBool("System", "AltF4Quits", c.altF4Quits);
     c.pauseOnFocusLoss = GetBool("System", "PauseOnFocusLoss", c.pauseOnFocusLoss);
+    c.skipIntros = GetBool("System", "SkipIntroMovies", c.skipIntros);
     c.log = GetBool("System", "Log", c.log);
 
     c.debugOpenMenu = GetBool("Debug", "OpenMenu", c.debugOpenMenu);
@@ -95,6 +111,7 @@ void LoadConfig(const char* ini) {
     c.debugDumpMax = GetInt("Debug", "DumpMax", c.debugDumpMax);
     c.debugDumpStart = GetInt("Debug", "DumpStart", c.debugDumpStart);
     c.debugInputLog = GetBool("Debug", "InputLog", c.debugInputLog);
+    c.debugDumpKey = GetBool("Debug", "DumpKey", c.debugDumpKey);
 
     bindings::Load(g_path);
 }
@@ -132,14 +149,24 @@ bool SaveConfig() {
         snprintf(k, sizeof(k), "QuickItem%d", i + 1);
         ok &= PutStr("Controls", k, keys::Name(c.quickItemKeys[i]));
     }
-    ok &= PutInt("Controls", "MouseCamera", c.mouseCamera);
+    ok &= PutInt("Controls", "MouseLook", c.mouseCamera);
+    WritePrivateProfileStringA("Controls", "MouseCamera", nullptr, g_path);  // remove the 0.2 key
     ok &= PutFloat("Controls", "MouseSensitivity", c.mouseSens);
+    ok &= PutInt("Controls", "MouseInvertX", c.mouseInvertX);
+    ok &= PutFloat("Controls", "CameraHold", c.mouseHold);
     ok &= PutInt("Controls", "MouseInvertY", c.mouseInvertY);
+    ok &= PutInt("Gamepad", "XInput", c.xinput);
+    ok &= PutFloat("Gamepad", "Deadzone", c.padDeadzone);
+    ok &= PutFloat("Gamepad", "CameraSpeed", c.padCameraSpeed);
+    ok &= PutInt("Gamepad", "InvertX", c.padInvertX);
+    ok &= PutInt("Gamepad", "InvertY", c.padInvertY);
+    for (int b = 0; b < xpad::kButtons; ++b) ok &= PutStr("Gamepad", xpad::ButtonName(b), xpad::ActionName(xpad::g_map[b]));
 
     ok &= PutInt("System", "DesktopFriendly", c.desktopFriendly);
     ok &= PutInt("System", "BackgroundAudio", c.backgroundAudio);
     ok &= PutInt("System", "AltF4Quits", c.altF4Quits);
     ok &= PutInt("System", "PauseOnFocusLoss", c.pauseOnFocusLoss);
+    ok &= PutInt("System", "SkipIntroMovies", c.skipIntros);
     ok &= PutInt("System", "Log", c.log);
 
     ok &= bindings::Save(g_path);

@@ -19,6 +19,8 @@
 #include "../ui/overlay.h"
 #include "graphics.h"
 
+namespace d3dtrace { void OnDevice(IDirect3DDevice9* dev); }
+
 namespace gfx {
 namespace {
 
@@ -233,6 +235,7 @@ HRESULT STDMETHODCALLTYPE CreateDevice_Hook(IDirect3D9* self, UINT adapter, D3DD
     if (SUCCEEDED(hr) && out && *out) {
         HookDevice(*out);
         overlay::OnDeviceCreated(*out, pp->hDeviceWindow ? pp->hDeviceWindow : focus);
+        d3dtrace::OnDevice(*out);
     }
     return hr;
 }

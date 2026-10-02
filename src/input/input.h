@@ -14,6 +14,7 @@ uint8_t CapturePress();
 // Menu integration
 void SetBlocked(bool blocked);   // block all game input (menu open)
 void AddMouseDelta(int dx, int dy);
+void TakeMouseDelta(int* dx, int* dy);  // and reset (mouse look)
 void PulsePause();                // press Esc for exactly one poll (pause on focus loss)
 
 // Debug/monitor

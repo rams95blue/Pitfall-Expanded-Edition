@@ -23,6 +23,7 @@
 
 namespace desktop { void Install(); }
 namespace audio { void Install(); }
+namespace mousecam { void Install(); }
 
 namespace {
 
@@ -74,6 +75,7 @@ void Init() {
     desktop::Install();
     input::Install();
     audio::Install();
+    mousecam::Install();
 }
 
 HMODULE RealDInput8() {

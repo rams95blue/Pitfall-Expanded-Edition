@@ -10,7 +10,7 @@
 //   - mouse buttons at codes 0xF1..0xF5 (bindable like keys)
 //   - secondary binds pressed as their slot's primary
 //   - quick item keys as Toggle Item + Item direction
-// After PCController_Update we scale the left stick for walking and add mouse camera.
+// After PCController_Update we scale the left stick for walking (mouse look: qol/mousecam.cpp).
 #include "input.h"
 
 #include <cmath>
@@ -23,6 +23,7 @@
 #include "../game/addresses.h"
 #include "bindings.h"
 #include "keys.h"
+#include "xpad.h"
 
 namespace input {
 namespace {
@@ -65,6 +66,15 @@ void __cdecl Keyboard_Poll_Hook() {
     auto* state = reinterpret_cast<uint8_t*>(addr::g_KeyState);
     std::memcpy(g_raw, state, 256);
     ReadMouse();
+    if (g_cfg.debugInputLog) {
+        static int n = 0;
+        for (int i = 1; i < 256 && n < 300; ++i)
+            if (g_raw[i] & 0x80) {
+                LOG("input: key %02X down (blocked %d)", i, g_blocked ? 1 : 0);
+                ++n;
+                break;
+            }
+    }
 
     if (g_pausePulse) {  // one-poll Esc edge: IsKeyDown(1) fires when cur=down && prev=up
         g_pausePulse = false;
@@ -112,12 +122,13 @@ void __cdecl Keyboard_Poll_Hook() {
 void* __cdecl Pad_GetState_Hook(int player) {
     void* p = Pad_GetState_Orig(player);
     g_mon.padPresent = p != nullptr;
+    // With an XInput pad in use, hide the DirectInput view of it (no doubled input).
+    if (g_cfg.xinput && xpad::Connected()) return nullptr;
     return g_blocked ? nullptr : p;
 }
 
 inline float& F(void* c, int off) { return *reinterpret_cast<float*>(static_cast<char*>(c) + off); }
 inline uint32_t& U(void* c, int off) { return *reinterpret_cast<uint32_t*>(static_cast<char*>(c) + off); }
-float Clamp1(float v) { return v < -1.f ? -1.f : (v > 1.f ? 1.f : v); }
 
 void __fastcall PCController_Update_Hook(void* self, void* /*edx*/) {
     Update_Orig(self);
@@ -138,17 +149,7 @@ void __fastcall PCController_Update_Hook(void* self, void* /*edx*/) {
             F(self, 0x74) = ly * k;
         }
     }
-    if (g_cfg.mouseCamera) {
-        const LONG dx = InterlockedExchange(&g_mouseDx, 0);
-        const LONG dy = InterlockedExchange(&g_mouseDy, 0);
-        const float k = 0.02f * g_cfg.mouseSens;
-        const float rx = Clamp1(F(self, 0x64) + static_cast<float>(dx) * k);
-        const float ry = Clamp1(F(self, 0x68) + static_cast<float>(g_cfg.mouseInvertY ? dy : -dy) * k);
-        F(self, 0x64) = rx;
-        F(self, 0x68) = ry;
-        F(self, 0x78) = rx;
-        F(self, 0x7C) = ry;
-    }
+    xpad::Apply(self);
     g_mon.buttons = U(self, 0x6C);
     g_mon.lx = F(self, 0x70);
     g_mon.ly = F(self, 0x74);
@@ -179,8 +180,15 @@ uint8_t CapturePress() {
 void SetBlocked(bool b) { g_blocked = b; }
 void PulsePause() { g_pausePulse = true; }
 
+void TakeMouseDelta(int* dx, int* dy) {
+    *dx = InterlockedExchange(&g_mouseDx, 0);
+    *dy = InterlockedExchange(&g_mouseDy, 0);
+}
+
 void AddMouseDelta(int dx, int dy) {
     if (!g_cfg.mouseCamera || g_blocked) return;
+    // Ignore warps (e.g. the cursor being placed by the system or a remote desktop tool).
+    if (dx > 400 || dx < -400 || dy > 400 || dy < -400) return;
     InterlockedExchangeAdd(&g_mouseDx, dx);
     InterlockedExchangeAdd(&g_mouseDy, dy);
 }

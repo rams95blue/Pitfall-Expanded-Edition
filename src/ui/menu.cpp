@@ -16,6 +16,7 @@
 #include "../input/bindings.h"
 #include "../input/input.h"
 #include "../input/keys.h"
+#include "../input/xpad.h"
 #include "../qol/graphics.h"
 
 namespace menu {
@@ -357,12 +358,60 @@ void TabControls() {
     }
 
     ImGui::SeparatorText("Mouse");
-    ImGui::Checkbox("Mouse moves the camera (experimental)", &g_cfg.mouseCamera);
-    Help("Mouse movement is added to the right stick (the Item/camera arrows).");
+    ImGui::Checkbox("Mouse look", &g_cfg.mouseCamera);
+    Help("Moving the mouse turns the follow camera around Harry (left/right) and up/down.\nThe cursor is kept inside the window while playing.");
     ImGui::SetNextItemWidth(220 * g_scale);
     ImGui::SliderFloat("Sensitivity", &g_cfg.mouseSens, 0.1f, 5.0f, "%.2f");
     ImGui::SameLine();
+    ImGui::Checkbox("Invert X", &g_cfg.mouseInvertX);
+    ImGui::SameLine();
     ImGui::Checkbox("Invert Y", &g_cfg.mouseInvertY);
+    ImGui::SetNextItemWidth(220 * g_scale);
+    ImGui::SliderFloat("Camera stays put for", &g_cfg.mouseHold, 0.5f, 30.0f, "%.1f s");
+    Help("After you turn the camera (mouse or right stick) it stays there this long, then the game's\n"
+         "automatic follow camera swings back behind Harry. 30 = practically never.");
+
+    ImGui::SeparatorText("Gamepad (Xbox / XInput)");
+    ImGui::Checkbox("Use XInput controllers", &g_cfg.xinput);
+    Help("Xbox-style pads are read directly: analog sticks, both triggers, right stick turns the camera.\n"
+         "While one is connected the game's own DirectInput pad setup (Legacy gamepad table) is ignored.");
+    if (g_host == Host::Game) {
+        ImGui::SameLine();
+        ImGui::TextColored(xpad::Connected() ? ImVec4(0.4f, 1, 0.4f, 1) : ImVec4(0.6f, 0.6f, 0.6f, 1),
+                           xpad::Connected() ? "connected" : "no pad");
+    }
+    ImGui::SetNextItemWidth(220 * g_scale);
+    ImGui::SliderFloat("Stick deadzone", &g_cfg.padDeadzone, 0.05f, 0.5f, "%.2f");
+    ImGui::SetNextItemWidth(220 * g_scale);
+    ImGui::SliderFloat("Camera speed", &g_cfg.padCameraSpeed, 0.2f, 3.0f, "%.2f");
+    ImGui::SameLine();
+    ImGui::Checkbox("Invert X##pad", &g_cfg.padInvertX);
+    ImGui::SameLine();
+    ImGui::Checkbox("Invert Y##pad", &g_cfg.padInvertY);
+    if (ImGui::TreeNode("Button mapping")) {
+        if (ImGui::Button("Default mapping")) xpad::DefaultMap();
+        if (ImGui::BeginTable("padmap", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH)) {
+            for (int r = 0; r < xpad::kButtons / 2; ++r) {
+                ImGui::TableNextRow();
+                for (int c = 0; c < 2; ++c) {
+                    const int b = r + c * xpad::kButtons / 2;
+                    ImGui::TableNextColumn();
+                    ImGui::TextUnformatted(xpad::ButtonName(b));
+                    ImGui::TableNextColumn();
+                    char id[16];
+                    snprintf(id, sizeof(id), "##xb%d", b);
+                    ImGui::SetNextItemWidth(130 * g_scale);
+                    if (ImGui::BeginCombo(id, xpad::ActionName(xpad::g_map[b]))) {
+                        for (int a = 0; a < xpad::kActions; ++a)
+                            if (ImGui::Selectable(xpad::ActionName(a), xpad::g_map[b] == a)) xpad::g_map[b] = a;
+                        ImGui::EndCombo();
+                    }
+                }
+            }
+            ImGui::EndTable();
+        }
+        ImGui::TreePop();
+    }
 
     if (g_host == Host::Game && ImGui::CollapsingHeader("Input monitor")) {
         const auto& m = input::GetMonitor();
@@ -386,6 +435,9 @@ void TabSystem() {
     Help("Uses the game's own quit path. Progress is only kept at the game's save points.");
     ImGui::Checkbox("Pause when the window loses focus", &g_cfg.pauseOnFocusLoss);
     Help("Presses Esc for you on Alt+Tab. (The original game simply quit when it lost focus.)");
+    ImGui::Checkbox("Skip the logo movies at startup", &g_cfg.skipIntros);
+    Help("Aspyr, Activision, NVIDIA and Edge of Reality logos. The title screen and story movies still play.");
+    RESTART(skipIntros);
     ImGui::Checkbox("Write ptlefix.log", &g_cfg.log);
     RESTART(log);
     ImGui::Separator();

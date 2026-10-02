@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <string>
 #include <vector>
 
 #include "../../third_party/imgui/backends/imgui_impl_dx9.h"
@@ -250,6 +251,22 @@ HRESULT STDMETHODCALLTYPE Present_Hook(IDirect3DDevice9* dev, const RECT* src, c
             g_frame % g_cfg.debugDumpEvery == 0) {
             DumpFrame(dev);
             ++g_dumps;
+        }
+        // [Debug] DumpKey=1: F11 saves the current frame (also counted in DumpMax-free mode).
+        static bool f11Prev = false;
+        const bool f11 = g_cfg.debugDumpKey && (GetAsyncKeyState(VK_F11) & 0x8000);
+        if (f11 && !f11Prev) DumpFrame(dev);
+        f11Prev = f11;
+        if (g_cfg.debugDumpKey) {  // automation: an empty "dump.req" file next to the ini requests a dump
+            static std::string req;
+            if (req.empty()) {
+                req = ConfigPath();
+                req = req.substr(0, req.find_last_of("\\/") + 1) + "dump.req";
+            }
+            if (GetFileAttributesA(req.c_str()) != INVALID_FILE_ATTRIBUTES) {
+                DeleteFileA(req.c_str());
+                DumpFrame(dev);
+            }
         }
     }
     return g_origPresent(dev, src, dst, wnd, dirty);
