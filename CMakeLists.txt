@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(ptlefix VERSION 0.3.0 LANGUAGES CXX)
+project(ptlefix VERSION 0.4.0 LANGUAGES CXX)
 
 # The game is a 32-bit process: build Win32/x86 only.
 if(NOT CMAKE_SIZEOF_VOID_P EQUAL 4)

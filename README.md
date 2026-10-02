@@ -9,7 +9,7 @@ loads our `dinput8.dll`, which swaps original functions for C++ reimplementation
 time (`PTLE_REIMPL`). The exe keeps working at every step, and QoL features are just
 reimplementations that behave better than the originals.
 
-## For players: ptlefix 0.3.0
+## For players: ptlefix 0.4.0
 
 Copy `dinput8.dll` and `ptlefix.ini` into the **Game** folder, next to
 `PITFALL The Lost Expedition.exe`, and start that exe directly. The launcher (`Start.exe`,
@@ -19,7 +19,7 @@ which also has a CD check) is no longer needed. Press **F1** in game for the set
 |---|---|
 | Display | Any resolution (desktop res by default; the game knew only 5), Hor+ widescreen, live FOV offset, refresh rate (60 Hz default), borderless window, FPS counter |
 | Graphics | MSAA 2/4/8x, anisotropic filtering up to 16x, plus the launcher's options, including 4 it hides (fog, particles, high-quality models, distance clipping) |
-| Controls | Rebindable keys **and mouse buttons**, primary + secondary per action, modern preset (WASD / Space / Shift / Ctrl / F / mouse), walk toggle or hold (CapsLock), quick items on 1–4, experimental mouse camera, input monitor |
+| Controls | Mouse look, XInput controllers, rebindable keys **and mouse buttons**, primary + secondary per action, modern preset (WASD / Space / Shift / Ctrl / F / mouse), walk toggle or hold (CapsLock), quick items on 1–4, experimental mouse camera, input monitor |
 | System | No Kbhook keyboard hook, no global hotkeys, taskbar left alone, **Alt+Tab no longer quits the game**, pause on focus loss, working Alt+F4, optional background audio |
 
 Every patch checks the original bytes first. On an unknown exe build, nothing is patched and the
@@ -29,6 +29,10 @@ DLL only acts as a dinput8 passthrough. `ptlefix.log` shows what was applied.
 folder). It has the same settings as the F1 menu plus a Legacy tab with everything the original
 launcher stored (resolution preset, all option bits including the hidden ones, clip distance,
 original keyboard and gamepad tables, gamepad device), and a Play button.
+
+**0.4.0:** real mouse look (the mouse turns the follow camera; it stays where you put it for
+`CameraHold` seconds, then the game's auto-follow takes over again), native Xbox/XInput controller
+support with a button map (right stick = camera), the four logo movies are skipped at startup.
 
 **0.3.0:** music plays again (the no-CD exe built every music file name as `00000000.dee`; copy
 CD 2's `Data\Dee` and `Data\Smo` folders into `Game\data`), the F1 menu can be moved and resized,

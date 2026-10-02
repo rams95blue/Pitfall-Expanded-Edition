@@ -131,3 +131,31 @@ gets the same device via `BinkOpenDirectSound`.
 `Data/Dee/%08x.dee` from a track hash and opens it with Bink (0x6D0840). In the no-CD exe the
 drive-letter argument was removed incompletely (`push edx` with edx = 0 left in), so every track
 became `00000000.dee`; ptlefix removes the stray push and restores the open-failed check (audio.cpp).
+
+## Follow camera (mouse look)
+
+`EICameraFollow::UpdateStateFollow` (0x450E20, thiscall, 1 arg, ret 4) is vtable slot 109 of the
+follow-camera family (0x871050, 0x8715F0 EICameraTethered, 0x871840, 0x871FB0, 0x872AE8) and is
+called directly from 0x4483BC / 0x46387C. Orbit state (PC; Xbox debug offsets are 0x50 lower):
+
+| offset | field |
+|---|---|
+| +0x140 / +0x144 / +0x148 | desired yaw / distance / pitch |
+| +0x14C / +0x150 / +0x154 | current distance / pitch / yaw (radians; pitch 0 = level, + = above) |
+| +0x3B0 / +0x3D0 | pitch max / min (1.414 / 0 in the jungle) |
+| +0xB4..+0xBC / +0xCC..+0xD4 | target / camera position |
+
+0x450C30 eases current towards desired every frame (yaw via an angle lerp, 0x650300); that is the
+swing back behind Harry. The right stick of the game's controller is *not* the camera: it drives
+Harry's hands / item selection.
+
+## Renderer command list
+
+The game thread records render commands; the render thread (Present at 0x69A01B) executes them
+through two handler tables: 0x8FFF94 (5 entries: push/set/pop of a state at +0xF18, 0x69B150 =
+set the 3D window viewport incl. cinematic letterbox) and 0x900000 + id*4 (filled by a static
+initialiser at 0x866600; e.g. id 1 0x69C2A0 and id 9 0x69C760 = screen quads, id 27 0x69E900 =
+textured quads / text, id 32 0x69FB40 = meshes). 2D uses pretransformed FVF 0x144 quads
+(XYZRHW|DIFFUSE|TEX1) drawn with DrawIndexedPrimitiveUP, positions = normalised 0..1 times the
+screen size table at [0x920ED4] + [0x920EDC]*16. The HUD icons and the menu book are meshes drawn
+in a later 3D window with their own projection (c24..c27), not 2D.
