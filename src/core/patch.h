@@ -27,6 +27,11 @@ bool RedirectIndirectCall(uintptr_t callSite, uintptr_t iatSlot, const void* to)
 // Hook a whole function by writing a jmp at its entry, after checking its prologue.
 bool ReplaceFunction(uintptr_t fn, const char* expectedPrologueHex, const void* to);
 
+// Classic detour: verify `prologueHex` (whole instructions, no relative jumps/calls) at `fn`,
+// copy it to an executable trampoline followed by a jmp back, then jmp fn -> `to`.
+// Returns the trampoline (call it to run the original), or nullptr.
+void* Detour(uintptr_t fn, const char* prologueHex, const void* to);
+
 // Patch one COM vtable slot; returns the previous pointer (or nullptr on failure).
 void* VtableSwap(void* comObject, size_t slot, void* replacement);
 

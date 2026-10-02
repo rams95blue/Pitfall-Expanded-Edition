@@ -121,4 +121,28 @@ void* VtableSwap(void* comObject, size_t slot, void* replacement) {
     return old;
 }
 
+void* Detour(uintptr_t fn, const char* prologueHex, const void* to) {
+    if (!MatchesHex(fn, prologueHex)) {
+        LOG("patch: detour %08X prologue mismatch", static_cast<unsigned>(fn));
+        return nullptr;
+    }
+    size_t n = 0;  // bytes in the hex pattern
+    for (const char* p = prologueHex; *p;) {
+        while (*p == ' ') ++p;
+        if (!*p) break;
+        ++n;
+        p += 2;
+    }
+    if (n < 5) return nullptr;
+    auto* tramp = static_cast<uint8_t*>(VirtualAlloc(nullptr, n + 5, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE));
+    if (!tramp) return nullptr;
+    std::memcpy(tramp, reinterpret_cast<const void*>(fn), n);
+    tramp[n] = 0xE9;
+    const int32_t rel = static_cast<int32_t>((fn + n) - (reinterpret_cast<uintptr_t>(tramp) + n + 5));
+    std::memcpy(tramp + n + 1, &rel, 4);
+    FlushInstructionCache(GetCurrentProcess(), tramp, n + 5);
+    if (!Jmp(fn, to, n)) return nullptr;
+    return tramp;
+}
+
 }  // namespace patch

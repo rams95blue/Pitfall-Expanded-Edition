@@ -85,6 +85,7 @@ constexpr uintptr_t str_Movie001b = 0x8AF0F0;  // "./Data/Smo/001b.smo" Aspyr lo
 constexpr uintptr_t str_Movie001 = 0x8AF108;   // Activision
 constexpr uintptr_t str_Movie001c = 0x8AF120;  // NVIDIA
 constexpr uintptr_t str_Movie002 = 0x8AF138;   // Edge of Reality
+constexpr uintptr_t EAnimController_ComputeMatrices = 0x61B860;  // thiscall(Matrix44* root), ret 4
 constexpr uintptr_t site_InputInit_SettingsLoad = 0x6E9F7E;  // call Settings_Load again (zeroes + reloads!)
 constexpr uintptr_t site_GameMain_TopmostPos    = 0x60D68F;  // call [SetWindowPos] (HWND_TOPMOST)
 constexpr uintptr_t site_GameMain_DisableTray   = 0x60DFD4;  // call [EnableWindow](Shell_TrayWnd, FALSE)

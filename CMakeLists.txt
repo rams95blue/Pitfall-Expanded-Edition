@@ -25,6 +25,8 @@ add_library(ptlefix SHARED
   src/qol/audio.cpp
   src/qol/mousecam.cpp
   src/qol/d3dtrace.cpp
+  src/qol/jiggle.cpp
+  src/game/anim.cpp
   src/input/keys.cpp
   src/input/bindings.cpp
   src/input/input.cpp
