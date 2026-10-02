@@ -46,7 +46,29 @@ HRESULT WINAPI DirectSoundCreate8_Hook(LPCGUID guid, LPDIRECTSOUND8* out, LPUNKN
 
 }  // namespace
 
+// Music path fix. Music is streamed from Bink audio files Data\Dee\<hash>.dee (on CD 2 in
+// retail). The no-CD exe this DLL targets removed the drive-letter argument of
+//   sprintf(buf, "%c:/Data/Dee/%08x.dee", drive, hash)      (MusicOpen 0x6A7A10)
+// incompletely: it NOPed `movsx edx,[ebp-1]` but kept `push edx` (edx = 0 there), so every
+// track became "./Data/Dee/00000000.dee" and no music ever played. It also NOPed the
+// "open failed" check after BinkOpen. Restore both.
+void FixMusicPath() {
+    if (patch::MatchesHex(addr::site_MusicPath_Push, "90 90 90 90 52 68 B8 D5 8A 00") &&
+        patch::MatchesHex(addr::site_MusicPath_AddEsp, "83 C4 10") &&
+        patch::MatchesHex(addr::site_MusicOpen_NullCheck, "90 90 90 90 90")) {
+        const uint8_t nop5[5] = {0x0F, 0x1F, 0x44, 0x00, 0x00};
+        patch::Write(addr::site_MusicPath_Push, nop5, sizeof(nop5));
+        patch::WriteValue<uint8_t>(addr::site_MusicPath_AddEsp + 2, 0x0C);
+        const uint8_t check[5] = {0x83, 0x38, 0x00, 0x74, 0x10};  // cmp dword [eax],0 ; je 0x6A7ABF
+        patch::Write(addr::site_MusicOpen_NullCheck, check, sizeof(check));
+        LOG("audio: music file names fixed (Data\\Dee\\<hash>.dee)");
+    } else {
+        LOG("audio: music path code not as expected, left alone");
+    }
+}
+
 void Install() {
+    FixMusicPath();
     if (!g_cfg.backgroundAudio) return;
     if (patch::MatchesHex(addr::DirectSoundCreate8_thunk, "FF 25 1C 90 86 00") &&
         patch::Jmp(addr::DirectSoundCreate8_thunk, reinterpret_cast<void*>(&DirectSoundCreate8_Hook), 6))

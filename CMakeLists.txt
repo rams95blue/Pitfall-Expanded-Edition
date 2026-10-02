@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(ptlefix VERSION 0.2.1 LANGUAGES CXX)
+project(ptlefix VERSION 0.3.0 LANGUAGES CXX)
 
 # The game is a 32-bit process: build Win32/x86 only.
 if(NOT CMAKE_SIZEOF_VOID_P EQUAL 4)
@@ -26,6 +26,7 @@ add_library(ptlefix SHARED
   src/input/keys.cpp
   src/input/bindings.cpp
   src/input/input.cpp
+  src/ui/menu.cpp
   src/ui/overlay.cpp
   third_party/imgui/imgui.cpp
   third_party/imgui/imgui_draw.cpp
@@ -53,6 +54,36 @@ else()
   target_link_options(ptlefix PRIVATE -static -static-libgcc -static-libstdc++ -Wl,--enable-stdcall-fixup -Wl,--kill-at -s)
 endif()
 target_link_libraries(ptlefix PRIVATE user32 gdi32 dwmapi)
+
+# Launcher: modern Start.exe replacement sharing the menu code with the overlay.
+add_executable(ptlefix_launcher WIN32
+  src/launcher/main.cpp
+  src/launcher/legacy.cpp
+  src/launcher/shim.cpp
+  src/ui/menu.cpp
+  src/core/config.cpp
+  src/core/log.cpp
+  src/core/patch.cpp
+  src/input/keys.cpp
+  src/input/bindings.cpp
+  third_party/imgui/imgui.cpp
+  third_party/imgui/imgui_draw.cpp
+  third_party/imgui/imgui_tables.cpp
+  third_party/imgui/imgui_widgets.cpp
+  third_party/imgui/backends/imgui_impl_dx9.cpp
+  third_party/imgui/backends/imgui_impl_win32.cpp
+)
+target_include_directories(ptlefix_launcher PRIVATE third_party/imgui)
+set_target_properties(ptlefix_launcher PROPERTIES OUTPUT_NAME "PTLE Launcher")
+target_compile_definitions(ptlefix_launcher PRIVATE
+  PTLEFIX_VERSION="${PROJECT_VERSION}" WIN32_LEAN_AND_MEAN NOMINMAX _CRT_SECURE_NO_WARNINGS)
+if(MSVC)
+  set_property(TARGET ptlefix_launcher PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+else()
+  target_compile_options(ptlefix_launcher PRIVATE -Wall -Wextra -Wno-cast-function-type -O2)
+  target_link_options(ptlefix_launcher PRIVATE -static -static-libgcc -static-libstdc++ -mwindows -s)
+endif()
+target_link_libraries(ptlefix_launcher PRIVATE d3d9 user32 gdi32 shell32 advapi32 dxguid dwmapi)
 
 install(TARGETS ptlefix RUNTIME DESTINATION .)
 install(FILES dist/ptlefix.ini DESTINATION .)

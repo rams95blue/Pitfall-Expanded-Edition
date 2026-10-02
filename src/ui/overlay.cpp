@@ -1,4 +1,4 @@
-// In-game configuration menu (Dear ImGui) drawn on IDirect3DDevice9::Present.
+// In-game configuration menu (Dear ImGui, widgets in menu.cpp) drawn on IDirect3DDevice9::Present.
 //
 // - F1 (configurable) opens/closes it; while open the game gets no keyboard/pad input
 //   (input::SetBlocked) and a software cursor is drawn.
@@ -28,6 +28,7 @@
 #include "../input/input.h"
 #include "../input/keys.h"
 #include "../qol/graphics.h"
+#include "menu.h"
 
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
 
@@ -54,14 +55,7 @@ struct Lock {
     ~Lock() { LeaveCriticalSection(&g_lock); }
 };
 
-// Capture state for rebinding: target byte to write, nullptr when idle.
-uint8_t* g_captureTarget = nullptr;
-const char* g_captureLabel = "";
-int g_captureWait = 0;  // frames to ignore after starting (the click that started it)
-volatile uint8_t g_capturedMsg = 0;  // key/button seen by WndProc while capturing (catches short taps)
-
 void Quit();
-int g_forceTab = -1;
 
 // ---------------------------------------------------------------- debug
 volatile LONG g_dbgMouseMoves = 0, g_dbgClicks = 0, g_dbgMsgs = 0;
@@ -131,372 +125,6 @@ void DebugInputTick() {
         static_cast<unsigned long>(GetCurrentThreadId()), static_cast<unsigned long>(g_dbgWndThread),
         static_cast<void*>(GetForegroundWindow()), static_cast<void*>(g_hwnd));
 }
-  // test host: select this tab on first frame
-
-const GameSettings& Settings() {
-    static GameSettings dummy{1, 1, 0, 0, 1, 1, 0, 0, 1920, 1080, 0, 0};
-    return g_gameAttached ? *reinterpret_cast<const GameSettings*>(addr::g_Settings) : dummy;
-}
-
-FixConfig g_startCfg;  // snapshot to flag "restart required" settings
-char g_status[128] = "";
-double g_statusUntil = 0;
-
-void SetStatus(const char* s) {
-    snprintf(g_status, sizeof(g_status), "%s", s);
-    g_statusUntil = ImGui::GetTime() + 4.0;
-}
-
-bool NeedsRestart() {
-    const FixConfig& a = g_cfg;
-    const FixConfig& b = g_startCfg;
-    return a.width != b.width || a.height != b.height || a.windowMode != b.windowMode ||
-           a.refreshRate != b.refreshRate || a.widescreen != b.widescreen || a.msaa != b.msaa ||
-           a.shadows != b.shadows || a.hiResWater != b.hiResWater || a.fog != b.fog ||
-           a.particles != b.particles || a.hqModels != b.hqModels || a.distClip != b.distClip ||
-           a.distance != b.distance || a.desktopFriendly != b.desktopFriendly ||
-           a.backgroundAudio != b.backgroundAudio;
-}
-
-void RestartTag(bool changed) {
-    if (!changed) return;
-    ImGui::SameLine();
-    ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.3f, 1.0f), "restart needed");
-}
-#define RESTART(field) RestartTag(g_cfg.field != g_startCfg.field)
-
-void Help(const char* text) {
-    ImGui::SameLine();
-    ImGui::TextDisabled("(?)");
-    if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", text);
-}
-
-// ---------------------------------------------------------------- widgets
-void KeyButton(const char* id, uint8_t* target, const char* label) {
-    char text[64];
-    const bool capturing = g_captureTarget == target;
-    snprintf(text, sizeof(text), "%s##%s", capturing ? "press a key..." : keys::Name(*target), id);
-    if (ImGui::Button(text, ImVec2(120 * g_scale, 0))) {
-        g_captureTarget = target;
-        g_captureLabel = label;
-        g_captureWait = 2;
-        input::CapturePress();  // prime so the click itself is not captured
-    }
-    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Click, then press a key or mouse button.\nRight-click to clear.");
-    if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) {
-        *target = 0;
-        bindings::ApplyToGame();
-    }
-}
-
-void UpdateCapture() {
-    if (!g_captureTarget) return;
-    const uint8_t code = input::CapturePress();
-    if (g_captureWait > 0) {
-        --g_captureWait;
-        g_capturedMsg = 0;
-        return;
-    }
-    uint8_t c = code;
-    if (!c && g_capturedMsg) c = g_capturedMsg;
-    g_capturedMsg = 0;
-    if (!c) return;
-    const uint8_t code2 = c;
-    if (code2 == 0x01) {  // Esc cancels
-        g_captureTarget = nullptr;
-        return;
-    }
-    *g_captureTarget = code2;
-    g_captureTarget = nullptr;
-    bindings::ApplyToGame();
-}
-
-bool TriState(const char* label, int* v) {
-    static const char* items[] = {"Launcher setting", "Off", "On"};
-    int idx = *v < 0 ? 0 : (*v ? 2 : 1);
-    ImGui::SetNextItemWidth(170 * g_scale);
-    if (ImGui::Combo(label, &idx, items, 3)) {
-        *v = idx == 0 ? -1 : (idx == 2 ? 1 : 0);
-        return true;
-    }
-    return false;
-}
-
-// ---------------------------------------------------------------- tabs
-void TabDisplay() {
-    const auto modes = gfx::DisplayModes();
-    // unique resolutions
-    std::vector<std::pair<unsigned, unsigned>> res;
-    for (const auto& m : modes)
-        if (std::find(res.begin(), res.end(), std::make_pair(m.width, m.height)) == res.end())
-            res.push_back({m.width, m.height});
-    std::sort(res.begin(), res.end());
-
-    char cur[48];
-    if (g_cfg.width == 0 || g_cfg.height == 0)
-        snprintf(cur, sizeof(cur), "Desktop resolution");
-    else
-        snprintf(cur, sizeof(cur), "%d x %d", g_cfg.width, g_cfg.height);
-    ImGui::SetNextItemWidth(220 * g_scale);
-    if (ImGui::BeginCombo("Resolution", cur)) {
-        if (ImGui::Selectable("Desktop resolution", g_cfg.width == 0)) g_cfg.width = g_cfg.height = 0;
-        for (auto& r : res) {
-            char t[32];
-            snprintf(t, sizeof(t), "%u x %u", r.first, r.second);
-            if (ImGui::Selectable(t, static_cast<unsigned>(g_cfg.width) == r.first && static_cast<unsigned>(g_cfg.height) == r.second)) {
-                g_cfg.width = static_cast<int>(r.first);
-                g_cfg.height = static_cast<int>(r.second);
-            }
-        }
-        ImGui::EndCombo();
-    }
-    RestartTag(g_cfg.width != g_startCfg.width || g_cfg.height != g_startCfg.height);
-
-    static const char* winModes[] = {"Fullscreen", "Borderless window"};
-    ImGui::SetNextItemWidth(220 * g_scale);
-    ImGui::Combo("Window mode", &g_cfg.windowMode, winModes, 2);
-    RESTART(windowMode);
-
-    // refresh rates available for the chosen (or current) resolution
-    const GameSettings& s = Settings();
-    const unsigned w = g_cfg.width ? static_cast<unsigned>(g_cfg.width) : s.width;
-    const unsigned h = g_cfg.height ? static_cast<unsigned>(g_cfg.height) : s.height;
-    std::vector<unsigned> rates;
-    for (const auto& m : modes)
-        if (m.width == w && m.height == h && std::find(rates.begin(), rates.end(), m.refresh) == rates.end())
-            rates.push_back(m.refresh);
-    std::sort(rates.begin(), rates.end());
-    char rcur[32];
-    if (g_cfg.refreshRate <= 0)
-        snprintf(rcur, sizeof(rcur), "Driver default");
-    else
-        snprintf(rcur, sizeof(rcur), "%d Hz", g_cfg.refreshRate);
-    ImGui::SetNextItemWidth(220 * g_scale);
-    if (ImGui::BeginCombo("Refresh rate", rcur)) {
-        if (ImGui::Selectable("Driver default", g_cfg.refreshRate <= 0)) g_cfg.refreshRate = 0;
-        for (unsigned r : rates) {
-            char t[32];
-            snprintf(t, sizeof(t), r == 60 ? "%u Hz (what the game was made for)" : "%u Hz", r);
-            if (ImGui::Selectable(t, static_cast<unsigned>(g_cfg.refreshRate) == r)) g_cfg.refreshRate = static_cast<int>(r);
-        }
-        ImGui::EndCombo();
-    }
-    RESTART(refreshRate);
-
-    ImGui::Checkbox("Hor+ widescreen", &g_cfg.widescreen);
-    RESTART(widescreen);
-    ImGui::SetNextItemWidth(220 * g_scale);
-    ImGui::SliderFloat("Field of view offset", &g_cfg.fovExtra, -10.0f, 30.0f, "%+.0f deg");
-    Help("Added to the game's 50 degree vertical FOV (gameplay and cutscene cameras). Applies live.");
-    ImGui::Checkbox("Show FPS", &g_cfg.showFps);
-}
-
-void TabGraphics() {
-    static const char* msaaItems[] = {"Launcher setting (2x)", "Off", "2x", "4x", "8x"};
-    int idx = g_cfg.msaa < 0 ? 0 : g_cfg.msaa == 0 ? 1 : g_cfg.msaa == 2 ? 2 : g_cfg.msaa == 4 ? 3 : 4;
-    ImGui::SetNextItemWidth(220 * g_scale);
-    if (ImGui::Combo("Anti-aliasing (MSAA)", &idx, msaaItems, 5)) {
-        static const int v[] = {-1, 0, 2, 4, 8};
-        g_cfg.msaa = v[idx];
-    }
-    RESTART(msaa);
-
-    static const char* afItems[] = {"Off", "2x", "4x", "8x", "16x"};
-    int af = g_cfg.anisotropy <= 1 ? 0 : g_cfg.anisotropy <= 2 ? 1 : g_cfg.anisotropy <= 4 ? 2 : g_cfg.anisotropy <= 8 ? 3 : 4;
-    ImGui::SetNextItemWidth(220 * g_scale);
-    if (ImGui::Combo("Anisotropic filtering", &af, afItems, 5)) {
-        static const int v[] = {0, 2, 4, 8, 16};
-        g_cfg.anisotropy = v[af];
-        gfx::RefreshAnisotropy();
-    }
-
-    ImGui::SeparatorText("Game options (from the launcher, incl. hidden ones)");
-    TriState("Detailed shadows", &g_cfg.shadows);
-    RESTART(shadows);
-    TriState("Hi-res water", &g_cfg.hiResWater);
-    RESTART(hiResWater);
-    Help("Known issue: breaks some water effects (electric eels, raft bowling current).");
-    TriState("Fog##opt", &g_cfg.fog);
-    RESTART(fog);
-    Help("Hidden in the launcher.");
-    TriState("Particles", &g_cfg.particles);
-    RESTART(particles);
-    Help("Hidden in the launcher.");
-    TriState("High quality models", &g_cfg.hqModels);
-    RESTART(hqModels);
-    Help("Hidden in the launcher.");
-    TriState("Distance clipping", &g_cfg.distClip);
-    RESTART(distClip);
-    Help("Hidden in the launcher: pulls the far plane in (Near..Far slider below). For slow PCs.");
-    int d = g_cfg.distance < 0 ? 0 : g_cfg.distance;
-    ImGui::SetNextItemWidth(220 * g_scale);
-    if (ImGui::SliderInt("Clip distance", &d, 0, 100, d == 0 ? "Launcher setting" : "%d")) g_cfg.distance = d == 0 ? -1 : d;
-    RESTART(distance);
-
-    const GameSettings& s = Settings();
-    ImGui::TextDisabled("Running with: shadows %d, water %d, fog %d, particles %d, HQ models %d, clip %d (%u)",
-                        s.qualityShadows, s.hiResWater, s.fog, s.particles, s.hqModels, s.distanceClip, s.distance);
-}
-
-void TabControls() {
-    int n;
-    const bindings::Action* acts = bindings::Actions(&n);
-
-    if (ImGui::Button("Modern preset")) {
-        bindings::ApplyPreset(bindings::Preset::Modern);
-        bindings::ApplyToGame();
-    }
-    ImGui::SameLine();
-    if (ImGui::Button("Original preset")) {
-        bindings::ApplyPreset(bindings::Preset::Original);
-        bindings::ApplyToGame();
-    }
-    ImGui::SameLine();
-    ImGui::Checkbox("Use these bindings", &g_cfg.overrideBindings);
-    Help("Off = use the launcher's keyboard settings (restart).");
-
-    if (ImGui::BeginTable("binds", 3, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH)) {
-        ImGui::TableSetupColumn("Action");
-        ImGui::TableSetupColumn("Primary", ImGuiTableColumnFlags_WidthFixed, 125 * g_scale);
-        ImGui::TableSetupColumn("Secondary", ImGuiTableColumnFlags_WidthFixed, 125 * g_scale);
-        ImGui::TableHeadersRow();
-        for (int i = 0; i < n; ++i) {
-            const auto& a = acts[i];
-            auto& b = bindings::g_binds[a.slot];
-            ImGui::TableNextRow();
-            ImGui::TableNextColumn();
-            ImGui::TextUnformatted(a.label);
-            ImGui::TableNextColumn();
-            char id[32];
-            if (a.locked) {
-                ImGui::TextDisabled("%s", keys::Name(b.primary));
-                ImGui::TableNextColumn();
-                continue;
-            }
-            snprintf(id, sizeof(id), "p%d", a.slot);
-            KeyButton(id, &b.primary, a.label);
-            ImGui::TableNextColumn();
-            snprintf(id, sizeof(id), "s%d", a.slot);
-            KeyButton(id, &b.secondary, a.label);
-        }
-        ImGui::EndTable();
-    }
-
-    ImGui::SeparatorText("Walk");
-    ImGui::Text("Walk key");
-    ImGui::SameLine(140 * g_scale);
-    KeyButton("walk", &g_cfg.walkKey, "Walk");
-    ImGui::SameLine();
-    static const char* walkModes[] = {"Toggle", "Hold"};
-    ImGui::SetNextItemWidth(100 * g_scale);
-    ImGui::Combo("##walkmode", &g_cfg.walkMode, walkModes, 2);
-    ImGui::SameLine();
-    ImGui::TextColored(input::Walking() ? ImVec4(0.4f, 1, 0.4f, 1) : ImVec4(0.6f, 0.6f, 0.6f, 1),
-                       input::Walking() ? "walking" : "running");
-    ImGui::SetNextItemWidth(220 * g_scale);
-    ImGui::SliderFloat("Walk speed", &g_cfg.walkSpeed, 0.15f, 0.9f, "%.2f");
-    Help("Stick deflection used while walking (1.0 = full run).");
-
-    ImGui::SeparatorText("Quick items");
-    ImGui::Checkbox("Number keys select items", &g_cfg.quickItems);
-    Help("Each key presses Toggle Item + a direction for you (1 = up, 2 = right, 3 = down, 4 = left).");
-    for (int i = 0; i < 4; ++i) {
-        char id[16];
-        snprintf(id, sizeof(id), "qi%d", i);
-        if (i) ImGui::SameLine();
-        KeyButton(id, &g_cfg.quickItemKeys[i], "Quick item");
-    }
-
-    ImGui::SeparatorText("Mouse");
-    ImGui::Checkbox("Mouse moves the camera (experimental)", &g_cfg.mouseCamera);
-    Help("Mouse movement is added to the right stick (the Item/camera arrows).");
-    ImGui::SetNextItemWidth(220 * g_scale);
-    ImGui::SliderFloat("Sensitivity", &g_cfg.mouseSens, 0.1f, 5.0f, "%.2f");
-    ImGui::SameLine();
-    ImGui::Checkbox("Invert Y", &g_cfg.mouseInvertY);
-
-    if (ImGui::CollapsingHeader("Input monitor")) {
-        const auto& m = input::GetMonitor();
-        ImGui::Text("buttons %08X   L(%+.2f %+.2f)  R(%+.2f %+.2f)  pad %s", m.buttons, m.lx, m.ly, m.rx, m.ry,
-                    m.padPresent ? "yes" : "no");
-        ImGui::TextDisabled("Tip: close the menu, hold a key, reopen: the bit is still shown from the last frame.");
-        ImGui::TextDisabled("0x40 jump 0x10 crouch 0x80 strike 0x20 run 0x01 look 0x02 sneak 0x04/0x08 look L/R");
-        ImGui::TextDisabled("0x200 toggle item 0x800 pause 0x100/0x400 unknown (please report what they do!)");
-    }
-}
-
-void TabSystem() {
-    ImGui::Text("Menu key");
-    ImGui::SameLine(140 * g_scale);
-    KeyButton("menukey", &g_cfg.menuKey, "Menu");
-    ImGui::Checkbox("Desktop friendly (no Kbhook, Alt+Tab/Win keys work, taskbar stays)", &g_cfg.desktopFriendly);
-    RESTART(desktopFriendly);
-    ImGui::Checkbox("Keep audio playing when the window loses focus", &g_cfg.backgroundAudio);
-    RESTART(backgroundAudio);
-    ImGui::Checkbox("Alt+F4 quits", &g_cfg.altF4Quits);
-    Help("Uses the game's own quit path. Progress is only kept at the game's save points.");
-    ImGui::Checkbox("Pause when the window loses focus", &g_cfg.pauseOnFocusLoss);
-    Help("Presses Esc for you on Alt+Tab. (The original game simply quit when it lost focus.)");
-    ImGui::Checkbox("Write ptlefix.log", &g_cfg.log);
-    RESTART(log);
-    ImGui::Separator();
-    ImGui::TextDisabled("Settings file: %s", ConfigPath());
-}
-
-void TabAbout() {
-    ImGui::Text("ptlefix %s", PTLEFIX_VERSION);
-    ImGui::TextWrapped(
-        "Fixes and quality-of-life for the PC port of Pitfall: The Lost Expedition, part of the ptle-pc decompilation "
-        "project. The launcher (Start.exe) is no longer needed: run the game exe directly and configure everything here.");
-    ImGui::Spacing();
-    ImGui::TextDisabled("UI: Dear ImGui %s (MIT)", IMGUI_VERSION);
-}
-
-void DrawMenu() {
-    ImGuiIO& io = ImGui::GetIO();
-    ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
-    ImGui::SetNextWindowSize(ImVec2(760 * g_scale, 600 * g_scale), ImGuiCond_Appearing);
-    bool open = true;
-    char title[64];
-    snprintf(title, sizeof(title), "ptlefix %s  -  %s closes###ptlefix", PTLEFIX_VERSION, keys::Name(g_cfg.menuKey));
-    if (ImGui::Begin(title, &open, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings)) {
-        const float footer = ImGui::GetFrameHeightWithSpacing() + ImGui::GetStyle().ItemSpacing.y * 2;
-        if (ImGui::BeginTabBar("tabs")) {
-            if (ImGui::BeginTabItem("Display", nullptr, g_forceTab == 0 ? ImGuiTabItemFlags_SetSelected : 0)) { ImGui::BeginChild("cDisplay", ImVec2(0, -footer)); TabDisplay(); ImGui::EndChild(); ImGui::EndTabItem(); }
-            if (ImGui::BeginTabItem("Graphics", nullptr, g_forceTab == 1 ? ImGuiTabItemFlags_SetSelected : 0)) { ImGui::BeginChild("cGraphics", ImVec2(0, -footer)); TabGraphics(); ImGui::EndChild(); ImGui::EndTabItem(); }
-            if (ImGui::BeginTabItem("Controls", nullptr, g_forceTab == 2 ? ImGuiTabItemFlags_SetSelected : 0)) { ImGui::BeginChild("cControls", ImVec2(0, -footer)); TabControls(); ImGui::EndChild(); ImGui::EndTabItem(); }
-            if (ImGui::BeginTabItem("System", nullptr, g_forceTab == 3 ? ImGuiTabItemFlags_SetSelected : 0)) { ImGui::BeginChild("cSystem", ImVec2(0, -footer)); TabSystem(); ImGui::EndChild(); ImGui::EndTabItem(); }
-            if (ImGui::BeginTabItem("About", nullptr, g_forceTab == 4 ? ImGuiTabItemFlags_SetSelected : 0)) { ImGui::BeginChild("cAbout", ImVec2(0, -footer)); TabAbout(); ImGui::EndChild(); ImGui::EndTabItem(); }
-            ImGui::EndTabBar();
-            g_forceTab = -1;
-        }
-        ImGui::Separator();
-        if (ImGui::Button("Save", ImVec2(110 * g_scale, 0))) {
-            SetStatus(SaveConfig() ? (NeedsRestart() ? "Saved. Restart the game for (restart) settings."
-                                                    : "Saved.")
-                                  : "Could not write ptlefix.ini!");
-            LOG("menu: settings saved");
-        }
-        ImGui::SameLine();
-        if (ImGui::Button("Close", ImVec2(110 * g_scale, 0))) open = false;
-        if (g_captureTarget) {
-            ImGui::SameLine();
-            ImGui::TextColored(ImVec4(1, 0.8f, 0.3f, 1), "Rebinding '%s': press a key or mouse button (Esc cancels)", g_captureLabel);
-        } else if (g_status[0] && ImGui::GetTime() < g_statusUntil) {
-            ImGui::SameLine();
-            ImGui::TextUnformatted(g_status);
-        } else if (NeedsRestart()) {
-            ImGui::SameLine();
-            ImGui::TextDisabled("Some changes need a restart.");
-        }
-    }
-    ImGui::End();
-    if (!open) {
-        g_open = false;
-        g_releaseWait = true;
-        g_captureTarget = nullptr;
-    }
-}
 
 void DrawFps() {
     ImGui::SetNextWindowPos(ImVec2(8, 8), ImGuiCond_Always);
@@ -522,7 +150,7 @@ void UpdateToggle() {
     const bool focus = GetForegroundWindow() == g_hwnd || !g_gameAttached;
     const int vk = keys::ToVk(g_cfg.menuKey);
     const bool down = focus && vk && (GetAsyncKeyState(vk) & 0x8000);
-    if (down && !g_menuKeyPrev && !g_captureTarget) {
+    if (down && !g_menuKeyPrev && !menu::Capturing()) {
         g_open = !g_open;
         if (!g_open) g_releaseWait = true;
         LOG("menu: %s", g_open ? "open" : "closed");
@@ -576,6 +204,7 @@ void InitImGui() {
         LOG("overlay: using %s", font);
     ImGui_ImplWin32_Init(g_hwnd);
     ImGui_ImplDX9_Init(g_dev);
+    menu::Init(menu::Host::Game, g_scale);
     g_imguiReady = true;
     LOG("overlay: ImGui %s ready, scale %.2f, menu key %s", IMGUI_VERSION, g_scale, keys::Name(g_cfg.menuKey));
 }
@@ -588,13 +217,16 @@ HRESULT STDMETHODCALLTYPE Present_Hook(IDirect3DDevice9* dev, const RECT* src, c
         }
         UpdateToggle();
         if ((g_open || g_cfg.showFps) && dev->TestCooperativeLevel() == D3D_OK) {
-            if (g_open) UpdateCapture();
+            if (g_open) menu::UpdateCapture();
             {
                 Lock lock;
                 ImGui_ImplDX9_NewFrame();
                 ImGui_ImplWin32_NewFrame();
                 ImGui::NewFrame();
-                if (g_open) DrawMenu();
+                if (g_open && !menu::DrawGameWindow()) {
+                    g_open = false;
+                    g_releaseWait = true;
+                }
                 if (g_cfg.showFps) DrawFps();
                 ImGui::EndFrame();
                 ImGui::Render();
@@ -664,18 +296,7 @@ LRESULT CALLBACK WndProc_Hook(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         default:
             break;
     }
-    if (g_open && g_captureTarget) {
-        uint8_t c = 0;
-        if (msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN) {
-            c = static_cast<uint8_t>((lp >> 16) & 0x7F);
-            if (lp & (1 << 24)) c |= 0x80;  // extended key -> DIK_xxx | 0x80
-            if (wp == VK_SHIFT && c == 0x36) c = 0x36;  // right shift keeps its own scan code
-        } else if (msg == WM_LBUTTONDOWN) c = keys::kMouse1;
-        else if (msg == WM_RBUTTONDOWN) c = keys::kMouse2;
-        else if (msg == WM_MBUTTONDOWN) c = keys::kMouse3;
-        else if (msg == WM_XBUTTONDOWN) c = HIWORD(wp) == XBUTTON1 ? keys::kMouse4 : keys::kMouse5;
-        if (c && !g_capturedMsg) g_capturedMsg = c;
-    }
+    if (g_open) menu::FeedMessage(msg, wp, lp);
     if (g_open && g_imguiReady) {
         {
             Lock lock;
@@ -714,7 +335,6 @@ void OnDeviceCreated(IDirect3DDevice9* dev, HWND__* hwnd) {
         RAWINPUTDEVICE rid = {0x01, 0x02, 0, hwnd};  // generic desktop / mouse
         RegisterRawInputDevices(&rid, 1, sizeof(rid));
     }
-    g_startCfg = g_cfg;
     LOG("overlay: hooked Present, window %p", static_cast<void*>(hwnd));
 }
 
@@ -732,7 +352,7 @@ void DebugAttach(IDirect3DDevice9* dev, HWND hwnd, IDirect3D9* d3d, int tab) {
     gfx::DebugSetD3D(d3d);
     OnDeviceCreated(dev, hwnd);
     g_open = true;
-    g_forceTab = tab;
+    menu::ForceTab(tab);
 }
 
 }  // namespace overlay

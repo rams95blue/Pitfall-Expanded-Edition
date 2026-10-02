@@ -1,0 +1,38 @@
+// Launcher-side stand-ins for the game-hooking parts of ptlefix that the shared menu calls.
+#include <d3d9.h>
+#include <windows.h>
+
+#include <algorithm>
+#include <vector>
+
+#include "../input/input.h"
+#include "../qol/graphics.h"
+
+namespace launcher {
+IDirect3D9* g_d3d = nullptr;
+}
+
+namespace gfx {
+std::vector<Mode> DisplayModes() {
+    static std::vector<Mode> cache;
+    if (!cache.empty() || !launcher::g_d3d) return cache;
+    const UINT n = launcher::g_d3d->GetAdapterModeCount(D3DADAPTER_DEFAULT, D3DFMT_X8R8G8B8);
+    for (UINT i = 0; i < n; ++i) {
+        D3DDISPLAYMODE m;
+        if (SUCCEEDED(launcher::g_d3d->EnumAdapterModes(D3DADAPTER_DEFAULT, D3DFMT_X8R8G8B8, i, &m)) && m.Width >= 640)
+            cache.push_back({m.Width, m.Height, m.RefreshRate});
+    }
+    return cache;
+}
+void RefreshAnisotropy() {}
+}  // namespace gfx
+
+namespace input {
+// Rebinding in the launcher is fed from the window procedure (menu::FeedMessage).
+uint8_t CapturePress() { return 0; }
+const Monitor& GetMonitor() {
+    static Monitor m;
+    return m;
+}
+bool Walking() { return false; }
+}  // namespace input

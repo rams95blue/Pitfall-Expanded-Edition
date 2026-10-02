@@ -48,7 +48,8 @@ Addresses are VAs in the (un)packed exe; names are in `src/game/addresses.h` / `
 
 `distance` (1..100) -> `0x940DA4 = (int)(distance*5 + 95)` units.
 Start.exe writes through MFC `WriteProfileInt` (HKCU\Software\Aspyr Media\<app>\Settings) and
-checks for the Play Disk; the game itself has no CD check.
+checks for the Play Disk. The retail game exe checks for CD 2 too (`FindCD("PTLE CD2")` 0x6E8410,
+see binary.md); the no-CD exe ptlefix targets has that removed.
 
 ## Input
 
@@ -123,3 +124,10 @@ gets the same device via `BinkOpenDirectSound`.
 - Render thread (created through `e_thread.cpp` 0x6FD550, entry 0x699CE4) calls
   `IDirect3DDevice9::Present` (0x69A01B), so overlay code in Present runs on a different thread
   than the WndProc.
+
+## Music
+
+`MusicOpen` (0x6A7A10, called by the streamed-music start in e_xboxaudio.cpp at 0x678680) formats
+`Data/Dee/%08x.dee` from a track hash and opens it with Bink (0x6D0840). In the no-CD exe the
+drive-letter argument was removed incompletely (`push edx` with edx = 0 left in), so every track
+became `00000000.dee`; ptlefix removes the stray push and restores the open-failed check (audio.cpp).

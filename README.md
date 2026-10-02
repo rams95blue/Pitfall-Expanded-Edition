@@ -9,7 +9,7 @@ loads our `dinput8.dll`, which swaps original functions for C++ reimplementation
 time (`PTLE_REIMPL`). The exe keeps working at every step, and QoL features are just
 reimplementations that behave better than the originals.
 
-## For players: ptlefix 0.2.1
+## For players: ptlefix 0.3.0
 
 Copy `dinput8.dll` and `ptlefix.ini` into the **Game** folder, next to
 `PITFALL The Lost Expedition.exe`, and start that exe directly. The launcher (`Start.exe`,
@@ -24,6 +24,15 @@ which also has a CD check) is no longer needed. Press **F1** in game for the set
 
 Every patch checks the original bytes first. On an unknown exe build, nothing is patched and the
 DLL only acts as a dinput8 passthrough. `ptlefix.log` shows what was applied.
+
+**PTLE Launcher.exe** (optional) replaces Start.exe: put it next to Start.exe (or in the Game
+folder). It has the same settings as the F1 menu plus a Legacy tab with everything the original
+launcher stored (resolution preset, all option bits including the hidden ones, clip distance,
+original keyboard and gamepad tables, gamepad device), and a Play button.
+
+**0.3.0:** music plays again (the no-CD exe built every music file name as `00000000.dee`; copy
+CD 2's `Data\Dee` and `Data\Smo` folders into `Game\data`), the F1 menu can be moved and resized,
+new launcher.
 
 **0.2.1:** fixes the F1 menu not reacting to the mouse (and the mouse camera getting no input). The
 game only processes window messages while `Kbhook.dll` is loaded; ptlefix makes it always do so.
