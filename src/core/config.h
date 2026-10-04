@@ -12,6 +12,7 @@ struct FixConfig {
     bool widescreen = true;   // Hor+ aspect correction
     float fovExtra = 0.0f;    // degrees added to the vertical FOV (live)
     bool showFps = false;
+    bool hud43 = true;        // draw the 2D HUD / menu layer in a centred 4:3 area
 
     // [Graphics]
     int msaa = 4;             // -1 = launcher's FSAA (2x), 0 off, 2/4/8

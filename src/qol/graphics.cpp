@@ -20,6 +20,7 @@
 #include "graphics.h"
 
 namespace d3dtrace { void OnDevice(IDirect3DDevice9* dev); }
+namespace hud { void OnDevice(IDirect3DDevice9* dev); }
 
 namespace gfx {
 namespace {
@@ -236,6 +237,7 @@ HRESULT STDMETHODCALLTYPE CreateDevice_Hook(IDirect3D9* self, UINT adapter, D3DD
         HookDevice(*out);
         overlay::OnDeviceCreated(*out, pp->hDeviceWindow ? pp->hDeviceWindow : focus);
         d3dtrace::OnDevice(*out);
+        hud::OnDevice(*out);  // after the trace so its return-address filter sees game code
     }
     return hr;
 }

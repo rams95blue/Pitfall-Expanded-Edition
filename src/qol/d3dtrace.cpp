@@ -117,7 +117,10 @@ HRESULT STDMETHODCALLTYPE SetVS_H(IDirect3DDevice9* d, IDirect3DVertexShader9* p
     return oSetVS(d, p);
 }
 HRESULT STDMETHODCALLTYPE SetVSC_H(IDirect3DDevice9* d, UINT r, const float* f, UINT n) {
-    if (f && n) T("  SetVSConstantF c%u x%u: %.3f %.3f %.3f %.3f", r, n, f[0], f[1], f[2], f[3]);
+    if (f && n) {
+        for (UINT i = 0; i < n && i < 4; ++i)
+            T("  SetVSConstantF c%u%s: %.3f %.3f %.3f %.3f", r + i, i == 0 && n > 4 ? " (+more)" : "", f[i * 4], f[i * 4 + 1], f[i * 4 + 2], f[i * 4 + 3]);
+    }
     return oSetVSC(d, r, f, n);
 }
 HRESULT STDMETHODCALLTYPE SetVP_H(IDirect3DDevice9* d, const D3DVIEWPORT9* v) {

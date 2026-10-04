@@ -56,6 +56,7 @@ constexpr uintptr_t ERenderer_GetAspectRatio    = 0x68BF90;  // vslot 31
 constexpr uintptr_t Direct3DCreate9_thunk       = 0x70F022;  // jmp [iat_Direct3DCreate9]
 constexpr uintptr_t ECamera_ctor                = 0x6345F0;  // vtable 0x8A61F8; default aspect 4/3 @+0x220->+0x3C
 constexpr uintptr_t ECamera_SetPerspective      = 0x634AA0;  // vslot 9 (fovDeg, aspect, near, far)
+constexpr uintptr_t E3DWindow_SetPerspective    = 0x64A3B0;  // same args, 3D UI windows (virtual @0x8A6E6C)
 constexpr uintptr_t D3DXMatrixPerspectiveFovRH_ = 0x710E9C;  // statically linked D3DX
 constexpr uintptr_t EGameCamera_ctor            = 0x646A80;  // vtable 0x8A6DE0
 constexpr uintptr_t EGameCamera_InitDefaults    = 0x646C30;  // vslot 1: fov 50, aspect 4/3, near 1, far 300

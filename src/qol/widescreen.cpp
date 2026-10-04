@@ -6,8 +6,11 @@
 //   - EGameCamera::InitDefaults()        (0x646C30, reimplemented)
 //   - ECamera ctor default               (imm @ 0x634719)
 //   - UI 3D-window default               (imm @ 0x7F566D)
-// Replacing those with the back-buffer aspect keeps the vertical FOV and widens the
-// horizontal one = Hor+. Cutscenes blend the camera aspect toward 16/9 and letterbox by
+// Patching those seeds was not enough: level and UI cameras pass their own 4:3-designed aspect
+// to ECamera::SetPerspective (0x634AA0, vslot 9), so the world and the 3D menus/HUD were still
+// stretched. Since 0.5 every SetPerspective call is remapped instead (see MapAspect), which makes
+// the world Hor+ and keeps the 3D book / HUD items at their designed proportions, centred.
+// The ECamera / UI default seeds stay 4/3 so nothing is scaled twice. Cutscenes blend the camera aspect toward 16/9 and letterbox by
 // GetAspectRatio()/(16/9); on displays wider than 16:9 that target is raised to the
 // display aspect so bars never go negative.
 #include <cstring>
@@ -32,7 +35,7 @@ bool HoldsOriginalOrOurs(uintptr_t a, uint32_t originalBits) {
     return cur == originalBits || (g_lastWritten != 0.0f && cur == ours);
 }
 
-void PatchImmediateAspect(uintptr_t immAddr, float value, const char* what) {
+[[maybe_unused]] void PatchImmediateAspect(uintptr_t immAddr, float value, const char* what) {
     if (!HoldsOriginalOrOurs(immAddr, kFourThirdsBits)) {
         LOG("widescreen: %s imm @%08X unexpected bytes, skipped", what, static_cast<unsigned>(immAddr));
         return;
@@ -52,8 +55,49 @@ void PatchConstAspect(uintptr_t constAddr, uint32_t expectBits, float value, con
 }  // namespace
 
 float DisplayAspect() { return g_displayAspect; }
+
+// Map an aspect the game designed for a 4:3 screen to the real display:
+//   a <= 4/3        -> a * D/(4/3)                     (normal cameras: Hor+)
+//   4/3 < a <= T    -> D .. T linearly                  (cutscene blend toward 16:9 letterbox)
+//   a > T           -> a
+// with D = display aspect and T = cutscene target (max(D, 16/9)), so it is continuous.
+float MapAspect(float a) {
+    if (!g_cfg.widescreen) return a;
+    const float D = g_displayAspect, F = 4.0f / 3.0f, T = D > 16.0f / 9.0f ? D : 16.0f / 9.0f;
+    if (!(a > 0.0f)) return a;
+    if (a <= F) return a * D / F;
+    if (a <= T) return T - F > 1e-4f ? D + (a - F) * (T - D) / (T - F) : D;
+    return a;
+}
+
+namespace {
+using SetPerspective_t = void(__thiscall*)(void*, float, float, float, float);
+SetPerspective_t g_setPerspective = nullptr;
+void __fastcall SetPerspective_Hook(void* cam, void* /*edx*/, float fov, float aspect, float zn, float zf) {
+    g_setPerspective(cam, fov, MapAspect(aspect), zn, zf);
+    // keep the game's own (4:3-relative) value in the camera state so re-applies don't compound
+    char* st = *reinterpret_cast<char**>(static_cast<char*>(cam) + 0x220);
+    if (st) *reinterpret_cast<float*>(st + 0x3C) = aspect;
+}
+// 3D windows (menu book, HUD items, ...) set their projection through a sibling of
+// SetPerspective (0x64A3B0, e_3dwindow area, virtual at 0x8A6E6C) that keeps no state.
+SetPerspective_t g_windowPerspective = nullptr;
+void __fastcall WindowPerspective_Hook(void* win, void* /*edx*/, float fov, float aspect, float zn, float zf) {
+    g_windowPerspective(win, fov, MapAspect(aspect), zn, zf);
+}
+}  // namespace
+
+void InstallPerspectiveHook() {
+    if (g_setPerspective) return;
+    g_setPerspective = reinterpret_cast<SetPerspective_t>(
+        patch::Detour(addr::ECamera_SetPerspective, "55 8B EC 83 E4 F0", reinterpret_cast<void*>(&SetPerspective_Hook)));
+    g_windowPerspective = reinterpret_cast<SetPerspective_t>(
+        patch::Detour(addr::E3DWindow_SetPerspective, "55 8B EC 83 E4 F0", reinterpret_cast<void*>(&WindowPerspective_Hook)));
+    LOG("widescreen: SetPerspective %s, 3D window perspective %s", g_setPerspective ? "hooked" : "NOT hooked",
+        g_windowPerspective ? "hooked" : "NOT hooked");
+}
 float FovExtra() { return g_cfg.fovExtra; }
-float CameraAspect() { return g_cfg.widescreen ? g_displayAspect : 4.0f / 3.0f; }
+float CameraAspect() { return 4.0f / 3.0f; }  // remapped centrally by MapAspect
 
 void SetResolution(unsigned width, unsigned height) {
     if (!width || !height) return;
@@ -64,8 +108,7 @@ void SetResolution(unsigned width, unsigned height) {
 
     const float a = g_displayAspect;
     PatchConstAspect(addr::k_RendererAspect, kFourThirdsBits, a, "renderer aspect const");
-    PatchImmediateAspect(addr::imm_ECamera_DefaultAspect, a, "ECamera default");
-    PatchImmediateAspect(addr::imm_UI3DWindow_Aspect, a, "UI 3D window default");
+    InstallPerspectiveHook();
     const float cine = a > 16.0f / 9.0f ? a : 16.0f / 9.0f;
     uint32_t cineCur;
     std::memcpy(&cineCur, reinterpret_cast<const void*>(addr::k_CinematicAspect), 4);

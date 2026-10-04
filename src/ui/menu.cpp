@@ -235,6 +235,8 @@ void TabDisplay() {
     ImGui::SetNextItemWidth(220 * g_scale);
     ImGui::SliderFloat("Field of view offset", &g_cfg.fovExtra, -10.0f, 30.0f, "%+.0f deg");
     Help("Added to the game's 50 degree vertical FOV (gameplay and cutscene cameras). Applies live.");
+    ImGui::Checkbox("4:3 HUD and menus", &g_cfg.hud43);
+    Help("Draws the HUD, menu text and prompts in a centred 4:3 area instead of stretching them\nto the full width. Applies live.");
     ImGui::Checkbox("Show FPS", &g_cfg.showFps);
 }
 
