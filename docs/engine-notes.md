@@ -101,8 +101,7 @@ gets the same device via `BinkOpenDirectSound`.
 
 ## Leftovers worth a look
 
-- `d:\tweak.txt` (0x4CB530) -- dev tuning file: `_camDefaultPitch`, `_camFollowRad`, `_maxGroundSpeed`,
-  `_jumpHeight`, `_slingCamera*` ... Loaded from drive D: literally.
+- `d:\tweak.txt`: see "Tweak variables" below.
 - `DEBUG_SCREEN_SHOT`, `c:\sstile_%d_%d.tga` (tiled hi-res screenshot), `FB_texture%d.bmp`.
 - Input actions include `EMULATOR_*` (the Atari 2600 emulator for the unlockable Pitfall!/Pitfall II),
   `ENABLE_CHEAT`, `SKIP_ALL_INTRO_SCREENS`.
@@ -159,3 +158,60 @@ textured quads / text, id 32 0x69FB40 = meshes). 2D uses pretransformed FVF 0x14
 (XYZRHW|DIFFUSE|TEX1) drawn with DrawIndexedPrimitiveUP, positions = normalised 0..1 times the
 screen size table at [0x920ED4] + [0x920EDC]*16. The HUD icons and the menu book are meshes drawn
 in a later 3D window with their own projection (c24..c27), not 2D.
+
+## Cheats (cheats.cpp)
+
+`0x42D7B0` runs while the `ENABLE_CHEAT` action (index 44) is held. Pad presses become letters
+(d-pad `u d l r`, face buttons `t x s c` = triangle/cross/square/circle; masks 0x1000/0x4000/0x8000/
+0x2000 and 0x10/0x40/0x80/0x20), up to 10. On release the string's CRC32 (0x6F8E00, table 0x902418,
+over the letters) is compared with the codes below, a match sets a byte flag and plays
+`successful_cheat` (0x90DA2D/0x90DA30 feedback timer). The flags are cleared once by 0x42D730, called
+from the EMainGame constructor (0x5107DB). The PC build has no binding for ENABLE_CHEAT.
+Codes recovered by meet-in-the-middle CRC inversion over the 8-letter alphabet:
+
+| flag | code | effect | read at |
+|---|---|---|---|
+| 0x90DA18 | luducuu | play as Nicole (`nichole_as_harry` 0x7BBEDDE3) | EIHarry::Init 0x4ADB38 (+ 0x4785AF, 0x47A90D, 0x48070E, 0x5EB778) |
+| 0x90DA19 | culrudcrud | Native athlete (`NativeAthleteModel` 0x182A7689) | EIHarry::Init |
+| 0x90DA1F | tldscttl | 1982 Harry (`harrymodel_original` 0xBF8D2C68) | EIHarry::Init |
+| 0x90DA1A | scudducs | Havok world gravity (0,0,0) | level init 0x50A693 |
+| 0x90DA1B | txusruls | clears 1C-1E; Havok world +0x50 = 0.5 | level init 0x50A6D0 |
+| 0x90DA1C | txussucs | time scale 0x8F1E98 = 0.5 | level start 0x5096FD |
+| 0x90DA1D | usucctuu | time scale 1/3 | level start |
+| 0x90DA1E | turdssuc | time scale 1.5 | level start |
+| 0x90DA20 | cclrcsxuc | Pitfall II unlocked (front-end EMU1) | 0x5E3837 |
+| 0x90DA21 | lrlrttt | Pitfall! unlocked (EMU2) | 0x5E3854 |
+| 0x90DA22 | lxcsxux | "grenade" (ITEM_TYPE_SMOKEBOMB) mapped in place of the shield | EUIHudInventoryMapping::Init 0x5C96DC, 0x506ED0/0x506F40, 0x58E4A0 |
+| 0x90DA23 | lscdsxsc | bottomless canteen | canteen.cpp 0x42CF26 |
+| 0x90DA24 | lrcucrl | skip the attack timing check (+0x3D0 vs 0x8EE0FC[+0x1698]) -- "hyper punch" | harrymove.cpp 0x4D607E |
+
+Valid codes with no effect in this build: xxx, xxt, xxs, xxc, uuddlrlr.
+The time scale 0x8F1E98 multiplies the frame dt and SFX pitch; EMainGame resets it to 1.0 at 0x518C33,
+script command 0x54117C sets it.
+
+## Tweak variables (tuning.cpp)
+
+0x4CB530 (called once from 0x514A3B unless 0x9106BC) registers 70 globals with a tweak-file reader
+(0x6857A0 file name `d:\tweak.txt`, 0x685830 `(address, name, type)`, type 1 bool, 2 float, 4 int).
+The retail game never reads the file, so the compiled defaults apply; they are identical to the
+Xbox prototypes' (`tools/re/tweaks.py` lists them). 0x4CBB70 re-derives the values that are copied:
+follow camera +0x264 = `_camDefaultTilt`, +0x148 = `_camDefaultPitch`; renderer +0x5D68 =
+`_clipRatio` (only passed to ECamera 0x634C80, an empty function on PC); Harry's gravity
+(Harry +0x5B0 and +0x3A0) = 2 * `_jumpHeight` / (0.5 * `_jumpDuration`)^2; torch radius (0x5961E0);
+super-run rate (vcall +0x2AC with 1 / `_superRunDepleteTime`).
+`_camFollowRad`, `_camDefaultPitch`, `_camDefaultTilt`, `_camLeadLeftRight` are overwritten per level
+(0x509FA0 from level data +0x70..+0x7C), by camera volumes (0x469010, +0x230..+0x23C) and by script
+(0x53AAD0).
+
+## Textures (textures.cpp)
+
+All textures are created with `CreateTexture` (D3DPOOL_MANAGED, usually 1 level; DXT1/DXT3/ARGB8
+mostly) and filled with `LockRect(0)`/`UnlockRect(0)`. Movies (640x480 XRGB8) and one 512x448 XRGB8
+texture are refilled every frame. ptlefix hashes level 0 (CRC32 over the rows) on the first upload.
+
+## Load / save UI
+
+ELoadUi / ESaveUi states are small classes with 8-slot vtables (0x895218..). The "load successful"
+state (vtable 0x895258): Enter 0x572920 opens a message box (0x573C00 ctor, 0x5738E0 setup; box
++0xB0 = show buttons, +0xB1 = two buttons), Update 0x572A50 switches to state 3 (0x575C50) once the
+box is closed (0x573BE0 == 0). The save counterpart shows `_STRING_XBOX_SAVE_SUCCESSFUL` at 0x571D6B.

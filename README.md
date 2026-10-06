@@ -9,7 +9,7 @@ loads our `dinput8.dll`, which swaps original functions for C++ reimplementation
 time (`PTLE_REIMPL`). The exe keeps working at every step, and QoL features are just
 reimplementations that behave better than the originals.
 
-## For players: ptlefix 0.5.0
+## For players: ptlefix 0.6.0
 
 Copy `dinput8.dll` and `ptlefix.ini` into the **Game** folder, next to
 `PITFALL The Lost Expedition.exe`, and start that exe directly. The launcher (`Start.exe`,
@@ -20,6 +20,9 @@ which also has a CD check) is no longer needed. Press **F1** in game for the set
 | Display | Any resolution (desktop res by default; the game knew only 5), Hor+ widescreen, live FOV offset, refresh rate (60 Hz default), borderless window, FPS counter |
 | Graphics | MSAA 2/4/8x, anisotropic filtering up to 16x, plus the launcher's options, including 4 it hides (fog, particles, high-quality models, distance clipping) |
 | Controls | Mouse look, XInput controllers, rebindable keys **and mouse buttons**, primary + secondary per action, modern preset (WASD / Space / Shift / Ctrl / F / mouse), walk toggle or hold (CapsLock), quick items on 1–4, experimental mouse camera, input monitor |
+| Gameplay | Live editing of the developers' 70 tuning values (run/jump/super-run speed, jump height, falling damage, ...), camera distance |
+| Cheats | All 12 console cheats as toggles (play as Nicole / the Native / 1982 Harry, slow/fast motion, bottomless canteen, hyper punch, Pitfall! and Pitfall II unlocks, ...) |
+| Textures | Texture dumping and replacement packs (DDS/PNG, any resolution) |
 | System | No Kbhook keyboard hook, no global hotkeys, taskbar left alone, **Alt+Tab no longer quits the game**, pause on focus loss, working Alt+F4, optional background audio |
 
 Every patch checks the original bytes first. On an unknown exe build, nothing is patched and the
@@ -29,6 +32,14 @@ DLL only acts as a dinput8 passthrough. `ptlefix.log` shows what was applied.
 folder). It has the same settings as the F1 menu plus a Legacy tab with everything the original
 launcher stored (resolution preset, all option bits including the hidden ones, clip distance,
 original keyboard and gamepad tables, gamepad device), and a Play button.
+
+**0.6.0:** **Cheats** tab: the console cheat codes still exist in the PC game but nothing could
+enter them; all 12 are now switches (optionally kept on between sessions). **Gameplay** tab: the
+developers' tweak variables (meant for a `d:\tweak.txt` on their dev kits) are editable live, with
+reset buttons; camera distance slider. **HD texture packs**: `[Textures] Dump=1` writes every
+texture the game loads to `textures\dump\` as DDS; edited/upscaled `.dds` or `.png` files in
+`textures\replace\` (named by the 8-digit hash) are drawn instead, at any resolution. The
+"Load successful" box after loading a save is skipped.
 
 **0.5.0:** HUD and menus drawn at their designed 4:3 shape (centred) instead of stretched, and every
 3D view (world, menu book, HUD items) gets correct widescreen proportions; the mouse aims in
