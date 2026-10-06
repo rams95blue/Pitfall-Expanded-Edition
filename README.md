@@ -9,7 +9,7 @@ loads our `dinput8.dll`, which swaps original functions for C++ reimplementation
 time (`PTLE_REIMPL`). The exe keeps working at every step, and QoL features are just
 reimplementations that behave better than the originals.
 
-## For players: ptlefix 0.4.0
+## For players: ptlefix 0.5.0
 
 Copy `dinput8.dll` and `ptlefix.ini` into the **Game** folder, next to
 `PITFALL The Lost Expedition.exe`, and start that exe directly. The launcher (`Start.exe`,
@@ -30,6 +30,11 @@ folder). It has the same settings as the F1 menu plus a Legacy tab with everythi
 launcher stored (resolution preset, all option bits including the hidden ones, clip distance,
 original keyboard and gamepad tables, gamepad device), and a Play button.
 
+**0.5.0:** HUD and menus drawn at their designed 4:3 shape (centred) instead of stretched, and every
+3D view (world, menu book, HUD items) gets correct widescreen proportions; the mouse aims in
+first-person Look / sling mode; experimental jiggle bones (Harry's hair, backpack flap, sling);
+research tools for the game's data archives (`tools/arc`), QuickData tables and the Wii version.
+
 **0.4.0:** real mouse look (the mouse turns the follow camera; it stays where you put it for
 `CameraHold` seconds, then the game's auto-follow takes over again), native Xbox/XInput controller
 support with a button map (right stick = camera), the four logo movies are skipped at startup.
@@ -41,8 +46,7 @@ new launcher.
 **0.2.1:** fixes the F1 menu not reacting to the mouse (and the mouse camera getting no input). The
 game only processes window messages while `Kbhook.dll` is loaded; ptlefix makes it always do so.
 
-**Known issues:** the 2D HUD and menus are still drawn in 4:3 space stretched to the screen, and
-buttons `0x100`/`0x400` (originally both on Space) are unidentified. The in-game input monitor
+**Known issues:** buttons `0x100`/`0x400` (originally both on Space) are unidentified. The in-game input monitor
 shows them.
 
 ## For RE work
