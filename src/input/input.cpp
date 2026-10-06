@@ -151,23 +151,32 @@ void __fastcall PCController_Update_Hook(void* self, void* /*edx*/) {
     }
     xpad::Apply(self);
 
-    // First-person Look (button 0x01, also sling aiming): the game turns the view with the left
-    // stick, so mouse motion is fed in as stick deflection while Look is held.
-    if (g_cfg.mouseCamera && g_cfg.mouseInLook && ((U(self, 0x58) | U(self, 0x6C)) & 0x01)) {
-        int dx = 0, dy = 0;
-        TakeMouseDelta(&dx, &dy);
-        static float sx = 0, sy = 0;  // light smoothing over frames
-        const float k = 0.06f * g_cfg.mouseSens;
-        const float tx = static_cast<float>(g_cfg.mouseInvertX ? -dx : dx) * k;
-        const float ty = static_cast<float>(g_cfg.mouseInvertY ? dy : -dy) * k;
-        sx = sx * 0.5f + tx * 0.5f;
-        sy = sy * 0.5f + ty * 0.5f;
-        auto clamp1 = [](float v) { return v < -1.f ? -1.f : (v > 1.f ? 1.f : v); };
-        const float mx = clamp1(sx), my = clamp1(sy);
-        if (mx * mx + my * my > F(self, 0x5C) * F(self, 0x5C) + F(self, 0x60) * F(self, 0x60)) {
-            F(self, 0x5C) = F(self, 0x70) = mx;
-            F(self, 0x60) = F(self, 0x74) = my;
+    // First-person Look (button 0x01, also sling aiming): the left stick *position* is the look
+    // offset (the view springs back when the stick is released), so the mouse accumulates into a
+    // virtual stick that holds its position while Look is held and resets when it is let go.
+    {
+        static float vx = 0, vy = 0;
+        static bool wasLooking = false;
+        const bool looking = g_cfg.mouseCamera && g_cfg.mouseInLook && ((U(self, 0x58) | U(self, 0x6C)) & 0x01);
+        if (looking) {
+            if (!wasLooking) {
+                int ox, oy;
+                TakeMouseDelta(&ox, &oy);  // drop motion from before Look was pressed
+                vx = vy = 0;
+            }
+            int dx = 0, dy = 0;
+            TakeMouseDelta(&dx, &dy);
+            const float k = 0.004f * g_cfg.mouseSens;  // full deflection after ~250 counts
+            vx += static_cast<float>(g_cfg.mouseInvertX ? -dx : dx) * k;
+            vy += static_cast<float>(g_cfg.mouseInvertY ? dy : -dy) * k;
+            const float m = std::sqrt(vx * vx + vy * vy);
+            if (m > 1.0f) vx /= m, vy /= m;
+            if (vx * vx + vy * vy > F(self, 0x5C) * F(self, 0x5C) + F(self, 0x60) * F(self, 0x60)) {
+                F(self, 0x5C) = F(self, 0x70) = vx;
+                F(self, 0x60) = F(self, 0x74) = vy;
+            }
         }
+        wasLooking = looking;
     }
     g_mon.buttons = U(self, 0x6C);
     g_mon.lx = F(self, 0x70);

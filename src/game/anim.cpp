@@ -72,7 +72,7 @@ void __fastcall Compute_Hook(Controller* self, void* /*edx*/, void* root) {
         }
         if (g_dumpUntil && GetTickCount() < g_dumpUntil && g_dumped.insert(self).second) Dump(self);
     }
-    PostCompute(self);
+    PostCompute(self, static_cast<const float*>(root));
 }
 
 }  // namespace

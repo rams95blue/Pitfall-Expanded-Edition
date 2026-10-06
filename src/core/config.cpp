@@ -106,6 +106,8 @@ void LoadConfig(const char* ini) {
     c.altF4Quits = GetBool("System", "AltF4Quits", c.altF4Quits);
     c.pauseOnFocusLoss = GetBool("System", "PauseOnFocusLoss", c.pauseOnFocusLoss);
     c.skipIntros = GetBool("System", "SkipIntroMovies", c.skipIntros);
+    c.jiggle = GetBool("Jiggle", "Enabled", c.jiggle);
+    c.jiggleStrength = GetFloat("Jiggle", "Strength", c.jiggleStrength);
     c.log = GetBool("System", "Log", c.log);
 
     c.debugOpenMenu = GetBool("Debug", "OpenMenu", c.debugOpenMenu);
@@ -171,6 +173,8 @@ bool SaveConfig() {
     ok &= PutInt("System", "AltF4Quits", c.altF4Quits);
     ok &= PutInt("System", "PauseOnFocusLoss", c.pauseOnFocusLoss);
     ok &= PutInt("System", "SkipIntroMovies", c.skipIntros);
+    ok &= PutInt("Jiggle", "Enabled", c.jiggle);
+    ok &= PutFloat("Jiggle", "Strength", c.jiggleStrength);
     ok &= PutInt("System", "Log", c.log);
 
     ok &= bindings::Save(g_path);

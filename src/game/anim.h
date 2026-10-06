@@ -35,6 +35,6 @@ struct Controller {
 
 void Install();
 int FindNode(const Controller* c, const char* name);  // -1 if absent
-void PostCompute(Controller* c);                     // called after every ComputeMatrices
+void PostCompute(Controller* c, const float* root);  // after every ComputeMatrices (root = node 0's parent matrix)
 
 }  // namespace anim

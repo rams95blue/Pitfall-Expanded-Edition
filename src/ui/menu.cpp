@@ -259,6 +259,12 @@ void TabGraphics() {
         gfx::RefreshAnisotropy();
     }
 
+    ImGui::SeparatorText("Character physics (experimental)");
+    ImGui::Checkbox("Jiggle bones (hair, backpack flap, sling)", &g_cfg.jiggle);
+    Help("Adds spring motion to bones the game only animates by hand. Applies live.");
+    ImGui::SetNextItemWidth(220 * g_scale);
+    ImGui::SliderFloat("Sway strength", &g_cfg.jiggleStrength, 0.0f, 3.0f, "%.2f");
+
     ImGui::SeparatorText("Game options (from the launcher, incl. hidden ones)");
     TriState("Detailed shadows", &g_cfg.shadows);
     RESTART(shadows);

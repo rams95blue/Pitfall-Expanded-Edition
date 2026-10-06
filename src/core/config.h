@@ -52,7 +52,9 @@ struct FixConfig {
     bool backgroundAudio = false;
     bool altF4Quits = true;
     bool pauseOnFocusLoss = true;
-    bool skipIntros = true;       // skip the four startup logo movies
+    bool skipIntros = true;
+    bool jiggle = true;           // secondary motion on hair / backpack flap / sling
+    float jiggleStrength = 1.0f;  // scales the maximum sway       // skip the four startup logo movies
     bool log = true;
 
     // [Debug] (read-only, not written by the menu)
