@@ -265,6 +265,15 @@ void TabGraphics() {
     ImGui::SetNextItemWidth(220 * g_scale);
     ImGui::SliderFloat("Sway strength", &g_cfg.jiggleStrength, 0.0f, 3.0f, "%.2f");
 
+    ImGui::SeparatorText("Texture packs");
+    ImGui::Checkbox("Use replacement textures (textures\\replace)", &g_cfg.texReplace);
+    RESTART(texReplace);
+    Help("DDS or PNG files named after a dumped texture's hash (the first 8 characters), any size.");
+    ImGui::Checkbox("Dump textures (textures\\dump)", &g_cfg.texDump);
+    RESTART(texDump);
+    Help("Writes each texture the game loads as a .dds, once. For making texture packs; a full play-through "
+         "is a few hundred MB.");
+
     ImGui::SeparatorText("Game options (from the launcher, incl. hidden ones)");
     TriState("Detailed shadows", &g_cfg.shadows);
     RESTART(shadows);

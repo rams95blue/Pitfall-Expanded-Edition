@@ -29,6 +29,7 @@ add_library(ptlefix SHARED
   src/qol/hud.cpp
   src/qol/cheats.cpp
   src/qol/tuning.cpp
+  src/qol/textures.cpp
   src/game/anim.cpp
   src/input/keys.cpp
   src/input/bindings.cpp
