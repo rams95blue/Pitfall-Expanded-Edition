@@ -368,6 +368,8 @@ void TabControls() {
     ImGui::Checkbox("Invert X", &g_cfg.mouseInvertX);
     ImGui::SameLine();
     ImGui::Checkbox("Invert Y", &g_cfg.mouseInvertY);
+    ImGui::Checkbox("Mouse aims in Look / sling mode", &g_cfg.mouseInLook);
+    Help("While the Look button is held (first person, sling aiming) the mouse turns the view.");
     ImGui::SetNextItemWidth(220 * g_scale);
     ImGui::SliderFloat("Camera stays put for", &g_cfg.mouseHold, 0.5f, 30.0f, "%.1f s");
     Help("After you turn the camera (mouse or right stick) it stays there this long, then the game's\n"

@@ -39,6 +39,7 @@ struct FixConfig {
     float mouseSens = 1.0f;
     bool mouseInvertX = false;
     float mouseHold = 3.0f;        // seconds the camera stays put after mouse/stick input
+    bool mouseInLook = true;       // mouse turns the first-person Look / sling-aim view
     bool mouseInvertY = false;
     bool xinput = true;            // native Xbox/XInput controller (hides the DirectInput pad)
     float padDeadzone = 0.24f;

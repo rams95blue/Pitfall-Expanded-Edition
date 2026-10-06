@@ -150,6 +150,25 @@ void __fastcall PCController_Update_Hook(void* self, void* /*edx*/) {
         }
     }
     xpad::Apply(self);
+
+    // First-person Look (button 0x01, also sling aiming): the game turns the view with the left
+    // stick, so mouse motion is fed in as stick deflection while Look is held.
+    if (g_cfg.mouseCamera && g_cfg.mouseInLook && ((U(self, 0x58) | U(self, 0x6C)) & 0x01)) {
+        int dx = 0, dy = 0;
+        TakeMouseDelta(&dx, &dy);
+        static float sx = 0, sy = 0;  // light smoothing over frames
+        const float k = 0.06f * g_cfg.mouseSens;
+        const float tx = static_cast<float>(g_cfg.mouseInvertX ? -dx : dx) * k;
+        const float ty = static_cast<float>(g_cfg.mouseInvertY ? dy : -dy) * k;
+        sx = sx * 0.5f + tx * 0.5f;
+        sy = sy * 0.5f + ty * 0.5f;
+        auto clamp1 = [](float v) { return v < -1.f ? -1.f : (v > 1.f ? 1.f : v); };
+        const float mx = clamp1(sx), my = clamp1(sy);
+        if (mx * mx + my * my > F(self, 0x5C) * F(self, 0x5C) + F(self, 0x60) * F(self, 0x60)) {
+            F(self, 0x5C) = F(self, 0x70) = mx;
+            F(self, 0x60) = F(self, 0x74) = my;
+        }
+    }
     g_mon.buttons = U(self, 0x6C);
     g_mon.lx = F(self, 0x70);
     g_mon.ly = F(self, 0x74);
