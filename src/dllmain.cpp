@@ -26,6 +26,8 @@ namespace audio { void Install(); }
 namespace mousecam { void Install(); }
 namespace anim { void Install(); }
 namespace jiggle { void Install(); }
+namespace tuning { void Install(); }
+namespace cheats { void Install(); }
 
 namespace {
 
@@ -80,6 +82,8 @@ void Init() {
     mousecam::Install();
     anim::Install();
     jiggle::Install();
+    tuning::Install();
+    cheats::Install();
 }
 
 HMODULE RealDInput8() {

@@ -25,6 +25,8 @@
 #include "keys.h"
 #include "xpad.h"
 
+namespace tuning { void OnGameFrame(); }
+
 namespace input {
 namespace {
 
@@ -132,6 +134,7 @@ inline uint32_t& U(void* c, int off) { return *reinterpret_cast<uint32_t*>(stati
 
 void __fastcall PCController_Update_Hook(void* self, void* /*edx*/) {
     Update_Orig(self);
+    tuning::OnGameFrame();  // game thread, once per frame
     if (g_blocked) {
         g_mouseDx = g_mouseDy = 0;
         return;

@@ -1,0 +1,285 @@
+// Gameplay tuning: the developers' tweak variables, editable live from the F1 menu.
+//
+// 0x4CB530 (called once at start-up from 0x514A3B) registers 70 global variables with a tweak
+// file system under their source names (_maxGroundSpeed, _jumpHeight, _camFollowRad, ...). The
+// file it names, "d:\tweak.txt", was the dev kit's drive; the retail game never reads one, so
+// the variables keep their compiled-in defaults (identical to the Xbox prototypes'). They are
+// plain globals that the movement code reads every frame, so writing them changes the game at
+// once. A few values are copied into objects; 0x4CBB70 ("apply tweaks", called right after the
+// registration) re-derives those: Harry's gravity from _jumpHeight/_jumpDuration, the torch
+// light radius, the super-run rate, and the follow camera's default pitch/tilt.
+//
+// Camera distance/pitch defaults (_camFollowRad, _camDefaultPitch, ...) are overwritten by each
+// level and by camera volumes (0x509FA0, 0x469010, script 0x53AAD0), so the menu offers a
+// distance multiplier instead (applied in mousecam.cpp on the follow camera's desired distance).
+//
+// _clipRatio is passed to ECamera 0x634C80, an empty function on PC: it does nothing.
+//
+// [Tuning] in ptlefix.ini: <variable name>=<value> for every changed variable;
+// [Camera] Distance=<multiplier>.
+#include <windows.h>
+
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+
+#include "../../third_party/imgui/imgui.h"
+#include "../core/config.h"
+#include "../core/log.h"
+#include "../ui/menu.h"
+
+namespace tuning {
+
+float g_camDistance = 1.0f;  // read by mousecam
+
+namespace {
+
+struct Var {
+    uintptr_t addr;
+    const char* name;
+    int type;  // 1 = bool (byte), 2 = float, 4 = int
+};
+const Var kVars[] = {
+    {0x90fcc4, "_slingCameraPitch", 2},
+    {0x8ee064, "_slingCameraRadius", 2},
+    {0x90fcc8, "_slingCameraTilt", 2},
+    {0x8edf98, "_maxSneakSpeed", 2},
+    {0x8edf9c, "_maxGroundSpeed", 2},
+    {0x8edfa0, "_maxAirSpeed", 2},
+    {0x8edfa4, "_maxSuperJumpSpeed", 2},
+    {0x8edfa8, "_jumpHeight", 2},
+    {0x8edfac, "_superJumpHeight", 2},
+    {0x8edfb0, "_jumpDuration", 2},
+    {0x8edfb4, "_superJumpDuration", 2},
+    {0x8edfb8, "_jumpSlam", 2},
+    {0x8edfbc, "_animJumpHeight", 2},
+    {0x90fcb0, "_speedJumpHeightAdd", 2},
+    {0x90fcb4, "_speedJumpHorizontalAdd", 2},
+    {0x8edfc0, "_turnAirSpeed", 2},
+    {0x8edfc4, "_fallingDamageTime", 2},
+    {0x8edfc8, "_camDefaultPitch", 2},
+    {0x8edfcc, "_camDefaultRollPitch", 2},
+    {0x8edfd0, "_camDefaultTilt", 2},
+    {0x8edfd4, "_camFollowSpring", 2},
+    {0x8edfd8, "_camFollowRad", 2},
+    {0x8edfdc, "_camLeadLeftRight", 2},
+    {0x8edfe0, "_camLeadFrontBack", 2},
+    {0x8edfe4, "_camSpinRate", 2},
+    {0x8edfe8, "_camRotateRate", 2},
+    {0x8edfec, "_camZoomRate", 2},
+    {0x8edff0, "_camSpinButtonRate", 2},
+    {0x8edff4, "_torchRadius", 2},
+    {0x8edff8, "_clipRatio", 2},
+    {0x8edffc, "_upperBodyBlend", 2},
+    {0x8ee000, "_waitForFunnyIdle", 2},
+    {0x90fcb8, "_rulerSize", 2},
+    {0x8ee004, "_targetRadius", 2},
+    {0x8ee008, "_targetCloseRadius", 2},
+    {0x8ee034, "_waterHeightDeep", 2},
+    {0x8ee038, "_waterHeightShallow", 2},
+    {0x8ee040, "_startSwimWaterHeight", 2},
+    {0x8ee03c, "_stopSwimWaterHeight", 2},
+    {0x8ee044, "_raftWaterSpeedThrust", 2},
+    {0x8ee048, "_raftWaterSpeedStaticFriction", 2},
+    {0x8ee04c, "_raftWaterSpeedDynamicFriction", 2},
+    {0x8ee050, "_raftWaterSpinThrust", 2},
+    {0x8ee054, "_raftWaterSpinStaticFriction", 2},
+    {0x8ee058, "_raftWaterSpinDynamicFriction", 2},
+    {0x90fcc0, "_ledgedebug", 1},
+    {0x8ee05c, "_superRunDepleteTime", 2},
+    {0x8ee060, "_superRunReplenishTime", 2},
+    {0x8ee00c, "_animSuperJumpHeight", 2},
+    {0x8ee010, "_quickTurnScale", 2},
+    {0x8ee014, "_airRectify", 2},
+    {0x8ee018, "_superRunMaxSpeed", 2},
+    {0x8ee01c, "_maxRollSpeed", 2},
+    {0x8ee020, "_maxSuperRollSpeed", 2},
+    {0x8ee024, "_collisionRadius", 2},
+    {0x8ee028, "_havokCollisionRadius", 2},
+    {0x8ee02c, "_harrysMass", 2},
+    {0x90fcbc, "_drawProxy", 4},
+    {0x8ee030, "_proxyFudgeFactor", 2},
+    {0x8ee068, "_hotCoalBurnTime", 2},
+    {0x8ee06c, "_standUpCrouchStrikeTime", 2},
+    {0x8ee070, "_ballRollCrouchDelay", 2},
+    {0x8ee074, "_nativeAccuracyPercent", 2},
+    {0x8fd0f9, "_bScriptFailAsserts", 1},
+    {0x8ee078, "_camVineHeightOffset", 2},
+    {0x8ea1c4, "_autoLookAtPointRadius", 2},
+    {0x8eab18, "_maxHeadTurn", 2},
+    {0x8ee09c, "_slingPowerUpRumbleMax", 2},
+    {0x8ee094, "_slingPowerUpChargedRumbleMotor1", 2},
+    {0x8ee098, "_slingPowerUpChargedRumbleMotor2", 2},
+};
+constexpr int kCount = sizeof(kVars) / sizeof(kVars[0]);
+float g_default[kCount];
+
+struct Nice {
+    const char* name;
+    const char* label;
+    float lo, hi;
+    const char* help;
+};
+// the ones worth a slider; the rest are under "All variables"
+const Nice kMovement[] = {
+    {"_maxGroundSpeed", "Run speed", 8, 50, nullptr},
+    {"_maxSneakSpeed", "Sneak speed", 2, 20, nullptr},
+    {"_maxAirSpeed", "Air speed", 8, 50, "Horizontal speed while jumping."},
+    {"_turnAirSpeed", "Air control", 0, 1, "How quickly Harry can change direction in the air."},
+    {"_jumpHeight", "Jump height", 3, 20, nullptr},
+    {"_jumpDuration", "Jump duration (s)", 0.3f, 1.5f, "Time to the top of a jump; with the height this sets the gravity."},
+    {"_superRunMaxSpeed", "Super run speed", 20, 100, nullptr},
+    {"_superRunDepleteTime", "Super run duration factor", 0.25f, 5, "Bigger = the super-run meter drains slower."},
+    {"_maxRollSpeed", "Roll speed", 10, 60, nullptr},
+    {"_fallingDamageTime", "Falling damage after (s)", 0.5f, 10, "Seconds of falling before a landing hurts."},
+    {"_quickTurnScale", "Quick turn scale", 0.2f, 3, nullptr},
+    {"_torchRadius", "Torch light radius", 10, 100, nullptr},
+    {"_waitForFunnyIdle", "Idle animation after (s)", 2, 120, nullptr},
+    {"_maxHeadTurn", "Head turn limit (rad)", 0, 1.6f, "How far Harry turns his head to look at things."},
+};
+
+volatile bool g_applyPending = false;
+
+int Find(const char* name) {
+    for (int i = 0; i < kCount; ++i)
+        if (std::strcmp(kVars[i].name, name) == 0) return i;
+    return -1;
+}
+
+float Get(int i) {
+    const Var& v = kVars[i];
+    if (v.type == 2) return *reinterpret_cast<volatile float*>(v.addr);
+    if (v.type == 1) return *reinterpret_cast<volatile uint8_t*>(v.addr);
+    return static_cast<float>(*reinterpret_cast<volatile int32_t*>(v.addr));
+}
+
+void Put(int i, float x) {
+    const Var& v = kVars[i];
+    if (v.type == 2)
+        *reinterpret_cast<volatile float*>(v.addr) = x;
+    else if (v.type == 1)
+        *reinterpret_cast<volatile uint8_t*>(v.addr) = x != 0.0f ? 1 : 0;
+    else
+        *reinterpret_cast<volatile int32_t*>(v.addr) = static_cast<int32_t>(x);
+}
+
+bool Changed(int i) { return std::fabs(Get(i) - g_default[i]) > 1e-6f * (1.0f + std::fabs(g_default[i])); }
+
+void SaveVar(int i) {
+    char buf[32] = "";
+    if (Changed(i)) snprintf(buf, sizeof(buf), "%g", Get(i));
+    WritePrivateProfileStringA("Tuning", kVars[i].name, buf[0] ? buf : nullptr, ConfigPath());
+}
+
+void SaveCamera() {
+    char buf[32];
+    snprintf(buf, sizeof(buf), "%.2f", g_camDistance);
+    WritePrivateProfileStringA("Camera", "Distance", buf, ConfigPath());
+}
+
+void Row(int i, const char* label, float lo, float hi, const char* help) {
+    ImGui::PushID(i);
+    const Var& v = kVars[i];
+    float x = Get(i);
+    bool edited = false;
+    if (v.type == 1) {
+        bool b = x != 0.0f;
+        if (ImGui::Checkbox(label, &b)) {
+            Put(i, b ? 1.0f : 0.0f);
+            SaveVar(i);
+            g_applyPending = true;
+        }
+    } else {
+        ImGui::SetNextItemWidth(260 * menu::Scale());
+        if (v.type == 2)
+            edited = ImGui::SliderFloat(label, &x, lo, hi, "%.3g");
+        else
+            edited = ImGui::DragFloat(label, &x, 1.0f, lo, hi, "%.0f");
+        if (edited) {
+            Put(i, x);
+            g_applyPending = true;
+        }
+        if (ImGui::IsItemDeactivatedAfterEdit()) SaveVar(i);
+    }
+    if (help) menu::Help(help);
+    if (Changed(i)) {
+        ImGui::SameLine();
+        char def[48];
+        snprintf(def, sizeof(def), "reset (%.3g)", g_default[i]);
+        if (ImGui::SmallButton(def)) {
+            Put(i, g_default[i]);
+            SaveVar(i);
+            g_applyPending = true;
+        }
+    }
+    ImGui::PopID();
+}
+
+void Tab() {
+    ImGui::SeparatorText("Camera");
+    ImGui::SetNextItemWidth(260 * menu::Scale());
+    ImGui::SliderFloat("Camera distance", &g_camDistance, 0.5f, 2.0f, "%.2fx");
+    if (ImGui::IsItemDeactivatedAfterEdit()) SaveCamera();
+    menu::Help("Multiplies the follow camera's distance from Harry (each area sets its own distance).");
+
+    ImGui::SeparatorText("Harry");
+    ImGui::TextDisabled("The developers' tuning values. Changes apply immediately.");
+    for (const Nice& n : kMovement) {
+        const int i = Find(n.name);
+        if (i >= 0) Row(i, n.label, n.lo, n.hi, n.help);
+    }
+    ImGui::Spacing();
+    if (ImGui::Button("Reset all to the game's defaults")) {
+        for (int i = 0; i < kCount; ++i) {
+            if (Changed(i)) {
+                Put(i, g_default[i]);
+                SaveVar(i);
+            }
+        }
+        g_camDistance = 1.0f;
+        SaveCamera();
+        g_applyPending = true;
+    }
+    if (ImGui::CollapsingHeader("All variables (d:\\tweak.txt)")) {
+        ImGui::TextDisabled("Names as in the game's source. Camera values are reset by each area.");
+        for (int i = 0; i < kCount; ++i) {
+            const float d = g_default[i];
+            const float span = std::fabs(d) > 1e-3f ? std::fabs(d) * 3.0f : 1.0f;
+            Row(i, kVars[i].name, d < 0 ? d - span : 0.0f, std::fabs(d) + span, nullptr);
+        }
+    }
+}
+
+}  // namespace
+
+// on the game thread, once per frame (PCController::Update hook)
+void OnGameFrame() {
+    if (!g_applyPending) return;
+    g_applyPending = false;
+    reinterpret_cast<void(__cdecl*)()>(0x4CBB70)();
+}
+
+void Install() {
+    const char* ini = ConfigPath();
+    int n = 0;
+    for (int i = 0; i < kCount; ++i) {
+        g_default[i] = Get(i);
+        char buf[32];
+        GetPrivateProfileStringA("Tuning", kVars[i].name, "", buf, sizeof(buf), ini);
+        if (buf[0]) {
+            Put(i, static_cast<float>(atof(buf)));
+            LOG("tuning: %s = %g (default %g)", kVars[i].name, Get(i), g_default[i]);
+            ++n;
+        }
+    }
+    char buf[32];
+    GetPrivateProfileStringA("Camera", "Distance", "1.0", buf, sizeof(buf), ini);
+    g_camDistance = static_cast<float>(atof(buf));
+    if (!(g_camDistance >= 0.3f && g_camDistance <= 3.0f)) g_camDistance = 1.0f;
+    LOG("tuning: %d variable(s) changed, camera distance %.2fx", n, g_camDistance);
+    menu::AddTab("Gameplay", Tab);
+}
+
+}  // namespace tuning

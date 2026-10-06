@@ -23,6 +23,8 @@
 #include "../input/input.h"
 #include "../input/xpad.h"
 
+namespace tuning { extern float g_camDistance; }
+
 namespace mousecam {
 namespace {
 
@@ -100,8 +102,23 @@ void __fastcall Follow_Hook(void* self, void* /*edx*/, uint32_t arg) {
         F(self, 0x140) = yaw;    // desired yaw
         F(self, 0x148) = pitch;  // desired pitch
     }
+    // camera distance multiplier on the desired distance (+0x144). The game sets that field from
+    // the level / camera volumes; remember the last value it wrote and scale that.
+    static void* distCam = nullptr;
+    static float distBase = 0, distSet = -1;
+    float& want = F(self, 0x144);
+    if (distCam != self || want != distSet) {
+        distCam = self;
+        distBase = want;
+    }
+    distSet = distBase * tuning::g_camDistance;
+    want = distSet;
     const float yawIn = yaw, pitchIn = pitch;
     Follow_Orig(self, arg);
+    if (want != distSet) {  // changed inside the update: new base
+        distBase = want;
+        distSet = want = distBase * tuning::g_camDistance;
+    }
     static int dbg = 0;
     if (g_cfg.debugInputLog && steering && dbg < 200) {
         ++dbg;

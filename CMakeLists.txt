@@ -27,6 +27,8 @@ add_library(ptlefix SHARED
   src/qol/d3dtrace.cpp
   src/qol/jiggle.cpp
   src/qol/hud.cpp
+  src/qol/cheats.cpp
+  src/qol/tuning.cpp
   src/game/anim.cpp
   src/input/keys.cpp
   src/input/bindings.cpp
