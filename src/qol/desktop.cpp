@@ -44,8 +44,19 @@ void SkipIntroMovies() {
     LOG("desktop: %d/4 startup logo movies skipped", n);
 }
 
+// ELoadUi "load successful" state (vtable 0x895258): Enter 0x572920 opens the message box,
+// Update 0x572A50 moves on (state 3) once the box reports closed (0x573BE0 == 0). Dropping that
+// test moves on as soon as the state is active.
+void SkipLoadMessage() {
+    if (patch::MatchesHex(0x572A7C, "75 0A 6A 03")) {
+        patch::Write(0x572A7C, "\x90\x90", 2);
+        LOG("desktop: \"load successful\" message skipped");
+    }
+}
+
 void Install() {
     if (g_cfg.skipIntros) SkipIntroMovies();
+    if (g_cfg.skipLoadMessage) SkipLoadMessage();
     // GameLoop 0x68EBC0: `if (!g_pumpOff || g_hKbHook) PeekMessage/Dispatch...` -> always pump
     if (patch::MatchesHex(addr::site_MainLoop_PumpGate, "0F 84 89 00 00 00")) {
         const uint8_t nop6[6] = {0x66, 0x0F, 0x1F, 0x44, 0x00, 0x00};

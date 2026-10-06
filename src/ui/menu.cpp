@@ -457,6 +457,9 @@ void TabSystem() {
     ImGui::Checkbox("Skip the logo movies at startup", &g_cfg.skipIntros);
     Help("Aspyr, Activision, NVIDIA and Edge of Reality logos. The title screen and story movies still play.");
     RESTART(skipIntros);
+    ImGui::Checkbox("Skip the \"Load successful\" message", &g_cfg.skipLoadMessage);
+    Help("Goes straight into the game after loading a save.");
+    RESTART(skipLoadMessage);
     ImGui::Checkbox("Write ptlefix.log", &g_cfg.log);
     RESTART(log);
     ImGui::Separator();

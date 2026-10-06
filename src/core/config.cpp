@@ -106,6 +106,7 @@ void LoadConfig(const char* ini) {
     c.altF4Quits = GetBool("System", "AltF4Quits", c.altF4Quits);
     c.pauseOnFocusLoss = GetBool("System", "PauseOnFocusLoss", c.pauseOnFocusLoss);
     c.skipIntros = GetBool("System", "SkipIntroMovies", c.skipIntros);
+    c.skipLoadMessage = GetBool("System", "SkipLoadMessage", c.skipLoadMessage);
     c.jiggle = GetBool("Jiggle", "Enabled", c.jiggle);
     c.jiggleStrength = GetFloat("Jiggle", "Strength", c.jiggleStrength);
     c.texDump = GetBool("Textures", "Dump", c.texDump);
@@ -175,6 +176,7 @@ bool SaveConfig() {
     ok &= PutInt("System", "AltF4Quits", c.altF4Quits);
     ok &= PutInt("System", "PauseOnFocusLoss", c.pauseOnFocusLoss);
     ok &= PutInt("System", "SkipIntroMovies", c.skipIntros);
+    ok &= PutInt("System", "SkipLoadMessage", c.skipLoadMessage);
     ok &= PutInt("Jiggle", "Enabled", c.jiggle);
     ok &= PutFloat("Jiggle", "Strength", c.jiggleStrength);
     ok &= PutInt("Textures", "Dump", c.texDump);

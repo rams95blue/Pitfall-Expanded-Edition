@@ -53,6 +53,7 @@ struct FixConfig {
     bool altF4Quits = true;
     bool pauseOnFocusLoss = true;
     bool skipIntros = true;       // skip the four startup logo movies
+    bool skipLoadMessage = true;  // no "Load successful" box to confirm after loading a game
     bool jiggle = true;           // secondary motion on hair / backpack flap / sling
     float jiggleStrength = 1.0f;  // scales the maximum sway
     bool texDump = false;         // write new textures to textures\dump
