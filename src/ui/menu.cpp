@@ -301,6 +301,10 @@ void TabGraphics() {
     Help("For models without chest bones (Nicole via the cheat): the chest vertices follow a spring.");
     ImGui::SetNextItemWidth(220 * g_scale);
     ImGui::SliderFloat("Chest strength", &g_cfg.chestStrength, 0.0f, 3.0f, "%.2f");
+    ImGui::Checkbox("Soft-body glutes (female models)", &g_cfg.gluteJiggle);
+    Help("The same spring on the hips/glutes, following the pelvis bone.");
+    ImGui::SetNextItemWidth(220 * g_scale);
+    ImGui::SliderFloat("Glute strength", &g_cfg.gluteStrength, 0.0f, 3.0f, "%.2f");
 
     ImGui::SeparatorText("Texture packs");
     ImGui::Checkbox("Use replacement textures (textures\\replace)", &g_cfg.texReplace);

@@ -86,6 +86,8 @@ struct FixConfig {
     float bhopRollBoost = 1.5f;   // hop boost multiplier for the hop after a roll-jump
     bool chestJiggle = true;      // soft-body chest for female models without chest bones
     float chestStrength = 1.0f;
+    bool gluteJiggle = true;      // same soft-body spring on the hips/glutes
+    float gluteStrength = 1.0f;
     bool texDump = false;         // write new textures to textures\dump
     bool texReplace = true;       // use textures\replace\<hash>*.dds/png
     bool log = true;

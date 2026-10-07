@@ -119,6 +119,7 @@ void LoadConfig(const char* ini) {
     c.jiggle = GetBool("Jiggle", "Enabled", c.jiggle);
     c.jiggleStrength = GetFloat("Jiggle", "Strength", c.jiggleStrength);
     c.chestJiggle = GetBool("Jiggle", "Chest", c.chestJiggle);
+    c.gluteJiggle = GetBool("Jiggle", "Glutes", c.gluteJiggle);
     c.bhop = GetBool("Movement", "Momentum", c.bhop);
     c.bhopAirStrafe = GetBool("Movement", "AirStrafe", c.bhopAirStrafe);
     c.bhopAirAccel = GetFloat("Movement", "AirAccelerate", c.bhopAirAccel);
@@ -138,6 +139,7 @@ void LoadConfig(const char* ini) {
     c.bhopRollJumpBoost = GetFloat("Movement", "RollJumpBoost", c.bhopRollJumpBoost);
     c.bhopRollBoost = GetFloat("Movement", "RollJumpComboBoost", c.bhopRollBoost);
     c.chestStrength = GetFloat("Jiggle", "ChestStrength", c.chestStrength);
+    c.gluteStrength = GetFloat("Jiggle", "GluteStrength", c.gluteStrength);
     c.texDump = GetBool("Textures", "Dump", c.texDump);
     c.texReplace = GetBool("Textures", "Replace", c.texReplace);
     c.log = GetBool("System", "Log", c.log);
@@ -218,6 +220,7 @@ bool SaveConfig() {
     ok &= PutInt("Jiggle", "Enabled", c.jiggle);
     ok &= PutFloat("Jiggle", "Strength", c.jiggleStrength);
     ok &= PutInt("Jiggle", "Chest", c.chestJiggle);
+    ok &= PutInt("Jiggle", "Glutes", c.gluteJiggle);
     ok &= PutInt("Movement", "Momentum", c.bhop);
     ok &= PutInt("Movement", "AirStrafe", c.bhopAirStrafe);
     ok &= PutFloat("Movement", "AirAccelerate", c.bhopAirAccel);
@@ -237,6 +240,7 @@ bool SaveConfig() {
     ok &= PutFloat("Movement", "RollJumpBoost", c.bhopRollJumpBoost);
     ok &= PutFloat("Movement", "RollJumpComboBoost", c.bhopRollBoost);
     ok &= PutFloat("Jiggle", "ChestStrength", c.chestStrength);
+    ok &= PutFloat("Jiggle", "GluteStrength", c.gluteStrength);
     ok &= PutInt("Textures", "Dump", c.texDump);
     ok &= PutInt("Textures", "Replace", c.texReplace);
     ok &= PutInt("System", "Log", c.log);
