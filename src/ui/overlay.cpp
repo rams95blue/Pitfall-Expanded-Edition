@@ -156,11 +156,14 @@ void DrawHarryInfo() {
     }
     auto F = [h](int o) { return *reinterpret_cast<const volatile float*>(h + o); };
     const int state = *reinterpret_cast<const volatile int16_t*>(h + 0x3DC);
-    const char* name = "?";
-    if (state >= 0 && state < 146) {  // state table 0x8EAB38, 0x30 per state, name pointer at +4
-        const char* n = *reinterpret_cast<const char* const*>(0x8EAB38 + state * 0x30 + 4);
-        if (n && reinterpret_cast<uintptr_t>(n) >= 0x400000 && reinterpret_cast<uintptr_t>(n) < 0x969000) name = n;
+    // While a level loads the object exists but is not set up yet (debug-heap fill 0xCDCD...)
+    if (state < 0 || state >= 146) {
+        OverlayText(y, "Harry: -");
+        return;
     }
+    const char* name = "?";  // state table 0x8EAB38, 0x30 per state, name pointer at +4
+    const char* n = *reinterpret_cast<const char* const*>(0x8EAB38 + state * 0x30 + 4);
+    if (n && reinterpret_cast<uintptr_t>(n) >= 0x400000 && reinterpret_cast<uintptr_t>(n) < 0x969000) name = n;
     const float vx = F(0x330), vy = F(0x334);
     const float speed = std::sqrt(vx * vx + vy * vy);
     const float run = *reinterpret_cast<const volatile float*>(0x8EDF9C);  // _maxGroundSpeed

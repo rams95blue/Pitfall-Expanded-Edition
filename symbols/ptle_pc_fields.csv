@@ -28,3 +28,24 @@ EIHarry,0xB84,stickSide,float,
 EIHarry,0xBB4,jumpPressed,int,Jump pressed this frame (ReadInputs 0x4B0CFB)
 EIHarry,0xBBC,rollActive,int,uses _maxRollSpeed when set
 EIHarry,0xE50,animTable,void*,
+EICameraFollow,0x140,desiredYaw,float,the follow camera eases toward these (mousecam.cpp)
+EICameraFollow,0x144,desiredDistance,float,
+EICameraFollow,0x148,desiredPitch,float,
+EICameraFollow,0x14C,distance,float,current
+EICameraFollow,0x150,pitch,float,current
+EICameraFollow,0x154,yaw,float,current
+EICameraFollow,0x220,params,ECameraParams*,fov/aspect/near/far block
+EICameraFollow,0x264,defaultTilt,float,_camDefaultTilt
+EICameraFollow,0x3B0,pitchMax,float,
+EICameraFollow,0x3D0,pitchMin,float,
+EAnimController,0x4,world,Matrix44*,one skinning matrix per node (world * inverse bind)
+EAnimController,0x18,skeleton,ESkeleton*,
+ESkeleton,0xC,modelHash,uint32,CRC32 of the model name (e.g. 0x7BBEDDE3 nichole_as_harry)
+ESkeleton,0x14,nodes,ESkeletonNode*,0xC0 bytes each: +0 parent, +0x10 bind position, +0xB4 name
+ESkeleton,0x18,nodeCount,int,
+EGameCamera,0x5D58,fovDeg,float,default 50 (vertical)
+EGameCamera,0x5D5C,aspect,float,default 4/3
+EGameCamera,0x5D60,nearZ,float,default 1
+EGameCamera,0x5D64,farZ,float,default 300
+RenderSurface,0x24,texture,ERTexture*,released and recreated by SetSize
+RenderSurface,0x2C,surface,IDirect3DSurface9*,level 0 of the texture

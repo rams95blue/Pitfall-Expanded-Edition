@@ -1049,6 +1049,7 @@ address,name,kind,source_file,provenance,confidence,xbox_addr
 0x00447F30,EICameraBossPenguin::~EICameraBossPenguin,func,,type registration dtor,medium,
 0x00447F60,EICameraFollow::~EICameraFollow,func,,type registration dtor,medium,
 0x00448D30,EICameraBossPenguin::EICameraBossPenguin,func,,type registration ctor,high,
+0x00450E20,EICameraFollow::UpdateStateFollow,func,,hand (mousecam.cpp; vtable slot 109 of the follow-camera family),verified,
 0x00453BE0,,func,e_icamerafollow.cpp,xbox:code-hash,high,0x0007DB70
 0x00453C30,,func,e_icamerafollow.cpp,file-fill,low,
 0x00453C70,,func,e_icamerafollow.cpp,file-fill,low,
@@ -5768,7 +5769,7 @@ address,name,kind,source_file,provenance,confidence,xbox_addr
 0x0061B630,,func,e_animcontroller.cpp,file-fill,low,
 0x0061B6E0,,func,e_animcontroller.cpp,file-fill,low,
 0x0061B830,,func,e_animcontroller.cpp,xbox:fuzzy(0.86),high,0x00397CFC
-0x0061B860,,func,e_animcontroller.cpp,file-fill,low,
+0x0061B860,EAnimController::ComputeMatrices,func,e_animcontroller.cpp,hand (anim.cpp detour; thiscall(Matrix44* root)),verified,
 0x0061C0AF,,func,e_animcontroller.cpp,file-fill,low,
 0x0061C0B0,,func,e_animcontroller.cpp,xbox:fuzzy(0.89),high,0x00398200
 0x0061C120,,func,e_animcontroller.cpp,file-fill,low,
@@ -6390,6 +6391,7 @@ address,name,kind,source_file,provenance,confidence,xbox_addr
 0x00648FD0,ECameraManager::vf05,func,,vtable 0x008A6E1C,medium,
 0x0064A150,,func,,xbox:callgraph~,medium,0x003DCAE0
 0x0064A2F0,,func,,xbox:callgraph~,high,0x003DCD80
+0x0064A3B0,E3DWindow::SetPerspective,func,,"hand (widescreen.cpp; vslot of the 3D UI windows, fov/aspect/near/far)",verified,
 0x0064A480,,func,,xbox:fuzzy(0.93),high,0x003DCFC0
 0x0064A4C0,,func,,xbox:fuzzy(0.93),high,0x003DD020
 0x0064A500,,func,,xbox:fuzzy(0.95),high,0x003DD080

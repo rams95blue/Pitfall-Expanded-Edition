@@ -1379,3 +1379,6 @@ address,name,kind,comment
 0x00917794,g_TargetFrameTime,data,1/60; dt lower clamp
 0x0091F918,g_ScriptEngine,data,"tables +0x404, counts +0x484, ntables +0x504"
 0x00823744,sqrt,func,"CRT sqrt(double) entry (x87); EIHarry::JumpSetup air time = 2*sqrt(2*height/gravity)"
+0x0061B860,EAnimController::ComputeMatrices,func,"skinning matrices for every node; ptlefix anim.cpp detours it (jiggle, soft body)"
+0x0064A3B0,E3DWindow::SetPerspective,func,"hand (widescreen.cpp; vslot of the 3D UI windows, fov/aspect/near/far)"
+0x00450E20,EICameraFollow::UpdateStateFollow,func,"hand (mousecam.cpp; vtable slot 109 of the follow-camera family)"

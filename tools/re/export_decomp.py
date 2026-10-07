@@ -141,12 +141,23 @@ def polish(code, name, ro):
         cls = name.split('::')[0]
         fm = FIELD_MAP.get(cls)
         if fm:  # *(this + 0x344) -> this->speed (known members, symbols/ptle_pc_fields.csv)
+            # r2ghidra declares `this` either as a plain integer (byte offsets) or as a typed pointer
+            # (`int *this`: this[0x53] and *(this + 0x53) count in 4-byte elements)
+            scale = 1
+            d = re.search(r'^\s*([A-Za-z_][\w ]*?)\s*(\*+)\s*this;', code, re.M)
+            if d:
+                base = d.group(1).split()[-1]
+                scale = {'char': 1, 'uchar': 1, 'int8_t': 1, 'uint8_t': 1, 'bool': 1, 'byte': 1,
+                         'short': 2, 'ushort': 2, 'int16_t': 2, 'uint16_t': 2,
+                         'double': 8, 'longlong': 8, 'int64_t': 8, 'uint64_t': 8}.get(base, 4)
+            def num(t):
+                return int(t, 16) if t.startswith('0x') else int(t)
             def fld(m):
-                off = int(m.group(1), 16)
+                off = num(m.group(1)) * scale
                 return 'this->%s' % fm[off] if off in fm else m.group(0)
-            code = re.sub(r'\*\(this \+ (0x[0-9a-f]+)\)', fld, code)
-            code = re.sub(r'\*\(this \+ (\d+)\)', lambda m: ('this->%s' % fm[int(m.group(1))]) if int(m.group(1)) in fm
-                          else m.group(0), code)
+            code = re.sub(r'\*\(this \+ (0x[0-9a-f]+|\d+)\)', fld, code)
+            if d:
+                code = re.sub(r'\bthis\[(0x[0-9a-f]+|\d+)\]', fld, code)
     if ro:
         def lit(m):
             v = ro.float_at(int(m.group(1), 16))
