@@ -35,6 +35,7 @@
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
 
 namespace chest { void OnPresent(); }
+namespace plugins { void OnPresent(); }
 namespace overlay {
 namespace {
 
@@ -205,6 +206,7 @@ void InitImGui() {
 
 HRESULT STDMETHODCALLTYPE Present_Hook(IDirect3DDevice9* dev, const RECT* src, const RECT* dst, HWND wnd, const RGNDATA* dirty) {
     ::chest::OnPresent();
+    ::plugins::OnPresent();
     if (dev == g_dev && g_hwnd) {
         if (!g_imguiReady) {
             InitImGui();

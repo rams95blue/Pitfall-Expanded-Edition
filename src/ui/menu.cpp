@@ -154,6 +154,19 @@ void Init(Host host, float scale) {
 void Snapshot() { g_startCfg = g_cfg; }
 void ForceTab(int index) { g_forceTab = index; }
 void AddTab(const char* name, void (*draw)()) { g_extraTabs.push_back({name, draw}); }
+void AddTabUser(const char* name, void (*draw)(void*), void* user) {
+    Tab t{name, nullptr};
+    t.drawUser = draw;
+    t.user = user;
+    g_extraTabs.push_back(t);
+}
+void RemoveTabUser(void* user) {
+    for (size_t i = 0; i < g_extraTabs.size(); ++i)
+        if (g_extraTabs[i].user == user) {
+            g_extraTabs.erase(g_extraTabs.begin() + static_cast<long>(i));
+            return;
+        }
+}
 
 namespace {
 const GameSettings& Settings() {
@@ -585,7 +598,8 @@ void DrawTabs(float footer) {
                 char id[48];
                 snprintf(id, sizeof(id), "c%s", tabs[i].name);
                 ImGui::BeginChild(id, ImVec2(0, -footer));
-                tabs[i].draw();
+                if (tabs[i].drawUser) tabs[i].drawUser(tabs[i].user);
+                else tabs[i].draw();
                 ImGui::EndChild();
                 ImGui::EndTabItem();
             }

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(ptlefix VERSION 0.10.0 LANGUAGES CXX RC)
+project(ptlefix VERSION 0.11.0 LANGUAGES C CXX RC)
 configure_file(src/res/version.h.in ${CMAKE_BINARY_DIR}/res/version.h @ONLY)
 set(CMAKE_RC_FLAGS "${CMAKE_RC_FLAGS} -I${CMAKE_BINARY_DIR}/res -I${CMAKE_SOURCE_DIR}/src/res")
 
@@ -37,6 +37,7 @@ add_library(ptlefix SHARED
   src/qol/chest.cpp
   src/qol/bhop.cpp
   src/qol/framerate.cpp
+  src/qol/plugins.cpp
   src/qol/mods.cpp
   src/game/anim.cpp
   src/input/keys.cpp
@@ -110,3 +111,12 @@ target_link_libraries(ptlefix_launcher PRIVATE d3d9 user32 gdi32 shell32 advapi3
 
 install(TARGETS ptlefix RUNTIME DESTINATION .)
 install(FILES dist/ptlefix.ini DESTINATION .)
+
+# Example plugin (sdk/examples): goes to Game\mods\plugins\ to be loaded.
+add_library(harry_info SHARED sdk/examples/harry_info/harry_info.c)
+target_include_directories(harry_info PRIVATE sdk)
+set_target_properties(harry_info PROPERTIES PREFIX "")
+if(NOT MSVC)
+  target_compile_options(harry_info PRIVATE -O2 -Wall -Wextra)
+  target_link_options(harry_info PRIVATE -static -s)
+endif()

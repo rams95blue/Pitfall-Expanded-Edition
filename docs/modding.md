@@ -2,6 +2,15 @@
 
 ## Overview
 
+Four layers, from no code at all to full control:
+
+| Layer | What it changes | How |
+|---|---|---|
+| Settings and tweaks | 70 developer tuning values (speeds, jump height, damage...), cheats, graphics | F1 menu, `ptlefix.ini` |
+| Textures | any texture, any resolution | `Game\textures\replace\` (see `tools/restore`) |
+| Data overlay | levels' scripts, resources, music, voices | `Game\mods\data\` (below) |
+| Plugins | game code itself: hooks, new mechanics, new menu tabs | `Game\mods\plugins\*.dll`, [`sdk/`](../sdk/README.md) |
+
 ptlefix 0.8 can load a **mod overlay**: any file in `Game\mods\data\` is opened instead of the file
 with the same name in `Game\data\` (index.ind, *.arc, Dee/Smo/Geb). Nothing in the original data is
 changed; delete `Game\mods` (or set `[System] Mods=0`) to play the original game.

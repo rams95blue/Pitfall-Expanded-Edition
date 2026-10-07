@@ -15,12 +15,16 @@ enum class Host { Game, Launcher };
 struct Tab {
     const char* name;
     void (*draw)();
+    void (*drawUser)(void*) = nullptr;  // instead of draw, for plugin tabs
+    void* user = nullptr;
 };
 
 void Init(Host host, float scale);   // also snapshots g_cfg for the "restart needed" tags
 void Snapshot();                     // re-snapshot after Save in the launcher
 void ForceTab(int index);            // select a tab on the next frame
 void AddTab(const char* name, void (*draw)());  // extra host tabs, drawn before "About"
+void AddTabUser(const char* name, void (*draw)(void*), void* user);  // plugin tabs
+void RemoveTabUser(void* user);
 
 // Draws the tab bar filling the current window's content region, leaving `footer` pixels.
 void DrawTabs(float footer);

@@ -121,6 +121,7 @@ void LoadConfig(const char* ini) {
     c.skipIntros = GetBool("System", "SkipIntroMovies", c.skipIntros);
     c.menuTheme = GetInt("System", "MenuStyle", c.menuTheme);
     c.mods = GetBool("System", "Mods", c.mods);
+    c.plugins = GetBool("System", "Plugins", c.plugins);
     c.skipLoadMessage = GetBool("System", "SkipLoadMessage", c.skipLoadMessage);
     c.jiggle = GetBool("Jiggle", "Enabled", c.jiggle);
     c.jiggleStrength = GetFloat("Jiggle", "Strength", c.jiggleStrength);
@@ -231,6 +232,7 @@ bool SaveConfig() {
     ok &= PutInt("System", "SkipIntroMovies", c.skipIntros);
     ok &= PutInt("System", "MenuStyle", c.menuTheme);
     ok &= PutInt("System", "Mods", c.mods);
+    ok &= PutInt("System", "Plugins", c.plugins);
     ok &= PutInt("System", "SkipLoadMessage", c.skipLoadMessage);
     ok &= PutInt("Jiggle", "Enabled", c.jiggle);
     ok &= PutFloat("Jiggle", "Strength", c.jiggleStrength);

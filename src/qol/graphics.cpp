@@ -25,6 +25,8 @@ namespace hud { void OnDevice(IDirect3DDevice9* dev); }
 namespace textures { void OnDevice(IDirect3DDevice9* dev); }
 namespace chest { void OnDevice(IDirect3DDevice9* dev); }
 
+namespace plugins { void LoadAll(); }
+
 namespace gfx {
 namespace {
 
@@ -70,6 +72,7 @@ namespace {
 
 void __cdecl Settings_Load_Hook(const char* regPath) {
     Settings_Load_Orig(regPath);
+    ::plugins::LoadAll();  // first call: game main thread, before the window/device (see plugins.cpp)
     auto& s = GameGlobal<GameSettings>(addr::g_Settings);
     LOG("settings: game chose %ux%u fsaa=%u shadows=%u water=%u fog=%u particles=%u hqmodels=%u clip=%u dist=%u",
         s.width, s.height, s.fsaa, s.qualityShadows, s.hiResWater, s.fog, s.particles, s.hqModels, s.distanceClip,
