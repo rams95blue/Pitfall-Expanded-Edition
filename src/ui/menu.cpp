@@ -230,12 +230,44 @@ void TabDisplay() {
         ImGui::EndCombo();
     }
     RESTART(refreshRate);
+    {
+        static const char* renderers[] = {"Direct3D 9", "Vulkan (DXVK)"};
+        ImGui::SetNextItemWidth(220 * g_scale);
+        ImGui::Combo("Renderer", &g_cfg.renderer, renderers, 2);
+        Help("Vulkan runs the game's Direct3D 9 through DXVK (needs the dxvk folder next to the game exe\n"
+             "and a Vulkan driver). Often smoother frame pacing, and needed for some overlays/tools. Falls\n"
+             "back to Direct3D 9 if it cannot start.");
+        RESTART(renderer);
+    }
+    {
+        static const int caps[] = {60, 75, 90, 120, 144, 165, 240, 360};
+        char cur[48];
+        snprintf(cur, sizeof(cur), g_cfg.fpsLimit == 60 ? "60 fps (original)" : "%d fps", g_cfg.fpsLimit);
+        ImGui::SetNextItemWidth(220 * g_scale);
+        if (ImGui::BeginCombo("Frame rate limit", cur)) {
+            for (int c : caps) {
+                char t[48];
+                snprintf(t, sizeof(t), c == 60 ? "60 fps (original)" : "%d fps", c);
+                if (ImGui::Selectable(t, g_cfg.fpsLimit == c)) g_cfg.fpsLimit = c;
+            }
+            ImGui::EndCombo();
+        }
+        Help("Experimental. The game's time step follows the frame rate; set the refresh rate to match\n"
+             "(or turn VSync off) to actually get more than 60 fps.");
+        RESTART(fpsLimit);
+        ImGui::Checkbox("VSync", &g_cfg.vsync);
+        RESTART(vsync);
+    }
 
     ImGui::Checkbox("Hor+ widescreen", &g_cfg.widescreen);
     RESTART(widescreen);
     ImGui::SetNextItemWidth(220 * g_scale);
     ImGui::SliderFloat("Field of view offset", &g_cfg.fovExtra, -10.0f, 30.0f, "%+.0f deg");
     Help("Added to the game's 50 degree vertical FOV (gameplay and cutscene cameras). Applies live.");
+    ImGui::SetNextItemWidth(220 * g_scale);
+    ImGui::SliderFloat("Draw distance", &g_cfg.drawDistance, 1.0f, 4.0f, "%.1fx");
+    Help("Pushes the 3D view's far clip plane out (default 1x = the game's). Distant scenery the level\n"
+         "already loads stops being cut off; objects the engine itself culls by distance stay hidden. Applies live.");
     ImGui::Checkbox("4:3 HUD and menus", &g_cfg.hud43);
     Help("Draws the HUD, menu text and prompts in a centred 4:3 area instead of stretching them\nto the full width. Applies live.");
     ImGui::Checkbox("Show FPS", &g_cfg.showFps);

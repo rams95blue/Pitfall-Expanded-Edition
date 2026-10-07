@@ -59,6 +59,10 @@ void LoadConfig(const char* ini) {
     c.fovExtra = GetFloat("Display", "FovExtra", c.fovExtra);
     c.showFps = GetBool("Display", "ShowFps", c.showFps);
     c.hud43 = GetBool("Display", "Hud43", c.hud43);
+    c.fpsLimit = GetInt("Display", "FpsLimit", c.fpsLimit);
+    c.renderer = GetInt("Display", "Renderer", c.renderer);
+    c.drawDistance = GetFloat("Display", "DrawDistance", c.drawDistance);
+    c.vsync = GetBool("Display", "VSync", c.vsync);
 
     c.msaa = GetInt("Graphics", "MSAA", c.msaa);
     c.anisotropy = GetInt("Graphics", "Anisotropy", c.anisotropy);
@@ -152,6 +156,10 @@ bool SaveConfig() {
     ok &= PutFloat("Display", "FovExtra", c.fovExtra);
     ok &= PutInt("Display", "ShowFps", c.showFps);
     ok &= PutInt("Display", "Hud43", c.hud43);
+    ok &= PutInt("Display", "FpsLimit", c.fpsLimit);
+    ok &= PutInt("Display", "Renderer", c.renderer);
+    ok &= PutFloat("Display", "DrawDistance", c.drawDistance);
+    ok &= PutInt("Display", "VSync", c.vsync);
     ok &= PutInt("Widescreen", "Enabled", c.widescreen);
 
     ok &= PutInt("Graphics", "MSAA", c.msaa);

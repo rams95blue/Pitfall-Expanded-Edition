@@ -29,6 +29,7 @@ namespace jiggle { void Install(); }
 namespace tuning { void Install(); }
 namespace cheats { void Install(); }
 namespace bhop { void Install(); }
+namespace framerate { void Install(); }
 
 namespace {
 
@@ -86,6 +87,7 @@ void Init() {
     tuning::Install();
     cheats::Install();
     bhop::Install();
+    framerate::Install();
 }
 
 HMODULE RealDInput8() {

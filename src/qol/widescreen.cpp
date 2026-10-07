@@ -74,7 +74,8 @@ namespace {
 using SetPerspective_t = void(__thiscall*)(void*, float, float, float, float);
 SetPerspective_t g_setPerspective = nullptr;
 void __fastcall SetPerspective_Hook(void* cam, void* /*edx*/, float fov, float aspect, float zn, float zf) {
-    g_setPerspective(cam, fov, MapAspect(aspect), zn, zf);
+    // draw distance: only the projection's far plane (the engine's own culling distances stay)
+    g_setPerspective(cam, fov, MapAspect(aspect), zn, zf * (g_cfg.drawDistance > 0.1f ? g_cfg.drawDistance : 1.0f));
     // keep the game's own (4:3-relative) value in the camera state so re-applies don't compound
     char* st = *reinterpret_cast<char**>(static_cast<char*>(cam) + 0x220);
     if (st) *reinterpret_cast<float*>(st + 0x3C) = aspect;

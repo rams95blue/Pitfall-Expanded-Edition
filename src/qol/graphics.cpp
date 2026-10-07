@@ -147,6 +147,7 @@ void ApplyPresentOverrides(D3DPRESENT_PARAMETERS& pp, HWND hwnd) {
         if (FullscreenModeExists(pp.BackBufferWidth, pp.BackBufferHeight, static_cast<UINT>(g_cfg.refreshRate), pp.BackBufferFormat))
             pp.FullScreen_RefreshRateInHz = static_cast<UINT>(g_cfg.refreshRate);
     }
+    pp.PresentationInterval = g_cfg.vsync ? D3DPRESENT_INTERVAL_ONE : D3DPRESENT_INTERVAL_IMMEDIATE;
     if (g_cfg.msaa >= 0) {
         pp.MultiSampleType = g_cfg.msaa >= 2 ? PickMsaa(pp) : D3DMULTISAMPLE_NONE;
         pp.MultiSampleQuality = 0;
@@ -246,9 +247,35 @@ HRESULT STDMETHODCALLTYPE CreateDevice_Hook(IDirect3D9* self, UINT adapter, D3DD
     return hr;
 }
 
+// [Display] Renderer=1: Direct3D 9 on Vulkan through DXVK, loaded from dxvk\d3d9.dll next to the exe
+// (DXVK, zlib licence; not copied over the system d3d9.dll, so switching back is just the setting).
+Direct3DCreate9_t VulkanCreate() {
+    char path[MAX_PATH];
+    GetModuleFileNameA(nullptr, path, MAX_PATH);
+    char* slash = strrchr(path, '\\');
+    if (!slash) return nullptr;
+    strcpy(slash + 1, "dxvk\\d3d9.dll");
+    HMODULE m = LoadLibraryA(path);
+    if (!m) {
+        LOG("d3d: Vulkan renderer selected but %s could not be loaded (error %lu), using Direct3D 9", path,
+            static_cast<unsigned long>(GetLastError()));
+        return nullptr;
+    }
+    auto fn = reinterpret_cast<Direct3DCreate9_t>(GetProcAddress(m, "Direct3DCreate9"));
+    LOG("d3d: Vulkan renderer: %s %s", path, fn ? "loaded" : "has no Direct3DCreate9");
+    return fn;
+}
+
 IDirect3D9* WINAPI Direct3DCreate9_Hook(UINT sdk) {
-    const auto real = *reinterpret_cast<Direct3DCreate9_t*>(addr::iat_Direct3DCreate9);
+    Direct3DCreate9_t real = *reinterpret_cast<Direct3DCreate9_t*>(addr::iat_Direct3DCreate9);
+    if (g_cfg.renderer == 1)
+        if (Direct3DCreate9_t vk = VulkanCreate()) real = vk;
     IDirect3D9* d3d = real(sdk);
+    if (!d3d && real != *reinterpret_cast<Direct3DCreate9_t*>(addr::iat_Direct3DCreate9)) {
+        LOG("d3d: DXVK could not start (no Vulkan driver?), falling back to Direct3D 9");
+        real = *reinterpret_cast<Direct3DCreate9_t*>(addr::iat_Direct3DCreate9);
+        d3d = real(sdk);
+    }
     LOG("d3d: Direct3DCreate9(%u) -> %p", sdk, static_cast<void*>(d3d));
     if (d3d) {
         g_d3d = d3d;

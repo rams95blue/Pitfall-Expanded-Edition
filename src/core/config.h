@@ -8,6 +8,10 @@ struct FixConfig {
     int width = 0;            // 0 = desktop resolution
     int height = 0;
     int windowMode = 0;       // 0 fullscreen, 1 borderless window
+    float drawDistance = 1.0f; // multiplies the 3D camera's far clip plane
+    int renderer = 0;         // 0 = Direct3D 9, 1 = Vulkan (DXVK, dxvk\\d3d9.dll)
+    int fpsLimit = 60;        // frame rate cap (original 60)
+    bool vsync = true;        // present interval one (off = immediate)
     int refreshRate = 60;     // fullscreen refresh; 0 = driver default
     bool widescreen = true;   // Hor+ aspect correction
     float fovExtra = 0.0f;    // degrees added to the vertical FOV (live)
