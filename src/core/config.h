@@ -70,6 +70,10 @@ struct FixConfig {
     float bhopJumpBuffer = 0.15f; // seconds a Jump press before landing still counts
     float bhopSpeedJump = 0.5f;   // extra jump height per run speed above running speed
     bool bhopRollMomentum = true; // ball roll starts at and hands back the current speed
+    float bhopWindow = 0.25f;     // seconds after landing a jump still counts as a hop
+    float bhopHopBoost = 0.06f;   // speed added per chained hop (fraction)
+    bool bhopInstantHop = true;   // hops skip the crouch-before-jump animation
+    float bhopAirTurn = 2.5f;     // rad/s the velocity follows the wanted direction at speed
     bool chestJiggle = true;      // soft-body chest for female models without chest bones
     float chestStrength = 1.0f;
     bool texDump = false;         // write new textures to textures\dump

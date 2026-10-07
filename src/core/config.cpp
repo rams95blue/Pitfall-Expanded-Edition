@@ -123,6 +123,10 @@ void LoadConfig(const char* ini) {
     c.bhopJumpBuffer = GetFloat("Movement", "JumpBuffer", c.bhopJumpBuffer);
     c.bhopSpeedJump = GetFloat("Movement", "SpeedJump", c.bhopSpeedJump);
     c.bhopRollMomentum = GetBool("Movement", "RollMomentum", c.bhopRollMomentum);
+    c.bhopWindow = GetFloat("Movement", "HopWindow", c.bhopWindow);
+    c.bhopHopBoost = GetFloat("Movement", "HopBoost", c.bhopHopBoost);
+    c.bhopInstantHop = GetBool("Movement", "InstantHop", c.bhopInstantHop);
+    c.bhopAirTurn = GetFloat("Movement", "AirTurn", c.bhopAirTurn);
     c.chestStrength = GetFloat("Jiggle", "ChestStrength", c.chestStrength);
     c.texDump = GetBool("Textures", "Dump", c.texDump);
     c.texReplace = GetBool("Textures", "Replace", c.texReplace);
@@ -208,6 +212,10 @@ bool SaveConfig() {
     ok &= PutFloat("Movement", "JumpBuffer", c.bhopJumpBuffer);
     ok &= PutFloat("Movement", "SpeedJump", c.bhopSpeedJump);
     ok &= PutInt("Movement", "RollMomentum", c.bhopRollMomentum);
+    ok &= PutFloat("Movement", "HopWindow", c.bhopWindow);
+    ok &= PutFloat("Movement", "HopBoost", c.bhopHopBoost);
+    ok &= PutInt("Movement", "InstantHop", c.bhopInstantHop);
+    ok &= PutFloat("Movement", "AirTurn", c.bhopAirTurn);
     ok &= PutFloat("Jiggle", "ChestStrength", c.chestStrength);
     ok &= PutInt("Textures", "Dump", c.texDump);
     ok &= PutInt("Textures", "Replace", c.texReplace);

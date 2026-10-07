@@ -70,6 +70,10 @@ struct Track {
     double landedAt = -1;     // time of the last air -> ground transition
     double jumpPressedAt = -1;
     bool jumpWasDown = false;
+    float landV[2] = {0, 0};  // horizontal velocity on the last air frame
+    int chain = 0;            // consecutive hops
+    bool hopIntro = false;    // the next jumpintro is a hop (shorten it)
+    bool airborne = false;    // an air frame ran since the last hop (boost once per landing)
     float rollSpeed = 0;      // last ball-roll speed
     float rollDir[2] = {0, 0};
     bool rollHandoff = false;
@@ -186,7 +190,24 @@ void __fastcall Air_Hook(void* h) {
         strafing = std::fabs(d) < 0.7f;
     }
     float nx = v1x, ny = v1y;
-    if (sp > maxA * 1.01f || strafing) nx = v2x, ny = v2y;
+    if (sp > maxA * 1.01f || strafing) {
+        nx = v2x, ny = v2y;
+        // air steering at speed: turn the velocity toward the wanted direction without losing speed,
+        // so high-speed hops can be aimed with the movement keys / camera
+        if (!strafing && wish > 1e-3f && g_cfg.bhopAirTurn > 0) {
+            const float n = std::sqrt(nx * nx + ny * ny);
+            const float a0 = std::atan2(ny, nx), a1 = std::atan2(ty, tx);
+            float da = a1 - a0;
+            while (da > 3.14159265f) da -= 6.2831853f;
+            while (da < -3.14159265f) da += 6.2831853f;
+            if (std::fabs(da) < 2.4f) {  // not when pulling back (that brakes)
+                const float step = g_cfg.bhopAirTurn * dt;
+                const float a = a0 + (da > step ? step : (da < -step ? -step : da));
+                nx = n * std::cos(a);
+                ny = n * std::sin(a);
+            }
+        }
+    }
     if (g_cfg.debugInputLog) {
         static DWORD next = 0;
         if (GetTickCount() >= next) {
@@ -196,9 +217,46 @@ void __fastcall Air_Hook(void* h) {
     }
     (void)n1;
     RunAirWith(h, nx, ny, capG);
+    g_t.landV[0] = F(h, 0x330);
+    g_t.landV[1] = F(h, 0x334);
+    g_t.airborne = true;
 }
 
 // ------------------------------------------------------------------ states
+// Re-jump right after landing: the landing speed is restored (the ground only had a frame or two
+// to slow Harry down), each chained hop adds HopBoost, and the crouch before the jump is skipped.
+bool TryHop(void* h) {
+    const double now = Now();
+    if (g_t.landedAt <= 0 || now - g_t.landedAt > g_cfg.bhopWindow) {
+        if (g_t.landedAt > 0 && now - g_t.landedAt > g_cfg.bhopWindow) g_t.chain = 0;
+        return false;
+    }
+    const bool buffered = g_t.jumpPressedAt > 0 && now - g_t.jumpPressedAt < g_cfg.bhopJumpBuffer + g_cfg.bhopWindow &&
+                          g_t.jumpPressedAt >= g_t.landedAt - g_cfg.bhopJumpBuffer;
+    if (!((g_cfg.bhopAutoHop && JumpDown()) || buffered)) return false;
+    g_t.landedAt = -1;
+    g_t.jumpPressedAt = -1;
+    float vx = g_t.landV[0], vy = g_t.landV[1];
+    float sp = std::sqrt(vx * vx + vy * vy);
+    const float maxG = G(g_maxGround), limit = g_cfg.bhopMaxSpeed * maxG;
+    if (sp > 0.8f * maxG && g_t.airborne) {
+        g_t.airborne = false;
+        ++g_t.chain;
+        float ns = sp * (1.0f + g_cfg.bhopHopBoost);
+        if (ns > limit) ns = limit;
+        vx *= ns / sp;
+        vy *= ns / sp;
+        sp = ns;
+        F(h, 0x330) = vx;
+        F(h, 0x334) = vy;
+        F(h, 0x344) = sp;
+    }
+    if (g_cfg.debugInputLog) LOG("bhop: hop %d speed %.1f", g_t.chain, sp);
+    g_t.hopIntro = true;
+    SwitchState(h, kJumpIntro);
+    return true;
+}
+
 void __fastcall WalkRun_Hook(void* h) {
     TrackFrame(h);
     if (On() && S16(h, 0x3DC) == kWalkRun) {
@@ -212,15 +270,7 @@ void __fastcall WalkRun_Hook(void* h) {
                 g_t.landedAt = Now();  // a hop window after a roll as well
             }
         }
-        const double now = Now();
-        const bool justLanded = g_t.landedAt > 0 && now - g_t.landedAt < 0.2;
-        const bool buffered = g_t.jumpPressedAt > 0 && now - g_t.jumpPressedAt < g_cfg.bhopJumpBuffer && g_t.jumpPressedAt >= g_t.landedAt - g_cfg.bhopJumpBuffer;
-        if (justLanded && ((g_cfg.bhopAutoHop && JumpDown()) || buffered)) {
-            g_t.landedAt = -1;
-            g_t.jumpPressedAt = -1;
-            SwitchState(h, kJumpIntro);
-            return;
-        }
+        if (TryHop(h)) return;
     }
     oWalkRun(h);
 }
@@ -229,7 +279,13 @@ void __fastcall JumpIntro_Hook(void* h) {
     const bool first = TrackFrame(h);
     oJumpIntro(h);
     // the crouch before a jump stands Harry still; with speed, make it short
-    if (On() && first && S16(h, 0x3DC) == kJumpIntro && F(h, 0x344) > G(g_maxGround) * 1.05f) F(h, 0x3D4) *= 0.35f;
+    if (On() && first && S16(h, 0x3DC) == kJumpIntro) {
+        if (g_t.hopIntro && g_cfg.bhopInstantHop)
+            F(h, 0x3D4) = 0.0f;  // hop: no crouch, jump on the next frame
+        else if (F(h, 0x344) > G(g_maxGround) * 1.05f)
+            F(h, 0x3D4) *= 0.35f;
+        g_t.hopIntro = false;
+    }
 }
 
 void SpeedJump(void* h, Fn_t orig, bool first) {
@@ -251,6 +307,7 @@ void __fastcall Falling_Hook(void* h) {
 }
 void __fastcall Landing_Hook(void* h) {
     TrackFrame(h);
+    if (On() && S16(h, 0x3DC) == kLanding && TryHop(h)) return;
     oLanding(h);
 }
 

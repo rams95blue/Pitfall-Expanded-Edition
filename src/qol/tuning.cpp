@@ -241,6 +241,16 @@ void Tab() {
         ImGui::SetNextItemWidth(200 * menu::Scale());
         ImGui::SliderFloat("Top speed (x run)", &g_cfg.bhopMaxSpeed, 1.0f, 6.0f, "%.1f");
         ImGui::Checkbox("Auto-hop while Jump is held", &g_cfg.bhopAutoHop);
+        menu::Help("Easiest way: hold Jump and a direction; every landing re-jumps and keeps your speed.");
+        ImGui::SetNextItemWidth(200 * menu::Scale());
+        ImGui::SliderFloat("Hop window", &g_cfg.bhopWindow, 0.05f, 0.6f, "%.2f s");
+        menu::Help("How long after landing a jump still counts as a hop (speed fully kept).");
+        ImGui::SetNextItemWidth(200 * menu::Scale());
+        ImGui::SliderFloat("Speed gained per hop", &g_cfg.bhopHopBoost, 0.0f, 0.25f, "%.2f");
+        ImGui::Checkbox("Skip the crouch before hops", &g_cfg.bhopInstantHop);
+        ImGui::SetNextItemWidth(200 * menu::Scale());
+        ImGui::SliderFloat("Air steering at speed", &g_cfg.bhopAirTurn, 0.0f, 6.0f, "%.1f rad/s");
+        menu::Help("Above run speed the jump follows your direction keys / camera this fast without losing speed.");
         ImGui::SetNextItemWidth(200 * menu::Scale());
         ImGui::SliderFloat("Jump buffer", &g_cfg.bhopJumpBuffer, 0.0f, 0.4f, "%.2f s");
         menu::Help("A Jump press this long before landing still re-jumps on touchdown.");
