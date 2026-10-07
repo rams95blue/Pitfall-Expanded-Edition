@@ -1,0 +1,30 @@
+class,offset,name,type,notes
+EIHarry,0x330,velX,float,ground-plane velocity X (world Z is up)
+EIHarry,0x334,velY,float,ground-plane velocity Y
+EIHarry,0x344,speed,float,|velocity| on the ground plane
+EIHarry,0x3A0,gravity,float,2 * jumpHeight / (0.5 * jumpDuration)^2 (EIHarry::JumpSetup)
+EIHarry,0x3CC,stateInfo,void*,current state's entry (anim index at +8)
+EIHarry,0x3D0,timeInState,float,seconds since the last SwitchState
+EIHarry,0x3D4,stateDuration,float,length of the current state (jump: air time)
+EIHarry,0x3DC,state,int16,state id (table 0x8EAB38, docs/harry_states.txt)
+EIHarry,0x3DE,prevState,int16,
+EIHarry,0x440,camAxisA,vec3,camera axis A (wanted velocity = max * (side*A - forward*B))
+EIHarry,0x44C,camAxisB,vec3,camera axis B
+EIHarry,0x4A0,renderPos,vec3,render copy of the position
+EIHarry,0x5B0,gravity2,float,second copy of the jump gravity
+EIHarry,0x704,superRunning,int,
+EIHarry,0x850,facingX,float,facing direction X
+EIHarry,0x854,facingY,float,facing direction Y
+EIHarry,0x870,posX,float,position (world)
+EIHarry,0x874,posY,float,
+EIHarry,0x878,posZ,float,
+EIHarry,0x8EC,wantedVel,vec3,wanted velocity from the stick
+EIHarry,0xB48,jumpAnimRate,float,jump animation playback rate
+EIHarry,0xB54,jumpAnimScale,float,jump height / anim jump height
+EIHarry,0xB68,jumpHeightNow,float,jumpHeight + speed/maxGroundSpeed * speedJumpHeightAdd
+EIHarry,0xB6C,airTime,float,
+EIHarry,0xB80,stickForward,float,
+EIHarry,0xB84,stickSide,float,
+EIHarry,0xBB4,jumpPressed,int,Jump pressed this frame (ReadInputs 0x4B0CFB)
+EIHarry,0xBBC,rollActive,int,uses _maxRollSpeed when set
+EIHarry,0xE50,animTable,void*,

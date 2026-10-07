@@ -28,5 +28,13 @@
 5. **More names from prototypes.** Done for the Xbox debug build (see xbox-prototype.md); next:
    `default_test.xbe`, the PS2 Jun 2003 prototype ELF.
 6. **Data formats.** `.arc`/`index.ind`: PitfallARCTool (UltiNaruto). `.geb`: unknown, TBD.
-7. **Matching decomp (long-term).** The game code is unoptimised MSVC 7.1 (VS.NET 2003), a good
+7. **Readable decomp (in progress).** `tools/re/export_decomp.py` writes r2ghidra pseudo-C per
+   original source file with every recovered name applied, `this` for member functions, known
+   struct fields (`symbols/ptle_pc_fields.csv`, EIHarry so far: `this->speed`, `this->gravity`, ...)
+   and read-only float constants inlined. Next: field maps for the camera, EAnimController and
+   ERenderer; types for the state table; more names from the PS2 Jun 2003 ELF.
+8. **Shadow / render-texture resolution.** The renderer makes a 512x512 D24S8 depth surface for its
+   render-to-texture pass (`0x68F0DC`, `0x69826A`); find the matching render target and every
+   place its size feeds texture coordinates before raising it.
+9. **Matching decomp (long-term).** The game code is unoptimised MSVC 7.1 (VS.NET 2003), a good
    candidate for byte-matching with reccmp-style tooling.

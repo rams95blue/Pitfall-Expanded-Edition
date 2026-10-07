@@ -11077,7 +11077,7 @@ address,name,kind,source_file,provenance,confidence,xbox_addr
 0x008234C8,,func,,xbox:code-hash,high,0x004DE0E0
 0x0082357D,,func,,xbox:code-hash,high,0x004DE29D
 0x0082362D,,func,,xbox:code-hash,high,0x004DE1ED
-0x00823744,,func,e_sfxmanager.cpp,xbox:callgraph,low,0x000A2C80
+0x00823744,sqrt,func,,hand (CRT sqrt; JumpSetup air-time formula),verified,0x000A2C80
 0x0082374D,,func,,xbox:code-hash,high,0x004DE41D
 0x008237F0,,func,,xbox:callgraph,high,0x004DE4BC
 0x0082380D,,func,,xbox:code-hash,high,0x004DE4D9

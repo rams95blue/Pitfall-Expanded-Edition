@@ -20,8 +20,10 @@ types are guesses, and the matching decomp (byte-identical C++) is a separate, l
 import argparse
 import collections
 import csv
+import math
 import os
 import re
+import struct
 import subprocess
 import sys
 import tempfile
@@ -29,7 +31,8 @@ import tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 EXE = os.path.join(ROOT, 'work', 'PITFALL_unpacked.exe')
 SYMS = os.path.join(ROOT, 'symbols', 'ptle_pc_full.csv')
-MARK = '@@@@PTLE-FUNC '
+FIELDS = os.path.join(ROOT, 'symbols', 'ptle_pc_fields.csv')  # class,offset,name: this->name
+MARK = '=====PTLEFUNC '  # no '@': r2 would parse it as an iterator
 
 
 def load_symbols():
@@ -51,7 +54,7 @@ def build_script(funcs, data, targets):
     for r in funcs:
         a = int(r['address'], 16)
         nm = r2_name(r['name']) if r['name'] else 'fcn_%08x' % a
-        lines.append('af %s @ 0x%08x' % (nm, a))
+        lines.append('af @ 0x%08x' % a)
         lines.append('afn %s @ 0x%08x' % (nm, a))
     for r in data:
         lines.append('f %s @ %s' % ('obj.' + r2_name(r['name']), r['address']))
@@ -90,6 +93,66 @@ def split_output(out):
     if cur is not None:
         res[cur] = '\n'.join(buf).strip()
     return res
+
+
+class Rodata:
+    """Read-only data of the exe, to show `*0x869e20` as the float constant it is."""
+
+    def __init__(self):
+        import pefile
+        pe = pefile.PE(EXE, fast_load=True)
+        self.secs = []
+        base = pe.OPTIONAL_HEADER.ImageBase
+        for sec in pe.sections:
+            writable = sec.Characteristics & 0x80000000
+            if not writable and not (sec.Characteristics & 0x20000000):  # not writable, not code
+                self.secs.append((base + sec.VirtualAddress, sec.get_data()))
+
+    def float_at(self, a):
+        for va, data in self.secs:
+            if va <= a and a + 4 <= va + len(data):
+                v = struct.unpack_from('<f', data, a - va)[0]
+                if math.isfinite(v) and (v == 0 or 1e-6 <= abs(v) <= 1e7):
+                    t = ('%.7g' % v)
+                    if len(t.replace('-', '').replace('.', '').rstrip('0')) <= 6:  # a "nice" literal
+                        return t if ('.' in t or 'e' in t) else t + '.0'
+                return None
+        return None
+
+
+def load_fields():
+    fields = collections.defaultdict(dict)
+    if os.path.exists(FIELDS):
+        for r in csv.DictReader(open(FIELDS, newline='')):
+            fields[r['class']][int(r['offset'], 16)] = r['name']
+    return fields
+
+
+FIELD_MAP = None
+
+
+def polish(code, name, ro):
+    """Readability passes over r2ghidra's output."""
+    global FIELD_MAP
+    if FIELD_MAP is None:
+        FIELD_MAP = load_fields()
+    if '::' in (name or '') and 'in_ECX' in code:  # MSVC __thiscall: ECX is `this`
+        code = re.sub(r'\bin_ECX\b', 'this', code)
+        cls = name.split('::')[0]
+        fm = FIELD_MAP.get(cls)
+        if fm:  # *(this + 0x344) -> this->speed (known members, symbols/ptle_pc_fields.csv)
+            def fld(m):
+                off = int(m.group(1), 16)
+                return 'this->%s' % fm[off] if off in fm else m.group(0)
+            code = re.sub(r'\*\(this \+ (0x[0-9a-f]+)\)', fld, code)
+            code = re.sub(r'\*\(this \+ (\d+)\)', lambda m: ('this->%s' % fm[int(m.group(1))]) if int(m.group(1)) in fm
+                          else m.group(0), code)
+    if ro:
+        def lit(m):
+            v = ro.float_at(int(m.group(1), 16))
+            return '%sf/*@%s*/' % (v, m.group(1)[2:]) if v else m.group(0)
+        code = re.sub(r'\*(0x[0-9a-f]{6})\b(?!\s*=[^=])', lit, code)
+    return code
 
 
 def header(title, rows):
@@ -132,9 +195,10 @@ def main():
         want = {int(x, 16) for x in a.addr}
         targets = [r for r in funcs if int(r['address'], 16) in want]
         code = split_output(run_r2(build_script(funcs, data, targets), a.timeout))
+        ro = Rodata()
         for r in targets:
             ad = int(r['address'], 16)
-            print('// ---- 0x%08x %s\n%s\n' % (ad, r['name'], code.get(ad, '// (failed)')))
+            print('// ---- 0x%08x %s\n%s\n' % (ad, r['name'], polish(code.get(ad, '// (failed)'), r['name'], ro)))
         return
 
     groups = collections.OrderedDict()
@@ -159,6 +223,11 @@ def main():
         part = targets[i:i + a.batch]
         code.update(split_output(run_r2(build_script(funcs, data, part), a.timeout)))
         print('  %d/%d' % (min(i + a.batch, len(targets)), len(targets)), file=sys.stderr)
+    ro = Rodata()
+    for r in targets:
+        ad = int(r['address'], 16)
+        if ad in code:
+            code[ad] = polish(code[ad], r['name'], ro)
     for sf, rows in groups.items():
         name = sf.replace('\\', '/')
         if not name.startswith('_unsorted/'):

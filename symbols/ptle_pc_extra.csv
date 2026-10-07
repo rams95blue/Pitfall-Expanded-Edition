@@ -1378,3 +1378,4 @@ address,name,kind,comment
 0x00917088,g_CurrentLevelHash,data,CRC32 of the level name (A03 = 0xEE8F6900)
 0x00917794,g_TargetFrameTime,data,1/60; dt lower clamp
 0x0091F918,g_ScriptEngine,data,"tables +0x404, counts +0x484, ntables +0x504"
+0x00823744,sqrt,func,"CRT sqrt(double) entry (x87); EIHarry::JumpSetup air time = 2*sqrt(2*height/gravity)"
