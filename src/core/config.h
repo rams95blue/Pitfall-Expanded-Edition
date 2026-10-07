@@ -95,6 +95,7 @@ struct FixConfig {
     float gluteStrength = 1.0f;
     bool texDump = false;         // write new textures to textures\dump
     bool texReplace = true;       // use textures\replace\<hash>*.dds/png
+    bool texCompress = true;      // PNG replacements -> DXT1/5 when loaded
     bool log = true;
 
     // [Debug] (read-only, not written by the menu)

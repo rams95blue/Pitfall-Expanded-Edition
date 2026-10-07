@@ -147,6 +147,7 @@ void LoadConfig(const char* ini) {
     c.gluteStrength = GetFloat("Jiggle", "GluteStrength", c.gluteStrength);
     c.texDump = GetBool("Textures", "Dump", c.texDump);
     c.texReplace = GetBool("Textures", "Replace", c.texReplace);
+    c.texCompress = GetBool("Textures", "Compress", c.texCompress);
     c.log = GetBool("System", "Log", c.log);
 
     c.debugOpenMenu = GetBool("Debug", "OpenMenu", c.debugOpenMenu);
@@ -252,6 +253,7 @@ bool SaveConfig() {
     ok &= PutFloat("Jiggle", "GluteStrength", c.gluteStrength);
     ok &= PutInt("Textures", "Dump", c.texDump);
     ok &= PutInt("Textures", "Replace", c.texReplace);
+    ok &= PutInt("Textures", "Compress", c.texCompress);
     ok &= PutInt("System", "Log", c.log);
 
     ok &= bindings::Save(g_path);

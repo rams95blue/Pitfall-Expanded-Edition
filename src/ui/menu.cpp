@@ -325,6 +325,9 @@ void TabGraphics() {
     ImGui::SeparatorText("Texture packs");
     ImGui::Checkbox("Use replacement textures (textures\\replace)", &g_cfg.texReplace);
     RESTART(texReplace);
+    ImGui::Checkbox("Compress PNG replacements (DXT)", &g_cfg.texCompress);
+    RESTART(texCompress);
+    Help("PNGs are converted to DXT1/DXT5 when loaded: 4-8x less memory, needed for large upscaled packs.");
     Help("DDS or PNG files named after a dumped texture's hash (the first 8 characters), any size.");
     ImGui::Checkbox("Dump textures (textures\\dump)", &g_cfg.texDump);
     RESTART(texDump);

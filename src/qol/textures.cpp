@@ -11,6 +11,10 @@
 //                      with the 8-digit hash; any size, so 4x upscales work) and draws them
 //                      instead of the originals (SetTexture is redirected; the game's own texture
 //                      object is untouched, so nothing else changes).
+//                      PNGs are compressed to DXT1/DXT5 when loaded (stb_dxt; [Textures]
+//                      Compress=1), a quarter to an eighth of the memory of 32-bit pixels, and a
+//                      replacement is freed when the last game texture using it is released, so
+//                      large (AI-upscaled) packs fit in the game's 32-bit address space.
 #include <d3d9.h>
 #include <windows.h>
 
@@ -32,6 +36,8 @@
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wunused-function"
 #include "../../third_party/stb/stb_image.h"
+#define STB_DXT_IMPLEMENTATION
+#include "../../third_party/stb/stb_dxt.h"
 #pragma GCC diagnostic pop
 
 namespace textures {
@@ -43,12 +49,14 @@ using SetTexture_t = HRESULT(STDMETHODCALLTYPE*)(IDirect3DDevice9*, DWORD, IDire
 using UpdateTexture_t = HRESULT(STDMETHODCALLTYPE*)(IDirect3DDevice9*, IDirect3DBaseTexture9*, IDirect3DBaseTexture9*);
 using LockRect_t = HRESULT(STDMETHODCALLTYPE*)(IDirect3DTexture9*, UINT, D3DLOCKED_RECT*, const RECT*, DWORD);
 using UnlockRect_t = HRESULT(STDMETHODCALLTYPE*)(IDirect3DTexture9*, UINT);
+using Release_t = ULONG(STDMETHODCALLTYPE*)(IDirect3DTexture9*);
 
 CreateTexture_t oCreateTexture;
 SetTexture_t oSetTexture;
 UpdateTexture_t oUpdateTexture;
 LockRect_t oLockRect;
 UnlockRect_t oUnlockRect;
+Release_t oRelease;
 
 IDirect3DDevice9* g_dev = nullptr;
 CRITICAL_SECTION g_lock;
@@ -67,6 +75,7 @@ struct Info {
 std::unordered_map<IDirect3DTexture9*, Info> g_tex;
 std::unordered_map<uint32_t, std::string> g_files;          // hash -> replacement file
 std::unordered_map<uint32_t, IDirect3DTexture9*> g_loaded;  // hash -> loaded replacement
+std::unordered_map<uint32_t, int> g_users;                  // hash -> game textures drawing it
 std::unordered_map<uint32_t, bool> g_dumped;
 int g_stats[4] = {};  // created, hashed, dumped, replaced
 
@@ -253,19 +262,44 @@ IDirect3DTexture9* LoadDds(const std::vector<uint8_t>& f) {
     return Upload(h.width, h.height, levels, fmt, f.data() + sizeof(h), f.size() - sizeof(h));
 }
 
+// one mip level, RGBA in -> the texture format's bytes out
+void Encode(const std::vector<uint8_t>& rgba, int w, int h, D3DFORMAT fmt, std::vector<uint8_t>& out) {
+    if (fmt == D3DFMT_A8R8G8B8) {
+        const size_t at = out.size();
+        out.insert(out.end(), rgba.begin(), rgba.end());
+        for (size_t i = at; i < out.size(); i += 4) std::swap(out[i], out[i + 2]);  // RGBA -> BGRA
+        return;
+    }
+    const bool alpha = fmt == D3DFMT_DXT5;
+    unsigned char block[64], packed[16];
+    for (int by = 0; by < h; by += 4)
+        for (int bx = 0; bx < w; bx += 4) {
+            for (int y = 0; y < 4; ++y)
+                for (int x = 0; x < 4; ++x) {  // levels below 4x4 repeat their edge pixels
+                    const int sx = bx + x < w ? bx + x : w - 1, sy = by + y < h ? by + y : h - 1;
+                    std::memcpy(block + (y * 4 + x) * 4, &rgba[(static_cast<size_t>(sy) * w + sx) * 4], 4);
+                }
+            stb_compress_dxt_block(packed, block, alpha ? 1 : 0, STB_DXT_HIGHQUAL);
+            out.insert(out.end(), packed, packed + (alpha ? 16 : 8));
+        }
+}
+
 IDirect3DTexture9* LoadPng(const std::vector<uint8_t>& f) {
     int w, h, n;
     uint8_t* px = stbi_load_from_memory(f.data(), static_cast<int>(f.size()), &w, &h, &n, 4);
     if (!px) return nullptr;
-    // RGBA -> BGRA (D3DFMT_A8R8G8B8), then a box-filtered mip chain
-    std::vector<uint8_t> all;
     std::vector<uint8_t> lvl(px, px + static_cast<size_t>(w) * h * 4);
     stbi_image_free(px);
-    for (size_t i = 0; i < lvl.size(); i += 4) std::swap(lvl[i], lvl[i + 2]);
+    bool opaque = true;
+    for (size_t i = 3; i < lvl.size() && opaque; i += 4) opaque = lvl[i] == 255;
+    // DXT needs the top level to be a multiple of 4 in both directions
+    const bool dxt = g_cfg.texCompress && w % 4 == 0 && h % 4 == 0;
+    const D3DFORMAT fmt = !dxt ? D3DFMT_A8R8G8B8 : opaque ? D3DFMT_DXT1 : D3DFMT_DXT5;
+    std::vector<uint8_t> all;
     int lw = w, lh = h;
     UINT levels = 0;
-    for (;;) {
-        all.insert(all.end(), lvl.begin(), lvl.end());
+    for (;;) {  // box-filtered mip chain
+        Encode(lvl, lw, lh, fmt, all);
         ++levels;
         if (lw == 1 && lh == 1) break;
         const int nw = lw > 1 ? lw / 2 : 1, nh = lh > 1 ? lh / 2 : 1;
@@ -284,7 +318,7 @@ IDirect3DTexture9* LoadPng(const std::vector<uint8_t>& f) {
         lvl.swap(next);
         lw = nw, lh = nh;
     }
-    return Upload(w, h, levels, D3DFMT_A8R8G8B8, all.data(), all.size());
+    return Upload(w, h, levels, fmt, all.data(), all.size());
 }
 
 IDirect3DTexture9* Replacement(uint32_t hash) {
@@ -300,6 +334,24 @@ IDirect3DTexture9* Replacement(uint32_t hash) {
     }
     g_loaded[hash] = t;  // also remembers failures
     return t;
+}
+
+// a game texture starts / stops drawing a replacement (lock held)
+void Use(Info& i, IDirect3DTexture9* repl) {
+    i.repl = repl;
+    if (repl) ++g_users[i.hash];
+}
+void Drop(Info& i) {
+    if (!i.repl) return;
+    i.repl = nullptr;
+    auto u = g_users.find(i.hash);
+    if (u == g_users.end() || --u->second > 0) return;
+    g_users.erase(u);
+    auto l = g_loaded.find(i.hash);
+    if (l != g_loaded.end()) {
+        if (l->second) l->second->Release();
+        g_loaded.erase(l);  // loaded again if the texture comes back
+    }
 }
 
 void ScanReplacements() {
@@ -347,8 +399,8 @@ HRESULT STDMETHODCALLTYPE UnlockRect_H(IDirect3DTexture9* t, UINT level) {
         if (it != g_tex.end() && it->second.bits && ++it->second.uploads > 1) {
             // re-filled texture (movie frames, render-to-texture copies): not an asset
             it->second.bits = nullptr;
+            Drop(it->second);
             it->second.hash = 0;
-            it->second.repl = nullptr;
         } else if (it != g_tex.end() && it->second.bits) {
             Info& i = it->second;
             UINT rows, rowBytes;
@@ -363,7 +415,8 @@ HRESULT STDMETHODCALLTYPE UnlockRect_H(IDirect3DTexture9* t, UINT level) {
                 Dump(i);
             }
             i.bits = nullptr;
-            i.repl = g_replace ? Replacement(crc) : nullptr;
+            Drop(i);
+            Use(i, g_replace ? Replacement(crc) : nullptr);
             if (i.repl) ++g_stats[3];
         }
         LeaveCriticalSection(&g_lock);
@@ -371,8 +424,24 @@ HRESULT STDMETHODCALLTYPE UnlockRect_H(IDirect3DTexture9* t, UINT level) {
     return oUnlockRect(t, level);
 }
 
+// the game's last reference to a texture: stop counting it as a user of its replacement
+ULONG STDMETHODCALLTYPE Release_H(IDirect3DTexture9* t) {
+    const ULONG r = oRelease(t);
+    if (r == 0) {
+        EnterCriticalSection(&g_lock);
+        auto it = g_tex.find(t);
+        if (it != g_tex.end()) {
+            Drop(it->second);
+            g_tex.erase(it);
+        }
+        LeaveCriticalSection(&g_lock);
+    }
+    return r;
+}
+
 void HookTextureVtable(IDirect3DTexture9* t) {
     if (oLockRect) return;
+    if (g_replace) oRelease = reinterpret_cast<Release_t>(patch::VtableSwap(t, 2, reinterpret_cast<void*>(&Release_H)));
     oLockRect = reinterpret_cast<LockRect_t>(patch::VtableSwap(t, 19, reinterpret_cast<void*>(&LockRect_H)));
     oUnlockRect = reinterpret_cast<UnlockRect_t>(patch::VtableSwap(t, 20, reinterpret_cast<void*>(&UnlockRect_H)));
     LOG("textures: texture Lock/Unlock hooked");
@@ -385,6 +454,7 @@ HRESULT STDMETHODCALLTYPE CreateTexture_H(IDirect3DDevice9* d, UINT w, UINT h, U
         HookTextureVtable(*out);
         EnterCriticalSection(&g_lock);
         Info& i = g_tex[*out];
+        Drop(i);
         i = Info();
         i.w = w;
         i.h = h;
@@ -417,7 +487,11 @@ HRESULT STDMETHODCALLTYPE UpdateTexture_H(IDirect3DDevice9* d, IDirect3DBaseText
     if (it != g_tex.end()) {
         Info copy = it->second;
         copy.bits = nullptr;
-        g_tex[static_cast<IDirect3DTexture9*>(dst)] = copy;
+        copy.repl = nullptr;
+        Info& d = g_tex[static_cast<IDirect3DTexture9*>(dst)];
+        Drop(d);
+        d = copy;
+        Use(d, it->second.repl);
     }
     LeaveCriticalSection(&g_lock);
     return oUpdateTexture(d, src, dst);
