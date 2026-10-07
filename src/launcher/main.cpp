@@ -355,6 +355,7 @@ void DrawUi() {
 
     const float footer = ImGui::GetFrameHeight() * 1.4f + ImGui::GetStyle().ItemSpacing.y * 3;
     menu::DrawTabs(footer);
+    const float sepY = ImGui::GetCursorScreenPos().y;  // the status line goes just above the separator
     ImGui::Separator();
 
     const ImVec2 bsz(150 * s, ImGui::GetFrameHeight() * 1.4f);
@@ -405,8 +406,10 @@ void DrawUi() {
         st = cap;
     }
     if (st) {
-        ImGui::SetCursorPos(ImVec2(ImGui::GetStyle().WindowPadding.x, ImGui::GetCursorPosY()));
-        ImGui::TextColored(ImVec4(1, 0.8f, 0.3f, 1), "%s", st);
+        const ImVec2 pos(ImGui::GetWindowPos().x + ImGui::GetStyle().WindowPadding.x,
+                         sepY - ImGui::GetTextLineHeight() - ImGui::GetStyle().ItemSpacing.y);
+        const ImU32 col = journal ? IM_COL32(143, 46, 28, 255) : IM_COL32(255, 204, 77, 255);
+        ImGui::GetWindowDrawList()->AddText(pos, col, st);
     }
     ImGui::End();
 }
