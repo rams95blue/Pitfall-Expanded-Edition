@@ -44,6 +44,7 @@ struct BoneDef {
 const BoneDef kBones[] = {
     {"BackPFlapBone_1", 0.10f, 2.0f}, {"F_HairBone", 0.05f, 0.5f}, {"L_HairBone", 0.05f, 0.5f},
     {"R_HairBone", 0.05f, 0.5f},      {"SlingBone_2", 0.10f, 2.0f}, {"HatBone", 0.02f, 0.0f},
+    {"Bone_Breast", 0.12f, 1.0f},  // Mama Monkey
 };
 
 struct Spring {
@@ -165,7 +166,7 @@ void Apply(anim::Controller* c, const float* root) {
                 for (int it = 0; it < steps; ++it) {
                     for (int a = 0; a < 3; ++a) {
                         float acc = g_stiffness * (p[a] - s.q[a]) - g_damping * s.v[a];
-                        if (a == 1) acc -= s.def->gravity;  // world Y is up
+                        if (a == 2) acc -= s.def->gravity;  // world Z is up (X/Y are the ground plane)
                         s.v[a] += acc * h;
                         s.q[a] += s.v[a] * h;
                     }
@@ -207,6 +208,8 @@ void Forget(anim::Controller* c) { g_rigs.erase(c); }
 
 }  // namespace jiggle
 
+namespace chest { void OnCompute(anim::Controller* c, const float* root); }
+
 namespace anim {
 void PostCompute(Controller* c, const float* root) {
     // debug: re-read the test settings every 2 s so they can be changed while the game runs
@@ -225,6 +228,7 @@ void PostCompute(Controller* c, const float* root) {
         jiggle::g_testAxis = atoi(buf);
     }
     jiggle::Apply(c, root);
+    chest::OnCompute(c, root);
     if (jiggle::g_testNode.empty() || !c->skeleton) return;
     auto it = jiggle::g_cache.find(c->skeleton);
     int idx;

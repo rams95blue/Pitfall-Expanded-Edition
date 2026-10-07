@@ -26,5 +26,6 @@ struct Monitor {
 };
 const Monitor& GetMonitor();
 bool Walking();
+bool Steering();  // mouse-steer key held: the mouse drives the left stick, not the camera
 
 }  // namespace input

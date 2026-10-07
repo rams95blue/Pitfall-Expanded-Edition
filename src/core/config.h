@@ -31,6 +31,8 @@ struct FixConfig {
     bool overrideBindings = true;  // use the [Keyboard] section instead of the launcher's keys
     uint8_t menuKey = 0x3B;        // F1
     uint8_t walkKey = 0x3A;        // CapsLock
+    bool grabSteer = true;         // hold steerKey: mouse motion steers Harry (ledges, vines, grabs)
+    uint8_t steerKey = 0xF3;       // Mouse3 (middle)
     int walkMode = 0;              // 0 toggle, 1 hold
     float walkSpeed = 0.45f;       // stick magnitude while walking
     bool quickItems = true;
@@ -56,6 +58,8 @@ struct FixConfig {
     bool skipLoadMessage = true;  // no "Load successful" box to confirm after loading a game
     bool jiggle = true;           // secondary motion on hair / backpack flap / sling
     float jiggleStrength = 1.0f;  // scales the maximum sway
+    bool chestJiggle = true;      // soft-body chest for female models without chest bones
+    float chestStrength = 1.0f;
     bool texDump = false;         // write new textures to textures\dump
     bool texReplace = true;       // use textures\replace\<hash>*.dds/png
     bool log = true;

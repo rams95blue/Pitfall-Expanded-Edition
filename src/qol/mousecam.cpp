@@ -61,7 +61,7 @@ float Clamp(float v, float lo, float hi) { return v < lo ? lo : (v > hi ? hi : v
 
 void __fastcall Follow_Hook(void* self, void* /*edx*/, uint32_t arg) {
     int dx = 0, dy = 0;
-    input::TakeMouseDelta(&dx, &dy);
+    if (!input::Steering()) input::TakeMouseDelta(&dx, &dy);  // steering: the mouse is Harry's stick
     float& pitch = F(self, 0x150);
     float& yaw = F(self, 0x154);
     if (g_logged < 3) {

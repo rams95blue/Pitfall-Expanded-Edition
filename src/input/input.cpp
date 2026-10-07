@@ -45,6 +45,7 @@ volatile bool g_pausePulse = false;
 bool g_walkToggled = false;
 volatile LONG g_mouseDx = 0, g_mouseDy = 0;
 Monitor g_mon;
+volatile bool g_steering = false;
 
 bool GameHasFocus() {
     HWND h = *reinterpret_cast<HWND*>(addr::g_hWnd);
@@ -93,11 +94,16 @@ void __cdecl Keyboard_Poll_Hook() {
     // Mouse buttons live at 0xF1..0xF5 in the game's view.
     for (int i = 1; i <= 5; ++i) state[keys::kMouse1 + i - 1] = g_mouse[i] ? 0x80 : 0;
 
+    // The mouse-steer key belongs to ptlefix while that feature is on: it presses nothing in game.
+    const uint8_t steer = g_cfg.grabSteer ? g_cfg.steerKey : 0;
+    g_steering = steer && Down(steer);
+    if (steer) state[steer] = 0;
+
     // Secondary binds press the slot's game code.
     for (int s = 0; s < bindings::kSlots; ++s) {
         const auto& b = bindings::g_binds[s];
         const uint8_t code = bindings::GameCode(s);
-        if (code && b.secondary && Down(b.secondary)) state[code] = 0x80;
+        if (code && b.secondary && b.secondary != steer && Down(b.secondary)) state[code] = 0x80;
     }
 
     // Quick items: 1..4 = Toggle Item + Up/Right/Down/Left.
@@ -180,6 +186,39 @@ void __fastcall PCController_Update_Hook(void* self, void* /*edx*/) {
             }
         }
         wasLooking = looking;
+
+        // Mouse steer: while the steer key is held, recent mouse motion is the left stick, so
+        // ledge shimmies, vine swings and grabs go the way the mouse moves. The virtual stick
+        // leaks back to centre (time constant 0.3 s): stop moving the mouse and Harry stops.
+        static float sx = 0, sy = 0;
+        static bool wasSteering = false;
+        static LARGE_INTEGER last = {};
+        LARGE_INTEGER now, freq;
+        QueryPerformanceCounter(&now);
+        QueryPerformanceFrequency(&freq);
+        float dt = last.QuadPart ? static_cast<float>(now.QuadPart - last.QuadPart) / static_cast<float>(freq.QuadPart) : 0.0f;
+        if (dt > 0.1f) dt = 0.1f;
+        last = now;
+        if (g_steering && !looking) {
+            if (!wasSteering) {
+                int ox, oy;
+                TakeMouseDelta(&ox, &oy);
+                sx = sy = 0;
+            }
+            int dx = 0, dy = 0;
+            TakeMouseDelta(&dx, &dy);
+            const float k = 0.012f * g_cfg.mouseSens;  // ~80 counts = full deflection
+            const float leak = std::exp(-dt / 0.3f);
+            sx = sx * leak + static_cast<float>(g_cfg.mouseInvertX ? -dx : dx) * k;
+            sy = sy * leak + static_cast<float>(g_cfg.mouseInvertY ? dy : -dy) * k;
+            const float m = std::sqrt(sx * sx + sy * sy);
+            if (m > 1.0f) sx /= m, sy /= m;
+            if (sx * sx + sy * sy > F(self, 0x5C) * F(self, 0x5C) + F(self, 0x60) * F(self, 0x60)) {
+                F(self, 0x5C) = F(self, 0x70) = sx;
+                F(self, 0x60) = F(self, 0x74) = sy;
+            }
+        }
+        wasSteering = g_steering && !looking;
     }
     g_mon.buttons = U(self, 0x6C);
     g_mon.lx = F(self, 0x70);
@@ -192,6 +231,7 @@ void __fastcall PCController_Update_Hook(void* self, void* /*edx*/) {
 }  // namespace
 
 bool RawDown(uint8_t code) { return Down(code); }
+bool Steering() { return g_steering; }
 
 uint8_t CapturePress() {
     static bool prev[256];

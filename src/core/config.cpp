@@ -74,6 +74,8 @@ void LoadConfig(const char* ini) {
     c.overrideBindings = GetBool("Controls", "OverrideBindings", c.overrideBindings);
     c.menuKey = GetKey("Controls", "MenuKey", c.menuKey);
     c.walkKey = GetKey("Controls", "WalkKey", c.walkKey);
+    c.grabSteer = GetBool("Controls", "MouseSteer", c.grabSteer);
+    c.steerKey = GetKey("Controls", "MouseSteerKey", c.steerKey);
     c.walkMode = GetInt("Controls", "WalkMode", c.walkMode);
     c.walkSpeed = GetFloat("Controls", "WalkSpeed", c.walkSpeed);
     c.quickItems = GetBool("Controls", "QuickItems", c.quickItems);
@@ -109,6 +111,8 @@ void LoadConfig(const char* ini) {
     c.skipLoadMessage = GetBool("System", "SkipLoadMessage", c.skipLoadMessage);
     c.jiggle = GetBool("Jiggle", "Enabled", c.jiggle);
     c.jiggleStrength = GetFloat("Jiggle", "Strength", c.jiggleStrength);
+    c.chestJiggle = GetBool("Jiggle", "Chest", c.chestJiggle);
+    c.chestStrength = GetFloat("Jiggle", "ChestStrength", c.chestStrength);
     c.texDump = GetBool("Textures", "Dump", c.texDump);
     c.texReplace = GetBool("Textures", "Replace", c.texReplace);
     c.log = GetBool("System", "Log", c.log);
@@ -149,6 +153,8 @@ bool SaveConfig() {
     ok &= PutInt("Controls", "OverrideBindings", c.overrideBindings);
     ok &= PutStr("Controls", "MenuKey", keys::Name(c.menuKey));
     ok &= PutStr("Controls", "WalkKey", keys::Name(c.walkKey));
+    ok &= PutInt("Controls", "MouseSteer", c.grabSteer);
+    ok &= PutStr("Controls", "MouseSteerKey", keys::Name(c.steerKey));
     ok &= PutInt("Controls", "WalkMode", c.walkMode);
     ok &= PutFloat("Controls", "WalkSpeed", c.walkSpeed);
     ok &= PutInt("Controls", "QuickItems", c.quickItems);
@@ -179,6 +185,8 @@ bool SaveConfig() {
     ok &= PutInt("System", "SkipLoadMessage", c.skipLoadMessage);
     ok &= PutInt("Jiggle", "Enabled", c.jiggle);
     ok &= PutFloat("Jiggle", "Strength", c.jiggleStrength);
+    ok &= PutInt("Jiggle", "Chest", c.chestJiggle);
+    ok &= PutFloat("Jiggle", "ChestStrength", c.chestStrength);
     ok &= PutInt("Textures", "Dump", c.texDump);
     ok &= PutInt("Textures", "Replace", c.texReplace);
     ok &= PutInt("System", "Log", c.log);

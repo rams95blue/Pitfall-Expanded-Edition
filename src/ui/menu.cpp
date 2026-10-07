@@ -264,6 +264,10 @@ void TabGraphics() {
     Help("Adds spring motion to bones the game only animates by hand. Applies live.");
     ImGui::SetNextItemWidth(220 * g_scale);
     ImGui::SliderFloat("Sway strength", &g_cfg.jiggleStrength, 0.0f, 3.0f, "%.2f");
+    ImGui::Checkbox("Soft-body chest (female models)", &g_cfg.chestJiggle);
+    Help("For models without chest bones (Nicole via the cheat): the chest vertices follow a spring.");
+    ImGui::SetNextItemWidth(220 * g_scale);
+    ImGui::SliderFloat("Chest strength", &g_cfg.chestStrength, 0.0f, 3.0f, "%.2f");
 
     ImGui::SeparatorText("Texture packs");
     ImGui::Checkbox("Use replacement textures (textures\\replace)", &g_cfg.texReplace);
@@ -383,6 +387,14 @@ void TabControls() {
     ImGui::Checkbox("Invert X", &g_cfg.mouseInvertX);
     ImGui::SameLine();
     ImGui::Checkbox("Invert Y", &g_cfg.mouseInvertY);
+    ImGui::Checkbox("Hold a button to steer with the mouse", &g_cfg.grabSteer);
+    Help("While the key is held, moving the mouse moves Harry like the movement keys do (and the camera\n"
+         "stays still): grab ledges and vines, shimmy and climb in the direction you move the mouse.\n"
+         "The key does nothing else in game while this is on.");
+    if (g_cfg.grabSteer) {
+        ImGui::SameLine();
+        KeyButton("steer", &g_cfg.steerKey, "Steer");
+    }
     ImGui::Checkbox("Mouse aims in Look / sling mode", &g_cfg.mouseInLook);
     Help("While the Look button is held (first person, sling aiming) the mouse turns the view.");
     ImGui::SetNextItemWidth(220 * g_scale);

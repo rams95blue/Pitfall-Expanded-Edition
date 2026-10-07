@@ -69,7 +69,7 @@ const PresetEntry kModern[] = {
     {15, "E", ""},
     {16, "Esc", ""},
     {17, "Backspace", ""},
-    {18, "Tab", "Mouse3"},
+    {18, "Tab", ""},
     {19, "Backspace", ""},
 };
 

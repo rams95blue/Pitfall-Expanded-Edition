@@ -22,6 +22,7 @@
 namespace d3dtrace { void OnDevice(IDirect3DDevice9* dev); }
 namespace hud { void OnDevice(IDirect3DDevice9* dev); }
 namespace textures { void OnDevice(IDirect3DDevice9* dev); }
+namespace chest { void OnDevice(IDirect3DDevice9* dev); }
 
 namespace gfx {
 namespace {
@@ -240,6 +241,7 @@ HRESULT STDMETHODCALLTYPE CreateDevice_Hook(IDirect3D9* self, UINT adapter, D3DD
         d3dtrace::OnDevice(*out);
         hud::OnDevice(*out);  // after the trace so its return-address filter sees game code
         textures::OnDevice(*out);
+        chest::OnDevice(*out);
     }
     return hr;
 }
