@@ -16,11 +16,13 @@ struct FixConfig {
     bool widescreen = true;   // Hor+ aspect correction
     float fovExtra = 0.0f;    // degrees added to the vertical FOV (live)
     bool showFps = false;
+    bool showHarry = false;   // Harry's state / speed / position under the FPS counter
     bool hud43 = true;        // draw the 2D HUD / menu layer in a centred 4:3 area
 
     // [Graphics]
     int msaa = 8;             // -1 = launcher's FSAA (2x), 0 off, 2/4/8 (clamped to what the GPU supports)
     int anisotropy = 16;      // 0/1 off
+    int shadowResolution = 1024; // character shadow texture (original 64); 0 = original (shadows.cpp)
     bool ao = true;           // screen-space ambient occlusion (ssao.cpp)
     float aoStrength = 1.0f;  // 0..2
     float aoRadius = 1.5f;    // world units (Harry is about 6 tall)

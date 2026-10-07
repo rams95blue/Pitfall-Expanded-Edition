@@ -58,6 +58,7 @@ void LoadConfig(const char* ini) {
     c.widescreen = GetBool("Widescreen", "Enabled", c.widescreen);
     c.fovExtra = GetFloat("Display", "FovExtra", c.fovExtra);
     c.showFps = GetBool("Display", "ShowFps", c.showFps);
+    c.showHarry = GetBool("Display", "ShowHarryInfo", c.showHarry);
     c.hud43 = GetBool("Display", "Hud43", c.hud43);
     c.fpsLimit = GetInt("Display", "FpsLimit", c.fpsLimit);
     c.renderer = GetInt("Display", "Renderer", c.renderer);
@@ -66,6 +67,7 @@ void LoadConfig(const char* ini) {
 
     c.msaa = GetInt("Graphics", "MSAA", c.msaa);
     c.anisotropy = GetInt("Graphics", "Anisotropy", c.anisotropy);
+    c.shadowResolution = GetInt("Graphics", "ShadowResolution", c.shadowResolution);
     c.ao = GetBool("Graphics", "AmbientOcclusion", c.ao);
     c.aoStrength = GetFloat("Graphics", "AOStrength", c.aoStrength);
     c.aoRadius = GetFloat("Graphics", "AORadius", c.aoRadius);
@@ -175,6 +177,7 @@ bool SaveConfig() {
     ok &= PutInt("Display", "RefreshRate", c.refreshRate);
     ok &= PutFloat("Display", "FovExtra", c.fovExtra);
     ok &= PutInt("Display", "ShowFps", c.showFps);
+    ok &= PutInt("Display", "ShowHarryInfo", c.showHarry);
     ok &= PutInt("Display", "Hud43", c.hud43);
     ok &= PutInt("Display", "FpsLimit", c.fpsLimit);
     ok &= PutInt("Display", "Renderer", c.renderer);
@@ -184,6 +187,7 @@ bool SaveConfig() {
 
     ok &= PutInt("Graphics", "MSAA", c.msaa);
     ok &= PutInt("Graphics", "Anisotropy", c.anisotropy);
+    ok &= PutInt("Graphics", "ShadowResolution", c.shadowResolution);
     ok &= PutInt("Graphics", "AmbientOcclusion", c.ao);
     ok &= PutFloat("Graphics", "AOStrength", c.aoStrength);
     ok &= PutFloat("Graphics", "AORadius", c.aoRadius);

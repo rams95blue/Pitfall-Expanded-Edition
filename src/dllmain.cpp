@@ -31,6 +31,7 @@ namespace cheats { void Install(); }
 namespace bhop { void Install(); }
 namespace framerate { void Install(); }
 namespace mods { void Install(); }
+namespace shadows { void Install(); }
 
 namespace {
 
@@ -90,6 +91,7 @@ void Init() {
     cheats::Install();
     bhop::Install();
     framerate::Install();
+    shadows::Install();
 }
 
 HMODULE RealDInput8() {

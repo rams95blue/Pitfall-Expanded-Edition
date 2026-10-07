@@ -287,6 +287,9 @@ void TabDisplay() {
     ImGui::Checkbox("4:3 HUD and menus", &g_cfg.hud43);
     Help("Draws the HUD, menu text and prompts in a centred 4:3 area instead of stretching them\nto the full width. Applies live.");
     ImGui::Checkbox("Show FPS", &g_cfg.showFps);
+    ImGui::Checkbox("Show Harry status", &g_cfg.showHarry);
+    Help("Plain text in the bottom-left corner: Harry's state and time in it, horizontal speed (and % of run\n"
+         "speed, with the peak of the last 2 seconds), position, and the bunny-hop chain. Applies live.");
 }
 
 void TabGraphics() {
@@ -298,6 +301,17 @@ void TabGraphics() {
         g_cfg.msaa = v[idx];
     }
     RESTART(msaa);
+
+    static const char* shItems[] = {"Original (64)", "256", "512", "1024", "2048"};
+    static const int shVals[] = {0, 256, 512, 1024, 2048};
+    int sh = 0;
+    for (int i = 0; i < 5; ++i)
+        if (g_cfg.shadowResolution == shVals[i]) sh = i;
+    ImGui::SetNextItemWidth(220 * g_scale);
+    if (ImGui::Combo("Character shadow resolution", &sh, shItems, 5)) g_cfg.shadowResolution = shVals[sh];
+    RESTART(shadowResolution);
+    Help("With Detailed shadows on, characters cast a shadow drawn into a small texture (64x64 originally, "
+         "hence the soft blob). Higher values make it sharper.");
 
     if (ImGui::Checkbox("Ambient occlusion (SSAO)", &g_cfg.ao)) ssao::Refresh();
     Help("Contact shadows where surfaces meet: corners, under plants, around Harry. Computed from the depth buffer; "

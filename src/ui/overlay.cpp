@@ -12,6 +12,7 @@
 #include <windows.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -36,6 +37,7 @@ extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg
 
 namespace chest { void OnPresent(); }
 namespace plugins { void OnPresent(); }
+namespace bhop { int Chain(); }
 namespace overlay {
 namespace {
 
@@ -131,6 +133,57 @@ void DebugInputTick() {
 }
 
 // Bare white text in the top-left corner (1 px shadow so it stays readable on bright scenes).
+void OverlayText(float y, const char* text) {
+    ImDrawList* dl = ImGui::GetForegroundDrawList();
+    ImFont* f = theme::Plain();
+    const float size = 16.0f * g_scale;
+    const ImVec2 p(8 * g_scale, y);
+    dl->AddText(f, size, ImVec2(p.x + 1, p.y + 1), IM_COL32(0, 0, 0, 160), text);
+    dl->AddText(f, size, p, IM_COL32(255, 255, 255, 255), text);
+}
+
+// [Display] ShowHarryInfo: Harry's live state in the bottom-left corner (same plain white text
+// as the FPS counter; the top-left belongs to the health bar). EIHarry fields:
+// docs/engine-notes.md; state names come from the game's own state table.
+void DrawHarryInfo() {
+    const char* h = *reinterpret_cast<const char* const volatile*>(addr::g_pHarry);
+    const float line = 18.0f * g_scale;
+    const int lines = g_cfg.bhop ? 4 : 3;
+    const float y = ImGui::GetIO().DisplaySize.y - lines * line - 8.0f * g_scale;
+    if (!h) {
+        OverlayText(y, "Harry: -");
+        return;
+    }
+    auto F = [h](int o) { return *reinterpret_cast<const volatile float*>(h + o); };
+    const int state = *reinterpret_cast<const volatile int16_t*>(h + 0x3DC);
+    const char* name = "?";
+    if (state >= 0 && state < 146) {  // state table 0x8EAB38, 0x30 per state, name pointer at +4
+        const char* n = *reinterpret_cast<const char* const*>(0x8EAB38 + state * 0x30 + 4);
+        if (n && reinterpret_cast<uintptr_t>(n) >= 0x400000 && reinterpret_cast<uintptr_t>(n) < 0x969000) name = n;
+    }
+    const float vx = F(0x330), vy = F(0x334);
+    const float speed = std::sqrt(vx * vx + vy * vy);
+    const float run = *reinterpret_cast<const volatile float*>(0x8EDF9C);  // _maxGroundSpeed
+    static float peak = 0;
+    static double peakAt = 0;
+    const double now = ImGui::GetTime();
+    if (speed >= peak || now - peakAt > 2.0) {
+        peak = speed;
+        peakAt = now;
+    }
+    char buf[160];
+    snprintf(buf, sizeof(buf), "%s (%d)  %.2f s", name, state, F(0x3D0));
+    OverlayText(y, buf);
+    snprintf(buf, sizeof(buf), "speed %.1f  (%.0f%% run)  peak %.1f", speed, run > 0 ? 100.0f * speed / run : 0.0f, peak);
+    OverlayText(y + line, buf);
+    snprintf(buf, sizeof(buf), "pos %.1f  %.1f  %.1f", F(0x870), F(0x874), F(0x878));
+    OverlayText(y + 2 * line, buf);
+    if (g_cfg.bhop) {
+        snprintf(buf, sizeof(buf), "hops %d", ::bhop::Chain());
+        OverlayText(y + 3 * line, buf);
+    }
+}
+
 void DrawFps() {
     const float fps = ImGui::GetIO().Framerate;
     char buf[48];
@@ -213,7 +266,7 @@ HRESULT STDMETHODCALLTYPE Present_Hook(IDirect3DDevice9* dev, const RECT* src, c
             if (g_cfg.debugOpenMenu) g_open = true;
         }
         UpdateToggle();
-        if ((g_open || g_cfg.showFps) && dev->TestCooperativeLevel() == D3D_OK) {
+        if ((g_open || g_cfg.showFps || g_cfg.showHarry) && dev->TestCooperativeLevel() == D3D_OK) {
             if (g_open) menu::UpdateCapture();
             {
                 Lock lock;
@@ -225,6 +278,7 @@ HRESULT STDMETHODCALLTYPE Present_Hook(IDirect3DDevice9* dev, const RECT* src, c
                     g_releaseWait = true;
                 }
                 if (g_cfg.showFps) DrawFps();
+                if (g_cfg.showHarry) DrawHarryInfo();
                 ImGui::EndFrame();
                 ImGui::Render();
             }

@@ -425,4 +425,6 @@ void Install() {
     LOG("bhop: air move %s, %d/7 states hooked (%s)", oAir ? "hooked" : "NOT hooked", n, g_cfg.bhop ? "on" : "off");
 }
 
+int Chain() { return g_t.chain; }
+
 }  // namespace bhop

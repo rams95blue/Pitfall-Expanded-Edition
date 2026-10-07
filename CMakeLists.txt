@@ -38,6 +38,7 @@ add_library(ptlefix SHARED
   src/qol/bhop.cpp
   src/qol/framerate.cpp
   src/qol/plugins.cpp
+  src/qol/shadows.cpp
   src/qol/mods.cpp
   src/game/anim.cpp
   src/input/keys.cpp

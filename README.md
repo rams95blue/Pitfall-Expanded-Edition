@@ -9,7 +9,7 @@ loads our `dinput8.dll`, which swaps original functions for C++ reimplementation
 time (`PTLE_REIMPL`). The exe keeps working at every step, and QoL features are just
 reimplementations that behave better than the originals.
 
-## For players: ptlefix 0.10.0
+## For players: ptlefix 0.11.0
 
 Copy `dinput8.dll` and `ptlefix.ini` into the **Game** folder, next to
 `PITFALL The Lost Expedition.exe`, and start that exe directly. The launcher (`Start.exe`,
@@ -23,7 +23,7 @@ which also has a CD check) is no longer needed. Press **F1** in game for the set
 | Gameplay | Live editing of the developers' 70 tuning values (run/jump/super-run speed, jump height, falling damage, ...), camera distance |
 | Movement | Optional momentum / bunnyhopping: speed is kept in the air, Source-style air strafing, auto-hop, speed jumps, rolls that keep momentum; hold the middle mouse button to steer Harry with the mouse (ledges, vines, grabs) |
 | Engine | Frame-rate limit up to 360, VSync switch, Vulkan renderer (DXVK), draw distance |
-| Modding | Mod overlay folder, archive repacker, script disassembler/assembler, script API reference |
+| Modding | **Plugin DLLs** (`Game\mods\plugins`, C SDK in `sdk/`), mod overlay folder, archive repacker, script disassembler/assembler, script API reference |
 | Cheats | All 12 console cheats as toggles (play as Nicole / the Native / 1982 Harry, slow/fast motion, bottomless canteen, hyper punch, Pitfall! and Pitfall II unlocks, ...) |
 | Textures | Texture dumping and replacement packs (DDS/PNG, any resolution) |
 | System | No Kbhook keyboard hook, no global hotkeys, taskbar left alone, **Alt+Tab no longer quits the game**, pause on focus loss, working Alt+F4, optional background audio |
@@ -35,6 +35,13 @@ DLL only acts as a dinput8 passthrough. `ptlefix.log` shows what was applied.
 folder). It has the same settings as the F1 menu plus a Legacy tab with everything the original
 launcher stored (resolution preset, all option bits including the hidden ones, clip distance,
 original keyboard and gamepad tables, gamepad device), and a Play button.
+
+**0.11.0:** **Plugins**: DLLs in `Game\mods\plugins\` are loaded at start and get a C API
+(`sdk/ptlefix_sdk.h`): patch and detour game code, run every tick or frame, add their own F1 tab with
+widgets, keep settings in ptlefix.ini. Example: `sdk/examples/harry_info`. **Sharper character
+shadows**: the Detailed shadows texture goes from 64x64 to 1024x1024 by default ([Graphics]
+ShadowResolution). **Show Harry status** (Display tab): state, speed (with % of run speed and recent
+peak), position and hop chain in the bottom-left corner, like the FPS counter.
 
 **0.10.0:** **AO with MSAA**: ambient occlusion no longer turns MSAA off; with MSAA on, opaque
 geometry is drawn a second time, depth only, into a readable depth texture. FXAA is now Off / Auto
