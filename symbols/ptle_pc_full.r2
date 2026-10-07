@@ -606,6 +606,286 @@ af EISpinja__vf10 @ 0x00420280
 afn EISpinja__vf10 @ 0x00420280
 af EISpinja__vf07 @ 0x00420310
 afn EISpinja__vf07 @ 0x00420310
+af Script_SetMoveAnim_ra @ 0x00421610
+afn Script_SetMoveAnim_ra @ 0x00421610
+af Script_SetMoveAnim_a @ 0x00421670
+afn Script_SetMoveAnim_a @ 0x00421670
+af Script_SetIdleAnim_ra @ 0x004216B0
+afn Script_SetIdleAnim_ra @ 0x004216B0
+af Script_SetIdleAnim_a @ 0x00421710
+afn Script_SetIdleAnim_a @ 0x00421710
+af Script_SetTurnAnim_ra @ 0x00421750
+afn Script_SetTurnAnim_ra @ 0x00421750
+af Script_SetTurnAnim_a @ 0x004217B0
+afn Script_SetTurnAnim_a @ 0x004217B0
+af Script_DeactivateTurnAnim_r @ 0x004217F0
+afn Script_DeactivateTurnAnim_r @ 0x004217F0
+af Script_DeactivateTurnAnim_v @ 0x00421840
+afn Script_DeactivateTurnAnim_v @ 0x00421840
+af Script_SetTurnRAnim_ra @ 0x00421870
+afn Script_SetTurnRAnim_ra @ 0x00421870
+af Script_SetTurnRAnim_a @ 0x004218D0
+afn Script_SetTurnRAnim_a @ 0x004218D0
+af Script_SetTurnLAnim_ra @ 0x00421910
+afn Script_SetTurnLAnim_ra @ 0x00421910
+af Script_SetTurnLAnim_a @ 0x00421970
+afn Script_SetTurnLAnim_a @ 0x00421970
+af Script_SetHitPoints_rf @ 0x004219B0
+afn Script_SetHitPoints_rf @ 0x004219B0
+af Script_SetHitPoints_f @ 0x00421A10
+afn Script_SetHitPoints_f @ 0x00421A10
+af Script_SetSlingDamage_rf @ 0x00421A50
+afn Script_SetSlingDamage_rf @ 0x00421A50
+af Script_SetSlingDamage_f @ 0x00421AB0
+afn Script_SetSlingDamage_f @ 0x00421AB0
+af Script_TurnBeastToFaceTarget_r @ 0x00421AF0
+afn Script_TurnBeastToFaceTarget_r @ 0x00421AF0
+af Script_TurnBeastToFaceTarget_v @ 0x00421B40
+afn Script_TurnBeastToFaceTarget_v @ 0x00421B40
+af Script_SetBeastPosition_rv @ 0x00421B70
+afn Script_SetBeastPosition_rv @ 0x00421B70
+af Script_SetBeastPosition_v @ 0x00421BF0
+afn Script_SetBeastPosition_v @ 0x00421BF0
+af Script_GetStartOfBeastsSpline_r @ 0x00421C50
+afn Script_GetStartOfBeastsSpline_r @ 0x00421C50
+af Script_GetStartOfBeastsSpline_v @ 0x00421CC0
+afn Script_GetStartOfBeastsSpline_v @ 0x00421CC0
+af Script_GetEndOfBeastsSpline_r @ 0x00421D10
+afn Script_GetEndOfBeastsSpline_r @ 0x00421D10
+af Script_GetEndOfBeastsSpline_v @ 0x00421D80
+afn Script_GetEndOfBeastsSpline_v @ 0x00421D80
+af Script_SetCollision_rii @ 0x00421DD0
+afn Script_SetCollision_rii @ 0x00421DD0
+af Script_SetCollision_ii @ 0x00421E50
+afn Script_SetCollision_ii @ 0x00421E50
+af Script_SetInvulnerable_rii @ 0x00421EC0
+afn Script_SetInvulnerable_rii @ 0x00421EC0
+af Script_SetInvulnerable_ii @ 0x00421F40
+afn Script_SetInvulnerable_ii @ 0x00421F40
+af Script_SetNoiseRun_rf @ 0x00421FB0
+afn Script_SetNoiseRun_rf @ 0x00421FB0
+af Script_SetNoiseRun_f @ 0x00422010
+afn Script_SetNoiseRun_f @ 0x00422010
+af Script_SetNoiseWalk_rf @ 0x00422050
+afn Script_SetNoiseWalk_rf @ 0x00422050
+af Script_SetNoiseWalk_f @ 0x004220B0
+afn Script_SetNoiseWalk_f @ 0x004220B0
+af Script_SetNoiseSneak_rf @ 0x004220F0
+afn Script_SetNoiseSneak_rf @ 0x004220F0
+af Script_SetNoiseSneak_f @ 0x00422150
+afn Script_SetNoiseSneak_f @ 0x00422150
+af Script_SetAttack2_rfa @ 0x00422190
+afn Script_SetAttack2_rfa @ 0x00422190
+af Script_SetAttack2_fa @ 0x00422200
+afn Script_SetAttack2_fa @ 0x00422200
+af Script_SetAttack3_rfa @ 0x00422250
+afn Script_SetAttack3_rfa @ 0x00422250
+af Script_SetAttack3_fa @ 0x004222C0
+afn Script_SetAttack3_fa @ 0x004222C0
+af Script_SetOverrunDistance_rf @ 0x00422310
+afn Script_SetOverrunDistance_rf @ 0x00422310
+af Script_SetOverrunDistance_f @ 0x00422370
+afn Script_SetOverrunDistance_f @ 0x00422370
+af Script_SetLOSDistance_rf @ 0x004223B0
+afn Script_SetLOSDistance_rf @ 0x004223B0
+af Script_SetLOSDistance_f @ 0x00422410
+afn Script_SetLOSDistance_f @ 0x00422410
+af Script_SetLOSAngle_rf @ 0x00422450
+afn Script_SetLOSAngle_rf @ 0x00422450
+af Script_SetLOSAngle_f @ 0x004224B0
+afn Script_SetLOSAngle_f @ 0x004224B0
+af Script_GetCurrentFrameNumber_r @ 0x004224F0
+afn Script_GetCurrentFrameNumber_r @ 0x004224F0
+af Script_GetCurrentFrameNumber_v @ 0x00422550
+afn Script_GetCurrentFrameNumber_v @ 0x00422550
+af Script_SetTurnAroundAnim_ra @ 0x00422590
+afn Script_SetTurnAroundAnim_ra @ 0x00422590
+af Script_SetTurnAroundAnim_a @ 0x004225F0
+afn Script_SetTurnAroundAnim_a @ 0x004225F0
+af Script_GetStartOfSpline_r @ 0x00422630
+afn Script_GetStartOfSpline_r @ 0x00422630
+af Script_GetEndOfSpline_r @ 0x004226A0
+afn Script_GetEndOfSpline_r @ 0x004226A0
+af Script_SetCurrentSpline_rr @ 0x00422730
+afn Script_SetCurrentSpline_rr @ 0x00422730
+af Script_SetCurrentSpline_r @ 0x00422790
+afn Script_SetCurrentSpline_r @ 0x00422790
+af Script_SetBeastSplineMode_ri @ 0x004227D0
+afn Script_SetBeastSplineMode_ri @ 0x004227D0
+af Script_SetBeastSplineMode_i @ 0x00422830
+afn Script_SetBeastSplineMode_i @ 0x00422830
+af Script_GetCurrentState_r @ 0x00422870
+afn Script_GetCurrentState_r @ 0x00422870
+af Script_GetCurrentState_v @ 0x004228D0
+afn Script_GetCurrentState_v @ 0x004228D0
+af Script_SetCurrentState_rs @ 0x00422910
+afn Script_SetCurrentState_rs @ 0x00422910
+af Script_SetCurrentState_s @ 0x00422990
+afn Script_SetCurrentState_s @ 0x00422990
+af Script_SetHarryAwareOfMe_ri @ 0x004229F0
+afn Script_SetHarryAwareOfMe_ri @ 0x004229F0
+af Script_SetHarryAwareOfMe_i @ 0x00422A60
+afn Script_SetHarryAwareOfMe_i @ 0x00422A60
+af Script_SetBeastDead_r @ 0x00422AB0
+afn Script_SetBeastDead_r @ 0x00422AB0
+af Script_SetBeastDead_v @ 0x00422B00
+afn Script_SetBeastDead_v @ 0x00422B00
+af Script_SetBeastDying_r @ 0x00422B30
+afn Script_SetBeastDying_r @ 0x00422B30
+af Script_SetBeastDying_v @ 0x00422B80
+afn Script_SetBeastDying_v @ 0x00422B80
+af Script_SetBeastTarget_rr @ 0x00422BB0
+afn Script_SetBeastTarget_rr @ 0x00422BB0
+af Script_SetBeastTarget_r @ 0x00422C30
+afn Script_SetBeastTarget_r @ 0x00422C30
+af Script_MoveBeastToTarget_r @ 0x00422C90
+afn Script_MoveBeastToTarget_r @ 0x00422C90
+af Script_MoveBeastToTarget_v @ 0x00422CF0
+afn Script_MoveBeastToTarget_v @ 0x00422CF0
+af Script_SetFlockBeastDistanceFromTarget_rf @ 0x00422D30
+afn Script_SetFlockBeastDistanceFromTarget_rf @ 0x00422D30
+af Script_SetFlockBeastDistanceFromTarget_f @ 0x00422D90
+afn Script_SetFlockBeastDistanceFromTarget_f @ 0x00422D90
+af Script_SetFlockBeastAngleFromTarget_rf @ 0x00422DD0
+afn Script_SetFlockBeastAngleFromTarget_rf @ 0x00422DD0
+af Script_SetFlockBeastAngleFromTarget_f @ 0x00422E60
+afn Script_SetFlockBeastAngleFromTarget_f @ 0x00422E60
+af Script_SetMaxFlockBeastSpeed_rf @ 0x00422ED0
+afn Script_SetMaxFlockBeastSpeed_rf @ 0x00422ED0
+af Script_SetMaxFlockBeastSpeed_f @ 0x00422F30
+afn Script_SetMaxFlockBeastSpeed_f @ 0x00422F30
+af Script_SetMinFlockBeastSpeed_rf @ 0x00422F70
+afn Script_SetMinFlockBeastSpeed_rf @ 0x00422F70
+af Script_SetMinFlockBeastSpeed_f @ 0x00422FD0
+afn Script_SetMinFlockBeastSpeed_f @ 0x00422FD0
+af Script_SetFlockBeastAccleration_rf @ 0x00423010
+afn Script_SetFlockBeastAccleration_rf @ 0x00423010
+af Script_SetFlockBeastAccleration_f @ 0x00423070
+afn Script_SetFlockBeastAccleration_f @ 0x00423070
+af Script_SetFlockBeastTargetSpeed_rf @ 0x004230B0
+afn Script_SetFlockBeastTargetSpeed_rf @ 0x004230B0
+af Script_SetFlockBeastTargetSpeed_f @ 0x00423110
+afn Script_SetFlockBeastTargetSpeed_f @ 0x00423110
+af Script_SetFlockBeastCollisionSize_rf @ 0x00423150
+afn Script_SetFlockBeastCollisionSize_rf @ 0x00423150
+af Script_SetFlockBeastCollisionSize_f @ 0x004231A0
+afn Script_SetFlockBeastCollisionSize_f @ 0x004231A0
+af Script_TurnWallClimbingOff_r @ 0x004231D0
+afn Script_TurnWallClimbingOff_r @ 0x004231D0
+af Script_TurnWallClimbingOff_v @ 0x00423220
+afn Script_TurnWallClimbingOff_v @ 0x00423220
+af Script_TurnWallClimbingOn_r @ 0x00423250
+afn Script_TurnWallClimbingOn_r @ 0x00423250
+af Script_TurnWallClimbingOn_v @ 0x004232A0
+afn Script_TurnWallClimbingOn_v @ 0x004232A0
+af Script_MoveBeastAlongSpline_r @ 0x004232D0
+afn Script_MoveBeastAlongSpline_r @ 0x004232D0
+af Script_MoveBeastAlongSpline_v @ 0x00423330
+afn Script_MoveBeastAlongSpline_v @ 0x00423330
+af Script_MMGetChildInstance_r @ 0x00423370
+afn Script_MMGetChildInstance_r @ 0x00423370
+af Script_MMGetChildInstance_v @ 0x004233D0
+afn Script_MMGetChildInstance_v @ 0x004233D0
+af Script_BeastMoveOnSplineEnter_r @ 0x00423410
+afn Script_BeastMoveOnSplineEnter_r @ 0x00423410
+af Script_BeastMoveOnSplineEnter_v @ 0x00423460
+afn Script_BeastMoveOnSplineEnter_v @ 0x00423460
+af Script_EESetShockRadius_rf @ 0x00423490
+afn Script_EESetShockRadius_rf @ 0x00423490
+af Script_EESetShockRadius_f @ 0x004234F0
+afn Script_EESetShockRadius_f @ 0x004234F0
+af Script_PiranhaSetAttackTimer_ri @ 0x00423530
+afn Script_PiranhaSetAttackTimer_ri @ 0x00423530
+af Script_PiranhaSetAttackTimer_i @ 0x00423590
+afn Script_PiranhaSetAttackTimer_i @ 0x00423590
+af Script_MegaMonkeySetActive_ri @ 0x004235D0
+afn Script_MegaMonkeySetActive_ri @ 0x004235D0
+af Script_MegaMonkeySetActive_i @ 0x00423640
+afn Script_MegaMonkeySetActive_i @ 0x00423640
+af Script_PrintStateHistory_r @ 0x00423690
+afn Script_PrintStateHistory_r @ 0x00423690
+af Script_GetBeastPosition_r @ 0x00423710
+afn Script_GetBeastPosition_r @ 0x00423710
+af Script_GetBeastPositionI_v @ 0x00423770
+afn Script_GetBeastPositionI_v @ 0x00423770
+af Script_DamageBeast_rv @ 0x004237B0
+afn Script_DamageBeast_rv @ 0x004237B0
+af Script_DamageBeast_v @ 0x00423830
+afn Script_DamageBeast_v @ 0x00423830
+af Script_SetBeastSplineDirection_ri @ 0x00423890
+afn Script_SetBeastSplineDirection_ri @ 0x00423890
+af Script_SetBeastSplineDirection_i @ 0x00423900
+afn Script_SetBeastSplineDirection_i @ 0x00423900
+af Script_SetHarrySafeFromWaterCrocs_i @ 0x00423950
+afn Script_SetHarrySafeFromWaterCrocs_i @ 0x00423950
+af Script_RespawnBeast_r @ 0x00423990
+afn Script_RespawnBeast_r @ 0x00423990
+af Script_RespawnBeast_v @ 0x004239E0
+afn Script_RespawnBeast_v @ 0x004239E0
+af Script_SetCurrentStateImmediate_rs @ 0x00423A10
+afn Script_SetCurrentStateImmediate_rs @ 0x00423A10
+af Script_SetCurrentStateImmediate_s @ 0x00423A90
+afn Script_SetCurrentStateImmediate_s @ 0x00423A90
+af Script_PutHowlerToSleep_r @ 0x00423AF0
+afn Script_PutHowlerToSleep_r @ 0x00423AF0
+af Script_PutHowlerToSleep_v @ 0x00423B40
+afn Script_PutHowlerToSleep_v @ 0x00423B40
+af Script_SetHowlersActive_r @ 0x00423B70
+afn Script_SetHowlersActive_r @ 0x00423B70
+af Script_SetHowlersActive_v @ 0x00423BC0
+afn Script_SetHowlersActive_v @ 0x00423BC0
+af Script_SetBeastMaxSplineTurnAngle_rf @ 0x00423BF0
+afn Script_SetBeastMaxSplineTurnAngle_rf @ 0x00423BF0
+af Script_SetBeastMaxSplineTurnAngle_f @ 0x00423C50
+afn Script_SetBeastMaxSplineTurnAngle_f @ 0x00423C50
+af Script_SetBeastSplineAnimTurnAngle_rf @ 0x00423C90
+afn Script_SetBeastSplineAnimTurnAngle_rf @ 0x00423C90
+af Script_SetBeastSplineAnimTurnAngle_f @ 0x00423CF0
+afn Script_SetBeastSplineAnimTurnAngle_f @ 0x00423CF0
+af Script_SetCoverAvailable_ri @ 0x00423D30
+afn Script_SetCoverAvailable_ri @ 0x00423D30
+af Script_SetCoverAvailable_i @ 0x00423DC0
+afn Script_SetCoverAvailable_i @ 0x00423DC0
+af Script_DoesBeastHaveSpline_v @ 0x00423E30
+afn Script_DoesBeastHaveSpline_v @ 0x00423E30
+af Script_DoesBeastHaveSpline_r @ 0x00423E70
+afn Script_DoesBeastHaveSpline_r @ 0x00423E70
+af Script_PuscaCanSummonNow_ri @ 0x00423ED0
+afn Script_PuscaCanSummonNow_ri @ 0x00423ED0
+af Script_SetSupaiFight_ri @ 0x00423F40
+afn Script_SetSupaiFight_ri @ 0x00423F40
+af Script_SetBeastBehavior_ri @ 0x00423FB0
+afn Script_SetBeastBehavior_ri @ 0x00423FB0
+af Script_SetBeastBehavior_i @ 0x00424020
+afn Script_SetBeastBehavior_i @ 0x00424020
+af Script_SetBeastShotAccuracy_rf @ 0x00424070
+afn Script_SetBeastShotAccuracy_rf @ 0x00424070
+af Script_SetBeastShotAccuracy_f @ 0x004240D0
+afn Script_SetBeastShotAccuracy_f @ 0x004240D0
+af Script_SetBeastDrawRadius_rf @ 0x00424110
+afn Script_SetBeastDrawRadius_rf @ 0x00424110
+af Script_ResetBeastDrawRadius_r @ 0x00424170
+afn Script_ResetBeastDrawRadius_r @ 0x00424170
+af Script_SetPuscaScale_rf @ 0x004241C0
+afn Script_SetPuscaScale_rf @ 0x004241C0
+af Script_SetHarrySafeFromMe_ri @ 0x00424220
+afn Script_SetHarrySafeFromMe_ri @ 0x00424220
+af Script_SetHarrySafeFromMe_i @ 0x00424290
+afn Script_SetHarrySafeFromMe_i @ 0x00424290
+af Script_BeastIsNotDeadOrDying_r @ 0x004242E0
+afn Script_BeastIsNotDeadOrDying_r @ 0x004242E0
+af Script_BeastIsNotDeadOrDying_v @ 0x00424340
+afn Script_BeastIsNotDeadOrDying_v @ 0x00424340
+af Script_SetButterflyChaseSpeed_rf @ 0x00424380
+afn Script_SetButterflyChaseSpeed_rf @ 0x00424380
+af Script_SetButterflyChaseSpeed_f @ 0x00424400
+afn Script_SetButterflyChaseSpeed_f @ 0x00424400
+af Script_PuscaMinionsToSummon_r @ 0x00424450
+afn Script_PuscaMinionsToSummon_r @ 0x00424450
+af Script_SetBeastShadowRadius_rf @ 0x004244C0
+afn Script_SetBeastShadowRadius_rf @ 0x004244C0
+af Script_SetBeastShadowRadius_f @ 0x00424540
+afn Script_SetBeastShadowRadius_f @ 0x00424540
 af EIBeastShield__dtor_EIBeastShield @ 0x00424870
 afn EIBeastShield__dtor_EIBeastShield @ 0x00424870
 af EIBeastShield__Create @ 0x00424D80
@@ -719,6 +999,10 @@ CCu src: canteen.cpp [xbox:fuzzy(0.87)] @ 0x0042D310
 CCu src: canteen.cpp [xbox:order(1.00)] @ 0x0042D3A0
 CCu src: canteen.cpp [xbox:order(0.96)] @ 0x0042D3E0
 CCu src: canteen.cpp [xbox:order(1.00)] @ 0x0042D400
+af Cheats_Reset @ 0x0042D730
+afn Cheats_Reset @ 0x0042D730
+af Cheats_Update @ 0x0042D7B0
+afn Cheats_Update @ 0x0042D7B0
 CCu src: cheats.cpp [xbox:strings(1)] @ 0x0042DDB0
 CCu src: cinematic.cpp [xbox:shape] @ 0x0042E7A0
 CCu src: cinematic.cpp [file-fill] @ 0x0042E970
@@ -1668,6 +1952,106 @@ af EIGamePlatform__ConstructInPlace @ 0x0048F960
 afn EIGamePlatform__ConstructInPlace @ 0x0048F960
 af EIGamePlatform__Destroy @ 0x0048F990
 afn EIGamePlatform__Destroy @ 0x0048F990
+af Script_PlatformMoveTo_rvf @ 0x0048F9C0
+afn Script_PlatformMoveTo_rvf @ 0x0048F9C0
+af Script_PlatformMoveToRelative_rvf @ 0x0048FA30
+afn Script_PlatformMoveToRelative_rvf @ 0x0048FA30
+af Script_PlatformRotateTo_rv @ 0x0048FAA0
+afn Script_PlatformRotateTo_rv @ 0x0048FAA0
+af Script_PlatformRotateToRelative_rvf @ 0x0048FB40
+afn Script_PlatformRotateToRelative_rvf @ 0x0048FB40
+af Script_PlatformScaleTo_rvf @ 0x0048FBF0
+afn Script_PlatformScaleTo_rvf @ 0x0048FBF0
+af Script_PlatformScaleToRelative_rvf @ 0x0048FC80
+afn Script_PlatformScaleToRelative_rvf @ 0x0048FC80
+af Script_StartPlatformAnimation_rafff @ 0x0048FD10
+afn Script_StartPlatformAnimation_rafff @ 0x0048FD10
+af Script_StopPlatformAnimation_ra @ 0x0048FDB0
+afn Script_StopPlatformAnimation_ra @ 0x0048FDB0
+af Script_ChangePlatformAnimSpeed_raf @ 0x0048FE00
+afn Script_ChangePlatformAnimSpeed_raf @ 0x0048FE00
+af Script_PlatformGetAnimLength_ra @ 0x0048FE70
+afn Script_PlatformGetAnimLength_ra @ 0x0048FE70
+af Script_ChangePlatformAnimIntensity_raf @ 0x0048FEE0
+afn Script_ChangePlatformAnimIntensity_raf @ 0x0048FEE0
+af Script_AddInstanceToPlatform_rp @ 0x0048FF50
+afn Script_AddInstanceToPlatform_rp @ 0x0048FF50
+af Script_GetPlatformPos_r @ 0x0048FFC0
+afn Script_GetPlatformPos_r @ 0x0048FFC0
+af Script_GetPlatformRot_r @ 0x00490010
+afn Script_GetPlatformRot_r @ 0x00490010
+af Script_GetPlatformScale_r @ 0x004900E0
+afn Script_GetPlatformScale_r @ 0x004900E0
+af Script_IsPlatformMoving_r @ 0x00490150
+afn Script_IsPlatformMoving_r @ 0x00490150
+af Script_IsPlatformRotating_r @ 0x004901A0
+afn Script_IsPlatformRotating_r @ 0x004901A0
+af Script_IsPlatformScaling_r @ 0x004901F0
+afn Script_IsPlatformScaling_r @ 0x004901F0
+af Script_IsPlatformAnimPlaying_ra @ 0x00490240
+afn Script_IsPlatformAnimPlaying_ra @ 0x00490240
+af Script_PlatformLastAnim_r @ 0x004902B0
+afn Script_PlatformLastAnim_r @ 0x004902B0
+af Script_IsHarryOnPlatform_r @ 0x00490300
+afn Script_IsHarryOnPlatform_r @ 0x00490300
+af Script_IsHarryOnPlatform_v @ 0x00490350
+afn Script_IsHarryOnPlatform_v @ 0x00490350
+af Script_PlatformSetEmitterActive_i @ 0x00490430
+afn Script_PlatformSetEmitterActive_i @ 0x00490430
+af Script_PlatformSetEmitterActive_ri @ 0x00490480
+afn Script_PlatformSetEmitterActive_ri @ 0x00490480
+af Script_PlatformSetSpline_rpffi @ 0x004904D0
+afn Script_PlatformSetSpline_rpffi @ 0x004904D0
+af Script_PlatformSetSpline_rp @ 0x004905A0
+afn Script_PlatformSetSpline_rp @ 0x004905A0
+af Script_PlatformSetSpline_rrffi @ 0x00490600
+afn Script_PlatformSetSpline_rrffi @ 0x00490600
+af Script_PlatformSetSpline_rr @ 0x004906E0
+afn Script_PlatformSetSpline_rr @ 0x004906E0
+af Script_PlatformSetSplineSpeed_rf @ 0x00490770
+afn Script_PlatformSetSplineSpeed_rf @ 0x00490770
+af Script_PlatformSetSplineBlend_rf @ 0x004907C0
+afn Script_PlatformSetSplineBlend_rf @ 0x004907C0
+af Script_PlatformSetSplineDir_ri @ 0x00490830
+afn Script_PlatformSetSplineDir_ri @ 0x00490830
+af Script_PlatformSetSplineLoop_r @ 0x00490890
+afn Script_PlatformSetSplineLoop_r @ 0x00490890
+af Script_PlatformSetSplineMode_rr @ 0x004908D0
+afn Script_PlatformSetSplineMode_rr @ 0x004908D0
+af Script_PlatformSetSplineNormal_r @ 0x00490920
+afn Script_PlatformSetSplineNormal_r @ 0x00490920
+af Script_PlatformSetSplineTeleport_r @ 0x00490960
+afn Script_PlatformSetSplineTeleport_r @ 0x00490960
+af Script_PlatformGetSpline_r @ 0x004909A0
+afn Script_PlatformGetSpline_r @ 0x004909A0
+af Script_PlatformGetSplineDir_r @ 0x004909F0
+afn Script_PlatformGetSplineDir_r @ 0x004909F0
+af Script_PlatformGetSplineSpeed_r @ 0x00490A60
+afn Script_PlatformGetSplineSpeed_r @ 0x00490A60
+af Script_PlatformGetSplineBlend_r @ 0x00490AB0
+afn Script_PlatformGetSplineBlend_r @ 0x00490AB0
+af Script_IsPlatformSplineEnd_r @ 0x00490BA0
+afn Script_IsPlatformSplineEnd_r @ 0x00490BA0
+af Script_IsPlatformSplineEndTravel_r @ 0x00490C00
+afn Script_IsPlatformSplineEndTravel_r @ 0x00490C00
+af Script_PrintAnimPlatformNodes_r @ 0x00490C60
+afn Script_PrintAnimPlatformNodes_r @ 0x00490C60
+af Script_PlatformFadeTo_rff @ 0x00490CF0
+afn Script_PlatformFadeTo_rff @ 0x00490CF0
+af Script_PlatformFadeTo_ff @ 0x00490D50
+afn Script_PlatformFadeTo_ff @ 0x00490D50
+af Script_AnimPlatformSetOverrideBounds_rvfff @ 0x00490DB0
+afn Script_AnimPlatformSetOverrideBounds_rvfff @ 0x00490DB0
+af Script_AnimPlatformSetOverrideBounds_vfff @ 0x00490EA0
+afn Script_AnimPlatformSetOverrideBounds_vfff @ 0x00490EA0
+af Script_PlatformSetHitPlayer_ri @ 0x00490F70
+afn Script_PlatformSetHitPlayer_ri @ 0x00490F70
+af Script_PlatformSetHitPlayer_i @ 0x00490FD0
+afn Script_PlatformSetHitPlayer_i @ 0x00490FD0
+af Script_AnimPlatformOverrideLightingNode_rs @ 0x00491020
+afn Script_AnimPlatformOverrideLightingNode_rs @ 0x00491020
+af Script_AnimPlatformOverrideLightingNode_s @ 0x00491080
+afn Script_AnimPlatformOverrideLightingNode_s @ 0x00491080
 af EIGamesNativeDummyTarget__dtor_EIGamesNativeDummyTarget @ 0x00491120
 afn EIGamesNativeDummyTarget__dtor_EIGamesNativeDummyTarget @ 0x00491120
 af EIGamesNativeDummyTarget__vf18 @ 0x004911A0
@@ -2163,7 +2547,7 @@ CCu src: harry.cpp [xbox:order(0.92)] @ 0x004B1CE0
 CCu src: harry.cpp [xbox:fuzzy(0.92)] @ 0x004B1D20
 af EIHarry__SwitchState @ 0x004B1D60
 afn EIHarry__SwitchState @ 0x004B1D60
-CCu src: harry.cpp [xbox:strings(2)] @ 0x004B1D60
+CCu src: harry.cpp [table] @ 0x004B1D60
 af EIHarry__CheckStateChanges @ 0x004B2210
 afn EIHarry__CheckStateChanges @ 0x004B2210
 CCu src: harry.cpp [xbox:strings(2)] @ 0x004B2210
@@ -2302,6 +2686,8 @@ CCu src: harry.cpp [xbox:order(0.92)] @ 0x004BFDD0
 af EIPlayer__dtor_EIPlayer @ 0x004C0F20
 afn EIPlayer__dtor_EIPlayer @ 0x004C0F20
 CCu src: playerice.cpp [type registration dtor] @ 0x004C0F20
+af EIHarry__St_Nothing @ 0x004C15A0
+afn EIHarry__St_Nothing @ 0x004C15A0
 af EIHarry__vf01 @ 0x004C17B0
 afn EIHarry__vf01 @ 0x004C17B0
 af EIHarry__vf02 @ 0x004C17C0
@@ -2338,207 +2724,833 @@ CCu src: harryanim.cpp [file-fill] @ 0x004C4780
 CCu src: harryanim.cpp [file-fill] @ 0x004C4890
 CCu src: harryanim.cpp [xbox:strings(2)] @ 0x004C4960
 CCu src: harryanim.cpp [xbox:order(0.98)] @ 0x004C4EA0
-CCu src: harryanim.cpp [xbox:fuzzy(0.90)] @ 0x004C4EF0
+af EIHarry__St_walkrun_Anim @ 0x004C4EF0
+afn EIHarry__St_walkrun_Anim @ 0x004C4EF0
+CCu src: harryanim.cpp [table (Harry state 8 walkrun)] @ 0x004C4EF0
 CCu src: harryanim.cpp [file-fill] @ 0x004C5530
 CCu src: harryanim.cpp [file-fill] @ 0x004C55B0
-CCu src: harryanim.cpp [xbox:fuzzy(0.97)] @ 0x004C56B0
-CCu src: harryanim.cpp [xbox:consts] @ 0x004C5760
-CCu src: harryanim.cpp [file-fill] @ 0x004C57E0
-CCu src: harryanim.cpp [file-fill] @ 0x004C5800
+af EIHarry__St_jumping_Anim @ 0x004C56B0
+afn EIHarry__St_jumping_Anim @ 0x004C56B0
+CCu src: harryanim.cpp [table (Harry state 9 jumping)] @ 0x004C56B0
+af EIHarry__St_doublejump_Anim @ 0x004C5760
+afn EIHarry__St_doublejump_Anim @ 0x004C5760
+CCu src: harryanim.cpp [table (Harry state 27 doublejump)] @ 0x004C5760
+af EIHarry__St_landing_Anim @ 0x004C57E0
+afn EIHarry__St_landing_Anim @ 0x004C57E0
+CCu src: harryanim.cpp [table (Harry state 10 landing)] @ 0x004C57E0
+af EIHarry__St_dying_Anim @ 0x004C5800
+afn EIHarry__St_dying_Anim @ 0x004C5800
+CCu src: harryanim.cpp [table (Harry state 55 dying)] @ 0x004C5800
 CCu src: harryanim.cpp [file-fill] @ 0x004C5A0A
 CCu src: harryanim.cpp [xbox:callgraph~] @ 0x004C5A70
-CCu src: harryanim.cpp [xbox:order(0.95)] @ 0x004C6050
-CCu src: harryanim.cpp [xbox:consts] @ 0x004C6070
-CCu src: harryanim.cpp [xbox:consts] @ 0x004C6140
-CCu src: harryanim.cpp [xbox:order(0.99)] @ 0x004C6210
+af EIHarry__St_idlezen_Anim @ 0x004C6050
+afn EIHarry__St_idlezen_Anim @ 0x004C6050
+CCu src: harryanim.cpp [table (Harry state 1 idlezen)] @ 0x004C6050
+af EIHarry__St_idle_Anim @ 0x004C6070
+afn EIHarry__St_idle_Anim @ 0x004C6070
+CCu src: harryanim.cpp [table (Harry state 0 idle)] @ 0x004C6070
+af EIHarry__St_crouhidle_Anim @ 0x004C6140
+afn EIHarry__St_crouhidle_Anim @ 0x004C6140
+CCu src: harryanim.cpp [table (Harry state 22 crouhidle)] @ 0x004C6140
+af EIHarry__St_climbing_Anim @ 0x004C6210
+afn EIHarry__St_climbing_Anim @ 0x004C6210
+CCu src: harryanim.cpp [table (Harry state 13 climbing)] @ 0x004C6210
 CCu src: harryanim.cpp [xbox:order(1.00)] @ 0x004C62AF
-CCu src: harryanim.cpp [xbox:consts] @ 0x004C62B0
-af EIHarry__vf01 @ 0x004C6330
-afn EIHarry__vf01 @ 0x004C6330
-CCu src: harryanim.cpp [vtable 0x008EADE8] @ 0x004C6330
-CCu src: harryanim.cpp [xbox:order(0.83)] @ 0x004C63A0
-CCu src: harryanim.cpp [xbox:order(0.83)] @ 0x004C6430
-CCu src: harryanim.cpp [xbox:consts] @ 0x004C64C0
-CCu src: harryanim.cpp [xbox:fuzzy(0.93)] @ 0x004C6530
-CCu src: harryanim.cpp [xbox:fuzzy(0.94)] @ 0x004C66D0
-CCu src: harryanim.cpp [file-fill] @ 0x004C6840
-CCu src: harryanim.cpp [xbox:order(0.90)] @ 0x004C69E0
+af EIHarry__St_quickturn_Anim @ 0x004C62B0
+afn EIHarry__St_quickturn_Anim @ 0x004C62B0
+CCu src: harryanim.cpp [table (Harry state 12 quickturn)] @ 0x004C62B0
+af EIHarry__St_flailing_Anim @ 0x004C6330
+afn EIHarry__St_flailing_Anim @ 0x004C6330
+CCu src: harryanim.cpp [table (Harry state 14 flailing)] @ 0x004C6330
+af EIHarry__St_weaponintro_Anim @ 0x004C63A0
+afn EIHarry__St_weaponintro_Anim @ 0x004C63A0
+CCu src: harryanim.cpp [table (Harry state 24 weaponintro)] @ 0x004C63A0
+af EIHarry__St_weaponexit_Anim @ 0x004C6430
+afn EIHarry__St_weaponexit_Anim @ 0x004C6430
+CCu src: harryanim.cpp [table (Harry state 25 weaponexit)] @ 0x004C6430
+af EIHarry__St_vinedisumount_Anim @ 0x004C64C0
+afn EIHarry__St_vinedisumount_Anim @ 0x004C64C0
+CCu src: harryanim.cpp [table (Harry state 30 vinedisumount)] @ 0x004C64C0
+af EIHarry__St_falling_Anim @ 0x004C6530
+afn EIHarry__St_falling_Anim @ 0x004C6530
+CCu src: harryanim.cpp [table (Harry state 11 falling)] @ 0x004C6530
+af EIHarry__St_slingwalk_Anim @ 0x004C66D0
+afn EIHarry__St_slingwalk_Anim @ 0x004C66D0
+CCu src: harryanim.cpp [table (Harry state 16 slingwalk)] @ 0x004C66D0
+af EIHarry__St_shieldwalk_Anim @ 0x004C6840
+afn EIHarry__St_shieldwalk_Anim @ 0x004C6840
+CCu src: harryanim.cpp [table (Harry state 100 shieldwalk)] @ 0x004C6840
+af EIHarry__St_shieldidle_Anim @ 0x004C69E0
+afn EIHarry__St_shieldidle_Anim @ 0x004C69E0
+CCu src: harryanim.cpp [table (Harry state 101 shieldidle)] @ 0x004C69E0
 CCu src: harryanim.cpp [file-fill] @ 0x004C69FF
 CCu src: harryanim.cpp [file-fill] @ 0x004C6A00
-CCu src: harryanim.cpp [file-fill] @ 0x004C6BE0
-CCu src: harryanim.cpp [xbox:fuzzy(0.96)] @ 0x004C6C00
-CCu src: harryanim.cpp [xbox:consts] @ 0x004C6C20
+af EIHarry__St_slingsuper_Anim @ 0x004C6BE0
+afn EIHarry__St_slingsuper_Anim @ 0x004C6BE0
+CCu src: harryanim.cpp [table (Harry state 17 slingsuper)] @ 0x004C6BE0
+af EIHarry__St_slingidle_Anim @ 0x004C6C00
+afn EIHarry__St_slingidle_Anim @ 0x004C6C00
+CCu src: harryanim.cpp [table (Harry state 15 slingidle)] @ 0x004C6C00
+af EIHarry__St_slingaim_Anim @ 0x004C6C20
+afn EIHarry__St_slingaim_Anim @ 0x004C6C20
+CCu src: harryanim.cpp [table (Harry state 19 slingaim)] @ 0x004C6C20
 CCu src: harryanim.cpp [xbox:order(1.00)] @ 0x004C6CFF
 CCu src: harryanim.cpp [xbox:callgraph~] @ 0x004C6D00
 CCu src: harryanim.cpp [xbox:shape] @ 0x004C6FE0
 CCu src: harryanim.cpp [xbox:order(1.00)] @ 0x004C70E0
 CCu src: harryanim.cpp [xbox:order(1.00)] @ 0x004C70EF
-CCu src: harryanim.cpp [xbox:order(0.95)] @ 0x004C70F0
+af EIHarry__St_slingintro_Anim @ 0x004C70F0
+afn EIHarry__St_slingintro_Anim @ 0x004C70F0
+CCu src: harryanim.cpp [table (Harry state 18 slingintro)] @ 0x004C70F0
 af EIHarry__AnimateTransitionPop @ 0x004C7110
 afn EIHarry__AnimateTransitionPop @ 0x004C7110
 CCu src: harryanim.cpp [xbox:callgraph~] @ 0x004C7110
-CCu src: harryanim.cpp [file-fill] @ 0x004C71B0
-CCu src: harryanim.cpp [xbox:order(0.76)] @ 0x004C71D0
-CCu src: harryanim.cpp [xbox:order(0.86)] @ 0x004C7250
-CCu src: harryanim.cpp [xbox:order(0.97)] @ 0x004C72D0
-CCu src: harryanim.cpp [xbox:shape] @ 0x004C7310
-CCu src: harryanim.cpp [xbox:fuzzy(0.95)] @ 0x004C74A0
-CCu src: harryanim.cpp [xbox:order(0.99)] @ 0x004C7560
-CCu src: harryanim.cpp [xbox:order(0.95)] @ 0x004C75E0
+af EIHarry__St_hanging_Anim @ 0x004C71B0
+afn EIHarry__St_hanging_Anim @ 0x004C71B0
+CCu src: harryanim.cpp [table (Harry state 21 hanging)] @ 0x004C71B0
+af EIHarry__St_crocbite_Anim @ 0x004C71D0
+afn EIHarry__St_crocbite_Anim @ 0x004C71D0
+CCu src: harryanim.cpp [table (Harry state 37 crocbite)] @ 0x004C71D0
+af EIHarry__St_hit_Anim @ 0x004C7250
+afn EIHarry__St_hit_Anim @ 0x004C7250
+CCu src: harryanim.cpp [table (Harry state 32 hit)] @ 0x004C7250
+af EIHarry__St_shock_Anim @ 0x004C72D0
+afn EIHarry__St_shock_Anim @ 0x004C72D0
+CCu src: harryanim.cpp [table (Harry state 34 shock)] @ 0x004C72D0
+af EIHarry__St_idleturn_Anim @ 0x004C7310
+afn EIHarry__St_idleturn_Anim @ 0x004C7310
+CCu src: harryanim.cpp [table (Harry state 36 idleturn)] @ 0x004C7310
+af EIHarry__St_pushing_Anim @ 0x004C74A0
+afn EIHarry__St_pushing_Anim @ 0x004C74A0
+CCu src: harryanim.cpp [table (Harry state 38 pushing)] @ 0x004C74A0
+af EIHarry__St_strikecharge_Anim @ 0x004C7560
+afn EIHarry__St_strikecharge_Anim @ 0x004C7560
+CCu src: harryanim.cpp [table (Harry state 39 strikecharge)] @ 0x004C7560
+af EIHarry__St_slingpunch_Anim @ 0x004C75E0
+afn EIHarry__St_slingpunch_Anim @ 0x004C75E0
+CCu src: harryanim.cpp [table (Harry state 141 slingpunch)] @ 0x004C75E0
 CCu src: harryanim.cpp [xbox:order(0.95)] @ 0x004C7600
-CCu src: harryanim.cpp [xbox:order(0.95)] @ 0x004C7620
+af EIHarry__St_strikespinloop_Anim @ 0x004C7620
+afn EIHarry__St_strikespinloop_Anim @ 0x004C7620
+CCu src: harryanim.cpp [table (Harry state 42 strikespinloop)] @ 0x004C7620
 CCu src: harryanim.cpp [xbox:order(0.95)] @ 0x004C7640
-CCu src: harryanim.cpp [xbox:order(0.95)] @ 0x004C7660
-CCu src: harryanim.cpp [xbox:order(0.73)] @ 0x004C76B0
-CCu src: harryanim.cpp [xbox:order(0.95)] @ 0x004C7740
-CCu src: harryanim.cpp [xbox:order(0.95)] @ 0x004C7760
-CCu src: harryanim.cpp [xbox:order(0.95)] @ 0x004C7780
+af EIHarry__St_holdidle_Anim @ 0x004C7660
+afn EIHarry__St_holdidle_Anim @ 0x004C7660
+CCu src: harryanim.cpp [table (Harry state 46 holdidle)] @ 0x004C7660
+af EIHarry__St_lookaround_Anim @ 0x004C76B0
+afn EIHarry__St_lookaround_Anim @ 0x004C76B0
+CCu src: harryanim.cpp [table (Harry state 45 lookaround)] @ 0x004C76B0
+af EIHarry__St_strikerisingkick_Anim @ 0x004C7740
+afn EIHarry__St_strikerisingkick_Anim @ 0x004C7740
+CCu src: harryanim.cpp [table (Harry state 47 strikerisingkick)] @ 0x004C7740
+af EIHarry__St_strikedown_Anim @ 0x004C7760
+afn EIHarry__St_strikedown_Anim @ 0x004C7760
+CCu src: harryanim.cpp [table (Harry state 48 strikedown)] @ 0x004C7760
+af EIHarry__St_strikejump_Anim @ 0x004C7780
+afn EIHarry__St_strikejump_Anim @ 0x004C7780
+CCu src: harryanim.cpp [table (Harry state 49 strikejump)] @ 0x004C7780
+af EIHarry__St_dubjumpstrike_Anim @ 0x004C77A0
+afn EIHarry__St_dubjumpstrike_Anim @ 0x004C77A0
+af EIHarry__St_dubjumpstrikeland_Anim @ 0x004C77C0
+afn EIHarry__St_dubjumpstrikeland_Anim @ 0x004C77C0
+af EIHarry__St_strikecrouch_Anim @ 0x004C77E0
+afn EIHarry__St_strikecrouch_Anim @ 0x004C77E0
+af EIHarry__St_superjumpout_Anim @ 0x004C7800
+afn EIHarry__St_superjumpout_Anim @ 0x004C7800
+af EIHarry__St_swimming_Anim @ 0x004C7880
+afn EIHarry__St_swimming_Anim @ 0x004C7880
+af EIHarry__St_icepicking_Anim @ 0x004C7B70
+afn EIHarry__St_icepicking_Anim @ 0x004C7B70
+af EIHarry__St_vineswing_Anim @ 0x004C8870
+afn EIHarry__St_vineswing_Anim @ 0x004C8870
+af EIHarry__St_vineintro_Anim @ 0x004C8CA0
+afn EIHarry__St_vineintro_Anim @ 0x004C8CA0
+af EIHarry__St_ladderdistop_Anim @ 0x004C8CC0
+afn EIHarry__St_ladderdistop_Anim @ 0x004C8CC0
+af EIHarry__St_laddermounttop_Anim @ 0x004C8CE0
+afn EIHarry__St_laddermounttop_Anim @ 0x004C8CE0
+af EIHarry__St_ladderclimb_Anim @ 0x004C8D00
+afn EIHarry__St_ladderclimb_Anim @ 0x004C8D00
+af EIHarry__St_scorpgrab_Anim @ 0x004C9380
+afn EIHarry__St_scorpgrab_Anim @ 0x004C9380
+af EIHarry__St_breakfromscorp_Anim @ 0x004C93A0
+afn EIHarry__St_breakfromscorp_Anim @ 0x004C93A0
+af EIHarry__St_crocgrab_Anim @ 0x004C93C0
+afn EIHarry__St_crocgrab_Anim @ 0x004C93C0
+af EIHarry__St_launchfromcroc_Anim @ 0x004C93E0
+afn EIHarry__St_launchfromcroc_Anim @ 0x004C93E0
+af EIHarry__St_thrownfrombeast_Anim @ 0x004C9430
+afn EIHarry__St_thrownfrombeast_Anim @ 0x004C9430
+af EIHarry__St_thrownfromground_Anim @ 0x004C9450
+afn EIHarry__St_thrownfromground_Anim @ 0x004C9450
+af EIHarry__St_droppedfrombeast_Anim @ 0x004C9470
+afn EIHarry__St_droppedfrombeast_Anim @ 0x004C9470
 CCu src: harryanim.cpp [xbox:consts] @ 0x004C9490
-CCu src: harryanim.cpp [xbox:fuzzy(0.86)] @ 0x004C94F0
+af EIHarry__St_beastdroppedland_Anim @ 0x004C94F0
+afn EIHarry__St_beastdroppedland_Anim @ 0x004C94F0
+CCu src: harryanim.cpp [table (Harry state 80 beastdroppedland)] @ 0x004C94F0
+af EIHarry__St_beastgrab_Anim @ 0x004C9570
+afn EIHarry__St_beastgrab_Anim @ 0x004C9570
+af EIHarry__St_vineclimb_Anim @ 0x004C9720
+afn EIHarry__St_vineclimb_Anim @ 0x004C9720
+af EIHarry__St_vineclimbTOIDLE_Anim @ 0x004C9900
+afn EIHarry__St_vineclimbTOIDLE_Anim @ 0x004C9900
+af EIHarry__St_vineclimbIDLE_Anim @ 0x004C9AC0
+afn EIHarry__St_vineclimbIDLE_Anim @ 0x004C9AC0
+af EIHarry__St_throwintro_Anim @ 0x004C9BC0
+afn EIHarry__St_throwintro_Anim @ 0x004C9BC0
+af EIHarry__St_throwidle_Anim @ 0x004C9BE0
+afn EIHarry__St_throwidle_Anim @ 0x004C9BE0
+af EIHarry__St_throwrelease_Anim @ 0x004C9C90
+afn EIHarry__St_throwrelease_Anim @ 0x004C9C90
+af EIHarry__St_begingrab_Anim @ 0x004C9CB0
+afn EIHarry__St_begingrab_Anim @ 0x004C9CB0
+af EIHarry__St_grab_Anim @ 0x004C9CD0
+afn EIHarry__St_grab_Anim @ 0x004C9CD0
+af EIHarry__St_snaptolever_Anim @ 0x004C9CF0
+afn EIHarry__St_snaptolever_Anim @ 0x004C9CF0
+af EIHarry__St_leveridle_Anim @ 0x004C9E80
+afn EIHarry__St_leveridle_Anim @ 0x004C9E80
+af EIHarry__St_levermove_Anim @ 0x004CA010
+afn EIHarry__St_levermove_Anim @ 0x004CA010
+af EIHarry__St_submerge_Anim @ 0x004CA1A0
+afn EIHarry__St_submerge_Anim @ 0x004CA1A0
+af EIHarry__St_walktotarget_Anim @ 0x004CA1C0
+afn EIHarry__St_walktotarget_Anim @ 0x004CA1C0
+af EIHarry__St_sinking_Anim @ 0x004CA200
+afn EIHarry__St_sinking_Anim @ 0x004CA200
+af EIHarry__St_pickspin_Anim @ 0x004CA220
+afn EIHarry__St_pickspin_Anim @ 0x004CA220
+af EIHarry__St_dizzyidle_Anim @ 0x004CA240
+afn EIHarry__St_dizzyidle_Anim @ 0x004CA240
+af EIHarry__St_ballroll_Anim @ 0x004CA260
+afn EIHarry__St_ballroll_Anim @ 0x004CA260
+af EIHarry__St_raftwater_Anim @ 0x004CA2D0
+afn EIHarry__St_raftwater_Anim @ 0x004CA2D0
+af EIHarry__St_raftland_Anim @ 0x004CA4C0
+afn EIHarry__St_raftland_Anim @ 0x004CA4C0
+af EIHarry__St_swimufo_Anim @ 0x004CACA0
+afn EIHarry__St_swimufo_Anim @ 0x004CACA0
+af EIHarry__St_tikiballintro_Anim @ 0x004CB030
+afn EIHarry__St_tikiballintro_Anim @ 0x004CB030
+af EIHarry__St_tikiballexit_Anim @ 0x004CB040
+afn EIHarry__St_tikiballexit_Anim @ 0x004CB040
+af EIHarry__St_tikiballroll_Anim @ 0x004CB050
+afn EIHarry__St_tikiballroll_Anim @ 0x004CB050
+af EIHarry__St_cinematic_Anim @ 0x004CB070
+afn EIHarry__St_cinematic_Anim @ 0x004CB070
+af EIHarry__St_dizzywalk_Anim @ 0x004CB0F0
+afn EIHarry__St_dizzywalk_Anim @ 0x004CB0F0
+af EIHarry__St_coughwalk_Anim @ 0x004CB110
+afn EIHarry__St_coughwalk_Anim @ 0x004CB110
+af EIHarry__St_coughidle_Anim @ 0x004CB130
+afn EIHarry__St_coughidle_Anim @ 0x004CB130
+af EIHarry__St_batwalk_Anim @ 0x004CB150
+afn EIHarry__St_batwalk_Anim @ 0x004CB150
+af EIHarry__St_batidle_Anim @ 0x004CB170
+afn EIHarry__St_batidle_Anim @ 0x004CB170
+af EIHarry__St_toss_Anim @ 0x004CB190
+afn EIHarry__St_toss_Anim @ 0x004CB190
+af EIHarry__St_frozenintro_Anim @ 0x004CB1B0
+afn EIHarry__St_frozenintro_Anim @ 0x004CB1B0
+af EIHarry__St_frozendroped_Anim @ 0x004CB1D0
+afn EIHarry__St_frozendroped_Anim @ 0x004CB1D0
+af EIHarry__St_frozenland_Anim @ 0x004CB1F0
+afn EIHarry__St_frozenland_Anim @ 0x004CB1F0
+af EIHarry__St_frozenexit_Anim @ 0x004CB210
+afn EIHarry__St_frozenexit_Anim @ 0x004CB210
+af EIHarry__St_swimhit_Anim @ 0x004CB260
+afn EIHarry__St_swimhit_Anim @ 0x004CB260
+af EIHarry__St_slingstrike_Anim @ 0x004CB280
+afn EIHarry__St_slingstrike_Anim @ 0x004CB280
+af EIHarry__St_strikecharge_Anim @ 0x004CB300
+afn EIHarry__St_strikecharge_Anim @ 0x004CB300
+af EIHarry__St_backflipstart_Anim @ 0x004CB310
+afn EIHarry__St_backflipstart_Anim @ 0x004CB310
+af EIHarry__St_backfliploop_Anim @ 0x004CB330
+afn EIHarry__St_backfliploop_Anim @ 0x004CB330
+af EIHarry__St_backflipland_Anim @ 0x004CB350
+afn EIHarry__St_backflipland_Anim @ 0x004CB350
+af EIHarry__St_shieldstrike_Anim @ 0x004CB370
+afn EIHarry__St_shieldstrike_Anim @ 0x004CB370
+af EIHarry__St_shieldjump_Anim @ 0x004CB390
+afn EIHarry__St_shieldjump_Anim @ 0x004CB390
+af EIHarry__St_shieldjumploop_Anim @ 0x004CB3B0
+afn EIHarry__St_shieldjumploop_Anim @ 0x004CB3B0
+af EIHarry__St_shieldjumpland_Anim @ 0x004CB3D0
+afn EIHarry__St_shieldjumpland_Anim @ 0x004CB3D0
+af EIHarry__St_shieldhit_Anim @ 0x004CB3F0
+afn EIHarry__St_shieldhit_Anim @ 0x004CB3F0
+af EIHarry__St_bumphead_Anim @ 0x004CB410
+afn EIHarry__St_bumphead_Anim @ 0x004CB410
+af EIHarry__St_hitknockbackintro_Anim @ 0x004CB430
+afn EIHarry__St_hitknockbackintro_Anim @ 0x004CB430
+af EIHarry__St_hitknockbackloop_Anim @ 0x004CB450
+afn EIHarry__St_hitknockbackloop_Anim @ 0x004CB450
 CCu src: harrydata.cpp [xbox:strings(1)] @ 0x004CB470
 af TweakFile_Load @ 0x004CB530
 afn TweakFile_Load @ 0x004CB530
-af EIHarry__MoveFlailing @ 0x004CCAB0
-afn EIHarry__MoveFlailing @ 0x004CCAB0
-af EIHarry__vf02 @ 0x004CCDD0
-afn EIHarry__vf02 @ 0x004CCDD0
-CCu src: harrymove.cpp [xbox:fuzzy(0.95)] @ 0x004CCE70
-CCu src: harrymove.cpp [xbox:fuzzy(0.87)] @ 0x004CCED0
-CCu src: harrymove.cpp [file-fill] @ 0x004CD260
-CCu src: harrymove.cpp [file-fill] @ 0x004CD7E0
-CCu src: harrymove.cpp [xbox:fuzzy(0.92)] @ 0x004CD900
-CCu src: harrymove.cpp [file-fill] @ 0x004CD940
-CCu src: harrymove.cpp [file-fill] @ 0x004CEA30
-af EIHarry__MoveSlingWalk @ 0x004CEBC0
-afn EIHarry__MoveSlingWalk @ 0x004CEBC0
-CCu src: harrymove.cpp [pc-string] @ 0x004CEBC0
+af Tweaks_Apply @ 0x004CBB70
+afn Tweaks_Apply @ 0x004CBB70
+af EIHarry__St_cinematic_Exit @ 0x004CBC90
+afn EIHarry__St_cinematic_Exit @ 0x004CBC90
+af EIHarry__St_flailing_Logic @ 0x004CCAB0
+afn EIHarry__St_flailing_Logic @ 0x004CCAB0
+af EIHarry__St_flailing_Exit @ 0x004CCDD0
+afn EIHarry__St_flailing_Exit @ 0x004CCDD0
+af EIHarry__St_slingintro_Logic @ 0x004CCE00
+afn EIHarry__St_slingintro_Logic @ 0x004CCE00
+af EIHarry__St_switchweapon_Logic @ 0x004CCE70
+afn EIHarry__St_switchweapon_Logic @ 0x004CCE70
+CCu src: harrymove.cpp [table (Harry state 23 switchweapon)] @ 0x004CCE70
+af EIHarry__St_weaponexit_Logic @ 0x004CCED0
+afn EIHarry__St_weaponexit_Logic @ 0x004CCED0
+CCu src: harrymove.cpp [table (Harry state 25 weaponexit)] @ 0x004CCED0
+af EIHarry__St_weaponintro_Logic @ 0x004CD260
+afn EIHarry__St_weaponintro_Logic @ 0x004CD260
+CCu src: harrymove.cpp [table (Harry state 24 weaponintro)] @ 0x004CD260
+af EIHarry__St_slingidle_Logic @ 0x004CD7E0
+afn EIHarry__St_slingidle_Logic @ 0x004CD7E0
+CCu src: harrymove.cpp [table (Harry state 15 slingidle)] @ 0x004CD7E0
+af EIHarry__St_slingaim_Exit @ 0x004CD900
+afn EIHarry__St_slingaim_Exit @ 0x004CD900
+CCu src: harrymove.cpp [table (Harry state 19 slingaim)] @ 0x004CD900
+af EIHarry__St_slingaim_Logic @ 0x004CD940
+afn EIHarry__St_slingaim_Logic @ 0x004CD940
+CCu src: harrymove.cpp [table (Harry state 19 slingaim)] @ 0x004CD940
+af EIHarry__St_slingsuper_Logic @ 0x004CEA30
+afn EIHarry__St_slingsuper_Logic @ 0x004CEA30
+CCu src: harrymove.cpp [table (Harry state 17 slingsuper)] @ 0x004CEA30
+af EIHarry__St_slingwalk_Logic @ 0x004CEBC0
+afn EIHarry__St_slingwalk_Logic @ 0x004CEBC0
+CCu src: harrymove.cpp [table (Harry state 16 slingwalk)] @ 0x004CEBC0
 CCu src: harrymove.cpp [xbox:code-hash] @ 0x004CEBF0
-CCu src: harrymove.cpp [xbox:shape] @ 0x004CEC70
-CCu src: harrymove.cpp [xbox:fuzzy(0.89)] @ 0x004CED00
-CCu src: harrymove.cpp [xbox:strings(1)] @ 0x004CEDD0
-CCu src: harrymove.cpp [file-fill] @ 0x004CF440
-CCu src: harrymove.cpp [file-fill] @ 0x004CFD30
-CCu src: harrymove.cpp [file-fill] @ 0x004CFDD0
-CCu src: harrymove.cpp [file-fill] @ 0x004D01F0
-CCu src: harrymove.cpp [file-fill] @ 0x004D0260
-CCu src: harrymove.cpp [file-fill] @ 0x004D0270
-CCu src: harrymove.cpp [file-fill] @ 0x004D08A0
-CCu src: harrymove.cpp [file-fill] @ 0x004D0930
-CCu src: harrymove.cpp [file-fill] @ 0x004D0FD0
-CCu src: harrymove.cpp [file-fill] @ 0x004D1390
-CCu src: harrymove.cpp [file-fill] @ 0x004D1860
-CCu src: harrymove.cpp [file-fill] @ 0x004D1AA0
-CCu src: harrymove.cpp [file-fill] @ 0x004D1D00
-af EIHarry__MoveIdle @ 0x004D1DA0
-afn EIHarry__MoveIdle @ 0x004D1DA0
-CCu src: harrymove.cpp [xbox:strings(1)] @ 0x004D1DA0
-CCu src: harrymove.cpp [file-fill] @ 0x004D20D0
+af EIHarry__St_shieldwalk_Logic @ 0x004CEC70
+afn EIHarry__St_shieldwalk_Logic @ 0x004CEC70
+CCu src: harrymove.cpp [table (Harry state 100 shieldwalk)] @ 0x004CEC70
+af EIHarry__St_shieldidle_Logic @ 0x004CED00
+afn EIHarry__St_shieldidle_Logic @ 0x004CED00
+CCu src: harrymove.cpp [table (Harry state 101 shieldidle)] @ 0x004CED00
+af EIHarry__St_climbing_Logic @ 0x004CEDD0
+afn EIHarry__St_climbing_Logic @ 0x004CEDD0
+CCu src: harrymove.cpp [table (Harry state 13 climbing)] @ 0x004CEDD0
+af EIHarry__MoveInAir @ 0x004CF440
+afn EIHarry__MoveInAir @ 0x004CF440
+CCu src: harrymove.cpp [table (air control, landing)] @ 0x004CF440
+af EIHarry__St_vinedisumount_Logic @ 0x004CFD30
+afn EIHarry__St_vinedisumount_Logic @ 0x004CFD30
+CCu src: harrymove.cpp [table (Harry state 30 vinedisumount)] @ 0x004CFD30
+af EIHarry__St_falling_Logic @ 0x004CFDD0
+afn EIHarry__St_falling_Logic @ 0x004CFDD0
+CCu src: harrymove.cpp [table (Harry state 11 falling)] @ 0x004CFDD0
+af EIHarry__St_falling_Exit @ 0x004D01F0
+afn EIHarry__St_falling_Exit @ 0x004D01F0
+CCu src: harrymove.cpp [table (Harry state 11 falling)] @ 0x004D01F0
+af EIHarry__St_quickturn_Logic @ 0x004D0260
+afn EIHarry__St_quickturn_Logic @ 0x004D0260
+CCu src: harrymove.cpp [table (Harry state 12 quickturn)] @ 0x004D0260
+af EIHarry__St_doublejump_Logic @ 0x004D0270
+afn EIHarry__St_doublejump_Logic @ 0x004D0270
+CCu src: harrymove.cpp [table (Harry state 27 doublejump)] @ 0x004D0270
+af EIHarry__St_jumping_Exit @ 0x004D08A0
+afn EIHarry__St_jumping_Exit @ 0x004D08A0
+CCu src: harrymove.cpp [table (Harry state 9 jumping)] @ 0x004D08A0
+af EIHarry__St_superjumpout_Logic @ 0x004D0930
+afn EIHarry__St_superjumpout_Logic @ 0x004D0930
+CCu src: harrymove.cpp [table (Harry state 28 superjumpout)] @ 0x004D0930
+af EIHarry__JumpSetup @ 0x004D0FD0
+afn EIHarry__JumpSetup @ 0x004D0FD0
+CCu src: harrymove.cpp [table (jump gravity / duration)] @ 0x004D0FD0
+af EIHarry__St_jumping_Logic @ 0x004D1390
+afn EIHarry__St_jumping_Logic @ 0x004D1390
+CCu src: harrymove.cpp [table (Harry state 9 jumping)] @ 0x004D1390
+af EIHarry__St_landing_Logic @ 0x004D1860
+afn EIHarry__St_landing_Logic @ 0x004D1860
+CCu src: harrymove.cpp [table (Harry state 10 landing)] @ 0x004D1860
+af EIHarry__St_idlezen_Logic @ 0x004D1AA0
+afn EIHarry__St_idlezen_Logic @ 0x004D1AA0
+CCu src: harrymove.cpp [table (Harry state 1 idlezen)] @ 0x004D1AA0
+af EIHarry__St_idledance_Logic @ 0x004D1D00
+afn EIHarry__St_idledance_Logic @ 0x004D1D00
+CCu src: harrymove.cpp [table (Harry state 3 idledance)] @ 0x004D1D00
+af EIHarry__St_idle_Logic @ 0x004D1DA0
+afn EIHarry__St_idle_Logic @ 0x004D1DA0
+CCu src: harrymove.cpp [table (Harry state 0 idle)] @ 0x004D1DA0
+af EIHarry__St_crouhidle_Logic @ 0x004D20D0
+afn EIHarry__St_crouhidle_Logic @ 0x004D20D0
+CCu src: harrymove.cpp [table (Harry state 22 crouhidle)] @ 0x004D20D0
 af EIHarry__DoMoveWalkRun @ 0x004D2260
 afn EIHarry__DoMoveWalkRun @ 0x004D2260
-CCu src: harrymove.cpp [xbox:strings(1)] @ 0x004D2260
-CCu src: harrymove.cpp [file-fill] @ 0x004D3A30
+CCu src: harrymove.cpp [table] @ 0x004D2260
+af EIHarry__St_jumpintro_Logic @ 0x004D3A30
+afn EIHarry__St_jumpintro_Logic @ 0x004D3A30
+CCu src: harrymove.cpp [table (Harry state 26 jumpintro)] @ 0x004D3A30
 CCu src: harrymove.cpp [file-fill] @ 0x004D3A4F
 CCu src: harrymove.cpp [xbox:callgraph~] @ 0x004D3A50
-CCu src: harrymove.cpp [file-fill] @ 0x004D3AE0
-CCu src: harrymove.cpp [file-fill] @ 0x004D3B00
-CCu src: harrymove.cpp [xbox:fuzzy(0.89)] @ 0x004D3D10
-CCu src: harrymove.cpp [file-fill] @ 0x004D3D40
-CCu src: harrymove.cpp [file-fill] @ 0x004D3DF0
+af EIHarry__St_superjumpoutintro_Logic @ 0x004D3AE0
+afn EIHarry__St_superjumpoutintro_Logic @ 0x004D3AE0
+CCu src: harrymove.cpp [table (Harry state 29 superjumpoutintro)] @ 0x004D3AE0
+af EIHarry__St_hanging_Logic @ 0x004D3B00
+afn EIHarry__St_hanging_Logic @ 0x004D3B00
+CCu src: harrymove.cpp [table (Harry state 21 hanging)] @ 0x004D3B00
+af EIHarry__St_crocbite_Logic @ 0x004D3D10
+afn EIHarry__St_crocbite_Logic @ 0x004D3D10
+CCu src: harrymove.cpp [table (Harry state 37 crocbite)] @ 0x004D3D10
+af EIHarry__St_thrownfromground_Logic @ 0x004D3D40
+afn EIHarry__St_thrownfromground_Logic @ 0x004D3D40
+CCu src: harrymove.cpp [table (Harry state 77 thrownfromground)] @ 0x004D3D40
+af EIHarry__St_thrownfrombeast_Logic @ 0x004D3DF0
+afn EIHarry__St_thrownfrombeast_Logic @ 0x004D3DF0
+CCu src: harrymove.cpp [table (Harry state 78 thrownfrombeast)] @ 0x004D3DF0
 CCu src: harrymove.cpp [file-fill] @ 0x004D3F40
-CCu src: harrymove.cpp [file-fill] @ 0x004D3FC0
-CCu src: harrymove.cpp [file-fill] @ 0x004D47A0
-CCu src: harrymove.cpp [xbox:consts] @ 0x004D4A10
-CCu src: harrymove.cpp [file-fill] @ 0x004D4A50
-CCu src: harrymove.cpp [file-fill] @ 0x004D4EB0
-CCu src: harrymove.cpp [file-fill] @ 0x004D5340
+af EIHarry__St_droppedfrombeast_Logic @ 0x004D3FC0
+afn EIHarry__St_droppedfrombeast_Logic @ 0x004D3FC0
+CCu src: harrymove.cpp [table (Harry state 79 droppedfrombeast)] @ 0x004D3FC0
+af EIHarry__St_beastdroppedland_Logic @ 0x004D47A0
+afn EIHarry__St_beastdroppedland_Logic @ 0x004D47A0
+CCu src: harrymove.cpp [table (Harry state 80 beastdroppedland)] @ 0x004D47A0
+af EIHarry__St_beastgrab_Logic @ 0x004D4A10
+afn EIHarry__St_beastgrab_Logic @ 0x004D4A10
+CCu src: harrymove.cpp [table (Harry state 81 beastgrab)] @ 0x004D4A10
+af EIHarry__St_shieldhit_Logic @ 0x004D4A50
+afn EIHarry__St_shieldhit_Logic @ 0x004D4A50
+CCu src: harrymove.cpp [table (Harry state 106 shieldhit)] @ 0x004D4A50
+af EIHarry__St_hit_Logic @ 0x004D4EB0
+afn EIHarry__St_hit_Logic @ 0x004D4EB0
+CCu src: harrymove.cpp [table (Harry state 32 hit)] @ 0x004D4EB0
+af EIHarry__St_shock_Logic @ 0x004D5340
+afn EIHarry__St_shock_Logic @ 0x004D5340
+CCu src: harrymove.cpp [table (Harry state 34 shock)] @ 0x004D5340
 CCu src: harrymove.cpp [file-fill] @ 0x004D581C
-CCu src: harrymove.cpp [file-fill] @ 0x004D5880
-CCu src: harrymove.cpp [file-fill] @ 0x004D5B50
-CCu src: harrymove.cpp [file-fill] @ 0x004D5D10
+af EIHarry__St_idleturn_Logic @ 0x004D5880
+afn EIHarry__St_idleturn_Logic @ 0x004D5880
+CCu src: harrymove.cpp [table (Harry state 36 idleturn)] @ 0x004D5880
+af EIHarry__St_pushing_Logic @ 0x004D5B50
+afn EIHarry__St_pushing_Logic @ 0x004D5B50
+CCu src: harrymove.cpp [table (Harry state 38 pushing)] @ 0x004D5B50
+af EIHarry__St_strikecharge_Logic @ 0x004D5D10
+afn EIHarry__St_strikecharge_Logic @ 0x004D5D10
+CCu src: harrymove.cpp [table (Harry state 39 strikecharge)] @ 0x004D5D10
 CCu src: harrymove.cpp [xbox:fuzzy(0.90)] @ 0x004D5E40
-CCu src: harrymove.cpp [xbox:shape] @ 0x004D6150
-CCu src: harrymove.cpp [xbox:fuzzy(0.97)] @ 0x004D6200
+af EIHarry__St_strikespinoutro_Logic @ 0x004D6150
+afn EIHarry__St_strikespinoutro_Logic @ 0x004D6150
+CCu src: harrymove.cpp [table (Harry state 43 strikespinoutro)] @ 0x004D6150
+af EIHarry__St_strikespinend_Logic @ 0x004D6200
+afn EIHarry__St_strikespinend_Logic @ 0x004D6200
+CCu src: harrymove.cpp [table (Harry state 44 strikespinend)] @ 0x004D6200
 af EIHarry__DoMoveOnGround @ 0x004D6230
 afn EIHarry__DoMoveOnGround @ 0x004D6230
 CCu src: harrymove.cpp [xbox:callgraph~] @ 0x004D6230
-CCu src: harrymove.cpp [file-fill] @ 0x004D65B0
+af EIHarry__St_strikespinintro_Logic @ 0x004D65B0
+afn EIHarry__St_strikespinintro_Logic @ 0x004D65B0
+CCu src: harrymove.cpp [table (Harry state 41 strikespinintro)] @ 0x004D65B0
+af EIHarry__St_strikespinloop_Logic @ 0x004D6790
+afn EIHarry__St_strikespinloop_Logic @ 0x004D6790
+af EIHarry__St_strikespinintro_Exit @ 0x004D6950
+afn EIHarry__St_strikespinintro_Exit @ 0x004D6950
+af EIHarry__St_lookaround_Logic @ 0x004D69B0
+afn EIHarry__St_lookaround_Logic @ 0x004D69B0
+af EIHarry__St_holdidle_Logic @ 0x004D6C30
+afn EIHarry__St_holdidle_Logic @ 0x004D6C30
+af EIHarry__St_strikerisingkick_Logic @ 0x004D6C70
+afn EIHarry__St_strikerisingkick_Logic @ 0x004D6C70
+af EIHarry__St_strikedown_Logic @ 0x004D6E30
+afn EIHarry__St_strikedown_Logic @ 0x004D6E30
+af EIHarry__St_strikejump_Logic @ 0x004D6F70
+afn EIHarry__St_strikejump_Logic @ 0x004D6F70
+af EIHarry__St_dubjumpstrike_Logic @ 0x004D70C0
+afn EIHarry__St_dubjumpstrike_Logic @ 0x004D70C0
+af EIHarry__St_dubjumpstrikeland_Logic @ 0x004D7420
+afn EIHarry__St_dubjumpstrikeland_Logic @ 0x004D7420
+af EIHarry__St_strikecrouch_Logic @ 0x004D7500
+afn EIHarry__St_strikecrouch_Logic @ 0x004D7500
+af EIHarry__St_walkrun_Logic @ 0x004D7610
+afn EIHarry__St_walkrun_Logic @ 0x004D7610
 CCu src: harrymove.cpp [file-fill] @ 0x004D7760
-af EIHarry__MoveSwimming @ 0x004D7E30
-afn EIHarry__MoveSwimming @ 0x004D7E30
-CCu src: harrymove.cpp [xbox:strings(1)] @ 0x004D7E30
-CCu src: canteen.cpp [xbox:fuzzy(0.87)] @ 0x004D8350
-CCu src: harrymove.cpp [xbox:fuzzy(0.96)] @ 0x004D8770
-CCu src: harrymove.cpp [xbox:fuzzy(0.98)] @ 0x004D8790
-CCu src: harrymove.cpp [file-fill] @ 0x004D87E0
-CCu src: harrymove.cpp [file-fill] @ 0x004D8A20
-CCu src: harrymove.cpp [file-fill] @ 0x004D8AF0
-CCu src: harrymove.cpp [file-fill] @ 0x004D9700
+af EIHarry__St_swimming_Logic @ 0x004D7E30
+afn EIHarry__St_swimming_Logic @ 0x004D7E30
+CCu src: harrymove.cpp [table (Harry state 54 swimming)] @ 0x004D7E30
+af EIHarry__St_swimming_Exit @ 0x004D8350
+afn EIHarry__St_swimming_Exit @ 0x004D8350
+CCu src: canteen.cpp [table (Harry state 54 swimming)] @ 0x004D8350
+af EIHarry__St_submerge_Logic @ 0x004D83A0
+afn EIHarry__St_submerge_Logic @ 0x004D83A0
+af EIHarry__St_dyingquicksand_Logic @ 0x004D8500
+afn EIHarry__St_dyingquicksand_Logic @ 0x004D8500
+af EIHarry__St_dying_Logic @ 0x004D8590
+afn EIHarry__St_dying_Logic @ 0x004D8590
+af EIHarry__St_ladderdistop_Exit @ 0x004D8770
+afn EIHarry__St_ladderdistop_Exit @ 0x004D8770
+CCu src: harrymove.cpp [table (Harry state 59 ladderdistop)] @ 0x004D8770
+af EIHarry__St_snaptolever_Exit @ 0x004D8790
+afn EIHarry__St_snaptolever_Exit @ 0x004D8790
+CCu src: harrymove.cpp [table (Harry state 85 snaptolever)] @ 0x004D8790
+af EIHarry__St_crouchintro_Logic @ 0x004D87E0
+afn EIHarry__St_crouchintro_Logic @ 0x004D87E0
+CCu src: harrymove.cpp [table (Harry state 52 crouchintro)] @ 0x004D87E0
+af EIHarry__St_crouchstandup_Logic @ 0x004D8A20
+afn EIHarry__St_crouchstandup_Logic @ 0x004D8A20
+CCu src: harrymove.cpp [table (Harry state 51 crouchstandup)] @ 0x004D8A20
+af EIHarry__St_icepicking_Logic @ 0x004D8AF0
+afn EIHarry__St_icepicking_Logic @ 0x004D8AF0
+CCu src: harrymove.cpp [table (Harry state 56 icepicking)] @ 0x004D8AF0
+af EIHarry__St_icepicking_Exit @ 0x004D9700
+afn EIHarry__St_icepicking_Exit @ 0x004D9700
+CCu src: harrymove.cpp [table (Harry state 56 icepicking)] @ 0x004D9700
 CCu src: harrymove.cpp [file-fill] @ 0x004D9730
 CCu src: harrymove.cpp [file-fill] @ 0x004D9950
 CCu src: harrymove.cpp [file-fill] @ 0x004D9960
-CCu src: harrymove.cpp [file-fill] @ 0x004DA780
-CCu src: harrymove.cpp [file-fill] @ 0x004DADA0
-CCu src: harrymove.cpp [file-fill] @ 0x004DB3D0
-CCu src: harrymove.cpp [file-fill] @ 0x004DB460
-CCu src: harrymove.cpp [xbox:strings(1)] @ 0x004DB550
-CCu src: harrymove.cpp [xbox:fuzzy(0.95)] @ 0x004DB800
-CCu src: harrymove.cpp [xbox:consts] @ 0x004DB960
-CCu src: harrymove.cpp [xbox:fuzzy(0.99)] @ 0x004DBA40
-CCu src: harrymove.cpp [file-fill] @ 0x004DBB00
-CCu src: harrymove.cpp [xbox:fuzzy(0.99)] @ 0x004DBC80
+af EIHarry__St_vineswing_Logic @ 0x004DA780
+afn EIHarry__St_vineswing_Logic @ 0x004DA780
+CCu src: harrymove.cpp [table (Harry state 57 vineswing)] @ 0x004DA780
+af EIHarry__St_vineintro_Logic @ 0x004DADA0
+afn EIHarry__St_vineintro_Logic @ 0x004DADA0
+CCu src: harrymove.cpp [table (Harry state 84 vineintro)] @ 0x004DADA0
+af EIHarry__St_vineswing_Exit @ 0x004DB3D0
+afn EIHarry__St_vineswing_Exit @ 0x004DB3D0
+CCu src: harrymove.cpp [table (Harry state 57 vineswing)] @ 0x004DB3D0
+af EIHarry__St_scorpgrab_Logic @ 0x004DB460
+afn EIHarry__St_scorpgrab_Logic @ 0x004DB460
+CCu src: harrymove.cpp [table (Harry state 61 scorpgrab)] @ 0x004DB460
+af EIHarry__St_breakfromscorp_Logic @ 0x004DB550
+afn EIHarry__St_breakfromscorp_Logic @ 0x004DB550
+CCu src: harrymove.cpp [table (Harry state 62 breakfromscorp)] @ 0x004DB550
+af EIHarry__St_eatenbycroc_Logic @ 0x004DB800
+afn EIHarry__St_eatenbycroc_Logic @ 0x004DB800
+CCu src: harrymove.cpp [table (Harry state 67 eatenbycroc)] @ 0x004DB800
+af EIHarry__St_risewithcroc_Logic @ 0x004DB960
+afn EIHarry__St_risewithcroc_Logic @ 0x004DB960
+CCu src: harrymove.cpp [table (Harry state 68 risewithcroc)] @ 0x004DB960
+af EIHarry__St_crocbuckharry_Logic @ 0x004DBA40
+afn EIHarry__St_crocbuckharry_Logic @ 0x004DBA40
+CCu src: harrymove.cpp [table (Harry state 64 crocbuckharry)] @ 0x004DBA40
+af EIHarry__St_launchfromcroc_Logic @ 0x004DBB00
+afn EIHarry__St_launchfromcroc_Logic @ 0x004DBB00
+CCu src: harrymove.cpp [table (Harry state 71 launchfromcroc)] @ 0x004DBB00
+af EIHarry__St_killedbycroc_Logic @ 0x004DBC80
+afn EIHarry__St_killedbycroc_Logic @ 0x004DBC80
+CCu src: harrymove.cpp [table (Harry state 72 killedbycroc)] @ 0x004DBC80
 CCu src: harrymove.cpp [xbox:order(1.00)] @ 0x004DBD7F
 CCu src: harrymove.cpp [xbox:callgraph~] @ 0x004DBD80
-CCu src: harrymove.cpp [file-fill] @ 0x004DBE60
-CCu src: harrymove.cpp [xbox:fuzzy(0.99)] @ 0x004DBF90
-CCu src: harrymove.cpp [file-fill] @ 0x004DC050
+af EIHarry__St_thrashbycroc_Logic @ 0x004DBE60
+afn EIHarry__St_thrashbycroc_Logic @ 0x004DBE60
+CCu src: harrymove.cpp [table (Harry state 65 thrashbycroc)] @ 0x004DBE60
+af EIHarry__St_throwthrash_Logic @ 0x004DBF90
+afn EIHarry__St_throwthrash_Logic @ 0x004DBF90
+CCu src: harrymove.cpp [table (Harry state 66 throwthrash)] @ 0x004DBF90
+af EIHarry__St_crocgrab_Logic @ 0x004DC050
+afn EIHarry__St_crocgrab_Logic @ 0x004DC050
+CCu src: harrymove.cpp [table (Harry state 63 crocgrab)] @ 0x004DC050
 CCu src: harrymove.cpp [file-fill] @ 0x004DC260
-CCu src: harrymove.cpp [xbox:fuzzy(0.89)] @ 0x004DC410
-CCu src: harrymove.cpp [xbox:fuzzy(0.89)] @ 0x004DC740
-CCu src: harrymove.cpp [file-fill] @ 0x004DC870
-CCu src: harrymove.cpp [file-fill] @ 0x004DD030
-CCu src: harrymove.cpp [file-fill] @ 0x004DD2B0
-CCu src: harrymove.cpp [file-fill] @ 0x004DD630
-CCu src: harrymove.cpp [file-fill] @ 0x004DDE60
-CCu src: harrymove.cpp [file-fill] @ 0x004DE210
+af EIHarry__St_breakfromcroc_Logic @ 0x004DC410
+afn EIHarry__St_breakfromcroc_Logic @ 0x004DC410
+CCu src: harrymove.cpp [table (Harry state 69 breakfromcroc)] @ 0x004DC410
+af EIHarry__St_crocstruggleloop_Logic @ 0x004DC740
+afn EIHarry__St_crocstruggleloop_Logic @ 0x004DC740
+CCu src: harrymove.cpp [table (Harry state 70 crocstruggleloop)] @ 0x004DC740
+af EIHarry__St_ladderclimb_Logic @ 0x004DC870
+afn EIHarry__St_ladderclimb_Logic @ 0x004DC870
+CCu src: harrymove.cpp [table (Harry state 58 ladderclimb)] @ 0x004DC870
+af EIHarry__St_ladderdistop_Logic @ 0x004DD030
+afn EIHarry__St_ladderdistop_Logic @ 0x004DD030
+CCu src: harrymove.cpp [table (Harry state 59 ladderdistop)] @ 0x004DD030
+af EIHarry__St_laddermounttop_Logic @ 0x004DD2B0
+afn EIHarry__St_laddermounttop_Logic @ 0x004DD2B0
+CCu src: harrymove.cpp [table (Harry state 60 laddermounttop)] @ 0x004DD2B0
+af EIHarry__St_vineclimb_Logic @ 0x004DD630
+afn EIHarry__St_vineclimb_Logic @ 0x004DD630
+CCu src: harrymove.cpp [table (Harry state 73 vineclimb)] @ 0x004DD630
+af EIHarry__St_vineclimbTOIDLE_Logic @ 0x004DDE60
+afn EIHarry__St_vineclimbTOIDLE_Logic @ 0x004DDE60
+CCu src: harrymove.cpp [table (Harry state 97 vineclimbTOIDLE)] @ 0x004DDE60
+af EIHarry__St_vineclimbIDLE_Logic @ 0x004DE210
+afn EIHarry__St_vineclimbIDLE_Logic @ 0x004DE210
+CCu src: harrymove.cpp [table (Harry state 98 vineclimbIDLE)] @ 0x004DE210
 CCu src: harrymove.cpp [xbox:shape] @ 0x004DE560
-CCu src: harrymove.cpp [file-fill] @ 0x004DE680
+af EIHarry__St_throwintro_Logic @ 0x004DE680
+afn EIHarry__St_throwintro_Logic @ 0x004DE680
+CCu src: harrymove.cpp [table (Harry state 74 throwintro)] @ 0x004DE680
 CCu src: harrymove.cpp [file-fill] @ 0x004DE8A0
-CCu src: harrymove.cpp [xbox:fuzzy(0.90)] @ 0x004DEB80
-CCu src: harrymove.cpp [file-fill] @ 0x004DEE70
-CCu src: harrymove.cpp [file-fill] @ 0x004DEF70
-CCu src: harrymove.cpp [file-fill] @ 0x004DF0B0
+af EIHarry__St_throwidle_Logic @ 0x004DEB80
+afn EIHarry__St_throwidle_Logic @ 0x004DEB80
+CCu src: harrymove.cpp [table (Harry state 75 throwidle)] @ 0x004DEB80
+af EIHarry__St_throwrelease_Logic @ 0x004DEE70
+afn EIHarry__St_throwrelease_Logic @ 0x004DEE70
+CCu src: harrymove.cpp [table (Harry state 76 throwrelease)] @ 0x004DEE70
+af EIHarry__St_toss_Logic @ 0x004DEF70
+afn EIHarry__St_toss_Logic @ 0x004DEF70
+CCu src: harrymove.cpp [table (Harry state 124 toss)] @ 0x004DEF70
+af EIHarry__St_begingrab_Logic @ 0x004DF0B0
+afn EIHarry__St_begingrab_Logic @ 0x004DF0B0
+CCu src: harrymove.cpp [table (Harry state 82 begingrab)] @ 0x004DF0B0
 CCu src: harrymove.cpp [file-fill] @ 0x004DF1F0
-CCu src: harrymove.cpp [file-fill] @ 0x004DF290
-CCu src: harrymove.cpp [file-fill] @ 0x004DF3A0
-CCu src: harrymove.cpp [file-fill] @ 0x004DF600
-CCu src: harrymove.cpp [file-fill] @ 0x004DF790
-CCu src: harrymove.cpp [xbox:callgraph~] @ 0x004E16C0
-CCu src: harrymove.cpp [file-fill] @ 0x004E2DD0
-CCu src: harrymove.cpp [file-fill] @ 0x004E3B50
-CCu src: harrymove.cpp [file-fill] @ 0x004E56C0
-CCu src: harrymove.cpp [file-fill] @ 0x004E5E90
-CCu src: harrymove.cpp [file-fill] @ 0x004E62B0
-CCu src: harrymove.cpp [file-fill] @ 0x004E62D0
-CCu src: harrymove.cpp [xbox:fuzzy(0.98)] @ 0x004E62F0
-CCu src: harrymove.cpp [xbox:shape] @ 0x004E6360
+af EIHarry__St_grab_Logic @ 0x004DF290
+afn EIHarry__St_grab_Logic @ 0x004DF290
+CCu src: harrymove.cpp [table (Harry state 83 grab)] @ 0x004DF290
+af EIHarry__St_snaptolever_Logic @ 0x004DF3A0
+afn EIHarry__St_snaptolever_Logic @ 0x004DF3A0
+CCu src: harrymove.cpp [table (Harry state 85 snaptolever)] @ 0x004DF3A0
+af EIHarry__St_leveridle_Logic @ 0x004DF600
+afn EIHarry__St_leveridle_Logic @ 0x004DF600
+CCu src: harrymove.cpp [table (Harry state 86 leveridle)] @ 0x004DF600
+af EIHarry__St_levermove_Logic @ 0x004DF790
+afn EIHarry__St_levermove_Logic @ 0x004DF790
+CCu src: harrymove.cpp [table (Harry state 87 levermove)] @ 0x004DF790
+af EIHarry__St_walktotarget_Logic @ 0x004DF8E0
+afn EIHarry__St_walktotarget_Logic @ 0x004DF8E0
+af EIHarry__St_sinking_Logic @ 0x004DFCB0
+afn EIHarry__St_sinking_Logic @ 0x004DFCB0
+af EIHarry__St_pickspin_Logic @ 0x004E05F0
+afn EIHarry__St_pickspin_Logic @ 0x004E05F0
+af EIHarry__St_pickspin_Exit @ 0x004E12D0
+afn EIHarry__St_pickspin_Exit @ 0x004E12D0
+af EIHarry__St_dizzyidle_Logic @ 0x004E1310
+afn EIHarry__St_dizzyidle_Logic @ 0x004E1310
+af EIHarry__St_pickspinintro_Logic @ 0x004E13B0
+afn EIHarry__St_pickspinintro_Logic @ 0x004E13B0
+af EIHarry__St_pickspinoutro_Logic @ 0x004E16A0
+afn EIHarry__St_pickspinoutro_Logic @ 0x004E16A0
+af EIHarry__St_ballroll_Logic @ 0x004E16C0
+afn EIHarry__St_ballroll_Logic @ 0x004E16C0
+CCu src: harrymove.cpp [table (Harry state 99 ballroll)] @ 0x004E16C0
+af EIHarry__St_raftwater_Logic @ 0x004E2DD0
+afn EIHarry__St_raftwater_Logic @ 0x004E2DD0
+CCu src: harrymove.cpp [table (Harry state 109 raftwater)] @ 0x004E2DD0
+af EIHarry__St_raftland_Logic @ 0x004E3B50
+afn EIHarry__St_raftland_Logic @ 0x004E3B50
+CCu src: harrymove.cpp [table (Harry state 110 raftland)] @ 0x004E3B50
+af EIHarry__St_swimufo_Logic @ 0x004E56C0
+afn EIHarry__St_swimufo_Logic @ 0x004E56C0
+CCu src: harrymove.cpp [table (Harry state 111 swimufo)] @ 0x004E56C0
+af EIHarry__St_crushedIntro_Logic @ 0x004E5E90
+afn EIHarry__St_crushedIntro_Logic @ 0x004E5E90
+CCu src: harrymove.cpp [table (Harry state 112 crushedIntro)] @ 0x004E5E90
+af EIHarry__St_tikiballintro_Logic @ 0x004E62B0
+afn EIHarry__St_tikiballintro_Logic @ 0x004E62B0
+CCu src: harrymove.cpp [table (Harry state 115 tikiballintro)] @ 0x004E62B0
+af EIHarry__St_tikiballexit_Logic @ 0x004E62D0
+afn EIHarry__St_tikiballexit_Logic @ 0x004E62D0
+CCu src: harrymove.cpp [table (Harry state 117 tikiballexit)] @ 0x004E62D0
+af EIHarry__St_tikiballroll_Logic @ 0x004E62F0
+afn EIHarry__St_tikiballroll_Logic @ 0x004E62F0
+CCu src: harrymove.cpp [table (Harry state 116 tikiballroll)] @ 0x004E62F0
+af EIHarry__St_cinematic_Logic @ 0x004E6360
+afn EIHarry__St_cinematic_Logic @ 0x004E6360
+CCu src: harrymove.cpp [table (Harry state 118 cinematic)] @ 0x004E6360
 CCu src: harrymove.cpp [file-fill] @ 0x004E64E0
 CCu src: harrymove.cpp [xbox:callgraph~] @ 0x004E6640
-CCu src: harrymove.cpp [xbox:fuzzy(0.89)] @ 0x004E6740
+af EIHarry__St_dizzywalk_Logic @ 0x004E6740
+afn EIHarry__St_dizzywalk_Logic @ 0x004E6740
+CCu src: harrymove.cpp [table (Harry state 119 dizzywalk)] @ 0x004E6740
 CCu src: harrymove.cpp [xbox:code-hash] @ 0x004E67F0
 CCu src: harrymove.cpp [xbox:order(1.00)] @ 0x004E6820
-CCu src: harrymove.cpp [xbox:fuzzy(0.95)] @ 0x004E6840
-CCu src: harrymove.cpp [xbox:shape] @ 0x004E6860
-CCu src: harrymove.cpp [xbox:shape] @ 0x004E6920
-CCu src: harrymove.cpp [xbox:consts] @ 0x004E69E0
-CCu src: harrymove.cpp [xbox:shape] @ 0x004E6A70
-CCu src: harrymove.cpp [xbox:fuzzy(0.92)] @ 0x004E6B00
-CCu src: harrymove.cpp [xbox:order(0.75)] @ 0x004E6D20
-CCu src: harrymove.cpp [xbox:shape] @ 0x004E6F60
+af EIHarry__St_dizzyidle_Exit @ 0x004E6840
+afn EIHarry__St_dizzyidle_Exit @ 0x004E6840
+CCu src: harrymove.cpp [table (Harry state 96 dizzyidle)] @ 0x004E6840
+af EIHarry__St_coughidle_Logic @ 0x004E6860
+afn EIHarry__St_coughidle_Logic @ 0x004E6860
+CCu src: harrymove.cpp [table (Harry state 121 coughidle)] @ 0x004E6860
+af EIHarry__St_coughwalk_Logic @ 0x004E6920
+afn EIHarry__St_coughwalk_Logic @ 0x004E6920
+CCu src: harrymove.cpp [table (Harry state 120 coughwalk)] @ 0x004E6920
+af EIHarry__St_batidle_Logic @ 0x004E69E0
+afn EIHarry__St_batidle_Logic @ 0x004E69E0
+CCu src: harrymove.cpp [table (Harry state 122 batidle)] @ 0x004E69E0
+af EIHarry__St_batwalk_Logic @ 0x004E6A70
+afn EIHarry__St_batwalk_Logic @ 0x004E6A70
+CCu src: harrymove.cpp [table (Harry state 123 batwalk)] @ 0x004E6A70
+af EIHarry__St_frozenintro_Logic @ 0x004E6B00
+afn EIHarry__St_frozenintro_Logic @ 0x004E6B00
+CCu src: harrymove.cpp [table (Harry state 125 frozenintro)] @ 0x004E6B00
+af EIHarry__St_frozendroped_Logic @ 0x004E6D20
+afn EIHarry__St_frozendroped_Logic @ 0x004E6D20
+CCu src: harrymove.cpp [table (Harry state 126 frozendroped)] @ 0x004E6D20
+af EIHarry__St_frozenexit_Logic @ 0x004E6F60
+afn EIHarry__St_frozenexit_Logic @ 0x004E6F60
+CCu src: harrymove.cpp [table (Harry state 128 frozenexit)] @ 0x004E6F60
 CCu src: harrymove.cpp [xbox:order(0.80)] @ 0x004E7040
-CCu src: harrymove.cpp [file-fill] @ 0x004E7070
-CCu src: harrymove.cpp [file-fill] @ 0x004E70B0
-CCu src: harrymove.cpp [file-fill] @ 0x004E7510
-CCu src: harrymove.cpp [xbox:fuzzy(0.91)] @ 0x004E7540
+af EIHarry__St_swimhit_Logic @ 0x004E7070
+afn EIHarry__St_swimhit_Logic @ 0x004E7070
+CCu src: harrymove.cpp [table (Harry state 33 swimhit)] @ 0x004E7070
+af EIHarry__St_slingstrike_Logic @ 0x004E70B0
+afn EIHarry__St_slingstrike_Logic @ 0x004E70B0
+CCu src: harrymove.cpp [table (Harry state 20 slingstrike)] @ 0x004E70B0
+af EIHarry__St_strikecharge_Logic @ 0x004E7510
+afn EIHarry__St_strikecharge_Logic @ 0x004E7510
+CCu src: harrymove.cpp [table (Harry state 40 strikecharge)] @ 0x004E7510
+af EIHarry__St_backflipstart_Logic @ 0x004E7540
+afn EIHarry__St_backflipstart_Logic @ 0x004E7540
+CCu src: harrymove.cpp [table (Harry state 133 backflipstart)] @ 0x004E7540
+af EIHarry__St_backfliploop_Logic @ 0x004E7580
+afn EIHarry__St_backfliploop_Logic @ 0x004E7580
+af EIHarry__St_backflipland_Logic @ 0x004E7600
+afn EIHarry__St_backflipland_Logic @ 0x004E7600
+af EIHarry__St_raftintrofalling_Logic @ 0x004E76D0
+afn EIHarry__St_raftintrofalling_Logic @ 0x004E76D0
+af EIHarry__St_raftintroland_Logic @ 0x004E7B80
+afn EIHarry__St_raftintroland_Logic @ 0x004E7B80
+af EIHarry__St_shieldstrike_Logic @ 0x004E7C20
+afn EIHarry__St_shieldstrike_Logic @ 0x004E7C20
+af EIHarry__St_shieldjump_Logic @ 0x004E7E00
+afn EIHarry__St_shieldjump_Logic @ 0x004E7E00
+af EIHarry__St_shieldjumploop_Logic @ 0x004E7E80
+afn EIHarry__St_shieldjumploop_Logic @ 0x004E7E80
+af EIHarry__St_shieldjumpland_Logic @ 0x004E81C0
+afn EIHarry__St_shieldjumpland_Logic @ 0x004E81C0
+af EIHarry__St_bumphead_Logic @ 0x004E8420
+afn EIHarry__St_bumphead_Logic @ 0x004E8420
+af EIHarry__St_hitknockbackintro_Logic @ 0x004E8580
+afn EIHarry__St_hitknockbackintro_Logic @ 0x004E8580
+af EIHarry__St_hitknockbackloop_Logic @ 0x004E87B0
+afn EIHarry__St_hitknockbackloop_Logic @ 0x004E87B0
+af EIHarry__St_canteenempty_Logic @ 0x004E89F0
+afn EIHarry__St_canteenempty_Logic @ 0x004E89F0
+af EIHarry__St_slingpunch_Logic @ 0x004E8A70
+afn EIHarry__St_slingpunch_Logic @ 0x004E8A70
+af EIHarry__St_frozenland_Logic @ 0x004E8EF0
+afn EIHarry__St_frozenland_Logic @ 0x004E8EF0
+af EIHarry__St_facetarget_Logic @ 0x004E8F20
+afn EIHarry__St_facetarget_Logic @ 0x004E8F20
+af Script_IsHarryJumping_v @ 0x004E9210
+afn Script_IsHarryJumping_v @ 0x004E9210
+af Script_IsHarrySneaking_v @ 0x004E9240
+afn Script_IsHarrySneaking_v @ 0x004E9240
+af Script_IsHarryIdle_v @ 0x004E9260
+afn Script_IsHarryIdle_v @ 0x004E9260
+af Script_IsHarryIdleAnim_v @ 0x004E9290
+afn Script_IsHarryIdleAnim_v @ 0x004E9290
+af Script_IsHarryWalkRun_v @ 0x004E92F0
+afn Script_IsHarryWalkRun_v @ 0x004E92F0
+af Script_IsHarryClimbing_v @ 0x004E9320
+afn Script_IsHarryClimbing_v @ 0x004E9320
+af Script_IsHarryFalling_v @ 0x004E9350
+afn Script_IsHarryFalling_v @ 0x004E9350
+af Script_IsHarryLanding_v @ 0x004E9380
+afn Script_IsHarryLanding_v @ 0x004E9380
+af Script_IsHarryFlailing_v @ 0x004E93B0
+afn Script_IsHarryFlailing_v @ 0x004E93B0
+af Script_IsHarryReaching_v @ 0x004E93E0
+afn Script_IsHarryReaching_v @ 0x004E93E0
+af Script_IsHarrySlinging_v @ 0x004E9400
+afn Script_IsHarrySlinging_v @ 0x004E9400
+af Script_IsHarryHanging_v @ 0x004E9450
+afn Script_IsHarryHanging_v @ 0x004E9450
+af Script_IsHarrySwinging_v @ 0x004E9480
+afn Script_IsHarrySwinging_v @ 0x004E9480
+af Script_IsHarryRolling_v @ 0x004E94B0
+afn Script_IsHarryRolling_v @ 0x004E94B0
+af Script_IsHarryHit_v @ 0x004E94E0
+afn Script_IsHarryHit_v @ 0x004E94E0
+af Script_IsHarryRisingStrike_v @ 0x004E9510
+afn Script_IsHarryRisingStrike_v @ 0x004E9510
+af Script_IsHarryJumpStrike_v @ 0x004E9540
+afn Script_IsHarryJumpStrike_v @ 0x004E9540
+af Script_IsHarryCrouchStrike_v @ 0x004E9570
+afn Script_IsHarryCrouchStrike_v @ 0x004E9570
+af Script_IsHarryHeroicStrike_v @ 0x004E95A0
+afn Script_IsHarryHeroicStrike_v @ 0x004E95A0
+af Script_IsHarryDying_v @ 0x004E95D0
+afn Script_IsHarryDying_v @ 0x004E95D0
+af Script_GetHarryPos_v @ 0x004E9600
+afn Script_GetHarryPos_v @ 0x004E9600
+af Script_GetHarryHeading_v @ 0x004E9640
+afn Script_GetHarryHeading_v @ 0x004E9640
+af Script_GetHarryHandPos_v @ 0x004E9680
+afn Script_GetHarryHandPos_v @ 0x004E9680
+af Script_GetHarrySpeed_v @ 0x004E96F0
+afn Script_GetHarrySpeed_v @ 0x004E96F0
+af Script_GetHarryVertSpeed_v @ 0x004E9720
+afn Script_GetHarryVertSpeed_v @ 0x004E9720
+af Script_IsHarryStriking_v @ 0x004E9750
+afn Script_IsHarryStriking_v @ 0x004E9750
+af Script_KillHarry_v @ 0x004E9860
+afn Script_KillHarry_v @ 0x004E9860
+af Script_SetHarryState_s @ 0x004E9880
+afn Script_SetHarryState_s @ 0x004E9880
+af Script_IsHarryState_s @ 0x004E9900
+afn Script_IsHarryState_s @ 0x004E9900
+af Script_HarryEnterWater_v @ 0x004E9980
+afn Script_HarryEnterWater_v @ 0x004E9980
+af Script_HarryExitWater_v @ 0x004E99D0
+afn Script_HarryExitWater_v @ 0x004E99D0
+af Script_HarryRemoveItem_s @ 0x004E9A00
+afn Script_HarryRemoveItem_s @ 0x004E9A00
+af Script_GetHarryHeadingVector_v @ 0x004E9A60
+afn Script_GetHarryHeadingVector_v @ 0x004E9A60
+af Script_SetHarryWalkToTarget_v @ 0x004E9AB0
+afn Script_SetHarryWalkToTarget_v @ 0x004E9AB0
+af Script_HarryLookAtTarget_v @ 0x004E9B10
+afn Script_HarryLookAtTarget_v @ 0x004E9B10
+af Script_HarryLookAtOff_v @ 0x004E9B40
+afn Script_HarryLookAtOff_v @ 0x004E9B40
+af Script_HarryGetTorchPos_v @ 0x004E9B60
+afn Script_HarryGetTorchPos_v @ 0x004E9B60
+af Script_GetCurrentInventoryItemType_v @ 0x004E9C00
+afn Script_GetCurrentInventoryItemType_v @ 0x004E9C00
+af Script_HarryEnterQuickSand_r @ 0x004E9C60
+afn Script_HarryEnterQuickSand_r @ 0x004E9C60
+af Script_HarryExitQuickSand_r @ 0x004E9CD0
+afn Script_HarryExitQuickSand_r @ 0x004E9CD0
+af Script_HarrySetQuickItem_ir @ 0x004E9D30
+afn Script_HarrySetQuickItem_ir @ 0x004E9D30
+af Script_HarryQueueInventoryItem_s @ 0x004E9D90
+afn Script_HarryQueueInventoryItem_s @ 0x004E9D90
+af Script_HarryAddInventoryItem_r @ 0x004E9E00
+afn Script_HarryAddInventoryItem_r @ 0x004E9E00
+af Script_HarryRemoveInventoryItem_r @ 0x004E9E60
+afn Script_HarryRemoveInventoryItem_r @ 0x004E9E60
+af Script_HarryIsInInventory_r @ 0x004E9EC0
+afn Script_HarryIsInInventory_r @ 0x004E9EC0
+af Script_HarryGetLastSafePos_v @ 0x004E9F30
+afn Script_HarryGetLastSafePos_v @ 0x004E9F30
+af Script_HitHarry_vff @ 0x004E9F70
+afn Script_HitHarry_vff @ 0x004E9F70
+af Script_IsHarryInTikiBall_v @ 0x004EA040
+afn Script_IsHarryInTikiBall_v @ 0x004EA040
+af Script_SetSuperRunMeterSpeed_f @ 0x004EA090
+afn Script_SetSuperRunMeterSpeed_f @ 0x004EA090
+af Script_HarryAddHeroic_r @ 0x004EA0D0
+afn Script_HarryAddHeroic_r @ 0x004EA0D0
+af Script_HarryRemoveHeroic_r @ 0x004EA370
+afn Script_HarryRemoveHeroic_r @ 0x004EA370
+af Script_HarryHasHeroic_r @ 0x004EA610
+afn Script_HarryHasHeroic_r @ 0x004EA610
+af Script_HarryDamage_rf @ 0x004EA730
+afn Script_HarryDamage_rf @ 0x004EA730
+af Script_HarryDamage_rvff @ 0x004EA7A0
+afn Script_HarryDamage_rvff @ 0x004EA7A0
+af Script_HarryRightHandInWater_i @ 0x004EA890
+afn Script_HarryRightHandInWater_i @ 0x004EA890
+af Script_HarryLeftHandInWater_i @ 0x004EA8E0
+afn Script_HarryLeftHandInWater_i @ 0x004EA8E0
+af Script_GetHarryCurHealth_v @ 0x004EA930
+afn Script_GetHarryCurHealth_v @ 0x004EA930
+af Script_SetHarryCurHealth_i @ 0x004EA970
+afn Script_SetHarryCurHealth_i @ 0x004EA970
+af Script_GetHarryMaxHealth_v @ 0x004EA9B0
+afn Script_GetHarryMaxHealth_v @ 0x004EA9B0
+af Script_HarrySinkDepth_v @ 0x004EA9F0
+afn Script_HarrySinkDepth_v @ 0x004EA9F0
+af Script_HarryShootFromWater_v @ 0x004EAA50
+afn Script_HarryShootFromWater_v @ 0x004EAA50
+af Script_HarrySetMaxLife_i @ 0x004EAAF0
+afn Script_HarrySetMaxLife_i @ 0x004EAAF0
+af Script_HarrySetHurtFromScriptOnly_i @ 0x004EAB70
+afn Script_HarrySetHurtFromScriptOnly_i @ 0x004EAB70
+af Script_HarryBlockAction_s @ 0x004EABB0
+afn Script_HarryBlockAction_s @ 0x004EABB0
+af Script_HarryUnBlockAction_s @ 0x004EAD20
+afn Script_HarryUnBlockAction_s @ 0x004EAD20
+af Script_HarrySetCollisionRadius_f @ 0x004EB060
+afn Script_HarrySetCollisionRadius_f @ 0x004EB060
+af Script_HarrySetRaftAlwaysSlide_i @ 0x004EB0B0
+afn Script_HarrySetRaftAlwaysSlide_i @ 0x004EB0B0
+af Script_HarrySetRaftCanSlide_i @ 0x004EB100
+afn Script_HarrySetRaftCanSlide_i @ 0x004EB100
+af Script_HarryGetState_v @ 0x004EB150
+afn Script_HarryGetState_v @ 0x004EB150
+af Script_HarryGetIsInWell_v @ 0x004EB1B0
+afn Script_HarryGetIsInWell_v @ 0x004EB1B0
 CCu src: harryweapon.cpp [xbox:consts] @ 0x004EB570
 CCu src: harryweapon.cpp [xbox:fuzzy(0.91)] @ 0x004EB600
 CCu src: havokbreakable.cpp [xbox:strings(3)] @ 0x004ECCF0
@@ -2646,6 +3658,200 @@ afn EIPitfallRigidBody__ConstructInPlace @ 0x004F5110
 af EIPitfallRigidBody__Destroy @ 0x004F5140
 afn EIPitfallRigidBody__Destroy @ 0x004F5140
 CCu src: havokscriptfuns.cpp [xbox:strings(1)] @ 0x004F5180
+af Script_SetPinned_ri @ 0x004F51E0
+afn Script_SetPinned_ri @ 0x004F51E0
+af Script_SetActive_ri @ 0x004F5250
+afn Script_SetActive_ri @ 0x004F5250
+af Script_SetMass_rf @ 0x004F52C0
+afn Script_SetMass_rf @ 0x004F52C0
+af Script_SetRestitution_rf @ 0x004F5340
+afn Script_SetRestitution_rf @ 0x004F5340
+af Script_SetFriction_rf @ 0x004F53A0
+afn Script_SetFriction_rf @ 0x004F53A0
+af Script_SetVelocity_rv @ 0x004F5400
+afn Script_SetVelocity_rv @ 0x004F5400
+af Script_GetRigidPosition_r @ 0x004F5490
+afn Script_GetRigidPosition_r @ 0x004F5490
+af Script_ApplyImpulse_rv @ 0x004F54F0
+afn Script_ApplyImpulse_rv @ 0x004F54F0
+af Script_ApplyImpulseAt_rvv @ 0x004F5550
+afn Script_ApplyImpulseAt_rvv @ 0x004F5550
+af Script_ZeroForce_r @ 0x004F55D0
+afn Script_ZeroForce_r @ 0x004F55D0
+af Script_DisableCollision_rr @ 0x004F5650
+afn Script_DisableCollision_rr @ 0x004F5650
+af Script_EnableCollision_rr @ 0x004F56D0
+afn Script_EnableCollision_rr @ 0x004F56D0
+af Script_ShiftCenterOfMass_rv @ 0x004F5750
+afn Script_ShiftCenterOfMass_rv @ 0x004F5750
+af Script_IsHarryOnHKPlatform_r @ 0x004F57D0
+afn Script_IsHarryOnHKPlatform_r @ 0x004F57D0
+af Script_ApplyForce_rv @ 0x004F5850
+afn Script_ApplyForce_rv @ 0x004F5850
+af Script_ApplyForce_rvv @ 0x004F58F0
+afn Script_ApplyForce_rvv @ 0x004F58F0
+af Script_IsRBCloseToMarker_rr @ 0x004F5970
+afn Script_IsRBCloseToMarker_rr @ 0x004F5970
+af Script_GetRBSpeed_r @ 0x004F5A70
+afn Script_GetRBSpeed_r @ 0x004F5A70
+af Script_SetPhantom_ri @ 0x004F5B30
+afn Script_SetPhantom_ri @ 0x004F5B30
+af Script_GetPhantom_r @ 0x004F5B80
+afn Script_GetPhantom_r @ 0x004F5B80
+af Script_GetAngularSpeed_r @ 0x004F5BE0
+afn Script_GetAngularSpeed_r @ 0x004F5BE0
+af Script_AddToDragAction_rfff @ 0x004F5C80
+afn Script_AddToDragAction_rfff @ 0x004F5C80
+af Script_RemoveFromDragAction_r @ 0x004F5D10
+afn Script_RemoveFromDragAction_r @ 0x004F5D10
+af Script_SetPtPStrength_ssf @ 0x004F5D70
+afn Script_SetPtPStrength_ssf @ 0x004F5D70
+af Script_SetPtPTau_ssf @ 0x004F5E60
+afn Script_SetPtPTau_ssf @ 0x004F5E60
+af Script_IsPinned_r @ 0x004F5F50
+afn Script_IsPinned_r @ 0x004F5F50
+af Script_IsPinned_v @ 0x004F5FD0
+afn Script_IsPinned_v @ 0x004F5FD0
+af Script_IsActive_r @ 0x004F6030
+afn Script_IsActive_r @ 0x004F6030
+af Script_IsActive_v @ 0x004F60B0
+afn Script_IsActive_v @ 0x004F60B0
+af Script_VineReleaseRightHand_v @ 0x004F6110
+afn Script_VineReleaseRightHand_v @ 0x004F6110
+af Script_VineReleaseLeftHand_v @ 0x004F6180
+afn Script_VineReleaseLeftHand_v @ 0x004F6180
+af Script_VineGrabRightHandUp_i @ 0x004F61F0
+afn Script_VineGrabRightHandUp_i @ 0x004F61F0
+af Script_VineGrabLeftHandUp_i @ 0x004F6270
+afn Script_VineGrabLeftHandUp_i @ 0x004F6270
+af Script_VineGrabRightHandDown_v @ 0x004F62F0
+afn Script_VineGrabRightHandDown_v @ 0x004F62F0
+af Script_VineGrabLeftHandDown_v @ 0x004F6360
+afn Script_VineGrabLeftHandDown_v @ 0x004F6360
+af Script_VineGrabBothHandsDown_v @ 0x004F63D0
+afn Script_VineGrabBothHandsDown_v @ 0x004F63D0
+af Script_VineClimbAnimFinished_v @ 0x004F6420
+afn Script_VineClimbAnimFinished_v @ 0x004F6420
+af Script_SetRigidBodyPos_rv @ 0x004F6460
+afn Script_SetRigidBodyPos_rv @ 0x004F6460
+af Script_SetRigidBodyPos_v @ 0x004F64C0
+afn Script_SetRigidBodyPos_v @ 0x004F64C0
+af Script_SetPinned_i @ 0x004F6510
+afn Script_SetPinned_i @ 0x004F6510
+af Script_SetActive_i @ 0x004F6560
+afn Script_SetActive_i @ 0x004F6560
+af Script_SetMass_f @ 0x004F65C0
+afn Script_SetMass_f @ 0x004F65C0
+af Script_SetRestitution_f @ 0x004F6620
+afn Script_SetRestitution_f @ 0x004F6620
+af Script_SetFriction_f @ 0x004F6670
+afn Script_SetFriction_f @ 0x004F6670
+af Script_SetVelocity_v @ 0x004F66C0
+afn Script_SetVelocity_v @ 0x004F66C0
+af Script_GetRigidPosition_v @ 0x004F6740
+afn Script_GetRigidPosition_v @ 0x004F6740
+af Script_ApplyImpulse_v @ 0x004F6790
+afn Script_ApplyImpulse_v @ 0x004F6790
+af Script_ApplyImpulseAt_vv @ 0x004F67E0
+afn Script_ApplyImpulseAt_vv @ 0x004F67E0
+af Script_ZeroForce_v @ 0x004F6850
+afn Script_ZeroForce_v @ 0x004F6850
+af Script_ShiftCenterOfMass_v @ 0x004F68B0
+afn Script_ShiftCenterOfMass_v @ 0x004F68B0
+af Script_IsRBCloseToMarker_r @ 0x004F6910
+afn Script_IsRBCloseToMarker_r @ 0x004F6910
+af Script_IsHarryOnHKPlatform_v @ 0x004F69B0
+afn Script_IsHarryOnHKPlatform_v @ 0x004F69B0
+af Script_ApplyForce_v @ 0x004F6A10
+afn Script_ApplyForce_v @ 0x004F6A10
+af Script_ApplyForce_vv @ 0x004F6A90
+afn Script_ApplyForce_vv @ 0x004F6A90
+af Script_GetRBSpeed_v @ 0x004F6B00
+afn Script_GetRBSpeed_v @ 0x004F6B00
+af Script_SetPhantom_i @ 0x004F6BA0
+afn Script_SetPhantom_i @ 0x004F6BA0
+af Script_GetPhantom_v @ 0x004F6BF0
+afn Script_GetPhantom_v @ 0x004F6BF0
+af Script_GetAngularSpeed_v @ 0x004F6CE0
+afn Script_GetAngularSpeed_v @ 0x004F6CE0
+af Script_AddToDragAction_fff @ 0x004F6D70
+afn Script_AddToDragAction_fff @ 0x004F6D70
+af Script_RemoveFromDragAction_v @ 0x004F6DF0
+afn Script_RemoveFromDragAction_v @ 0x004F6DF0
+af Script_SetRBEmitterActive_ri @ 0x004F6E30
+afn Script_SetRBEmitterActive_ri @ 0x004F6E30
+af Script_SetRBEmitterActive_i @ 0x004F6EC0
+afn Script_SetRBEmitterActive_i @ 0x004F6EC0
+af Script_SetRBEmitterActive_rii @ 0x004F6F30
+afn Script_SetRBEmitterActive_rii @ 0x004F6F30
+af Script_SetRBEmitterActive_ii @ 0x004F6FE0
+afn Script_SetRBEmitterActive_ii @ 0x004F6FE0
+af Script_SetRBEmitterInitialVelocity_rf @ 0x004F7070
+afn Script_SetRBEmitterInitialVelocity_rf @ 0x004F7070
+af Script_SetRBEmitterInitialVelocity_f @ 0x004F70D0
+afn Script_SetRBEmitterInitialVelocity_f @ 0x004F70D0
+af Script_SetRBEmitterDamageProperties_rff @ 0x004F7120
+afn Script_SetRBEmitterDamageProperties_rff @ 0x004F7120
+af Script_SetRBEmitterDamageProperties_ff @ 0x004F71B0
+afn Script_SetRBEmitterDamageProperties_ff @ 0x004F71B0
+af Script_SetRBEmitterPosSpread_rv @ 0x004F7220
+afn Script_SetRBEmitterPosSpread_rv @ 0x004F7220
+af Script_SetRBEmitterPosSpread_v @ 0x004F7290
+afn Script_SetRBEmitterPosSpread_v @ 0x004F7290
+af Script_SetRBEmitterDirSpread_rf @ 0x004F72F0
+afn Script_SetRBEmitterDirSpread_rf @ 0x004F72F0
+af Script_SetRBEmitterDirSpread_f @ 0x004F7350
+afn Script_SetRBEmitterDirSpread_f @ 0x004F7350
+af Script_AddRBToWindAction_rvff @ 0x004F73A0
+afn Script_AddRBToWindAction_rvff @ 0x004F73A0
+af Script_AddRBToWindAction_vff @ 0x004F7420
+afn Script_AddRBToWindAction_vff @ 0x004F7420
+af Script_RemoveRBFromWindAction_r @ 0x004F7490
+afn Script_RemoveRBFromWindAction_r @ 0x004F7490
+af Script_RemoveRBFromWindAction_v @ 0x004F74C0
+afn Script_RemoveRBFromWindAction_v @ 0x004F74C0
+af Script_AddClothToWindAction_rvff @ 0x004F74F0
+afn Script_AddClothToWindAction_rvff @ 0x004F74F0
+af Script_StartClothFadeOut_rf @ 0x004F75A0
+afn Script_StartClothFadeOut_rf @ 0x004F75A0
+af Script_RemoveClothFromWindAction_r @ 0x004F7630
+afn Script_RemoveClothFromWindAction_r @ 0x004F7630
+af Script_BreakHavokBreakable_rvfi @ 0x004F7660
+afn Script_BreakHavokBreakable_rvfi @ 0x004F7660
+af Script_BreakHavokBreakable_vfi @ 0x004F76F0
+afn Script_BreakHavokBreakable_vfi @ 0x004F76F0
+af Script_SetRigidBodyHitPlayer_ri @ 0x004F7760
+afn Script_SetRigidBodyHitPlayer_ri @ 0x004F7760
+af Script_SetRigidBodyHitPlayer_i @ 0x004F77C0
+afn Script_SetRigidBodyHitPlayer_i @ 0x004F77C0
+af Script_EnableCollisionGroups_ii @ 0x004F7810
+afn Script_EnableCollisionGroups_ii @ 0x004F7810
+af Script_DisableCollisionGroups_ii @ 0x004F7860
+afn Script_DisableCollisionGroups_ii @ 0x004F7860
+af Script_SetClothActive_ri @ 0x004F78B0
+afn Script_SetClothActive_ri @ 0x004F78B0
+af Script_SetClothActive_i @ 0x004F7920
+afn Script_SetClothActive_i @ 0x004F7920
+af Script_GetHavokBreakableState_r @ 0x004F7970
+afn Script_GetHavokBreakableState_r @ 0x004F7970
+af Script_GetHavokBreakableState_v @ 0x004F79F0
+afn Script_GetHavokBreakableState_v @ 0x004F79F0
+af Script_PuscaRigidBodyDeactivate_r @ 0x004F7A60
+afn Script_PuscaRigidBodyDeactivate_r @ 0x004F7A60
+af Script_PuscaRigidBodyDeactivate_v @ 0x004F7AD0
+afn Script_PuscaRigidBodyDeactivate_v @ 0x004F7AD0
+af Script_PuscaRigidBodyActivate_r @ 0x004F7B20
+afn Script_PuscaRigidBodyActivate_r @ 0x004F7B20
+af Script_PuscaRigidBodyActivate_v @ 0x004F7B80
+afn Script_PuscaRigidBodyActivate_v @ 0x004F7B80
+af Script_SetRigidBodyDamping_rf @ 0x004F7BD0
+afn Script_SetRigidBodyDamping_rf @ 0x004F7BD0
+af Script_SetRigidBodyDamping_f @ 0x004F7C70
+afn Script_SetRigidBodyDamping_f @ 0x004F7C70
+af Script_SetHavokBreakableInvincible_ri @ 0x004F7D00
+afn Script_SetHavokBreakableInvincible_ri @ 0x004F7D00
+af Script_SetHavokBreakableInvincible_i @ 0x004F7DA0
+afn Script_SetHavokBreakableInvincible_i @ 0x004F7DA0
 af EIHavokShieldPhantom__EIHavokShieldPhantom @ 0x004F8150
 afn EIHavokShieldPhantom__EIHavokShieldPhantom @ 0x004F8150
 af EIHavokShieldPhantom__dtor_EIHavokShieldPhantom @ 0x004F8260
@@ -2846,6 +4052,62 @@ af EIHWPitPointLight__Destroy @ 0x00505070
 afn EIHWPitPointLight__Destroy @ 0x00505070
 af EIHWPitPointLight__Destroy @ 0x005050A0
 afn EIHWPitPointLight__Destroy @ 0x005050A0
+af Script_PointLightSetRefInstance_rr @ 0x005050D0
+afn Script_PointLightSetRefInstance_rr @ 0x005050D0
+af Script_PointLightSetRefInstance_r @ 0x00505130
+afn Script_PointLightSetRefInstance_r @ 0x00505130
+af Script_PointLightSetRefInstance_rri @ 0x00505180
+afn Script_PointLightSetRefInstance_rri @ 0x00505180
+af Script_PointLightSetOn_ri @ 0x00505200
+afn Script_PointLightSetOn_ri @ 0x00505200
+af Script_PointLightSetOn_i @ 0x00505270
+afn Script_PointLightSetOn_i @ 0x00505270
+af Script_PointLightSetPos_rv @ 0x005052C0
+afn Script_PointLightSetPos_rv @ 0x005052C0
+af Script_PointLightSetPos_v @ 0x00505330
+afn Script_PointLightSetPos_v @ 0x00505330
+af Script_PointLightSetPosOff_rv @ 0x00505390
+afn Script_PointLightSetPosOff_rv @ 0x00505390
+af Script_PointLightSetPosOff_v @ 0x00505400
+afn Script_PointLightSetPosOff_v @ 0x00505400
+af Script_PointLightSetPosSpread_rv @ 0x00505460
+afn Script_PointLightSetPosSpread_rv @ 0x00505460
+af Script_PointLightSetPosSpread_v @ 0x005054D0
+afn Script_PointLightSetPosSpread_v @ 0x005054D0
+af Script_PointLightSetColor_rv @ 0x00505530
+afn Script_PointLightSetColor_rv @ 0x00505530
+af Script_PointLightSetColor_v @ 0x005055A0
+afn Script_PointLightSetColor_v @ 0x005055A0
+af Script_PointLightSetColor1_rv @ 0x00505600
+afn Script_PointLightSetColor1_rv @ 0x00505600
+af Script_PointLightSetColor1_v @ 0x00505670
+afn Script_PointLightSetColor1_v @ 0x00505670
+af Script_PointLightSetIntensity_rf @ 0x005056C0
+afn Script_PointLightSetIntensity_rf @ 0x005056C0
+af Script_PointLightSetIntensity_f @ 0x00505720
+afn Script_PointLightSetIntensity_f @ 0x00505720
+af Script_PointLightSetIntensity1_rf @ 0x00505760
+afn Script_PointLightSetIntensity1_rf @ 0x00505760
+af Script_PointLightSetIntensity1_f @ 0x005057C0
+afn Script_PointLightSetIntensity1_f @ 0x005057C0
+af Script_PointLightSetIntensityFreq_rf @ 0x00505800
+afn Script_PointLightSetIntensityFreq_rf @ 0x00505800
+af Script_PointLightSetIntensityFreq_f @ 0x00505860
+afn Script_PointLightSetIntensityFreq_f @ 0x00505860
+af Script_PointLightSetIntensityFreqSpread_rf @ 0x005058A0
+afn Script_PointLightSetIntensityFreqSpread_rf @ 0x005058A0
+af Script_PointLightSetIntensityFreqSpread_f @ 0x00505900
+afn Script_PointLightSetIntensityFreqSpread_f @ 0x00505900
+af Script_PointLightSetColorFreq_rf @ 0x00505940
+afn Script_PointLightSetColorFreq_rf @ 0x00505940
+af Script_PointLightSetColorFreq_f @ 0x005059A0
+afn Script_PointLightSetColorFreq_f @ 0x005059A0
+af Script_PointLightSetColorFreqSpread_rf @ 0x005059E0
+afn Script_PointLightSetColorFreqSpread_rf @ 0x005059E0
+af Script_PointLightSetColorFreqSpread_f @ 0x00505A40
+afn Script_PointLightSetColorFreqSpread_f @ 0x00505A40
+af Script_PointLightSetAlwaysUpdate_ri @ 0x00505A80
+afn Script_PointLightSetAlwaysUpdate_ri @ 0x00505A80
 CCu src: inventory.cpp [xbox:shape] @ 0x00505BE0
 af ToggleQuickItem__idx @ 0x00505C60
 afn ToggleQuickItem__idx @ 0x00505C60
@@ -2927,6 +4189,8 @@ af ELevelController__ERLevel @ 0x005093C0
 afn ELevelController__ERLevel @ 0x005093C0
 CCu src: levelcontroller.cpp [pc-string] @ 0x005093C0
 CCu src: levelcontroller.cpp [xbox:strings(1)] @ 0x00509490
+af Level_ApplyTimeScaleCheats @ 0x005096FD
+afn Level_ApplyTimeScaleCheats @ 0x005096FD
 CCu src: levelcontroller.cpp [file-fill] @ 0x00509760
 CCu src: levelcontroller.cpp [file-fill] @ 0x005097D0
 CCu src: levelcontroller.cpp [xbox:fuzzy(0.97)] @ 0x00509830
@@ -2975,6 +4239,94 @@ af EILever__ConstructInPlace @ 0x0050B6B0
 afn EILever__ConstructInPlace @ 0x0050B6B0
 af EILever__Destroy @ 0x0050B6E0
 afn EILever__Destroy @ 0x0050B6E0
+af Script_UseableCheckState_rr @ 0x0050B6F0
+afn Script_UseableCheckState_rr @ 0x0050B6F0
+af Script_UseableSetState_rri @ 0x0050B760
+afn Script_UseableSetState_rri @ 0x0050B760
+af Script_UseableCheckStateC_r @ 0x0050B7D0
+afn Script_UseableCheckStateC_r @ 0x0050B7D0
+af Script_UseableSetStateC_ri @ 0x0050B830
+afn Script_UseableSetStateC_ri @ 0x0050B830
+af Script_PlantSetState_ri @ 0x0050B890
+afn Script_PlantSetState_ri @ 0x0050B890
+af Script_PlantSetStateC_i @ 0x0050B900
+afn Script_PlantSetStateC_i @ 0x0050B900
+af Script_ProjGenGetAmmoType_r @ 0x0050B960
+afn Script_ProjGenGetAmmoType_r @ 0x0050B960
+af Script_ProjGenGetAmmoTypeC_v @ 0x0050B9C0
+afn Script_ProjGenGetAmmoTypeC_v @ 0x0050B9C0
+af Script_ProjGenSetAmmoType_ri @ 0x0050BA10
+afn Script_ProjGenSetAmmoType_ri @ 0x0050BA10
+af Script_ProjGenSetAmmoTypeC_i @ 0x0050BA60
+afn Script_ProjGenSetAmmoTypeC_i @ 0x0050BA60
+af Script_ProjGenSetActive_ri @ 0x0050BAA0
+afn Script_ProjGenSetActive_ri @ 0x0050BAA0
+af Script_ProjGenSetActiveC_i @ 0x0050BB40
+afn Script_ProjGenSetActiveC_i @ 0x0050BB40
+af Script_ProjGenSetPower_rf @ 0x0050BBA0
+afn Script_ProjGenSetPower_rf @ 0x0050BBA0
+af Script_ProjGenSetPowerC_f @ 0x0050BC00
+afn Script_ProjGenSetPowerC_f @ 0x0050BC00
+af Script_ProjGenSetShotDelta_rf @ 0x0050BC50
+afn Script_ProjGenSetShotDelta_rf @ 0x0050BC50
+af Script_ProjGenSetShotDeltaC_f @ 0x0050BCB0
+afn Script_ProjGenSetShotDeltaC_f @ 0x0050BCB0
+af Script_ProjGenSetvPosSpreadRad_rv @ 0x0050BD00
+afn Script_ProjGenSetvPosSpreadRad_rv @ 0x0050BD00
+af Script_ProjGenSetvPosSpreadRadC_v @ 0x0050BD70
+afn Script_ProjGenSetvPosSpreadRadC_v @ 0x0050BD70
+af Script_ProjGenSetTurnSpreadAng_rf @ 0x0050BDC0
+afn Script_ProjGenSetTurnSpreadAng_rf @ 0x0050BDC0
+af Script_ProjGenSetTurnSpreadAngC_f @ 0x0050BE20
+afn Script_ProjGenSetTurnSpreadAngC_f @ 0x0050BE20
+af Script_ProjGenSetPitchSpreadAng_rf @ 0x0050BE70
+afn Script_ProjGenSetPitchSpreadAng_rf @ 0x0050BE70
+af Script_ProjGenSetPitchSpreadAngC_f @ 0x0050BED0
+afn Script_ProjGenSetPitchSpreadAngC_f @ 0x0050BED0
+af Script_ProjGenSetshotDeltaSpread_rf @ 0x0050BF20
+afn Script_ProjGenSetshotDeltaSpread_rf @ 0x0050BF20
+af Script_ProjGenSetshotDeltaSpreadC_f @ 0x0050BF80
+afn Script_ProjGenSetshotDeltaSpreadC_f @ 0x0050BF80
+af Script_ProjGenSetshotPowerSpread_rf @ 0x0050BFD0
+afn Script_ProjGenSetshotPowerSpread_rf @ 0x0050BFD0
+af Script_ProjGenSetshotPowerSpreadC_f @ 0x0050C030
+afn Script_ProjGenSetshotPowerSpreadC_f @ 0x0050C030
+af Script_ProjGenSetshotSpeedMin_rf @ 0x0050C080
+afn Script_ProjGenSetshotSpeedMin_rf @ 0x0050C080
+af Script_ProjGenSetshotSpeedMinC_f @ 0x0050C0E0
+afn Script_ProjGenSetshotSpeedMinC_f @ 0x0050C0E0
+af Script_ProjGenSetshotSpeedMax_rf @ 0x0050C130
+afn Script_ProjGenSetshotSpeedMax_rf @ 0x0050C130
+af Script_ProjGenSetshotSpeedMaxC_f @ 0x0050C190
+afn Script_ProjGenSetshotSpeedMaxC_f @ 0x0050C190
+af Script_ProjGenSetTargetInstance_rr @ 0x0050C1E0
+afn Script_ProjGenSetTargetInstance_rr @ 0x0050C1E0
+af Script_ProjGenSetPos_rv @ 0x0050C260
+afn Script_ProjGenSetPos_rv @ 0x0050C260
+af Script_ProjGenSetPosC_v @ 0x0050C2C0
+afn Script_ProjGenSetPosC_v @ 0x0050C2C0
+af Script_ProjGenSetTrackPlayerXY_ri @ 0x0050C300
+afn Script_ProjGenSetTrackPlayerXY_ri @ 0x0050C300
+af Script_ProjGenSetTrackPlayerXYC_i @ 0x0050C370
+afn Script_ProjGenSetTrackPlayerXYC_i @ 0x0050C370
+af Script_ProjGenGetPos_r @ 0x0050C3C0
+afn Script_ProjGenGetPos_r @ 0x0050C3C0
+af Script_ProjGenGetPosC_v @ 0x0050C420
+afn Script_ProjGenGetPosC_v @ 0x0050C420
+af Script_ProjGenGetTrackPlayerActive_r @ 0x0050C470
+afn Script_ProjGenGetTrackPlayerActive_r @ 0x0050C470
+af Script_ProjGenGetTrackPlayerActiveC_v @ 0x0050C4E0
+afn Script_ProjGenGetTrackPlayerActiveC_v @ 0x0050C4E0
+af Script_ProjGenSetAlwaysUpdate_ri @ 0x0050C530
+afn Script_ProjGenSetAlwaysUpdate_ri @ 0x0050C530
+af Script_ProjGenGetLastShotPos_r @ 0x0050C590
+afn Script_ProjGenGetLastShotPos_r @ 0x0050C590
+af Script_ProjGenGetLastShotDir_r @ 0x0050C600
+afn Script_ProjGenGetLastShotDir_r @ 0x0050C600
+af Script_ProjGenGetLastShotPosC_v @ 0x0050C670
+afn Script_ProjGenGetLastShotPosC_v @ 0x0050C670
+af Script_ProjGenGetLastShotDirC_v @ 0x0050C6C0
+afn Script_ProjGenGetLastShotDirC_v @ 0x0050C6C0
 af EILightbeam__EILightbeam @ 0x0050C760
 afn EILightbeam__EILightbeam @ 0x0050C760
 af EILightbeam__dtor_EILightbeam @ 0x0050C880
@@ -3479,24 +4831,582 @@ af EIPiranha__Destroy @ 0x0053A760
 afn EIPiranha__Destroy @ 0x0053A760
 af EIPiranha__dtor_EIPiranha @ 0x0053A770
 afn EIPiranha__dtor_EIPiranha @ 0x0053A770
+af Script_SetCameraToFollow_v @ 0x0053A790
+afn Script_SetCameraToFollow_v @ 0x0053A790
+af Script_SetCameraToDefault_v @ 0x0053A7A0
+afn Script_SetCameraToDefault_v @ 0x0053A7A0
+af Script_SetCameraToPath_r @ 0x0053A800
+afn Script_SetCameraToPath_r @ 0x0053A800
 CCu src: pitfallfunctions.cpp [xbox:fuzzy(0.91)] @ 0x0053A850
-CCu src: pitfallfunctions.cpp [file-fill] @ 0x0053A8B0
-CCu src: pitfallfunctions.cpp [xbox:strings(1)] @ 0x0053A900
-CCu src: pitfallfunctions.cpp [xbox:order(0.73)] @ 0x0053A9C0
-CCu src: pitfallfunctions.cpp [file-fill] @ 0x0053AA00
-CCu src: pitfallfunctions.cpp [file-fill] @ 0x0053AA40
-CCu src: pitfallfunctions.cpp [file-fill] @ 0x0053AA70
-CCu src: pitfallfunctions.cpp [file-fill] @ 0x0053AAD0
-CCu src: pitfallfunctions.cpp [file-fill] @ 0x0053AC50
-CCu src: pitfallfunctions.cpp [file-fill] @ 0x0053AF20
-CCu src: pitfallfunctions.cpp [xbox:order(0.65)] @ 0x0053AF70
-CCu src: pitfallfunctions.cpp [file-fill] @ 0x0053AFC0
-CCu src: pitfallfunctions.cpp [file-fill] @ 0x0053B010
-CCu src: pitfallfunctions.cpp [file-fill] @ 0x0053B050
-CCu src: pitfallfunctions.cpp [xbox:order(0.80)] @ 0x0053B0E0
+af Script_SetCameraToPath_v @ 0x0053A8B0
+afn Script_SetCameraToPath_v @ 0x0053A8B0
+CCu src: pitfallfunctions.cpp [table (script native 6:205 void SetCameraToPath())] @ 0x0053A8B0
+af Script_SetCameraToPath_p @ 0x0053A900
+afn Script_SetCameraToPath_p @ 0x0053A900
+CCu src: pitfallfunctions.cpp [table (script native 6:206 void SetCameraToPath(pointer))] @ 0x0053A900
+af Script_CameraSetModeDuration_f @ 0x0053A9C0
+afn Script_CameraSetModeDuration_f @ 0x0053A9C0
+CCu src: pitfallfunctions.cpp [table (script native 6:201 void CameraSetModeDuration(float))] @ 0x0053A9C0
+af Script_SetFarPlane_f @ 0x0053AA00
+afn Script_SetFarPlane_f @ 0x0053AA00
+CCu src: pitfallfunctions.cpp [table (script native 6:5 void SetFarPlane(float))] @ 0x0053AA00
+af Script_ChangeFOV_f @ 0x0053AA40
+afn Script_ChangeFOV_f @ 0x0053AA40
+CCu src: pitfallfunctions.cpp [table (script native 6:19 void ChangeFOV(float))] @ 0x0053AA40
+af Script_SetCameraPos_v @ 0x0053AA70
+afn Script_SetCameraPos_v @ 0x0053AA70
+CCu src: pitfallfunctions.cpp [table (script native 6:183 void SetCameraPos(vector))] @ 0x0053AA70
+af Script_SetCameraRadius_f @ 0x0053AAD0
+afn Script_SetCameraRadius_f @ 0x0053AAD0
+CCu src: pitfallfunctions.cpp [table (script native 6:184 void SetCameraRadius(float))] @ 0x0053AAD0
+af Script_SetCameraPitch_f @ 0x0053AC50
+afn Script_SetCameraPitch_f @ 0x0053AC50
+CCu src: pitfallfunctions.cpp [table (script native 6:185 void SetCameraPitch(float))] @ 0x0053AC50
+af Script_SetCameraTilt_f @ 0x0053AF20
+afn Script_SetCameraTilt_f @ 0x0053AF20
+CCu src: pitfallfunctions.cpp [table (script native 6:186 void SetCameraTilt(float))] @ 0x0053AF20
+af Script_SetCameraLeftRightLead_f @ 0x0053AF70
+afn Script_SetCameraLeftRightLead_f @ 0x0053AF70
+CCu src: pitfallfunctions.cpp [table (script native 6:187 void SetCameraLeftRightLead(float))] @ 0x0053AF70
+af Script_SetCameraFrontBackLead_f @ 0x0053AFC0
+afn Script_SetCameraFrontBackLead_f @ 0x0053AFC0
+CCu src: pitfallfunctions.cpp [table (script native 6:188 void SetCameraFrontBackLead(float))] @ 0x0053AFC0
+af Script_StartShakingCamera_ff @ 0x0053B010
+afn Script_StartShakingCamera_ff @ 0x0053B010
+CCu src: pitfallfunctions.cpp [table (script native 6:189 void StartShakingCamera(float, float))] @ 0x0053B010
+af Script_CameraTransitionToFollowTargetOnly_vfr @ 0x0053B050
+afn Script_CameraTransitionToFollowTargetOnly_vfr @ 0x0053B050
+CCu src: pitfallfunctions.cpp [table (script native 6:194 void CameraTransitionToFollowTargetOnly(vector, float, ref))] @ 0x0053B050
+af Script_CameraTransitionToFixed_vvfr @ 0x0053B0E0
+afn Script_CameraTransitionToFixed_vvfr @ 0x0053B0E0
+CCu src: pitfallfunctions.cpp [table (script native 6:192 void CameraTransitionToFixed(vector, vector, float, ref))] @ 0x0053B0E0
+af Script_CameraTransitionToFixed_fr @ 0x0053B190
+afn Script_CameraTransitionToFixed_fr @ 0x0053B190
+af Script_CameraTransitionToWatch_vrfr @ 0x0053B200
+afn Script_CameraTransitionToWatch_vrfr @ 0x0053B200
+af Script_CameraTransitionToFollow_fr @ 0x0053B2C0
+afn Script_CameraTransitionToFollow_fr @ 0x0053B2C0
+af Script_CameraTransitionToLookAround_fr @ 0x0053B2D0
+afn Script_CameraTransitionToLookAround_fr @ 0x0053B2D0
+af Script_CameraMoveFollowToCurrent_v @ 0x0053B340
+afn Script_CameraMoveFollowToCurrent_v @ 0x0053B340
+af Script_CameraMoveFollowToPredefined_r @ 0x0053B390
+afn Script_CameraMoveFollowToPredefined_r @ 0x0053B390
+af Script_CameraRecomputeFollowParameters_v @ 0x0053B3D0
+afn Script_CameraRecomputeFollowParameters_v @ 0x0053B3D0
+af Script_CameraRecomputeFollowAzimuth_v @ 0x0053B400
+afn Script_CameraRecomputeFollowAzimuth_v @ 0x0053B400
+af Script_CameraTransitionToLast_fr @ 0x0053B460
+afn Script_CameraTransitionToLast_fr @ 0x0053B460
+af Script_CameraTransitionToTether_rfr @ 0x0053B4D0
+afn Script_CameraTransitionToTether_rfr @ 0x0053B4D0
+af Script_CameraTransitionToPath_rrfr @ 0x0053B570
+afn Script_CameraTransitionToPath_rrfr @ 0x0053B570
+af Script_CameraTransitionToPathFollow_rfr @ 0x0053B650
+afn Script_CameraTransitionToPathFollow_rfr @ 0x0053B650
+af Script_CameraTransitionToFixed_vvfrr @ 0x0053B710
+afn Script_CameraTransitionToFixed_vvfrr @ 0x0053B710
+af Script_CameraTransitionToWatch_vrfrr @ 0x0053B7F0
+afn Script_CameraTransitionToWatch_vrfrr @ 0x0053B7F0
+af Script_CameraTransitionToFollow_frr @ 0x0053B8E0
+afn Script_CameraTransitionToFollow_frr @ 0x0053B8E0
+af Script_CameraTransitionToLast_frr @ 0x0053B980
+afn Script_CameraTransitionToLast_frr @ 0x0053B980
+af Script_CameraTransitionToTether_rfrr @ 0x0053BA20
+afn Script_CameraTransitionToTether_rfrr @ 0x0053BA20
+af Script_CameraTransitionToPath_rrfrr @ 0x0053BAF0
+afn Script_CameraTransitionToPath_rrfrr @ 0x0053BAF0
+af Script_CameraTransitionToFollowTargetOnly_vfrr @ 0x0053BCF0
+afn Script_CameraTransitionToFollowTargetOnly_vfrr @ 0x0053BCF0
+af Script_CameraTransitionToPathFollow_rfrr @ 0x0053BDB0
+afn Script_CameraTransitionToPathFollow_rfrr @ 0x0053BDB0
+af Script_CameraTransitionToPredefined_rfrr @ 0x0053BEA0
+afn Script_CameraTransitionToPredefined_rfrr @ 0x0053BEA0
+af Script_CameraDeactivateOcclusionFade_v @ 0x0053BF60
+afn Script_CameraDeactivateOcclusionFade_v @ 0x0053BF60
+af Script_CameraActivateOcclusionFade_v @ 0x0053BF80
+afn Script_CameraActivateOcclusionFade_v @ 0x0053BF80
+af Script_CameraSetClimbCeiling_f @ 0x0053BFD0
+afn Script_CameraSetClimbCeiling_f @ 0x0053BFD0
+af Script_CameraSetFollowFallFloor_f @ 0x0053C010
+afn Script_CameraSetFollowFallFloor_f @ 0x0053C010
+af Script_CameraClearFollowFallFloor_v @ 0x0053C060
+afn Script_CameraClearFollowFallFloor_v @ 0x0053C060
+af Script_CameraResetDefaultFollowMode_v @ 0x0053C090
+afn Script_CameraResetDefaultFollowMode_v @ 0x0053C090
+af Script_SetDefaultCamera_r @ 0x0053C0A0
+afn Script_SetDefaultCamera_r @ 0x0053C0A0
+af Script_CameraActivatePredefined_r @ 0x0053C0F0
+afn Script_CameraActivatePredefined_r @ 0x0053C0F0
+af Script_CameraMovePredefinedToPredefined_rr @ 0x0053C130
+afn Script_CameraMovePredefinedToPredefined_rr @ 0x0053C130
+af Script_CameraMovePredefinedToFollow_r @ 0x0053C410
+afn Script_CameraMovePredefinedToFollow_r @ 0x0053C410
+af Script_CameraSetUpPredefined_r @ 0x0053C6B0
+afn Script_CameraSetUpPredefined_r @ 0x0053C6B0
+af Script_CameraStartWideScreen_v @ 0x0053C700
+afn Script_CameraStartWideScreen_v @ 0x0053C700
+af Script_CameraStartWideScreen_f @ 0x0053C720
+afn Script_CameraStartWideScreen_f @ 0x0053C720
+af Script_CameraEndWideScreen_v @ 0x0053C760
+afn Script_CameraEndWideScreen_v @ 0x0053C760
+af Script_CameraSetFadeColor_fff @ 0x0053C780
+afn Script_CameraSetFadeColor_fff @ 0x0053C780
+af Script_CameraFixOnInstance_rvff @ 0x0053C8A0
+afn Script_CameraFixOnInstance_rvff @ 0x0053C8A0
+af Script_CameraTransitionToDefault_fr @ 0x0053CE60
+afn Script_CameraTransitionToDefault_fr @ 0x0053CE60
+af Script_CameraGetEyePosition_v @ 0x0053CEC0
+afn Script_CameraGetEyePosition_v @ 0x0053CEC0
+af Script_CameraQueueTransitionToFollowTargetOnly_vfr @ 0x0053CF10
+afn Script_CameraQueueTransitionToFollowTargetOnly_vfr @ 0x0053CF10
+af Script_CameraQueueTransitionToFixed_vvfr @ 0x0053CF20
+afn Script_CameraQueueTransitionToFixed_vvfr @ 0x0053CF20
+af Script_CameraQueueTransitionToWatch_vrfr @ 0x0053CF90
+afn Script_CameraQueueTransitionToWatch_vrfr @ 0x0053CF90
+af Script_CameraQueueTransitionToFollow_fr @ 0x0053D000
+afn Script_CameraQueueTransitionToFollow_fr @ 0x0053D000
+af Script_CameraQueueTransitionToLookAround_fr @ 0x0053D050
+afn Script_CameraQueueTransitionToLookAround_fr @ 0x0053D050
+af Script_CameraQueueTransitionToTether_rfr @ 0x0053D0A0
+afn Script_CameraQueueTransitionToTether_rfr @ 0x0053D0A0
+af Script_CameraQueueTransitionToPath_rrfr @ 0x0053D100
+afn Script_CameraQueueTransitionToPath_rrfr @ 0x0053D100
+af Script_CameraQueueTransitionToPathFollow_rfr @ 0x0053D180
+afn Script_CameraQueueTransitionToPathFollow_rfr @ 0x0053D180
+af Script_CameraQueueTransitionToPredefined_rfr @ 0x0053D1E0
+afn Script_CameraQueueTransitionToPredefined_rfr @ 0x0053D1E0
+af Script_CameraBeginQueuedTransitions_v @ 0x0053D240
+afn Script_CameraBeginQueuedTransitions_v @ 0x0053D240
+af Script_CameraQueueTransitionToDefault_fr @ 0x0053D260
+afn Script_CameraQueueTransitionToDefault_fr @ 0x0053D260
+af Script_CameraSetFollowWatchInstance_r @ 0x0053D350
+afn Script_CameraSetFollowWatchInstance_r @ 0x0053D350
+af Script_CameraSetFollowWatchInstance_p @ 0x0053D3B0
+afn Script_CameraSetFollowWatchInstance_p @ 0x0053D3B0
+af Script_CameraSkipCurrentQueuedTransition_v @ 0x0053D3F0
+afn Script_CameraSkipCurrentQueuedTransition_v @ 0x0053D3F0
+af Script_CameraLockFollowXY_ff @ 0x0053D400
+afn Script_CameraLockFollowXY_ff @ 0x0053D400
+af Script_CameraUnlockFollowXY_v @ 0x0053D470
+afn Script_CameraUnlockFollowXY_v @ 0x0053D470
+af Script_CameraLockFollowTargetXY_ff @ 0x0053D490
+afn Script_CameraLockFollowTargetXY_ff @ 0x0053D490
+af Script_CameraUnlockFollowTargetXY_v @ 0x0053D500
+afn Script_CameraUnlockFollowTargetXY_v @ 0x0053D500
+af Script_CameraGetTarget_r @ 0x0053D520
+afn Script_CameraGetTarget_r @ 0x0053D520
+af Script_CameraSetTarget_rv @ 0x0053D580
+afn Script_CameraSetTarget_rv @ 0x0053D580
+af Script_CameraLockSnapBehindPlayer_i @ 0x0053D5E0
+afn Script_CameraLockSnapBehindPlayer_i @ 0x0053D5E0
+af Script_CameraQueueScript_e @ 0x0053D620
+afn Script_CameraQueueScript_e @ 0x0053D620
+af Script_CameraGetCurrentPosition_v @ 0x0053D660
+afn Script_CameraGetCurrentPosition_v @ 0x0053D660
+af Script_CameraActivateSwimAutoPitch_v @ 0x0053D6B0
+afn Script_CameraActivateSwimAutoPitch_v @ 0x0053D6B0
+af Script_CameraDeactivateSwimAutoPitch_v @ 0x0053D6D0
+afn Script_CameraDeactivateSwimAutoPitch_v @ 0x0053D6D0
+af Script_CameraSetSlopeTiltModifier_f @ 0x0053D6F0
+afn Script_CameraSetSlopeTiltModifier_f @ 0x0053D6F0
+af Script_CameraSetCinematicControlLock_i @ 0x0053D730
+afn Script_CameraSetCinematicControlLock_i @ 0x0053D730
+af Script_CameraSetSpinRate_f @ 0x0053D770
+afn Script_CameraSetSpinRate_f @ 0x0053D770
+af Script_CameraOverrideQueueInterrupt_v @ 0x0053D790
+afn Script_CameraOverrideQueueInterrupt_v @ 0x0053D790
+af Script_CameraRestoreQueueInterrupt_v @ 0x0053D7B0
+afn Script_CameraRestoreQueueInterrupt_v @ 0x0053D7B0
+af Script_CameraForceTunnelMode_i @ 0x0053D7D0
+afn Script_CameraForceTunnelMode_i @ 0x0053D7D0
+af Script_CameraForceTunnelMode_ri @ 0x0053D910
+afn Script_CameraForceTunnelMode_ri @ 0x0053D910
+af Script_CameraSetAllowFollowRotation_i @ 0x0053D960
+afn Script_CameraSetAllowFollowRotation_i @ 0x0053D960
+af Script_CameraSetRaftLandElevation_f @ 0x0053D9A0
+afn Script_CameraSetRaftLandElevation_f @ 0x0053D9A0
+af Script_CameraSetBossZoomOn_i @ 0x0053D9D0
+afn Script_CameraSetBossZoomOn_i @ 0x0053D9D0
+af Script_CameraSetWatchOffset_rv @ 0x0053DA10
+afn Script_CameraSetWatchOffset_rv @ 0x0053DA10
+af Script_ResetCharacterPosition_pv @ 0x0053DAA0
+afn Script_ResetCharacterPosition_pv @ 0x0053DAA0
+af Script_GetSpline_v @ 0x0053DB40
+afn Script_GetSpline_v @ 0x0053DB40
+af Script_ShowBackground_r @ 0x0053DBB0
+afn Script_ShowBackground_r @ 0x0053DBB0
+af Script_HideBackground_r @ 0x0053DBF0
+afn Script_HideBackground_r @ 0x0053DBF0
+af Script_AddBackground_w @ 0x0053DC30
+afn Script_AddBackground_w @ 0x0053DC30
+af Script_GetHarryPointer_v @ 0x0053DC70
+afn Script_GetHarryPointer_v @ 0x0053DC70
+af Script_TurnOnLeaves_v @ 0x0053DCA0
+afn Script_TurnOnLeaves_v @ 0x0053DCA0
+af Script_TurnOffLeaves_v @ 0x0053DCD0
+afn Script_TurnOffLeaves_v @ 0x0053DCD0
+af Script_StartSnow_f @ 0x0053DD00
+afn Script_StartSnow_f @ 0x0053DD00
+af Script_StartSnow_v @ 0x0053DD30
+afn Script_StartSnow_v @ 0x0053DD30
+af Script_StopSnow_v @ 0x0053DD50
+afn Script_StopSnow_v @ 0x0053DD50
+af Script_StartRain_f @ 0x0053DD70
+afn Script_StartRain_f @ 0x0053DD70
+af Script_SetSplashEmitterActive_i @ 0x0053DDA0
+afn Script_SetSplashEmitterActive_i @ 0x0053DDA0
+af Script_StartRain_v @ 0x0053DDD0
+afn Script_StartRain_v @ 0x0053DDD0
+af Script_StopRain_v @ 0x0053DDF0
+afn Script_StopRain_v @ 0x0053DDF0
+af Script_SetSnowIntensity_f @ 0x0053DE10
+afn Script_SetSnowIntensity_f @ 0x0053DE10
+af Script_SetRainIntensity_f @ 0x0053DE40
+afn Script_SetRainIntensity_f @ 0x0053DE40
+af Script_SetSnowFluffiness_f @ 0x0053DE70
+afn Script_SetSnowFluffiness_f @ 0x0053DE70
+af Script_SetWind_fff @ 0x0053DEA0
+afn Script_SetWind_fff @ 0x0053DEA0
+af Script_SetSunWashColor_ffff @ 0x0053DF10
+afn Script_SetSunWashColor_ffff @ 0x0053DF10
+af Script_SetSunPosition_ff @ 0x0053DFB0
+afn Script_SetSunPosition_ff @ 0x0053DFB0
+af Script_ActivateSunWashout_v @ 0x0053E000
+afn Script_ActivateSunWashout_v @ 0x0053E000
+af Script_DeactivateSunWashout_v @ 0x0053E020
+afn Script_DeactivateSunWashout_v @ 0x0053E020
+af Script_ActivateLensFlare_v @ 0x0053E040
+afn Script_ActivateLensFlare_v @ 0x0053E040
+af Script_DeactivateLensFlare_v @ 0x0053E060
+afn Script_DeactivateLensFlare_v @ 0x0053E060
+af Script_StartScriptAnim_r @ 0x0053E080
+afn Script_StartScriptAnim_r @ 0x0053E080
+af Script_LoadLevel_r @ 0x0053E0E0
+afn Script_LoadLevel_r @ 0x0053E0E0
+af Script_PreFetchLevel_r @ 0x0053E120
+afn Script_PreFetchLevel_r @ 0x0053E120
+af Script_StartLevel_r @ 0x0053E150
+afn Script_StartLevel_r @ 0x0053E150
+af Script_HarryVisible_i @ 0x0053E180
+afn Script_HarryVisible_i @ 0x0053E180
+af Script_HarryHeading_f @ 0x0053E1C0
+afn Script_HarryHeading_f @ 0x0053E1C0
+af Script_AmbientLight_v @ 0x0053E210
+afn Script_AmbientLight_v @ 0x0053E210
+af Script_DirectionalLight_vff @ 0x0053E240
+afn Script_DirectionalLight_vff @ 0x0053E240
+af Script_CrocEatingHarry_v @ 0x0053E2C0
+afn Script_CrocEatingHarry_v @ 0x0053E2C0
+af Script_SetTorchGlowRadius_f @ 0x0053E310
+afn Script_SetTorchGlowRadius_f @ 0x0053E310
+af Script_GetMarkerPos_r @ 0x0053E350
+afn Script_GetMarkerPos_r @ 0x0053E350
+af Script_TestMarkerRadius_rv @ 0x0053E410
+afn Script_TestMarkerRadius_rv @ 0x0053E410
+af Script_GetMarkerPos_v @ 0x0053E4D0
+afn Script_GetMarkerPos_v @ 0x0053E4D0
+af Script_TestMarkerRadius_v @ 0x0053E520
+afn Script_TestMarkerRadius_v @ 0x0053E520
+af Script_SetMarkerVis_ri @ 0x0053E590
+afn Script_SetMarkerVis_ri @ 0x0053E590
+af Script_FindInstance_r @ 0x0053E600
+afn Script_FindInstance_r @ 0x0053E600
+af Script_HitHarry_vf @ 0x0053E680
+afn Script_HitHarry_vf @ 0x0053E680
+af Script_GetCurrentTime_v @ 0x0053E780
+afn Script_GetCurrentTime_v @ 0x0053E780
+af Script_SetRainSplashiness_f @ 0x0053E7B0
+afn Script_SetRainSplashiness_f @ 0x0053E7B0
+af Script_ActivatePlayerBreath_v @ 0x0053E7E0
+afn Script_ActivatePlayerBreath_v @ 0x0053E7E0
+af Script_DeactivatePlayerBreath_v @ 0x0053E800
+afn Script_DeactivatePlayerBreath_v @ 0x0053E800
+af Script_SetPlayerRespiratoryRate_f @ 0x0053E820
+afn Script_SetPlayerRespiratoryRate_f @ 0x0053E820
+af Script_SetPlayerInRain_i @ 0x0053E860
+afn Script_SetPlayerInRain_i @ 0x0053E860
+af Script_SetPlayerSplashIntensity_f @ 0x0053E8A0
+afn Script_SetPlayerSplashIntensity_f @ 0x0053E8A0
+af Script_ActivateWaterfallSplash_v @ 0x0053E8E0
+afn Script_ActivateWaterfallSplash_v @ 0x0053E8E0
+af Script_DeactivateWaterfallSplash_v @ 0x0053E900
+afn Script_DeactivateWaterfallSplash_v @ 0x0053E900
+af Script_SetSaveLastPos_i @ 0x0053E920
+afn Script_SetSaveLastPos_i @ 0x0053E920
 CCu src: pitfallfunctions.cpp [xbox:order(0.94)] @ 0x0053E970
-CCu src: pitfallfunctions.cpp [xbox:order(1.00)] @ 0x0053E9C0
+af Script_LockControllers_v @ 0x0053E9C0
+afn Script_LockControllers_v @ 0x0053E9C0
+CCu src: pitfallfunctions.cpp [table (script native 6:143 void LockControllers())] @ 0x0053E9C0
 CCu src: pitfallfunctions.cpp [xbox:fuzzy(0.94)] @ 0x0053E9D0
+af Script_ReleaseControllers_v @ 0x0053EA20
+afn Script_ReleaseControllers_v @ 0x0053EA20
+af Script_SetWaterfallSplashIntensity_f @ 0x0053EA60
+afn Script_SetWaterfallSplashIntensity_f @ 0x0053EA60
+af Script_SetWaterfallSplashParticle_r @ 0x0053EAF0
+afn Script_SetWaterfallSplashParticle_r @ 0x0053EAF0
+af Script_QueueDialog_s @ 0x0053EB30
+afn Script_QueueDialog_s @ 0x0053EB30
+af Script_ActivateEffector_r @ 0x0053EBA0
+afn Script_ActivateEffector_r @ 0x0053EBA0
+af Script_DeactivateEffector_r @ 0x0053EBF0
+afn Script_DeactivateEffector_r @ 0x0053EBF0
+af Script_ActivateEffector_v @ 0x0053EC40
+afn Script_ActivateEffector_v @ 0x0053EC40
+af Script_DeactivateEffector_v @ 0x0053EC80
+afn Script_DeactivateEffector_v @ 0x0053EC80
+af Script_ActivateEffectorFront_r @ 0x0053ECC0
+afn Script_ActivateEffectorFront_r @ 0x0053ECC0
+af Script_DeactivateEffectorFront_r @ 0x0053ED10
+afn Script_DeactivateEffectorFront_r @ 0x0053ED10
+af Script_ActivateEffectorFront_v @ 0x0053ED60
+afn Script_ActivateEffectorFront_v @ 0x0053ED60
+af Script_DeactivateEffectorFront_v @ 0x0053EDA0
+afn Script_DeactivateEffectorFront_v @ 0x0053EDA0
+af Script_ActivateEffectorBack_r @ 0x0053EDE0
+afn Script_ActivateEffectorBack_r @ 0x0053EDE0
+af Script_DeactivateEffectorBack_r @ 0x0053EE30
+afn Script_DeactivateEffectorBack_r @ 0x0053EE30
+af Script_ActivateEffectorBack_v @ 0x0053EE80
+afn Script_ActivateEffectorBack_v @ 0x0053EE80
+af Script_DeactivateEffectorBack_v @ 0x0053EEC0
+afn Script_DeactivateEffectorBack_v @ 0x0053EEC0
+af Script_DrawDebugSphere_v @ 0x0053EF00
+afn Script_DrawDebugSphere_v @ 0x0053EF00
+af Script_CameraSetFade_f @ 0x0053EF20
+afn Script_CameraSetFade_f @ 0x0053EF20
+af Script_StartCinematic_r @ 0x0053EFA0
+afn Script_StartCinematic_r @ 0x0053EFA0
+af Script_StartCinematic_v @ 0x0053EFE0
+afn Script_StartCinematic_v @ 0x0053EFE0
+af Script_IsCinematicPlaying_r @ 0x0053F010
+afn Script_IsCinematicPlaying_r @ 0x0053F010
+af Script_IsCinematicPlaying_v @ 0x0053F080
+afn Script_IsCinematicPlaying_v @ 0x0053F080
+af Script_IsCinematicActivated_r @ 0x0053F0E0
+afn Script_IsCinematicActivated_r @ 0x0053F0E0
+af Script_IsCinematicActivated_v @ 0x0053F150
+afn Script_IsCinematicActivated_v @ 0x0053F150
+af Script_SetCinematicActive_ri @ 0x0053F1B0
+afn Script_SetCinematicActive_ri @ 0x0053F1B0
+af Script_SetCinematicActive_i @ 0x0053F220
+afn Script_SetCinematicActive_i @ 0x0053F220
+af Script_HasCinematicPlayed_r @ 0x0053F270
+afn Script_HasCinematicPlayed_r @ 0x0053F270
+af Script_HasCinematicPlayed_v @ 0x0053F2E0
+afn Script_HasCinematicPlayed_v @ 0x0053F2E0
+af Script_AreAnyCinematicsPlaying_v @ 0x0053F340
+afn Script_AreAnyCinematicsPlaying_v @ 0x0053F340
+af Script_SetDangerZoneActive_ri @ 0x0053F380
+afn Script_SetDangerZoneActive_ri @ 0x0053F380
+af Script_CinematicSetLightScalar_rf @ 0x0053F3F0
+afn Script_CinematicSetLightScalar_rf @ 0x0053F3F0
+af Script_SetDangerZoneActive_i @ 0x0053F440
+afn Script_SetDangerZoneActive_i @ 0x0053F440
+af Script_LockCamera_v @ 0x0053F4A0
+afn Script_LockCamera_v @ 0x0053F4A0
+af Script_LockNamedCamera_r @ 0x0053F4E0
+afn Script_LockNamedCamera_r @ 0x0053F4E0
+af Script_UnlockCamera_v @ 0x0053F520
+afn Script_UnlockCamera_v @ 0x0053F520
+af Script_UnlockNamedCamera_r @ 0x0053F560
+afn Script_UnlockNamedCamera_r @ 0x0053F560
+af Script_MoveHarryToStartInstance_r @ 0x0053F5A0
+afn Script_MoveHarryToStartInstance_r @ 0x0053F5A0
+af Script_MoveHarryToLastStartInstance_v @ 0x0053F5F0
+afn Script_MoveHarryToLastStartInstance_v @ 0x0053F5F0
+af Script_CameraTransitionToPredefined_rfr @ 0x0053F620
+afn Script_CameraTransitionToPredefined_rfr @ 0x0053F620
+af Script_InitSwimEffects_v @ 0x0053F6B0
+afn Script_InitSwimEffects_v @ 0x0053F6B0
+af Script_InitSwimEffects_ffffffff @ 0x0053F6F0
+afn Script_InitSwimEffects_ffffffff @ 0x0053F6F0
+af Script_ActivateSwimEffects_v @ 0x0053F7C0
+afn Script_ActivateSwimEffects_v @ 0x0053F7C0
+af Script_DeactivateSwimEffects_v @ 0x0053F7F0
+afn Script_DeactivateSwimEffects_v @ 0x0053F7F0
+af Script_ActivateFog_v @ 0x0053F820
+afn Script_ActivateFog_v @ 0x0053F820
+af Script_DeactivateFog_v @ 0x0053F890
+afn Script_DeactivateFog_v @ 0x0053F890
+af Script_AnimPlatformBoundBoxDraw_i @ 0x0053F8B0
+afn Script_AnimPlatformBoundBoxDraw_i @ 0x0053F8B0
+af Script_AnimPlatDrawCollision_v @ 0x0053F8D0
+afn Script_AnimPlatDrawCollision_v @ 0x0053F8D0
+af Script_GetGasRegionActive_r @ 0x0053F8E0
+afn Script_GetGasRegionActive_r @ 0x0053F8E0
+af Script_SetGasRegionActive_ri @ 0x0053F960
+afn Script_SetGasRegionActive_ri @ 0x0053F960
+af Script_GetLookAtPointActive_r @ 0x0053F9E0
+afn Script_GetLookAtPointActive_r @ 0x0053F9E0
+af Script_SetLookAtPointActive_ri @ 0x0053FA40
+afn Script_SetLookAtPointActive_ri @ 0x0053FA40
+af Script_PlayMusic_r @ 0x0053FAA0
+afn Script_PlayMusic_r @ 0x0053FAA0
+af Script_StopMusic_v @ 0x0053FAD0
+afn Script_StopMusic_v @ 0x0053FAD0
+af Script_SetMusicVolumeScale_f @ 0x0053FAE0
+afn Script_SetMusicVolumeScale_f @ 0x0053FAE0
+af Script_MusicTransition_rf @ 0x0053FB10
+afn Script_MusicTransition_rf @ 0x0053FB10
+af Script_MusicTransition_rfo @ 0x0053FB50
+afn Script_MusicTransition_rfo @ 0x0053FB50
+af Script_StopMusic_f @ 0x0053FBB0
+afn Script_StopMusic_f @ 0x0053FBB0
+af Script_StopMusic_fo @ 0x0053FBE0
+afn Script_StopMusic_fo @ 0x0053FBE0
+af Script_DamageInstance_rrf @ 0x0053FC20
+afn Script_DamageInstance_rrf @ 0x0053FC20
+af Script_DamageInstance_rrvff @ 0x0053FCB0
+afn Script_DamageInstance_rrvff @ 0x0053FCB0
+af Script_DamageInstance_rf @ 0x0053FDB0
+afn Script_DamageInstance_rf @ 0x0053FDB0
+af Script_DamageInstance_rvff @ 0x0053FE30
+afn Script_DamageInstance_rvff @ 0x0053FE30
+af Script_BreakableSetState_ri @ 0x0053FF20
+afn Script_BreakableSetState_ri @ 0x0053FF20
+af Script_BreakableSetState_i @ 0x0053FFD0
+afn Script_BreakableSetState_i @ 0x0053FFD0
+af Script_BreakableGetState_r @ 0x00540060
+afn Script_BreakableGetState_r @ 0x00540060
+af Script_BreakableGetState_v @ 0x005400C0
+afn Script_BreakableGetState_v @ 0x005400C0
+af Script_SetLevelUpdateRegion_f @ 0x00540100
+afn Script_SetLevelUpdateRegion_f @ 0x00540100
+af Script_ActivateAreaBox_r @ 0x00540140
+afn Script_ActivateAreaBox_r @ 0x00540140
+af Script_DeactivateAreaBox_r @ 0x00540180
+afn Script_DeactivateAreaBox_r @ 0x00540180
+af Script_ActivateAreaBox_v @ 0x005401C0
+afn Script_ActivateAreaBox_v @ 0x005401C0
+af Script_DeactivateAreaBox_v @ 0x005401F0
+afn Script_DeactivateAreaBox_v @ 0x005401F0
+af Script_SetMotionBlur_f @ 0x00540220
+afn Script_SetMotionBlur_f @ 0x00540220
+af Script_QueueDialogOnce_s @ 0x00540250
+afn Script_QueueDialogOnce_s @ 0x00540250
+af Script_SetMapIconState_si @ 0x00540360
+afn Script_SetMapIconState_si @ 0x00540360
+af Script_OPMDemoGotAllTreasures_v @ 0x00540550
+afn Script_OPMDemoGotAllTreasures_v @ 0x00540550
+af Script_OPMDemoQuit_v @ 0x00540560
+afn Script_OPMDemoQuit_v @ 0x00540560
+af Script_SetBestiaryState_si @ 0x00540570
+afn Script_SetBestiaryState_si @ 0x00540570
+af Script_SetJournalState_si @ 0x005406F0
+afn Script_SetJournalState_si @ 0x005406F0
+af Script_PlayRumble_r @ 0x00540870
+afn Script_PlayRumble_r @ 0x00540870
+af Script_GetRumbleFloat_v @ 0x005408A0
+afn Script_GetRumbleFloat_v @ 0x005408A0
+af Script_GetRumbleInt_v @ 0x005408D0
+afn Script_GetRumbleInt_v @ 0x005408D0
+af Script_GetRumbleClass_v @ 0x00540900
+afn Script_GetRumbleClass_v @ 0x00540900
+af Script_CrowdRaiseTimed_f @ 0x00540930
+afn Script_CrowdRaiseTimed_f @ 0x00540930
+af Script_CrowdRaise_v @ 0x00540970
+afn Script_CrowdRaise_v @ 0x00540970
+af Script_CrowdLower_v @ 0x00540990
+afn Script_CrowdLower_v @ 0x00540990
+af Script_CrowdSectionRaiseTimed_fr @ 0x005409B0
+afn Script_CrowdSectionRaiseTimed_fr @ 0x005409B0
+af Script_CrowdSectionRaise_r @ 0x00540A10
+afn Script_CrowdSectionRaise_r @ 0x00540A10
+af Script_CrowdSectionLower_r @ 0x00540A60
+afn Script_CrowdSectionLower_r @ 0x00540A60
+af Script_IsOPMBuild_v @ 0x00540AB0
+afn Script_IsOPMBuild_v @ 0x00540AB0
+af Script_TriggerOlympicsMenu_v @ 0x00540AD0
+afn Script_TriggerOlympicsMenu_v @ 0x00540AD0
+af Script_SetBossMeterInstance_s @ 0x00540B10
+afn Script_SetBossMeterInstance_s @ 0x00540B10
+af Script_SetBossMeterVisibility_i @ 0x00540BA0
+afn Script_SetBossMeterVisibility_i @ 0x00540BA0
+af Script_StartSaveUi_v @ 0x00540BE0
+afn Script_StartSaveUi_v @ 0x00540BE0
+af Script_QueueDialogAlways_s @ 0x00540C00
+afn Script_QueueDialogAlways_s @ 0x00540C00
+af Script_UseBubbleLifeMeterShader_v @ 0x00540D00
+afn Script_UseBubbleLifeMeterShader_v @ 0x00540D00
+af Script_SetDisallowInvRemapping_i @ 0x00540D30
+afn Script_SetDisallowInvRemapping_i @ 0x00540D30
+af Script_RunEmulator_i @ 0x00540DB0
+afn Script_RunEmulator_i @ 0x00540DB0
+af Script_TriggerCredits_v @ 0x00540E30
+afn Script_TriggerCredits_v @ 0x00540E30
+af Script_QueueEmulatorDialog_v @ 0x00540E70
+afn Script_QueueEmulatorDialog_v @ 0x00540E70
+af Script_GetCanPlayEmulator_v @ 0x00540EA0
+afn Script_GetCanPlayEmulator_v @ 0x00540EA0
+af Script_GetNativeGameDifficulty_v @ 0x00540F40
+afn Script_GetNativeGameDifficulty_v @ 0x00540F40
+af Script_ObjectSetNoFade_r @ 0x00540FA0
+afn Script_ObjectSetNoFade_r @ 0x00540FA0
+af Script_SetHarryIdolCount_i @ 0x00541010
+afn Script_SetHarryIdolCount_i @ 0x00541010
+af Script_IncHarryIdolCount_v @ 0x00541090
+afn Script_IncHarryIdolCount_v @ 0x00541090
+af Script_CharacterPrintNodes_r @ 0x00541100
+afn Script_CharacterPrintNodes_r @ 0x00541100
+af Script_SetGameSpeed_f @ 0x00541120
+afn Script_SetGameSpeed_f @ 0x00541120
+af Script_SetHarrySafePosition_v @ 0x00541190
+afn Script_SetHarrySafePosition_v @ 0x00541190
+af Script_QueueDialogHint_s @ 0x005411D0
+afn Script_QueueDialogHint_s @ 0x005411D0
+af Script_QueueDialogHint_sf @ 0x005412D0
+afn Script_QueueDialogHint_sf @ 0x005412D0
+af Script_DismissDialogHint_s @ 0x00541400
+afn Script_DismissDialogHint_s @ 0x00541400
+af Script_DismissDialogHint_sf @ 0x005414A0
+afn Script_DismissDialogHint_sf @ 0x005414A0
+af Script_EnablePrefetchMeter_i @ 0x00541550
+afn Script_EnablePrefetchMeter_i @ 0x00541550
+af Script_GetDialogHintVisible_s @ 0x00541570
+afn Script_GetDialogHintVisible_s @ 0x00541570
+af Script_SetMiniBossCheckpoint_r @ 0x00541640
+afn Script_SetMiniBossCheckpoint_r @ 0x00541640
+af Script_GetMiniBossCheckpoint_v @ 0x00541670
+afn Script_GetMiniBossCheckpoint_v @ 0x00541670
+af Script_SetMapConnectionState_si @ 0x005416A0
+afn Script_SetMapConnectionState_si @ 0x005416A0
+af Script_TriggerMapEvent_s @ 0x00541820
+afn Script_TriggerMapEvent_s @ 0x00541820
+af Script_HarryTogglePowerGloves_i @ 0x00541880
+afn Script_HarryTogglePowerGloves_i @ 0x00541880
+af Script_ClearLevelVisited_s @ 0x005418D0
+afn Script_ClearLevelVisited_s @ 0x005418D0
+af Script_SetBackgroundFillColor_v @ 0x00541910
+afn Script_SetBackgroundFillColor_v @ 0x00541910
+af Script_RestoreBackgroundFillColor_v @ 0x00541990
+afn Script_RestoreBackgroundFillColor_v @ 0x00541990
+af Script_ActivateDoorTimer_i @ 0x005419B0
+afn Script_ActivateDoorTimer_i @ 0x005419B0
+af Script_SetDoorTimer_i @ 0x00541A20
+afn Script_SetDoorTimer_i @ 0x00541A20
+af Script_PauseDoorTimer_f @ 0x00541A90
+afn Script_PauseDoorTimer_f @ 0x00541A90
+af Script_ShowDoorTimer_i @ 0x00541B00
+afn Script_ShowDoorTimer_i @ 0x00541B00
+af Script_GetDoorTimer_v @ 0x00541B70
+afn Script_GetDoorTimer_v @ 0x00541B70
+af Script_ModifyMikayScore_i @ 0x00541BE0
+afn Script_ModifyMikayScore_i @ 0x00541BE0
+af Script_ModifyButtScore_i @ 0x00541C50
+afn Script_ModifyButtScore_i @ 0x00541C50
+af Script_SetMikayScore_i @ 0x00541CC0
+afn Script_SetMikayScore_i @ 0x00541CC0
+af Script_ShowButtScores_i @ 0x00541D30
+afn Script_ShowButtScores_i @ 0x00541D30
+af Script_WebSensorGetState_r @ 0x00541DA0
+afn Script_WebSensorGetState_r @ 0x00541DA0
+af Script_SetInstanceSparkLevel_ri @ 0x00541E20
+afn Script_SetInstanceSparkLevel_ri @ 0x00541E20
+af Script_WhatEmulatorJustPlayed_v @ 0x00541EC0
+afn Script_WhatEmulatorJustPlayed_v @ 0x00541EC0
+af Script_EnablePlantLodAlpha_i @ 0x00541EF0
+afn Script_EnablePlantLodAlpha_i @ 0x00541EF0
 af EIPitMonster__EIPitMonster @ 0x00541FF0
 afn EIPitMonster__EIPitMonster @ 0x00541FF0
 af EIPitMonster__dtor_EIPitMonster @ 0x005420F0
@@ -4039,6 +5949,10 @@ af ESaveUi__MSG_TRIGGERED @ 0x0056FA80
 afn ESaveUi__MSG_TRIGGERED @ 0x0056FA80
 af ESaveuiState__Init @ 0x0056FBD0
 afn ESaveuiState__Init @ 0x0056FBD0
+af ELoadUi_LoadSuccessful_Enter @ 0x00572920
+afn ELoadUi_LoadSuccessful_Enter @ 0x00572920
+af ELoadUi_LoadSuccessful_Update @ 0x00572A50
+afn ELoadUi_LoadSuccessful_Update @ 0x00572A50
 af ESaveUi__Create @ 0x00572FC0
 afn ESaveUi__Create @ 0x00572FC0
 af ESaveUi__ConstructInPlace @ 0x00573030
@@ -6327,6 +8241,8 @@ CCu src: e_3dwindow.cpp [xbox:callgraph~] @ 0x0064A890
 CCu src: e_3dwindow.cpp [xbox:fuzzy(0.86)] @ 0x0064A980
 CCu src: e_3dwindow.cpp [xbox:fuzzy(0.86)] @ 0x0064A9A0
 CCu src: e_collision.cpp [xbox:consts] @ 0x0064F2C0
+af Ease @ 0x00650240
+afn Ease @ 0x00650240
 CCu src: e_misc.cpp [xbox:callgraph~] @ 0x006503C0
 CCu src: e_misc.cpp [xbox:callgraph~] @ 0x00650480
 af EIBezierSpline__dtor_EIBezierSpline @ 0x00656A40
@@ -6434,6 +8350,88 @@ af ESDString__Destroy @ 0x0065CD60
 afn ESDString__Destroy @ 0x0065CD60
 af ESDString__Destroy @ 0x0065CD90
 afn ESDString__Destroy @ 0x0065CD90
+af Script_SpawnParticle_t @ 0x0065D9D0
+afn Script_SpawnParticle_t @ 0x0065D9D0
+af Script_KillParticle_v @ 0x0065DA30
+afn Script_KillParticle_v @ 0x0065DA30
+af Script_SpawnEmitter_tf @ 0x0065DA70
+afn Script_SpawnEmitter_tf @ 0x0065DA70
+af Script_SpawnEmitter_tvf @ 0x0065DAD0
+afn Script_SpawnEmitter_tvf @ 0x0065DAD0
+af Script_SpawnEmitter_tvvf @ 0x0065DB40
+afn Script_SpawnEmitter_tvvf @ 0x0065DB40
+af Script_SpawnEmitterFromInstance_tfr @ 0x0065DBC0
+afn Script_SpawnEmitterFromInstance_tfr @ 0x0065DBC0
+af Script_SpawnEmitterFromInstance_tfri @ 0x0065DC60
+afn Script_SpawnEmitterFromInstance_tfri @ 0x0065DC60
+af Script_SpawnEmitterFromEvent_tfi @ 0x0065DD10
+afn Script_SpawnEmitterFromEvent_tfi @ 0x0065DD10
+af Script_SpawnEmitterFromEvent_tfii @ 0x0065DE00
+afn Script_SpawnEmitterFromEvent_tfii @ 0x0065DE00
+af Script_SpawnLimpetEmitter_stfrrii @ 0x0065DF10
+afn Script_SpawnLimpetEmitter_stfrrii @ 0x0065DF10
+af Script_SpawnLimpetEmitter_stfrii @ 0x0065E070
+afn Script_SpawnLimpetEmitter_stfrii @ 0x0065E070
+af Script_SpawnLimpetEmitterAnim_stfrriiiv @ 0x0065E1A0
+afn Script_SpawnLimpetEmitterAnim_stfrriiiv @ 0x0065E1A0
+af Script_SpawnLimpetEmitterAnim_stfriiiv @ 0x0065E310
+afn Script_SpawnLimpetEmitterAnim_stfriiiv @ 0x0065E310
+af Script_SpawnLimpetEmitterAnim_stfrriiivv @ 0x0065E450
+afn Script_SpawnLimpetEmitterAnim_stfrriiivv @ 0x0065E450
+af Script_SpawnLimpetEmitterAnim_stfriiivv @ 0x0065E5C0
+afn Script_SpawnLimpetEmitterAnim_stfriiivv @ 0x0065E5C0
+af Script_KillLimpetEmitter_sr @ 0x0065E700
+afn Script_KillLimpetEmitter_sr @ 0x0065E700
+af Script_ActivateEmitter_r @ 0x0065E8E0
+afn Script_ActivateEmitter_r @ 0x0065E8E0
+af Script_IsEmitterActive_r @ 0x0065E9A0
+afn Script_IsEmitterActive_r @ 0x0065E9A0
+af Script_DeactivateEmitter_r @ 0x0065EA30
+afn Script_DeactivateEmitter_r @ 0x0065EA30
+af Script_ActivateEmitter_s @ 0x0065EAA0
+afn Script_ActivateEmitter_s @ 0x0065EAA0
+af Script_DeactivateEmitter_s @ 0x0065EB30
+afn Script_DeactivateEmitter_s @ 0x0065EB30
+af Script_ActivateLimpetEmitter_sr @ 0x0065EBB0
+afn Script_ActivateLimpetEmitter_sr @ 0x0065EBB0
+af Script_DeactivateLimpetEmitter_sr @ 0x0065ED20
+afn Script_DeactivateLimpetEmitter_sr @ 0x0065ED20
+af Script_ActivateEmitter_v @ 0x0065EE60
+afn Script_ActivateEmitter_v @ 0x0065EE60
+af Script_DeactivateEmitter_v @ 0x0065EEB0
+afn Script_DeactivateEmitter_v @ 0x0065EEB0
+af Script_EmitSetSpline_rrffi @ 0x0065EEF0
+afn Script_EmitSetSpline_rrffi @ 0x0065EEF0
+af Script_EmitSetSpline_rr @ 0x0065F050
+afn Script_EmitSetSpline_rr @ 0x0065F050
+af Script_EmitSetSplineSpeed_rf @ 0x0065F120
+afn Script_EmitSetSplineSpeed_rf @ 0x0065F120
+af Script_EmitSetSplineBlend_rf @ 0x0065F1B0
+afn Script_EmitSetSplineBlend_rf @ 0x0065F1B0
+af Script_EmitSetSplineDir_ri @ 0x0065F250
+afn Script_EmitSetSplineDir_ri @ 0x0065F250
+af Script_EmitSetSplineLoop_r @ 0x0065F2E0
+afn Script_EmitSetSplineLoop_r @ 0x0065F2E0
+af Script_EmitSetSplineNormal_r @ 0x0065F350
+afn Script_EmitSetSplineNormal_r @ 0x0065F350
+af Script_EmitSetSplineMode_rr @ 0x0065F3C0
+afn Script_EmitSetSplineMode_rr @ 0x0065F3C0
+af Script_EmitSetSplineTeleport_r @ 0x0065F450
+afn Script_EmitSetSplineTeleport_r @ 0x0065F450
+af Script_EmitGetSplineDir_r @ 0x0065F4C0
+afn Script_EmitGetSplineDir_r @ 0x0065F4C0
+af Script_EmitGetSplineSpeed_r @ 0x0065F560
+afn Script_EmitGetSplineSpeed_r @ 0x0065F560
+af Script_EmitGetSplineBlend_r @ 0x0065F5F0
+afn Script_EmitGetSplineBlend_r @ 0x0065F5F0
+af Script_EmitGetSplineTime_r @ 0x0065F6D0
+afn Script_EmitGetSplineTime_r @ 0x0065F6D0
+af Script_IsEmitSplineEnd_r @ 0x0065F760
+afn Script_IsEmitSplineEnd_r @ 0x0065F760
+af Script_IsEmitSplineEndTravel_r @ 0x0065F800
+afn Script_IsEmitSplineEndTravel_r @ 0x0065F800
+af Script_PauseEmitters_i @ 0x0065F8A0
+afn Script_PauseEmitters_i @ 0x0065F8A0
 CCu src: e_savegameman.cpp [xbox:fuzzy(0.93)] @ 0x0065FA80
 CCu src: e_savegameman.cpp [file-fill] @ 0x0065FAC0
 CCu src: e_savegameman.cpp [file-fill] @ 0x0065FAE0
@@ -7216,6 +9214,8 @@ CCu src: xbox\e_xboxrenderer.cpp [file-fill] @ 0x0069CEA0
 CCu src: xbox\e_xboxrenderer.cpp [file-fill] @ 0x0069CF40
 CCu src: xbox\e_xboxrenderer.cpp [file-fill] @ 0x0069D110
 CCu src: xbox\e_xboxrenderer.cpp [xbox:strings(2)] @ 0x0069DAB0
+af RenderCmd_DrawMeshStrip @ 0x0069FB40
+afn RenderCmd_DrawMeshStrip @ 0x0069FB40
 CCu src: e_shader.cpp [xbox:callgraph~] @ 0x006A7030
 CCu src: e_shader.cpp [file-fill] @ 0x006A70C0
 CCu src: e_shader.cpp [file-fill] @ 0x006A71AF
@@ -7374,21 +9374,243 @@ af ERAnim__Destroy @ 0x006BADE0
 afn ERAnim__Destroy @ 0x006BADE0
 af ERAnim__Destroy @ 0x006BAE40
 afn ERAnim__Destroy @ 0x006BAE40
-CCu src: e_sfxfunctions.cpp [xbox:fuzzy(0.92)] @ 0x006BB470
-CCu src: e_sfxfunctions.cpp [xbox:fuzzy(0.92)] @ 0x006BB4D0
-CCu src: e_sfxfunctions.cpp [file-fill] @ 0x006BB500
-CCu src: e_sfxfunctions.cpp [xbox:strings(1)] @ 0x006BB510
-CCu src: e_scriptlevelfuns.cpp [xbox:strings(1)] @ 0x006BB7E0
-CCu src: e_scriptlevelfuns.cpp [xbox:strings(1)] @ 0x006BB850
-CCu src: e_scriptlevelfuns.cpp [file-fill] @ 0x006BB8C0
-CCu src: e_scriptlevelfuns.cpp [file-fill] @ 0x006BB900
-CCu src: e_scriptlevelfuns.cpp [file-fill] @ 0x006BB950
-CCu src: e_scriptlevelfuns.cpp [file-fill] @ 0x006BB9C0
-CCu src: e_scriptlevelfuns.cpp [file-fill] @ 0x006BBA30
-CCu src: e_scriptlevelfuns.cpp [file-fill] @ 0x006BBAB0
-CCu src: e_scriptlevelfuns.cpp [xbox:strings(1)] @ 0x006BBBB0
-CCu src: e_scriptlevelfuns.cpp [xbox:strings(1)] @ 0x006BBC70
-CCu src: e_scriptlevelfuns.cpp [xbox:strings(1)] @ 0x006BBD10
+af Script_PlaySfx_o @ 0x006BAE50
+afn Script_PlaySfx_o @ 0x006BAE50
+af Script_PlaySfx_ov @ 0x006BAE90
+afn Script_PlaySfx_ov @ 0x006BAE90
+af Script_PlaySfx_ovf @ 0x006BAEF0
+afn Script_PlaySfx_ovf @ 0x006BAEF0
+af Script_PlaySfx_or @ 0x006BAF60
+afn Script_PlaySfx_or @ 0x006BAF60
+af Script_PlaySfx_orf @ 0x006BB010
+afn Script_PlaySfx_orf @ 0x006BB010
+af Script_PlaySfx_orff @ 0x006BB0D0
+afn Script_PlaySfx_orff @ 0x006BB0D0
+af Script_PlaySfx_ovff @ 0x006BB230
+afn Script_PlaySfx_ovff @ 0x006BB230
+af Script_PlaySfxWithRef_o @ 0x006BB340
+afn Script_PlaySfxWithRef_o @ 0x006BB340
+af Script_PlaySfxWithRef_of @ 0x006BB3D0
+afn Script_PlaySfxWithRef_of @ 0x006BB3D0
+af Script_IsSfxPlaying_r @ 0x006BB470
+afn Script_IsSfxPlaying_r @ 0x006BB470
+CCu src: e_sfxfunctions.cpp [table (script native 5:7 int IsSfxPlaying(ref))] @ 0x006BB470
+af Script_StopSfx_r @ 0x006BB4D0
+afn Script_StopSfx_r @ 0x006BB4D0
+CCu src: e_sfxfunctions.cpp [table (script native 5:8 void StopSfx(ref))] @ 0x006BB4D0
+af Script_StopAllSfx_v @ 0x006BB500
+afn Script_StopAllSfx_v @ 0x006BB500
+CCu src: e_sfxfunctions.cpp [table (script native 5:10 void StopAllSfx())] @ 0x006BB500
+af Script_StopSfxOnInstance_r @ 0x006BB510
+afn Script_StopSfxOnInstance_r @ 0x006BB510
+CCu src: e_sfxfunctions.cpp [table (script native 5:11 void StopSfxOnInstance(ref))] @ 0x006BB510
+af Script_PlaySfxFromEventPos_o @ 0x006BB590
+afn Script_PlaySfxFromEventPos_o @ 0x006BB590
+af Script_PrintAudioState_v @ 0x006BB5F0
+afn Script_PrintAudioState_v @ 0x006BB5F0
+af Script_Show_v @ 0x006BB620
+afn Script_Show_v @ 0x006BB620
+af Script_Hide_v @ 0x006BB670
+afn Script_Hide_v @ 0x006BB670
+af Script_Show_p @ 0x006BB6C0
+afn Script_Show_p @ 0x006BB6C0
+af Script_Hide_p @ 0x006BB710
+afn Script_Hide_p @ 0x006BB710
+af Script_ShowSelf_v @ 0x006BB760
+afn Script_ShowSelf_v @ 0x006BB760
+af Script_HideSelf_v @ 0x006BB7A0
+afn Script_HideSelf_v @ 0x006BB7A0
+af Script_IsVisible_v @ 0x006BB7E0
+afn Script_IsVisible_v @ 0x006BB7E0
+CCu src: e_scriptlevelfuns.cpp [table (script native 2:6 int IsVisible())] @ 0x006BB7E0
+af Script_IsVisible_p @ 0x006BB850
+afn Script_IsVisible_p @ 0x006BB850
+CCu src: e_scriptlevelfuns.cpp [table (script native 2:7 int IsVisible(pointer))] @ 0x006BB850
+af Script_EffectorGetNormal_v @ 0x006BB8C0
+afn Script_EffectorGetNormal_v @ 0x006BB8C0
+CCu src: e_scriptlevelfuns.cpp [table (script native 2:8 vector EffectorGetNormal())] @ 0x006BB8C0
+af Script_EffectorGetTriggeringInstance_v @ 0x006BB900
+afn Script_EffectorGetTriggeringInstance_v @ 0x006BB900
+CCu src: e_scriptlevelfuns.cpp [table (script native 2:9 ref EffectorGetTriggeringInstance())] @ 0x006BB900
+af Script_SetWavePatchActive_ri @ 0x006BB950
+afn Script_SetWavePatchActive_ri @ 0x006BB950
+CCu src: e_scriptlevelfuns.cpp [table (script native 2:10 void SetWavePatchActive(ref, int))] @ 0x006BB950
+af Script_SetWavePatchPos_rv @ 0x006BB9C0
+afn Script_SetWavePatchPos_rv @ 0x006BB9C0
+CCu src: e_scriptlevelfuns.cpp [table (script native 2:11 void SetWavePatchPos(ref, vector))] @ 0x006BB9C0
+af Script_ChangeWavePatchElevation_rff @ 0x006BBA30
+afn Script_ChangeWavePatchElevation_rff @ 0x006BBA30
+CCu src: e_scriptlevelfuns.cpp [table (script native 2:13 void ChangeWavePatchElevation(ref, float, float))] @ 0x006BBA30
+af Script_ChangeWavePatchElevationRelative_rffff @ 0x006BBAB0
+afn Script_ChangeWavePatchElevationRelative_rffff @ 0x006BBAB0
+CCu src: e_scriptlevelfuns.cpp [table (script native 2:12 void ChangeWavePatchElevationRelative(ref, float, float, float, float))] @ 0x006BBAB0
+af Script_SetInstanceVisible_ri @ 0x006BBBB0
+afn Script_SetInstanceVisible_ri @ 0x006BBBB0
+CCu src: e_scriptlevelfuns.cpp [table (script native 2:18 void SetInstanceVisible(ref, int))] @ 0x006BBBB0
+af Script_SetInstanceVisible_i @ 0x006BBC70
+afn Script_SetInstanceVisible_i @ 0x006BBC70
+CCu src: e_scriptlevelfuns.cpp [table (script native 2:19 void SetInstanceVisible(int))] @ 0x006BBC70
+af Script_SetInstanceCollidable_ri @ 0x006BBD10
+afn Script_SetInstanceCollidable_ri @ 0x006BBD10
+CCu src: e_scriptlevelfuns.cpp [table (script native 2:20 void SetInstanceCollidable(ref, int))] @ 0x006BBD10
+af Script_SetInstanceCollidable_i @ 0x006BBDD0
+afn Script_SetInstanceCollidable_i @ 0x006BBDD0
+af Script_SetInstanceUpdate_ri @ 0x006BBE70
+afn Script_SetInstanceUpdate_ri @ 0x006BBE70
+af Script_SetInstanceUpdate_i @ 0x006BBF30
+afn Script_SetInstanceUpdate_i @ 0x006BBF30
+af Script_SetInstanceFlags_riii @ 0x006BBFD0
+afn Script_SetInstanceFlags_riii @ 0x006BBFD0
+af Script_SetInstanceFlags_iii @ 0x006BC090
+afn Script_SetInstanceFlags_iii @ 0x006BC090
+af Script_SetCameraCollisionFlags_rii @ 0x006BC130
+afn Script_SetCameraCollisionFlags_rii @ 0x006BC130
+af Script_SetCameraCollisionFlags_ii @ 0x006BC1E0
+afn Script_SetCameraCollisionFlags_ii @ 0x006BC1E0
+af Script_BlendInstanceAlpha_rff @ 0x006BC260
+afn Script_BlendInstanceAlpha_rff @ 0x006BC260
+af Script_SetInstanceAlpha_rf @ 0x006BC2E0
+afn Script_SetInstanceAlpha_rf @ 0x006BC2E0
+af Script_SetInstanceAlpha_f @ 0x006BC3A0
+afn Script_SetInstanceAlpha_f @ 0x006BC3A0
+af Script_GetInstanceAlpha_r @ 0x006BC440
+afn Script_GetInstanceAlpha_r @ 0x006BC440
+af Script_GetInstanceAlpha_v @ 0x006BC4A0
+afn Script_GetInstanceAlpha_v @ 0x006BC4A0
+af Script_GetWavePatchHeight_r @ 0x006BC4E0
+afn Script_GetWavePatchHeight_r @ 0x006BC4E0
+af Script_SetInstanceWaterPatch_rr @ 0x006BC570
+afn Script_SetInstanceWaterPatch_rr @ 0x006BC570
+af Script_GetInstancePos_r @ 0x006BC610
+afn Script_GetInstancePos_r @ 0x006BC610
+af Script_ModifyInstanceFadeDistance_rf @ 0x006BC670
+afn Script_ModifyInstanceFadeDistance_rf @ 0x006BC670
+af Script_EnableWireFrame_i @ 0x006BC6E0
+afn Script_EnableWireFrame_i @ 0x006BC6E0
+af Script_SetInstanceFadeDistance_rf @ 0x006BC700
+afn Script_SetInstanceFadeDistance_rf @ 0x006BC700
+af Script_PauseShaderScrolling_i @ 0x006BC790
+afn Script_PauseShaderScrolling_i @ 0x006BC790
+af Script_GetCurLevel_v @ 0x006BC7C0
+afn Script_GetCurLevel_v @ 0x006BC7C0
+af Script_EnableLightModifier_ri @ 0x006BC810
+afn Script_EnableLightModifier_ri @ 0x006BC810
+af Script_SetAlternateShader_hh @ 0x006BC890
+afn Script_SetAlternateShader_hh @ 0x006BC890
+af Script_ClearAlternateShader_h @ 0x006BC960
+afn Script_ClearAlternateShader_h @ 0x006BC960
+af Script_EnableWaterPatchWaves_i @ 0x006BC9D0
+afn Script_EnableWaterPatchWaves_i @ 0x006BC9D0
+af Script_SetWaveScale_rf @ 0x006BC9F0
+afn Script_SetWaveScale_rf @ 0x006BC9F0
+af Script_SendEvent_rr @ 0x006BCA70
+afn Script_SendEvent_rr @ 0x006BCA70
+af Script_SendSelfEvent_r @ 0x006BCAC0
+afn Script_SendSelfEvent_r @ 0x006BCAC0
+af Script_SendDelayedEvent_rrf @ 0x006BCB00
+afn Script_SendDelayedEvent_rrf @ 0x006BCB00
+af Script_SendDelayedSelfEvent_rf @ 0x006BCB60
+afn Script_SendDelayedSelfEvent_rf @ 0x006BCB60
+af Script_AddListener_rre @ 0x006BCBB0
+afn Script_AddListener_rre @ 0x006BCBB0
+af Script_AddListeningInstance_rrre @ 0x006BCC10
+afn Script_AddListeningInstance_rrre @ 0x006BCC10
+af Script_AddSelfToListeners_rre @ 0x006BCC80
+afn Script_AddSelfToListeners_rre @ 0x006BCC80
+af Script_RemoveListener_rre @ 0x006BCCF0
+afn Script_RemoveListener_rre @ 0x006BCCF0
+af Script_RemoveListeningInstance_rrre @ 0x006BCD50
+afn Script_RemoveListeningInstance_rrre @ 0x006BCD50
+af Script_RemoveSelfFromListeners_rre @ 0x006BCDC0
+afn Script_RemoveSelfFromListeners_rre @ 0x006BCDC0
+af Script_SuspendListener_rref @ 0x006BCE30
+afn Script_SuspendListener_rref @ 0x006BCE30
+af Script_SuspendSelfListener_rref @ 0x006BCEA0
+afn Script_SuspendSelfListener_rref @ 0x006BCEA0
+af Script_SuspendListeningInstance_rrref @ 0x006BCF20
+afn Script_SuspendListeningInstance_rrref @ 0x006BCF20
+af Script_GetGameTime_v @ 0x006BCFA0
+afn Script_GetGameTime_v @ 0x006BCFA0
+af Script_GetSenderId_v @ 0x006BCFD0
+afn Script_GetSenderId_v @ 0x006BCFD0
+af Script_PlatformMoveTo_vf @ 0x006BD000
+afn Script_PlatformMoveTo_vf @ 0x006BD000
+af Script_PlatformMoveToRelative_vf @ 0x006BD060
+afn Script_PlatformMoveToRelative_vf @ 0x006BD060
+af Script_PlatformRotateTo_v @ 0x006BD0C0
+afn Script_PlatformRotateTo_v @ 0x006BD0C0
+af Script_PlatformRotateToRelative_vf @ 0x006BD160
+afn Script_PlatformRotateToRelative_vf @ 0x006BD160
+af Script_PlatformScaleTo_vf @ 0x006BD210
+afn Script_PlatformScaleTo_vf @ 0x006BD210
+af Script_PlatformScaleToRelative_vf @ 0x006BD290
+afn Script_PlatformScaleToRelative_vf @ 0x006BD290
+af Script_StartPlatformAnimation_afff @ 0x006BD310
+afn Script_StartPlatformAnimation_afff @ 0x006BD310
+af Script_StopPlatformAnimation_a @ 0x006BD3A0
+afn Script_StopPlatformAnimation_a @ 0x006BD3A0
+af Script_ChangePlatformAnimSpeed_af @ 0x006BD3F0
+afn Script_ChangePlatformAnimSpeed_af @ 0x006BD3F0
+af Script_ChangePlatformAnimIntensity_af @ 0x006BD450
+afn Script_ChangePlatformAnimIntensity_af @ 0x006BD450
+af Script_PlatformGetAnimLength_a @ 0x006BD4B0
+afn Script_PlatformGetAnimLength_a @ 0x006BD4B0
+af Script_CheckPlatformId_r @ 0x006BD510
+afn Script_CheckPlatformId_r @ 0x006BD510
+af Script_AddInstanceToPlatform_p @ 0x006BD570
+afn Script_AddInstanceToPlatform_p @ 0x006BD570
+af Script_GetPlatformPos_v @ 0x006BD5D0
+afn Script_GetPlatformPos_v @ 0x006BD5D0
+af Script_GetPlatformRot_v @ 0x006BD620
+afn Script_GetPlatformRot_v @ 0x006BD620
+af Script_GetPlatformScale_v @ 0x006BD680
+afn Script_GetPlatformScale_v @ 0x006BD680
+af Script_IsPlatformMoving_v @ 0x006BD6E0
+afn Script_IsPlatformMoving_v @ 0x006BD6E0
+af Script_IsPlatformRotating_v @ 0x006BD730
+afn Script_IsPlatformRotating_v @ 0x006BD730
+af Script_IsPlatformScaling_v @ 0x006BD780
+afn Script_IsPlatformScaling_v @ 0x006BD780
+af Script_IsPlatformAnimPlaying_a @ 0x006BD7D0
+afn Script_IsPlatformAnimPlaying_a @ 0x006BD7D0
+af Script_PlatformLastAnim_v @ 0x006BD830
+afn Script_PlatformLastAnim_v @ 0x006BD830
+af Script_PlatformSetSpline_pffi @ 0x006BD880
+afn Script_PlatformSetSpline_pffi @ 0x006BD880
+af Script_PlatformSetSpline_p @ 0x006BD940
+afn Script_PlatformSetSpline_p @ 0x006BD940
+af Script_PlatformSetSpline_rffi @ 0x006BD9A0
+afn Script_PlatformSetSpline_rffi @ 0x006BD9A0
+af Script_PlatformSetSpline_r @ 0x006BDA80
+afn Script_PlatformSetSpline_r @ 0x006BDA80
+af Script_PlatformSetSplineSpeed_f @ 0x006BDAF0
+afn Script_PlatformSetSplineSpeed_f @ 0x006BDAF0
+af Script_PlatformSetSplineBlend_f @ 0x006BDB40
+afn Script_PlatformSetSplineBlend_f @ 0x006BDB40
+af Script_PlatformSetSplineDir_i @ 0x006BDBA0
+afn Script_PlatformSetSplineDir_i @ 0x006BDBA0
+af Script_PlatformSetSplineLoop_v @ 0x006BDBF0
+afn Script_PlatformSetSplineLoop_v @ 0x006BDBF0
+af Script_PlatformSetSplineNormal_v @ 0x006BDC30
+afn Script_PlatformSetSplineNormal_v @ 0x006BDC30
+af Script_PlatformSetSplineMode_r @ 0x006BDC70
+afn Script_PlatformSetSplineMode_r @ 0x006BDC70
+af Script_PlatformSetSplineTeleport_v @ 0x006BDCC0
+afn Script_PlatformSetSplineTeleport_v @ 0x006BDCC0
+af Script_PlatformGetSpline_v @ 0x006BDD00
+afn Script_PlatformGetSpline_v @ 0x006BDD00
+af Script_PlatformGetSplineDir_v @ 0x006BDD50
+afn Script_PlatformGetSplineDir_v @ 0x006BDD50
+af Script_PlatformGetSplineSpeed_v @ 0x006BDDB0
+afn Script_PlatformGetSplineSpeed_v @ 0x006BDDB0
+af Script_PlatformGetSplineBlend_v @ 0x006BDE00
+afn Script_PlatformGetSplineBlend_v @ 0x006BDE00
+af Script_PlatformGetSplineTime_v @ 0x006BDEA0
+afn Script_PlatformGetSplineTime_v @ 0x006BDEA0
+af Script_IsPlatformSplineEnd_v @ 0x006BDEF0
+afn Script_IsPlatformSplineEnd_v @ 0x006BDEF0
+af Script_IsPlatformSplineEndTravel_v @ 0x006BDF50
+afn Script_IsPlatformSplineEndTravel_v @ 0x006BDF50
 af ESDParticleType__dtor_ESDParticleType @ 0x006BE000
 afn ESDParticleType__dtor_ESDParticleType @ 0x006BE000
 af ESDParticleType__dtor_ESDParticleType @ 0x006BE030
@@ -7409,6 +9631,364 @@ af ESDMatrix__Destroy @ 0x006BE550
 afn ESDMatrix__Destroy @ 0x006BE550
 af ESDMatrix__Destroy @ 0x006BE580
 afn ESDMatrix__Destroy @ 0x006BE580
+af Script_Name_v @ 0x006BE590
+afn Script_Name_v @ 0x006BE590
+af Script_ViewLevel_r @ 0x006BE5C0
+afn Script_ViewLevel_r @ 0x006BE5C0
+af Script_ClearResourceGlobal_v @ 0x006BE5F0
+afn Script_ClearResourceGlobal_v @ 0x006BE5F0
+af Script_Print_s @ 0x006BE600
+afn Script_Print_s @ 0x006BE600
+af Script_Add_ss @ 0x006BE6B0
+afn Script_Add_ss @ 0x006BE6B0
+af Script_Eq_ss @ 0x006BE750
+afn Script_Eq_ss @ 0x006BE750
+af Script_EqEq_ss @ 0x006BE790
+afn Script_EqEq_ss @ 0x006BE790
+af Script_AddEq_ss @ 0x006BE7F0
+afn Script_AddEq_ss @ 0x006BE7F0
+af Script_Sleep_v @ 0x006BE850
+afn Script_Sleep_v @ 0x006BE850
+af Script_Sleep_f @ 0x006BE880
+afn Script_Sleep_f @ 0x006BE880
+af Script_Random_v @ 0x006BE950
+afn Script_Random_v @ 0x006BE950
+af Script_Random_i @ 0x006BE980
+afn Script_Random_i @ 0x006BE980
+af Script_Print_i @ 0x006BE9C0
+afn Script_Print_i @ 0x006BE9C0
+af Script_Add_ii @ 0x006BEA20
+afn Script_Add_ii @ 0x006BEA20
+af Script_Sub_ii @ 0x006BEA70
+afn Script_Sub_ii @ 0x006BEA70
+af Script_Div_ii @ 0x006BEAC0
+afn Script_Div_ii @ 0x006BEAC0
+af Script_Mul_ii @ 0x006BEB20
+afn Script_Mul_ii @ 0x006BEB20
+af Script_Mod_ii @ 0x006BEB70
+afn Script_Mod_ii @ 0x006BEB70
+af Script_Eq_ii @ 0x006BEBD0
+afn Script_Eq_ii @ 0x006BEBD0
+af Script_AddEq_ii @ 0x006BEC10
+afn Script_AddEq_ii @ 0x006BEC10
+af Script_MulEq_ii @ 0x006BEC60
+afn Script_MulEq_ii @ 0x006BEC60
+af Script_SubEq_ii @ 0x006BECC0
+afn Script_SubEq_ii @ 0x006BECC0
+af Script_DivEq_ii @ 0x006BED10
+afn Script_DivEq_ii @ 0x006BED10
+af Script_ModEq_ii @ 0x006BED80
+afn Script_ModEq_ii @ 0x006BED80
+af Script_EqEq_ii @ 0x006BEDF0
+afn Script_EqEq_ii @ 0x006BEDF0
+af Script_Gt_ii @ 0x006BEE40
+afn Script_Gt_ii @ 0x006BEE40
+af Script_Lt_ii @ 0x006BEE90
+afn Script_Lt_ii @ 0x006BEE90
+af Script_GtEq_ii @ 0x006BEEE0
+afn Script_GtEq_ii @ 0x006BEEE0
+af Script_LtEq_ii @ 0x006BEF30
+afn Script_LtEq_ii @ 0x006BEF30
+af Script_NotEq_ii @ 0x006BEF80
+afn Script_NotEq_ii @ 0x006BEF80
+af Script_PostIncrement_i @ 0x006BEFD0
+afn Script_PostIncrement_i @ 0x006BEFD0
+af Script_PreIncrement_i @ 0x006BF010
+afn Script_PreIncrement_i @ 0x006BF010
+af Script_PostDecrement_i @ 0x006BF050
+afn Script_PostDecrement_i @ 0x006BF050
+af Script_PreDecrement_i @ 0x006BF090
+afn Script_PreDecrement_i @ 0x006BF090
+af Script_Sub_i @ 0x006BF0D0
+afn Script_Sub_i @ 0x006BF0D0
+af Script_Not_i @ 0x006BF110
+afn Script_Not_i @ 0x006BF110
+af Script_Print_f @ 0x006BF150
+afn Script_Print_f @ 0x006BF150
+af Script_Add_ff @ 0x006BF1C0
+afn Script_Add_ff @ 0x006BF1C0
+af Script_Sub_ff @ 0x006BF210
+afn Script_Sub_ff @ 0x006BF210
+af Script_Div_ff @ 0x006BF260
+afn Script_Div_ff @ 0x006BF260
+af Script_Mul_ff @ 0x006BF2D0
+afn Script_Mul_ff @ 0x006BF2D0
+af Script_Eq_ff @ 0x006BF320
+afn Script_Eq_ff @ 0x006BF320
+af Script_AddEq_ff @ 0x006BF360
+afn Script_AddEq_ff @ 0x006BF360
+af Script_MulEq_ff @ 0x006BF3B0
+afn Script_MulEq_ff @ 0x006BF3B0
+af Script_SubEq_ff @ 0x006BF400
+afn Script_SubEq_ff @ 0x006BF400
+af Script_DivEq_ff @ 0x006BF450
+afn Script_DivEq_ff @ 0x006BF450
+af Script_EqEq_ff @ 0x006BF4D0
+afn Script_EqEq_ff @ 0x006BF4D0
+af Script_Gt_ff @ 0x006BF530
+afn Script_Gt_ff @ 0x006BF530
+af Script_Lt_ff @ 0x006BF590
+afn Script_Lt_ff @ 0x006BF590
+af Script_GtEq_ff @ 0x006BF5F0
+afn Script_GtEq_ff @ 0x006BF5F0
+af Script_LtEq_ff @ 0x006BF650
+afn Script_LtEq_ff @ 0x006BF650
+af Script_NotEq_ff @ 0x006BF6B0
+afn Script_NotEq_ff @ 0x006BF6B0
+af Script_PostIncrement_f @ 0x006BF720
+afn Script_PostIncrement_f @ 0x006BF720
+af Script_PreIncrement_f @ 0x006BF770
+afn Script_PreIncrement_f @ 0x006BF770
+af Script_PostDecrement_f @ 0x006BF7C0
+afn Script_PostDecrement_f @ 0x006BF7C0
+af Script_PreDecrement_f @ 0x006BF810
+afn Script_PreDecrement_f @ 0x006BF810
+af Script_Sub_f @ 0x006BF860
+afn Script_Sub_f @ 0x006BF860
+af Script_Not_f @ 0x006BF8A0
+afn Script_Not_f @ 0x006BF8A0
+af Script_Eq_vv @ 0x006BF900
+afn Script_Eq_vv @ 0x006BF900
+af Script_EqEq_vv @ 0x006BF940
+afn Script_EqEq_vv @ 0x006BF940
+af Script_SetXYZ_fff @ 0x006BFA00
+afn Script_SetXYZ_fff @ 0x006BFA00
+af Script_Print_v @ 0x006BFA80
+afn Script_Print_v @ 0x006BFA80
+af Script_SetX_vf @ 0x006BFAF0
+afn Script_SetX_vf @ 0x006BFAF0
+af Script_SetY_vf @ 0x006BFB30
+afn Script_SetY_vf @ 0x006BFB30
+af Script_SetZ_vf @ 0x006BFB70
+afn Script_SetZ_vf @ 0x006BFB70
+af Script_GetX_v @ 0x006BFBB0
+afn Script_GetX_v @ 0x006BFBB0
+af Script_GetY_v @ 0x006BFBF0
+afn Script_GetY_v @ 0x006BFBF0
+af Script_GetZ_v @ 0x006BFC30
+afn Script_GetZ_v @ 0x006BFC30
+af Script_Mul_vf @ 0x006BFC70
+afn Script_Mul_vf @ 0x006BFC70
+af Script_Mul_fv @ 0x006BFD00
+afn Script_Mul_fv @ 0x006BFD00
+af Script_Div_vf @ 0x006BFD90
+afn Script_Div_vf @ 0x006BFD90
+af Script_Dot_vv @ 0x006BFE90
+afn Script_Dot_vv @ 0x006BFE90
+af Script_Cross_vv @ 0x006BFF00
+afn Script_Cross_vv @ 0x006BFF00
+af Script_Add_vv @ 0x006BFF60
+afn Script_Add_vv @ 0x006BFF60
+af Script_Sub_vv @ 0x006BFFF0
+afn Script_Sub_vv @ 0x006BFFF0
+af Script_Add_fv @ 0x006C0080
+afn Script_Add_fv @ 0x006C0080
+af Script_Add_vf @ 0x006C0110
+afn Script_Add_vf @ 0x006C0110
+af Script_Sub_fv @ 0x006C01A0
+afn Script_Sub_fv @ 0x006C01A0
+af Script_Sub_vf @ 0x006C0230
+afn Script_Sub_vf @ 0x006C0230
+af Script_Mag_v @ 0x006C02C0
+afn Script_Mag_v @ 0x006C02C0
+af Script_MagSq_v @ 0x006C0300
+afn Script_MagSq_v @ 0x006C0300
+af Script_Normalize_v @ 0x006C0360
+afn Script_Normalize_v @ 0x006C0360
+af Script_Blend_vvf @ 0x006C03B0
+afn Script_Blend_vvf @ 0x006C03B0
+af Script_BlendDt_vvf @ 0x006C0410
+afn Script_BlendDt_vvf @ 0x006C0410
+af Script_MulEq_vf @ 0x006C0480
+afn Script_MulEq_vf @ 0x006C0480
+af Script_Print_m @ 0x006C0500
+afn Script_Print_m @ 0x006C0500
+af Script_Eq_mm @ 0x006C0740
+afn Script_Eq_mm @ 0x006C0740
+af Script_Zero_m @ 0x006C0780
+afn Script_Zero_m @ 0x006C0780
+af Script_Identity_m @ 0x006C07B0
+afn Script_Identity_m @ 0x006C07B0
+af Script_Mul_mm @ 0x006C07D0
+afn Script_Mul_mm @ 0x006C07D0
+af Script_Normalize_m @ 0x006C0830
+afn Script_Normalize_m @ 0x006C0830
+af Script_Transpose_m @ 0x006C0850
+afn Script_Transpose_m @ 0x006C0850
+af Script_Scale_mf @ 0x006C0870
+afn Script_Scale_mf @ 0x006C0870
+af Script_ScaleX_mf @ 0x006C08C0
+afn Script_ScaleX_mf @ 0x006C08C0
+af Script_ScaleY_mf @ 0x006C0910
+afn Script_ScaleY_mf @ 0x006C0910
+af Script_ScaleZ_mf @ 0x006C0960
+afn Script_ScaleZ_mf @ 0x006C0960
+af Script_TranslateX_mf @ 0x006C09B0
+afn Script_TranslateX_mf @ 0x006C09B0
+af Script_TranslateY_mf @ 0x006C0A00
+afn Script_TranslateY_mf @ 0x006C0A00
+af Script_TranslateZ_mf @ 0x006C0A50
+afn Script_TranslateZ_mf @ 0x006C0A50
+af Script_Invert_m @ 0x006C0AA0
+afn Script_Invert_m @ 0x006C0AA0
+af Script_MatrixSet_miif @ 0x006C0B00
+afn Script_MatrixSet_miif @ 0x006C0B00
+af Script_MatrixGet_mi @ 0x006C0B60
+afn Script_MatrixGet_mi @ 0x006C0B60
+af Script_MatrixSet_mif @ 0x006C0BE0
+afn Script_MatrixSet_mif @ 0x006C0BE0
+af Script_MatrixGet_mii @ 0x006C0C60
+afn Script_MatrixGet_mii @ 0x006C0C60
+af Script_Print_r @ 0x006C0CD0
+afn Script_Print_r @ 0x006C0CD0
+af Script_Eq_rr @ 0x006C0D30
+afn Script_Eq_rr @ 0x006C0D30
+af Script_EqEq_rr @ 0x006C0D70
+afn Script_EqEq_rr @ 0x006C0D70
+af Script_ComposeResource_sii @ 0x006C0DD0
+afn Script_ComposeResource_sii @ 0x006C0DD0
+af Script_ComposeResource_ss @ 0x006C0EE0
+afn Script_ComposeResource_ss @ 0x006C0EE0
+af Script_Not_r @ 0x006C0F90
+afn Script_Not_r @ 0x006C0F90
+af Script_Print_p @ 0x006C0FE0
+afn Script_Print_p @ 0x006C0FE0
+af Script_Eq_pp @ 0x006C1070
+afn Script_Eq_pp @ 0x006C1070
+af Script_EqEq_if @ 0x006C10B0
+afn Script_EqEq_if @ 0x006C10B0
+af Script_EqEq_fi @ 0x006C1120
+afn Script_EqEq_fi @ 0x006C1120
+af Script_Gt_if @ 0x006C1190
+afn Script_Gt_if @ 0x006C1190
+af Script_Gt_fi @ 0x006C1200
+afn Script_Gt_fi @ 0x006C1200
+af Script_Lt_if @ 0x006C1270
+afn Script_Lt_if @ 0x006C1270
+af Script_Lt_fi @ 0x006C12E0
+afn Script_Lt_fi @ 0x006C12E0
+af Script_LtEq_if @ 0x006C1350
+afn Script_LtEq_if @ 0x006C1350
+af Script_LtEq_fi @ 0x006C13C0
+afn Script_LtEq_fi @ 0x006C13C0
+af Script_GtEq_if @ 0x006C1430
+afn Script_GtEq_if @ 0x006C1430
+af Script_GtEq_fi @ 0x006C14A0
+afn Script_GtEq_fi @ 0x006C14A0
+af Script_NotEq_if @ 0x006C1510
+afn Script_NotEq_if @ 0x006C1510
+af Script_NotEq_fi @ 0x006C1580
+afn Script_NotEq_fi @ 0x006C1580
+af Script_AndAnd_ff @ 0x006C15F0
+afn Script_AndAnd_ff @ 0x006C15F0
+af Script_AndAnd_ii @ 0x006C1670
+afn Script_AndAnd_ii @ 0x006C1670
+af Script_AndAnd_if @ 0x006C16D0
+afn Script_AndAnd_if @ 0x006C16D0
+af Script_AndAnd_fi @ 0x006C1740
+afn Script_AndAnd_fi @ 0x006C1740
+af Script_OrOr_ff @ 0x006C17B0
+afn Script_OrOr_ff @ 0x006C17B0
+af Script_OrOr_ii @ 0x006C1830
+afn Script_OrOr_ii @ 0x006C1830
+af Script_OrOr_if @ 0x006C1890
+afn Script_OrOr_if @ 0x006C1890
+af Script_OrOr_fi @ 0x006C1900
+afn Script_OrOr_fi @ 0x006C1900
+af Script_StringToResource_s @ 0x006C1970
+afn Script_StringToResource_s @ 0x006C1970
+af Script_IntToString_i @ 0x006C19C0
+afn Script_IntToString_i @ 0x006C19C0
+af Script_FloatToString_f @ 0x006C1A00
+afn Script_FloatToString_f @ 0x006C1A00
+af Script_Floor_f @ 0x006C1A40
+afn Script_Floor_f @ 0x006C1A40
+af Script_Ceiling_f @ 0x006C1AA0
+afn Script_Ceiling_f @ 0x006C1AA0
+af Script_GetContextId_v @ 0x006C1B00
+afn Script_GetContextId_v @ 0x006C1B00
+af Script_RandomFloat_f @ 0x006C1B70
+afn Script_RandomFloat_f @ 0x006C1B70
+af Script_FloatToInt_f @ 0x006C1CA0
+afn Script_FloatToInt_f @ 0x006C1CA0
+af Script_IntToFloat_i @ 0x006C1CE0
+afn Script_IntToFloat_i @ 0x006C1CE0
+af Script_RunScript_e @ 0x006C1D20
+afn Script_RunScript_e @ 0x006C1D20
+af Script_RunScript_er @ 0x006C1D90
+afn Script_RunScript_er @ 0x006C1D90
+af Script_Print_t @ 0x006C1E20
+afn Script_Print_t @ 0x006C1E20
+af Script_Eq_tr @ 0x006C1E80
+afn Script_Eq_tr @ 0x006C1E80
+af Script_Eq_tt @ 0x006C1EC0
+afn Script_Eq_tt @ 0x006C1EC0
+af Script_IsParticleTypeLoaded_t @ 0x006C1F00
+afn Script_IsParticleTypeLoaded_t @ 0x006C1F00
+af Script_IsParticleTypeLoaded_r @ 0x006C1F60
+afn Script_IsParticleTypeLoaded_r @ 0x006C1F60
+af Script_Print_e @ 0x006C1FC0
+afn Script_Print_e @ 0x006C1FC0
+af Script_Eq_er @ 0x006C2020
+afn Script_Eq_er @ 0x006C2020
+af Script_Eq_ee @ 0x006C2060
+afn Script_Eq_ee @ 0x006C2060
+af Script_IsScriptLoaded_e @ 0x006C20A0
+afn Script_IsScriptLoaded_e @ 0x006C20A0
+af Script_Print_a @ 0x006C2160
+afn Script_Print_a @ 0x006C2160
+af Script_Eq_ar @ 0x006C21C0
+afn Script_Eq_ar @ 0x006C21C0
+af Script_Eq_aa @ 0x006C2200
+afn Script_Eq_aa @ 0x006C2200
+af Script_IsAnimationLoaded_a @ 0x006C2240
+afn Script_IsAnimationLoaded_a @ 0x006C2240
+af Script_IsAnimationLoaded_r @ 0x006C22A0
+afn Script_IsAnimationLoaded_r @ 0x006C22A0
+af Script_Print_w @ 0x006C2300
+afn Script_Print_w @ 0x006C2300
+af Script_Eq_wr @ 0x006C2360
+afn Script_Eq_wr @ 0x006C2360
+af Script_Eq_ww @ 0x006C23A0
+afn Script_Eq_ww @ 0x006C23A0
+af Script_IsModelLoaded_w @ 0x006C23E0
+afn Script_IsModelLoaded_w @ 0x006C23E0
+af Script_IsModelLoaded_r @ 0x006C2440
+afn Script_IsModelLoaded_r @ 0x006C2440
+af Script_Print_h @ 0x006C24A0
+afn Script_Print_h @ 0x006C24A0
+af Script_Eq_hr @ 0x006C2500
+afn Script_Eq_hr @ 0x006C2500
+af Script_Eq_hh @ 0x006C2540
+afn Script_Eq_hh @ 0x006C2540
+af Script_IsShaderLoaded_h @ 0x006C2580
+afn Script_IsShaderLoaded_h @ 0x006C2580
+af Script_IsShaderLoaded_r @ 0x006C25E0
+afn Script_IsShaderLoaded_r @ 0x006C25E0
+af Script_SetShaderScrollSpeed_hffii @ 0x006C2640
+afn Script_SetShaderScrollSpeed_hffii @ 0x006C2640
+af Script_SetShaderVelocity_hvf @ 0x006C2700
+afn Script_SetShaderVelocity_hvf @ 0x006C2700
+af Script_Print_o @ 0x006C27C0
+afn Script_Print_o @ 0x006C27C0
+af Script_Eq_or @ 0x006C2820
+afn Script_Eq_or @ 0x006C2820
+af Script_Eq_oo @ 0x006C2860
+afn Script_Eq_oo @ 0x006C2860
+af Script_IsGameCube_v @ 0x006C28A0
+afn Script_IsGameCube_v @ 0x006C28A0
+af Script_IsPS2_v @ 0x006C28C0
+afn Script_IsPS2_v @ 0x006C28C0
+af Script_IsXBox_v @ 0x006C28E0
+afn Script_IsXBox_v @ 0x006C28E0
+af Script_IsPC_v @ 0x006C2910
+afn Script_IsPC_v @ 0x006C2910
+af Script_GetParamMatrix_v @ 0x006C2930
+afn Script_GetParamMatrix_v @ 0x006C2930
+af Script_GetParamPos_v @ 0x006C2990
+afn Script_GetParamPos_v @ 0x006C2990
+af Script_CinemaViewerAdd_rrr @ 0x006C2A10
+afn Script_CinemaViewerAdd_rrr @ 0x006C2A10
 CCu src: e_sdpointer.cpp [xbox:callgraph~] @ 0x006C2E70
 CCu src: e_sdint.cpp [xbox:callgraph~] @ 0x006C2EC0
 CCu src: e_scriptdata.cpp [xbox:strings(1)] @ 0x006C36A0
@@ -8270,9 +10850,89 @@ f k_CinematicAspect @ 0x008738A4
 f k_RendererAspect @ 0x0087D928
 f k_RendererFov @ 0x0087D930
 f k_SettingsRegPath @ 0x008A4E48
+f k_MinFrameTime @ 0x008A56A0
 f k_ResHeights @ 0x008B0C48
 f k_ResWidths @ 0x008B0C5C
+f g_tweak_autoLookAtPointRadius @ 0x008EA1C4
+f g_tweak_maxHeadTurn @ 0x008EAB18
+f g_HarryStateTable @ 0x008EAB38
+f g_tweak_maxSneakSpeed @ 0x008EDF98
+f g_tweak_maxGroundSpeed @ 0x008EDF9C
+f g_tweak_maxAirSpeed @ 0x008EDFA0
+f g_tweak_maxSuperJumpSpeed @ 0x008EDFA4
+f g_tweak_jumpHeight @ 0x008EDFA8
+f g_tweak_superJumpHeight @ 0x008EDFAC
+f g_tweak_jumpDuration @ 0x008EDFB0
+f g_tweak_superJumpDuration @ 0x008EDFB4
+f g_tweak_jumpSlam @ 0x008EDFB8
+f g_tweak_animJumpHeight @ 0x008EDFBC
+f g_tweak_turnAirSpeed @ 0x008EDFC0
+f g_tweak_fallingDamageTime @ 0x008EDFC4
+f g_tweak_camDefaultPitch @ 0x008EDFC8
+f g_tweak_camDefaultRollPitch @ 0x008EDFCC
+f g_tweak_camDefaultTilt @ 0x008EDFD0
+f g_tweak_camFollowSpring @ 0x008EDFD4
+f g_tweak_camFollowRad @ 0x008EDFD8
+f g_tweak_camLeadLeftRight @ 0x008EDFDC
+f g_tweak_camLeadFrontBack @ 0x008EDFE0
+f g_tweak_camSpinRate @ 0x008EDFE4
+f g_tweak_camRotateRate @ 0x008EDFE8
+f g_tweak_camZoomRate @ 0x008EDFEC
+f g_tweak_camSpinButtonRate @ 0x008EDFF0
+f g_tweak_torchRadius @ 0x008EDFF4
+f g_tweak_clipRatio @ 0x008EDFF8
+f g_tweak_upperBodyBlend @ 0x008EDFFC
+f g_tweak_waitForFunnyIdle @ 0x008EE000
+f g_tweak_targetRadius @ 0x008EE004
+f g_tweak_targetCloseRadius @ 0x008EE008
+f g_tweak_animSuperJumpHeight @ 0x008EE00C
+f g_tweak_quickTurnScale @ 0x008EE010
+f g_tweak_airRectify @ 0x008EE014
+f g_tweak_superRunMaxSpeed @ 0x008EE018
+f g_tweak_maxRollSpeed @ 0x008EE01C
+f g_tweak_maxSuperRollSpeed @ 0x008EE020
+f g_tweak_collisionRadius @ 0x008EE024
+f g_tweak_havokCollisionRadius @ 0x008EE028
+f g_tweak_harrysMass @ 0x008EE02C
+f g_tweak_proxyFudgeFactor @ 0x008EE030
+f g_tweak_waterHeightDeep @ 0x008EE034
+f g_tweak_waterHeightShallow @ 0x008EE038
+f g_tweak_stopSwimWaterHeight @ 0x008EE03C
+f g_tweak_startSwimWaterHeight @ 0x008EE040
+f g_tweak_raftWaterSpeedThrust @ 0x008EE044
+f g_tweak_raftWaterSpeedStaticFriction @ 0x008EE048
+f g_tweak_raftWaterSpeedDynamicFriction @ 0x008EE04C
+f g_tweak_raftWaterSpinThrust @ 0x008EE050
+f g_tweak_raftWaterSpinStaticFriction @ 0x008EE054
+f g_tweak_raftWaterSpinDynamicFriction @ 0x008EE058
+f g_tweak_superRunDepleteTime @ 0x008EE05C
+f g_tweak_superRunReplenishTime @ 0x008EE060
+f g_tweak_slingCameraRadius @ 0x008EE064
+f g_tweak_hotCoalBurnTime @ 0x008EE068
+f g_tweak_standUpCrouchStrikeTime @ 0x008EE06C
+f g_tweak_ballRollCrouchDelay @ 0x008EE070
+f g_tweak_nativeAccuracyPercent @ 0x008EE074
+f g_tweak_camVineHeightOffset @ 0x008EE078
+f g_tweak_slingPowerUpChargedRumbleMotor1 @ 0x008EE094
+f g_tweak_slingPowerUpChargedRumbleMotor2 @ 0x008EE098
+f g_tweak_slingPowerUpRumbleMax @ 0x008EE09C
+f g_TimeScale @ 0x008F1E98
+f g_dt @ 0x008FB968
+f g_tweak_bScriptFailAsserts @ 0x008FD0F9
+f g_CheatFlags @ 0x0090DA18
+f g_tweak_speedJumpHeightAdd @ 0x0090FCB0
+f g_tweak_speedJumpHorizontalAdd @ 0x0090FCB4
+f g_tweak_rulerSize @ 0x0090FCB8
+f g_tweak_drawProxy @ 0x0090FCBC
+f g_tweak_ledgedebug @ 0x0090FCC0
+f g_tweak_slingCameraPitch @ 0x0090FCC4
+f g_tweak_slingCameraTilt @ 0x0090FCC8
+f g_dtReal @ 0x009105C0
+f g_pHarry @ 0x00917034
+f g_CurrentLevelHash @ 0x00917088
 f g_hKbHook @ 0x00917690
+f g_TargetFrameTime @ 0x00917794
+f g_ScriptEngine @ 0x0091F918
 f g_pRenderer @ 0x00920DF0
 f g_hWnd @ 0x0093ED60
 f g_PadState @ 0x00940B78

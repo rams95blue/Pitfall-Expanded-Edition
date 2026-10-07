@@ -30,6 +30,7 @@ namespace tuning { void Install(); }
 namespace cheats { void Install(); }
 namespace bhop { void Install(); }
 namespace framerate { void Install(); }
+namespace mods { void Install(); }
 
 namespace {
 
@@ -77,6 +78,7 @@ void Init() {
     g_gameAttached = true;
     const int n = reimpl::InstallAll();
     LOG("reimpl: %d functions replaced", n);
+    mods::Install();  // before anything opens data files
     gfx::Install();
     desktop::Install();
     input::Install();

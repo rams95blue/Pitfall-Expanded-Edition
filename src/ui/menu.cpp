@@ -512,6 +512,10 @@ void TabSystem() {
     ImGui::Checkbox("Skip the \"Load successful\" message", &g_cfg.skipLoadMessage);
     Help("Goes straight into the game after loading a save.");
     RESTART(skipLoadMessage);
+    ImGui::Checkbox("Load mods (Game\\mods\\data)", &g_cfg.mods);
+    Help("Files in Game\\mods\\data replace the game's data files of the same name (built with\n"
+         "tools/arc/modpack.py). Delete the folder or untick this to play the original game.");
+    RESTART(mods);
     ImGui::Checkbox("Write ptlefix.log", &g_cfg.log);
     RESTART(log);
     ImGui::Separator();
