@@ -249,6 +249,20 @@ void Tab() {
         ImGui::SliderFloat("Speed gained per hop", &g_cfg.bhopHopBoost, 0.0f, 0.25f, "%.2f");
         ImGui::Checkbox("Skip the crouch before hops", &g_cfg.bhopInstantHop);
         ImGui::SetNextItemWidth(200 * menu::Scale());
+        ImGui::SliderFloat("Late press window", &g_cfg.bhopLateWindow, 0.0f, 0.4f, "%.2f s");
+        menu::Help("A Jump press this close to landing is saved for the hop instead of becoming a double jump.\n"
+                   "Presses after a double jump are always saved.");
+        ImGui::SetNextItemWidth(200 * menu::Scale());
+        ImGui::SliderFloat("Double-jump combo", &g_cfg.bhopDoubleBoost, 1.0f, 5.0f, "x%.1f");
+        menu::Help("Speed gained by a hop right after a double jump, as a multiple of the normal hop gain.");
+        ImGui::Checkbox("Roll-jumps", &g_cfg.bhopRollJump);
+        menu::Help("Jump while ball-rolling (crouch while running) to leap out with the roll's speed.");
+        ImGui::SetNextItemWidth(200 * menu::Scale());
+        ImGui::SliderFloat("Roll-jump boost", &g_cfg.bhopRollJumpBoost, 0.0f, 0.5f, "%.2f");
+        ImGui::SetNextItemWidth(200 * menu::Scale());
+        ImGui::SliderFloat("Roll-jump combo", &g_cfg.bhopRollBoost, 1.0f, 5.0f, "x%.1f");
+        menu::Help("Hop gain multiplier for the first hop after a roll-jump.");
+        ImGui::SetNextItemWidth(200 * menu::Scale());
         ImGui::SliderFloat("Air steering at speed", &g_cfg.bhopAirTurn, 0.0f, 6.0f, "%.1f rad/s");
         menu::Help("Above run speed the jump follows your direction keys / camera this fast without losing speed.");
         ImGui::SetNextItemWidth(200 * menu::Scale());

@@ -79,6 +79,11 @@ struct FixConfig {
     float bhopHopBoost = 0.06f;   // speed added per chained hop (fraction)
     bool bhopInstantHop = true;   // hops skip the crouch-before-jump animation
     float bhopAirTurn = 2.5f;     // rad/s the velocity follows the wanted direction at speed
+    float bhopLateWindow = 0.2f;  // a Jump press this close to landing buffers a hop instead of a double jump
+    float bhopDoubleBoost = 2.5f; // hop boost multiplier right after a double jump
+    bool bhopRollJump = true;     // Jump while ball-rolling jumps out with the roll's speed
+    float bhopRollJumpBoost = 0.1f;
+    float bhopRollBoost = 1.5f;   // hop boost multiplier for the hop after a roll-jump
     bool chestJiggle = true;      // soft-body chest for female models without chest bones
     float chestStrength = 1.0f;
     bool texDump = false;         // write new textures to textures\dump

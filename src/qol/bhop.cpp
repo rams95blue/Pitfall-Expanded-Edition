@@ -75,8 +75,13 @@ struct Track {
     bool hopIntro = false;    // the next jumpintro is a hop (shorten it)
     bool airborne = false;    // an air frame ran since the last hop (boost once per landing)
     float rollSpeed = 0;      // last ball-roll speed
+    float rollEntry = 0;      // speed when the roll started (the ball takes a moment to spin up)
     float rollDir[2] = {0, 0};
     bool rollHandoff = false;
+    bool usedDouble = false;  // the air phase that just ended had a double jump (combo boost)
+    bool fromRoll = false;    // the air phase that just ended was a roll-jump (combo boost)
+    bool pendingFromRoll = false;
+    float comboShown = 0;     // last boost multiplier (debug)
 };
 Track g_t;
 
@@ -242,7 +247,12 @@ bool TryHop(void* h) {
     if (sp > 0.8f * maxG && g_t.airborne) {
         g_t.airborne = false;
         ++g_t.chain;
-        float ns = sp * (1.0f + g_cfg.bhopHopBoost);
+        // combo: a hop right after a double jump (or out of a roll-jump) is worth more
+        float boost = g_cfg.bhopHopBoost;
+        if (g_t.usedDouble) boost *= g_cfg.bhopDoubleBoost;
+        if (g_t.fromRoll) boost *= g_cfg.bhopRollBoost;
+        g_t.comboShown = boost;
+        float ns = sp * (1.0f + boost);
         if (ns > limit) ns = limit;
         vx *= ns / sp;
         vy *= ns / sp;
@@ -251,7 +261,11 @@ bool TryHop(void* h) {
         F(h, 0x334) = vy;
         F(h, 0x344) = sp;
     }
-    if (g_cfg.debugInputLog) LOG("bhop: hop %d speed %.1f", g_t.chain, sp);
+    if (g_cfg.debugInputLog) LOG("bhop: hop %d speed %.1f (boost %.2f%s%s)", g_t.chain, sp, g_t.comboShown,
+                                 g_t.usedDouble ? ", after double jump" : "", g_t.fromRoll ? ", after roll-jump" : "");
+    g_t.usedDouble = false;
+    g_t.fromRoll = g_t.pendingFromRoll;  // the hop after a roll-jump gets the roll combo
+    g_t.pendingFromRoll = false;
     g_t.hopIntro = true;
     SwitchState(h, kJumpIntro);
     return true;
@@ -299,8 +313,34 @@ void SpeedJump(void* h, Fn_t orig, bool first) {
     G(g_jumpHeight) = jh;
 }
 
-void __fastcall Jumping_Hook(void* h) { SpeedJump(h, oJumping, TrackFrame(h)); }
-void __fastcall DoubleJump_Hook(void* h) { SpeedJump(h, oDoubleJump, TrackFrame(h)); }
+// Jump pressed in the air: the game turns every press into the double jump (+0xBB4 = Jump pressed
+// this frame, read by ReadInputs 0x4B0CFB; jumping logic 0x4D13BB switches to state 27). Close to
+// landing (and after the double jump, which cannot be repeated) the press is kept as a buffered hop
+// instead, so manual hopping with a key or the mouse wheel does not burn the press on a double jump.
+void AirPress(void* h, bool canDouble) {
+    int32_t& pressed = *reinterpret_cast<int32_t*>(static_cast<char*>(h) + 0xBB4);
+    if (!On() || !pressed) return;
+    const float t = F(h, 0x3D0), len = F(h, 0x3D4);
+    const bool descending = len > 0.0f && t > 0.5f * len;
+    const bool nearGround = descending && len - t < g_cfg.bhopLateWindow;
+    if (!canDouble || nearGround) {
+        pressed = 0;  // no double jump: remember the press for the landing
+        g_t.jumpPressedAt = Now();
+    }
+}
+
+void __fastcall Jumping_Hook(void* h) {
+    const bool first = TrackFrame(h);
+    if (first) g_t.usedDouble = false;
+    if (!first) AirPress(h, true);
+    SpeedJump(h, oJumping, first);
+}
+void __fastcall DoubleJump_Hook(void* h) {
+    const bool first = TrackFrame(h);
+    if (first) g_t.usedDouble = true;
+    else AirPress(h, false);
+    SpeedJump(h, oDoubleJump, first);
+}
 void __fastcall Falling_Hook(void* h) {
     TrackFrame(h);
     oFalling(h);
@@ -313,12 +353,41 @@ void __fastcall Landing_Hook(void* h) {
 
 void __fastcall BallRoll_Hook(void* h) {
     const bool first = TrackFrame(h);
+    if (first) {
+        g_t.rollEntry = F(h, 0x344);
+        g_t.rollSpeed = g_t.rollEntry;
+        const float dx = F(h, 0x330), dy = F(h, 0x334);
+        const float n = std::sqrt(dx * dx + dy * dy);
+        if (n > 1e-3f) g_t.rollDir[0] = dx / n, g_t.rollDir[1] = dy / n;
+    }
+    // roll-jump: Jump while rolling ends the roll the normal way (walkrun runs the roll's exit and
+    // removes the Havok ball) and hops on the next frame with the roll's speed + RollJumpBoost.
+    // (Switching straight from the ball to a jump leaves Harry pinned to the ground by the ball.)
+    if (On() && g_cfg.bhopRollJump && !first && g_t.jumpPressedAt > 0 && Now() - g_t.jumpPressedAt < 0.25 &&
+        g_t.rollSpeed > 0.5f * G(g_maxGround)) {
+        const float limit = g_cfg.bhopMaxSpeed * G(g_maxGround);
+        float ns = g_t.rollSpeed * (1.0f + g_cfg.bhopRollJumpBoost);
+        if (ns > limit) ns = limit;
+        SwitchState(h, kWalkRun);
+        F(h, 0x330) = g_t.rollDir[0] * ns;
+        F(h, 0x334) = g_t.rollDir[1] * ns;
+        F(h, 0x344) = ns;
+        g_t.landV[0] = F(h, 0x330);
+        g_t.landV[1] = F(h, 0x334);
+        g_t.airborne = false;      // no hop boost for the jump out of the roll itself
+        g_t.landedAt = Now();      // hop window open now
+        g_t.jumpPressedAt = Now(); // and the press is in it
+        g_t.rollHandoff = false;
+        g_t.pendingFromRoll = true;
+        if (g_cfg.debugInputLog) LOG("bhop: roll-jump speed %.1f", ns);
+        return;
+    }
     const float cap = G(g_maxRoll);
     if (On() && g_cfg.bhopRollMomentum && first && F(h, 0x344) > cap) G(g_maxRoll) = F(h, 0x344);
     oBallRoll(h);
     G(g_maxRoll) = cap;
     if (S16(h, 0x3DC) == kBallRoll) {
-        g_t.rollSpeed = F(h, 0x344);
+        g_t.rollSpeed = F(h, 0x344) > 0.9f * g_t.rollEntry ? F(h, 0x344) : 0.9f * g_t.rollEntry;
         const float dx = F(h, 0x850), dy = F(h, 0x854);
         const float n = std::sqrt(dx * dx + dy * dy);
         if (n > 1e-3f) g_t.rollDir[0] = dx / n, g_t.rollDir[1] = dy / n;
