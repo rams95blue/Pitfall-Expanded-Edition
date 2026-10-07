@@ -320,8 +320,8 @@ bool OnTexture(uint32_t hash, const uint8_t* bits, int pitch, int w, int h, int 
         float scale = 1.9f;
         if (TextWidth(l1, scale) > maxW) scale = maxW / TextWidth(l1, 1.0f);
         const float cx = 196 * 4;
-        DrawText(page, l1, cx - TextWidth(l1, scale) * 0.5f, 47 * 4, scale, ink, 0.85f);
-        DrawText(page, l2, cx - TextWidth(l2, scale) * 0.5f + 10 * scale, 47 * 4 + 30 * scale, scale, ink, 0.85f);
+        DrawText(page, l1, cx - TextWidth(l1, scale) * 0.5f, 44 * 4, scale, ink, 0.85f);
+        DrawText(page, l2, cx - TextWidth(l2, scale) * 0.5f + 10 * scale, 44 * 4 + 27 * scale, scale, ink, 0.85f);
         out = ToRgbaFlipped(page);
         *ow = page.w, *oh = page.h;
         LOG("branding: main menu page labelled (%dx%d)", page.w, page.h);

@@ -45,6 +45,11 @@ float Bayer2(float2 a) { a = floor(a); return frac(a.x * 0.5 + a.y * a.y * 0.75)
 float Bayer4(float2 a) { return Bayer2(0.5 * a) * 0.25 + Bayer2(a); }
 
 float4 main(float2 uv : TEXCOORD0, float2 vpos : VPOS) : COLOR0 {
+    // A half-resolution pixel centre falls exactly on the corner of 4 full-resolution depth
+    // texels, where point sampling rounds either way: neighbouring columns then read depths one
+    // texel apart and, on surfaces seen edge-on, get very different normals (stripes). Use the
+    // centre of the top-left texel of the 2x2 block instead.
+    uv = (floor(uv / P1.xy - 0.5) + 0.5) * P1.xy;
     float dc = Dist(uv);
     float3 pc = Pos(uv, dc);
     float2 t = P1.xy;
