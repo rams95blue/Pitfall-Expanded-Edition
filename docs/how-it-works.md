@@ -1,0 +1,396 @@
+# How it works: the techniques behind ptlefix
+
+A guided tour of every technique this project uses, in the order you would need them if you
+started from nothing but the game files. Each section says what the problem was, the idea that
+solves it, where it lives in this repository, and how to try it yourself. The other documents
+(`binary.md`, `engine-notes.md`, `animation.md`, `modding.md`, `xbox-prototype.md`) are the
+reference notes; this one explains the *why* and the *how*.
+
+Contents
+
+1. The plan: change a game without changing its exe
+2. Getting readable machine code (unpacking)
+3. Finding your way in 5 MB of code (names, strings, the Xbox debug build)
+4. Reading unoptimised MSVC code
+5. The hooking toolbox
+6. Decompiling a function and swapping it in
+7. Finding variables at runtime
+8. Testing on Linux: Wine, Xvfb, scripted input, frame dumps
+9. Direct3D 9: tracing a frame and adding features
+10. Ambient occlusion and FXAA, step by step
+11. Characters: skinning and soft-body jiggle without bones
+12. Gameplay: the state machine and bunny hopping
+13. Data files, the script VM and the mod overlay
+14. Small puzzles: recovering the cheat codes
+15. Audio and texture formats, and restoring them
+16. Tools used, and how to learn more
+
+---
+
+## 1. The plan: change a game without changing its exe
+
+The game imports `DirectInput8Create` from `dinput8.dll`. Windows looks for DLLs in the exe's folder
+before the system folder, so a file called `dinput8.dll` next to the game is loaded instead of the
+real one. That file is ptlefix (`src/dllmain.cpp`):
+
+* it forwards the five dinput8 exports to the real `System32\dinput8.dll` (so input still works),
+* and in `DllMain` it checks that the exe is the build it knows (image size, a few signature bytes),
+  then patches the game's code in memory.
+
+This is a *proxy DLL* (also called DLL hijacking when done maliciously). Advantages: nothing on
+disk is modified, uninstalling is deleting one file, and the patches can check every byte they
+touch, so a different game version fails safely instead of crashing.
+
+**Timing matters.** The exe is packed (section 2). The unpacker stub resolves imports in a fixed
+order (`d3d9, DINPUT8, WINMM, DSOUND, ...`), and it only does so *after* decompressing the code. So
+when our `DllMain` runs, the game code is final and patchable, but the import table entries for
+USER32/KERNEL32 are still empty. That one observation explains a design choice you will see
+everywhere: user32 calls are hooked at their **call sites**, not in the import table.
+
+## 2. Getting readable machine code (unpacking)
+
+`PITFALL The Lost Expedition.exe` is wrapped by PECompact 2. On disk the code is compressed; a stub
+decompresses it at startup. Disassemblers see only the stub. `tools/unpack/` produces a normal exe:
+
+1. **Emulate, don't run.** `emu_unpack.py` loads the exe into the Unicorn CPU emulator, provides
+   fake versions of the few Windows functions the stub calls (`VirtualAlloc`, `GetModuleHandleA`,
+   `LoadLibraryA`, `GetProcAddress`), and lets it run. The stub starts with a deliberate access
+   violation handled by its own SEH handler (an anti-debugging trick), so the emulator also has to
+   implement structured exception dispatch.
+2. **Stop at the original entry point.** When execution reaches `0x824B53` (recognisable as MSVC's
+   `WinMainCRTStartup`: `push 60h / push 8C7530h / call __SEH_prolog`), memory holds the original
+   program.
+3. **Rebuild the PE.** `rebuild_pe.py` dumps that memory into a new exe, recreates the section
+   table (`.text/.rdata/.data/.rsrc`, deduced from where the import table and the writable data
+   start) and repairs the imports. PECompact left the original import directory in place and only
+   overwrote the address slots, so the original 168 imports come back by name.
+
+Try it: `python tools/unpack/unpack.py "path/to/PITFALL The Lost Expedition.exe" work`. Open
+`work/PITFALL_unpacked.exe` in Ghidra or `r2`.
+
+Lesson: when a packer stands in the way, emulating it is often easier and safer than debugging it.
+
+## 3. Finding your way in 5 MB of code
+
+An exe has no function names. Ways to recover them, from cheapest to most powerful:
+
+* **Strings.** `r2 -c "izz~geb" exe` finds `data\Geb\%s.geb`; `axt <address>` lists the code using
+  it. Error messages, file names and format strings label the code around them.
+* **Leaked paths.** Asserts and logging embed `__FILE__`: `.\XBox\e_xboxaudiosampleman.cpp` tells
+  you the engine (Edge of Reality's), the subsystem and that the PC port reused Xbox code.
+* **Imports.** Everything that touches Windows goes through a handful of imports (Direct3D 9,
+  DirectSound, DirectInput, Bink). Following their callers maps the platform layer quickly.
+* **Type registration.** The engine registers 282 classes at startup with
+  `Register(create, construct, destroy, kind, "ClassName", &type)`. Each call names a constructor,
+  its object size and its vtable, and the vtable names its virtual methods by slot.
+* **A debug build of the same game.** The big one; see `xbox-prototype.md`. An Xbox prototype from
+  November 2003 includes an *unoptimised debug* build with 4,342 `__FILE__` references and 1,204
+  `Class::Method` strings. The PC game code is also unoptimised MSVC, so the same C++ compiled to
+  nearly the same instructions. `tools/xbox/match.py` pairs functions across the two binaries in
+  stages: unique shared strings, identical normalised code (addresses masked out), constants and
+  struct offsets, a "shape" hash, then repeated passes over the call graph ("if A matches A' and A
+  calls B third, A' probably calls B' third") and over link order (the linker keeps each source
+  file's functions together and in order). 6,957 PC functions got a match, 3,141 got their
+  source file, ~4,000 got names (`symbols/`).
+
+Import the names: Ghidra `tools/ghidra/ImportPtleSymbols.py`, or `r2 -i symbols/ptle_pc_full.r2`.
+
+## 4. Reading unoptimised MSVC code
+
+Unoptimised Visual C++ 7.1 output is verbose but very regular, which makes it easy to read once you
+know the patterns:
+
+```
+push ebp / mov ebp, esp / sub esp, N      ; every function has a frame
+mov [ebp-4], ecx                          ; thiscall: `this` arrives in ecx and is spilled
+mov eax, [ebp-4] / mov ecx, [eax+0x3DC]   ; this->field_3DC
+call [edx+0x24]                           ; virtual call: vtable slot 9 (0x24 / 4)
+```
+
+* `__thiscall`: `this` in `ecx`, arguments on the stack, the callee pops them (`ret 8`).
+* `__cdecl`: caller pops (`add esp, 8` after the call). `__stdcall`: callee pops (Windows APIs).
+* Floats go through the x87 stack (`fld`, `fstp`); a `float` return value is left in `st(0)`.
+* Struct fields are `[reg + offset]`. Collect the offsets one function uses on the same pointer and
+  you have a struct layout (see the Harry field table in `engine-notes.md`).
+
+`r2ghidra`'s `pdg` (or Ghidra's decompiler) turns a function into C-like pseudocode; it is a
+reading aid, not compilable code. Example used for the audio work:
+`r2 -c "s 0x6cf530; af; pdg" work/PITFALL_unpacked.exe` shows the WAV loader reading the
+`RIFF`, `fmt `, `data` and `smpl` chunks.
+
+## 5. The hooking toolbox
+
+All in `src/core/patch.h/.cpp`. Every helper first checks the bytes it expects (`MatchesHex`), so a
+patch against the wrong build does nothing and logs why.
+
+| Technique | What it patches | Used for |
+|---|---|---|
+| `Write` | raw bytes (after `VirtualProtect`) | fixing the music path (audio.cpp), constants |
+| `RedirectCall` | the target of one `E8 rel32` call | run our function at one call site only (settings load, cheat reset) |
+| `RedirectIndirectCall` | `FF 15 [IAT]` -> `E8 rel32; 90` | Windows API calls whose import slot is still empty at load time |
+| `Jmp` / `ReplaceFunction` | `E9 rel32` at a function's entry | replace a whole function (decompiled reimplementations) |
+| `Detour` | entry + a trampoline holding the moved instructions | run code *before/after* an original that we still call |
+| `VtableSwap` | one slot of a COM object's vtable | Direct3D 9 and DirectSound methods |
+| table swap | function pointers in the game's own tables | Harry's state callbacks (`0x8EAB38 + id*0x30 + 0x10`), render command handlers |
+
+Notes from practice:
+
+* **Call-site redirection** is the most surgical: only that caller changes. It also works when the
+  callee is shared by code we must not affect.
+* **Detours** must copy whole instructions (no relative jumps/calls in the copied bytes, because
+  they would point to the wrong place from the trampoline). That's why `Detour` takes the expected
+  prologue as hex: it doubles as the check and as the length.
+* **Vtable swaps** affect every object of that class, because objects share their class's vtable.
+  Hooks chain: `VtableSwap` returns the previous pointer, the new hook calls it. Order matters when
+  a hook looks at its caller: `hud.cpp` recognises the 2D layer by `__builtin_return_address(0)`,
+  which only works if hud's hook is the one the game calls directly. So `ssao.cpp`, which hooks the
+  same method, is installed *before* `hud.cpp` (`graphics.cpp`, `CreateDevice_Hook`).
+* **Data-table hooks** (state tables, render command tables) are the cleanest of all: one pointer,
+  no code patching, and you can call the original pointer.
+
+## 6. Decompiling a function and swapping it in
+
+`src/core/reimpl.h`: a function rewritten in C++ registers itself with
+
+```cpp
+PTLE_REIMPL(addr::EGameCamera_InitDefaults, EGameCamera_InitDefaults, "55 8B EC 51 89 4D FC ...");
+```
+
+At startup the original prologue is verified and replaced by a jump to the C++ version, so the game
+(even virtual calls) runs the new code. This is the incremental model of re3/reccmp-style decomps:
+the game keeps working while more of it moves into source. `src/game/camera.cpp` is an example:
+`EGameCamera::InitDefaults` is reimplemented with the aspect ratio fixed for widescreen.
+
+To call conventions right from C++ on a 32-bit MinGW build: `__thiscall` methods are written as
+`__fastcall` functions with a dummy `edx` parameter (`void __fastcall F(T* self, void* edx, ...)`),
+because fastcall puts the first argument in `ecx` as thiscall does.
+
+## 7. Finding variables at runtime
+
+Static reading tells you what the code *can* do; finding Harry's speed or the camera's yaw is
+faster at runtime:
+
+* **Read the game's memory from outside.** On Linux, a Wine process is a normal process, and
+  `/proc/<pid>/mem` exposes its address space to a same-user process. `mem.py` in the test
+  scripts reads/writes values: `python mem.py ptr 0x<harryptr> 0x344 f` prints Harry's speed.
+  (Unbuffered I/O matters: Python's buffered file object reads ahead and returns stale bytes.)
+* **Diff memory around an action.** Snapshot a struct, do one thing (jump, turn the camera),
+  snapshot again; fields that changed in the expected way are candidates. Repeat with different
+  actions to separate e.g. velocity from position. This is how the Harry fields in
+  `engine-notes.md` were found (`+0x330/+0x334` velocity, `+0x344` speed, `+0x3DC` state).
+* **Let the DLL log.** `LOG(...)` writes to `ptlefix.log`; per-frame values can be logged when a
+  request file exists (see below), so a test only logs when asked.
+* **Confirm by writing.** Freeze or change the value and watch the game react.
+
+On Windows the equivalent tools are Cheat Engine (scanning + "find out what writes to this
+address") and x32dbg.
+
+## 8. Testing on Linux: Wine, Xvfb, scripted input, frame dumps
+
+Development happened on a Linux machine with no screen or GPU:
+
+* **Xvfb** provides a virtual X display (`DISPLAY=:99`); Wine runs the game on it, rendering with
+  OpenGL in software (llvmpipe). `Renderer=1` (DXVK, Direct3D 9 on Vulkan) runs on lavapipe, the
+  software Vulkan driver, which tests the DXVK path too.
+* **xdotool** sends keys and mouse motion to the game window. Shell scripts chain them with
+  `sleep`s: `toplay.sh` starts the game, passes the menus, loads the save and stops in the jungle.
+* **Frame dumps.** Screenshots of a Wine window under Xvfb are unreliable, so the DLL saves the back
+  buffer itself: touching `dump.req` next to the exe makes the next `Present` write
+  `ptlefix_frame_NNNNN.bmp` (`GetRenderTargetData` into a system-memory surface). `trace.req` does
+  the same for a full log of one frame's Direct3D calls (section 9).
+* **Live tuning.** Debug-only ini keys are re-read once a second (`ChestTest`, `AOTest`), so A/B
+  screenshots need no restart.
+* **A/B images.** Python + Pillow crops the same region from two dumps side by side; for 3D effects
+  a debug view (e.g. AO alone) shows what an effect does in isolation.
+
+## 9. Direct3D 9: tracing a frame and adding features
+
+**Getting in.** `Direct3DCreate9` is called through a tiny import thunk (`jmp [IAT]`) at
+`0x70F022`; ptlefix overwrites the thunk with a jump to its own function, which calls the real one
+(or DXVK's), then swaps `IDirect3D9::CreateDevice` in the vtable. When the device is created every
+module gets a chance to hook device methods (`graphics.cpp`).
+
+**Tracing** (`d3dtrace.cpp`): hooks on the draw calls, state changes, shader constants, render
+targets and clears log one frame. Reading such a trace is how the renderer was understood:
+
+```
+Clear flags 3                                   <- colour + depth
+cmd4 ... SetVSConstantF c24 (near 50)           <- sky window
+cmd4 ... SetVSConstantF c24 (c26 = -1.003 -1.003)  <- world window: near 1, far 300
+   ... ~7,500 lines of world drawing ...
+Clear flags 2                                   <- depth only: HUD 3D window (hearts, icons)
+DrawIndexedPrimitiveUP fvf 144                  <- 2D layer (text, menus)
+Present
+```
+
+Things learned that way: everything goes straight into the back buffer (no render targets), the
+projection matrix is uploaded to vertex shader constants c24..c27, characters are skinned in the
+vertex shader with matrices in c44..c55, the 2D layer is pre-transformed quads.
+
+Feature recipes built on that:
+
+* **Widescreen** (`widescreen.cpp`, `camera.cpp`): the camera aspect was a literal 4/3; using the
+  real aspect with a fixed vertical FOV gives Hor+.
+* **4:3 HUD** (`hud.cpp`): 2D quads are recognised by the return address of the draw call (three
+  known render functions) and squeezed into the centre.
+* **MSAA, anisotropic filtering, refresh rate, borderless window**: change the
+  `D3DPRESENT_PARAMETERS` at `CreateDevice`/`Reset`, force sampler states in `SetSamplerState`.
+* **Texture packs** (`textures.cpp`): each texture is named by a CRC32 of its top mip level, taken
+  when the game unlocks it after filling it. Replacements are swapped in at `SetTexture`, so the
+  game's own objects never change.
+* **DXVK / Vulkan**: load `dxvk\d3d9.dll` and call its `Direct3DCreate9` instead of the system one.
+
+## 10. Ambient occlusion and FXAA, step by step
+
+`src/qol/ssao.cpp`, shaders in `src/qol/ssao_shaders.h`. Ambient occlusion darkens places that
+light has trouble reaching: corners, contact points, under leaves. Screen-space AO estimates it
+from the depth buffer alone.
+
+1. **Get a readable depth buffer.** Direct3D 9 cannot sample the normal depth buffer. Every GPU
+   since ~2008 (and Wine and DXVK) supports a vendor format called `INTZ`: a depth-stencil
+   *texture*. ptlefix creates one the size of the back buffer and makes it the depth buffer
+   (`SetDepthStencilSurface`); the game never notices. A multisampled back buffer would need a
+   multisampled depth buffer, which INTZ cannot be, so AO turns MSAA off and adds FXAA.
+2. **Know the camera.** To turn a depth value `d` into a distance you need the projection. The game
+   uploads it to c24..c27, so a `SetVertexShaderConstantF` hook copies it. For this right-handed
+   projection `z_clip = A*z + B`, `w = -z`, so `distance = B / (d + A)`, and a pixel's view-space
+   position is `(ndc.x / projX, ndc.y / projY, 1) * distance`.
+3. **Pick the moment.** AO must be applied after the world and before the HUD. The trace shows the
+   HUD window starts with `Clear(ZBUFFER)`; the first such clear (or the first 2D quad, or Present)
+   after a perspective projection triggers the pass. The viewport captured with the projection
+   handles letterboxed cutscenes.
+4. **Compute occlusion at half resolution.** For each pixel: rebuild the position from depth;
+   estimate the surface normal from neighbouring depths (taking the smaller of the left/right and
+   up/down differences avoids smearing across silhouettes); take 12 samples on a golden-angle spiral
+   within a radius; each sample adds `max(0, cos(angle to normal) - bias)`, fading with distance.
+   The spiral is rotated per pixel by a 4x4 Bayer pattern, turning banding into fine noise.
+5. **Blur and apply.** A 4x4 blur removes exactly that noise pattern. It is depth-aware (neighbours
+   at a different depth don't bleed across edges) and plane-aware (on a surface seen at a grazing
+   angle the depth changes quickly, so neighbours are compared to the depth predicted by the slope,
+   or the noise survives as vertical streaks). The result is multiplied into the back buffer with
+   blending (`SRCBLEND=ZERO, DESTBLEND=SRCCOLOR`), faded out with distance where fog takes over.
+6. **Leave no trace.** A state block recorded once with every state the passes touch is captured
+   before and applied after, which restores everything (including the vertex stream, without going
+   through anyone's `SetStreamSource` hook). Render target and depth buffer are restored by hand.
+7. **FXAA** reads a copy of the back buffer (`StretchRect` into a texture), finds edges from luma
+   contrast and blends along them. Pixels with low local contrast are left alone so textures stay
+   sharp.
+
+**Shipping shaders without a compiler.** Shaders are HLSL, but the DLL contains compiled bytecode
+(`ssao_shaders_bin.h`). `tools/shaders/build.sh` compiles them with Microsoft's `d3dcompiler_47.dll`
+running under Wine. Wine's own compiler cannot do shader model 3 loops, branches or `sin`/`cos`
+yet, which is also why the HLSL is written with macros instead of loops: it keeps the door open.
+
+## 11. Characters: skinning and soft-body jiggle without bones
+
+See `animation.md` for the animation system. The two tricks:
+
+* **Bone springs** (`jiggle.cpp`): after the game computes the skeleton's matrices
+  (`EAnimController::ComputeMatrices`), selected bones (hair, backpack flap) get a damped spring
+  that lags behind their animated position.
+* **Vertex springs where there are no bones** (`chest.cpp`): Nicole's body uses Harry's 76-bone
+  skeleton, which has no chest or glute bones. Each mesh strip has its own vertex buffer of
+  *bind-pose* positions; the GPU skins them. So ptlefix:
+  1. picks spheres in bind space (measured once from a vertex dump, or derived from the skeleton:
+     torso height H = neck - pelvis, chest at 0.74 H above the pelvis, glutes 0.15 H below it,
+     0.13 H behind);
+  2. gives each sphere centre a spring in world space, carried by an anchor bone (Spine2 for the
+     chest, the pelvis for the glutes);
+  3. turns the spring's lag back into a bind-space offset through the anchor bone's rotation;
+  4. keeps a system-memory copy of each affected vertex buffer, adds the weighted offset to the
+     vertices inside the sphere (smooth falloff, front or back half only), and swaps the copy in at
+     `SetStreamSource`.
+
+  The GPU then skins the displaced vertices as usual. Which character a strip belongs to is found
+  by matching the skinning matrices being uploaded (c44..) against each simulated skeleton's
+  matrices from the same frame. Characters are recognised by the model hash their skeleton carries,
+  so cutscene Nicole and Micay get it too.
+
+## 12. Gameplay: the state machine and bunny hopping
+
+Harry is a state machine: a table at `0x8EAB38` (0x30 bytes per state) holds, per state, the logic,
+animation, exit and next-state callbacks (`harry_states.txt`). Swapping one callback pointer runs
+our code for that state only, before or after the original.
+
+`bhop.cpp` adds momentum movement by hooking the walk/run, jump, double-jump, air and ball-roll
+states:
+
+* **Speed retention**: on landing, keep the horizontal velocity above run speed if the next jump
+  comes within a short window.
+* **Air strafing**: the Source-engine rule. Acceleration is only applied along the wish direction
+  up to a small cap, so turning smoothly while holding sideways adds speed.
+* **Input buffering**: a jump press slightly before landing still counts; a late press just after
+  a double jump is turned into a hop instead of being eaten.
+* **Combos**: a hop right after a double jump, or out of a roll, gets an extra boost; the roll keeps
+  the speed it was entered with, so roll, hop, roll chains carry momentum.
+
+## 13. Data files, the script VM and the mod overlay
+
+* **Archives** (`tools/arc/`): `index.ind` lists resources (CRC32 of the upper-cased name, archive,
+  offset, size); the `.arc` files hold them.
+* **Scripts** (`tools/script/ptlescript.py`): level logic is bytecode for a small stack VM (opcode
+  in the low 4 bits of each 32-bit word). The native functions it can call are registered in 11
+  tables; `funcs` lists all of them with typed signatures read from the exe. The disassembler
+  writes labels instead of offsets, so the assembler can relocate code, and all 2,342 scripts
+  round-trip byte-exactly (that round trip is the test that the format is fully understood).
+* **Datasets** embed copies of their level's scripts, so a script mod must patch both.
+* **Mod overlay** (`mods.cpp`): every place the game opens a data file goes through `CreateFileA`;
+  redirecting those 9 call sites lets `Game\mods\data\X` replace `Game\data\X` without touching the
+  original files.
+
+## 14. Small puzzles: recovering the cheat codes
+
+The console cheats are stored as CRC32 hashes of button letters (u d l r for the d-pad, t x s c for
+the face buttons). Brute force over 8 letters for up to 10 presses is 8^10 = 10^9 strings per hash.
+**Meet in the middle** makes it instant: CRC32 can be run backwards one byte at a time, so compute
+the CRC state after every possible first half (8^5 = 32,768), run every second half backwards from
+the target hash, and look for states that meet. The same trick works for any short code hashed with
+a CRC.
+
+## 15. Audio and texture formats, and restoring them
+
+What the data is (measured with `ffprobe` and a spectrum, `tools/restore/`):
+
+| Content | Files | Format | Limitation |
+|---|---|---|---|
+| music | `data/Dee/*.dee` (159 MB) | Bink audio (DCT), 44 kHz stereo, ~250 kb/s | nothing above ~16 kHz, codec smearing |
+| voices | `data/Geb/*.geb` (141 MB) | plain WAV, 16-bit PCM, **16 kHz mono** | nothing above 8 kHz: muffled |
+| sound effects | `samples.arc` (`.smp`) | Xbox ADPCM (4-bit, format tag 0x69), 16 kHz mono | 8 kHz bandwidth, quantisation hiss |
+| movies | `data/Smo/*.smo` | Bink video 640x480, 44.1 kHz audio | low resolution |
+| textures | `textures.arc` | DXT1/DXT3/DXT5, mostly 128-256 px | block artefacts, low resolution |
+
+The voice loader (`0x6CF530`) is a generic RIFF reader: it takes the `fmt ` chunk as the
+DirectSound buffer format. So a 48 kHz `.geb` plays correctly, and restored voices can simply be
+dropped into `Game\mods\data\Geb\`.
+
+Restoration means *inventing plausible missing detail*, which is what generative models are good
+at, so the pipeline is: extract to standard files, run a restoration model of your choice, put the
+results back where the game (or ptlefix) can load them. See `tools/restore/README.md`.
+
+* **Textures**: dump with `[Textures] Dump=1`, upscale with an image model (Real-ESRGAN and
+  similar; OpenModelDB lists models trained on game textures and on DXT artefacts), save as PNG in
+  `textures\replace\`. Two details matter: tiling textures are padded with wrapped copies of
+  themselves before upscaling (otherwise the model sees a border and the tiles get seams), and
+  alpha is upscaled separately (models are trained on RGB). ptlefix compresses PNGs to DXT when
+  loading and frees them with the original texture, so large packs fit in the 32-bit process.
+* **Voices and effects**: speech/audio super-resolution models restore the missing high band
+  (8 kHz -> 24 kHz). Results are written as 48 kHz PCM WAV.
+* **Music**: the Bink files can be decoded with ffmpeg; restored tracks need re-encoding to Bink
+  at a high bitrate (RAD Video Tools, free) to go back in.
+
+## 16. Tools used, and how to learn more
+
+| Tool | Used for |
+|---|---|
+| radare2 + r2ghidra | disassembly, string/xref search, quick decompilation, scripted analysis |
+| Ghidra | browsing with names imported (`tools/ghidra/`) |
+| Python: pefile, unicorn, numpy, Pillow | unpacking, matching, data tools, image comparisons |
+| MinGW-w64 (i686) + CMake | building the 32-bit DLL and the launcher on Linux |
+| Wine, Xvfb, xdotool, DXVK + lavapipe | running and driving the game headless |
+| ffmpeg | identifying and decoding Bink audio |
+| Microsoft d3dcompiler_47 (via Wine) | compiling HLSL to bytecode |
+
+Suggested path if you want to learn this: start with a small game and Cheat Engine (finding values,
+"what writes to this address"); learn x86 calling conventions and how MSVC lays out classes and
+vtables; write one proxy DLL that patches one byte; then one call-site hook; then hook a D3D9
+`Present` and draw something. Everything in this project is those steps repeated with care.

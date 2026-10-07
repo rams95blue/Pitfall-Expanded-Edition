@@ -71,7 +71,20 @@ see binary.md); the no-CD exe ptlefix targets has that removed.
 ## Audio
 
 `DirectSoundCreate8` (DSOUND ordinal 11, thunk 0x797C56) from the sound manager (0x6782C7); Bink
-gets the same device via `BinkOpenDirectSound`.
+gets the same device via `BinkOpenDirectSound`. The sound code is the Xbox engine's
+(`xbox\e_xboxsamplestream.cpp` 0x6792A0.., `xbox\e_xboxaudiosampleman.cpp` 0x67A800..) on top of
+DirectSound.
+
+| data | format |
+|---|---|
+| `data/Dee/<hash>.dee` music | Bink, audio only (4x4 dummy video), `binkaudio_dct` 44 kHz stereo, ~250 kb/s |
+| `data/Geb/<name>.geb` voices | RIFF WAV, PCM 16-bit, 16 kHz mono |
+| `samples.arc` `.smp` effects | u32 data size, u32 ?, WAVEFORMATEX tag 0x69 (Xbox ADPCM, 36-byte blocks, 64 samples), 16 kHz mono; data = last `size` bytes |
+| `data/Smo/*.smo` movies | Bink video 640x480, 44.1 kHz audio |
+
+Voices: `0x6CFD70` formats `data\Geb\%s.geb`; `0x6CF830` opens it through the RIFF reader `0x6CF530`
+(chunks `RIFF`, `fmt `, `data`, `smpl`), copies the 18-byte `fmt ` chunk (`0x6CF670`) as the
+buffer's WAVEFORMATEX and loads the whole `data` chunk (`0x6CFA50`), so any PCM rate works.
 
 ## Renderer
 
@@ -84,6 +97,11 @@ gets the same device via `BinkOpenDirectSound`.
   (shadow/RT pass).
 - Renderer object: global `0x920DF0`, vtable `0x8AC0C0` (54 slots). Slot 31 `GetAspectRatio` returns the
   constant **4/3** at `0x87D928`.
+- A gameplay frame (trace, jungle): `Clear(TARGET|ZBUFFER)`; sky window (projection c24..c27 with
+  near 50, Z writes off); world window (near 1, far 300; c26 = (0, 0, -1.003, -1.003)); ~7,500
+  lines of world draws, all into the back buffer, no render-target switches; `Clear(ZBUFFER)` and
+  the HUD's 3D window (hearts, item icons, own projection); the 2D layer (DIPUP, FVF 0x144);
+  Present. ssao.cpp runs between the world and that depth clear.
 
 ## Cameras and projection
 
