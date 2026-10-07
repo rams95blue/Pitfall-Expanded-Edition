@@ -215,3 +215,39 @@ ELoadUi / ESaveUi states are small classes with 8-slot vtables (0x895218..). The
 state (vtable 0x895258): Enter 0x572920 opens a message box (0x573C00 ctor, 0x5738E0 setup; box
 +0xB0 = show buttons, +0xB1 = two buttons), Update 0x572A50 switches to state 3 (0x575C50) once the
 box is closed (0x573BE0 == 0). The save counterpart shows `_STRING_XBOX_SAVE_SUCCESSFUL` at 0x571D6B.
+
+## Harry movement (bhop.cpp)
+
+EIHarry fields (PC): state `+0x3DC` int16 (previous `+0x3DE`), time in state `+0x3D0`, state length
+`+0x3D4`; velocity `+0x330/+0x334` (ground plane; **world Z is up**, X/Y horizontal), speed `+0x344`;
+position `+0x870` (render copy `+0x4A0`); facing `+0x850`; stick `+0xB80` forward / `+0xB84` sideways;
+camera axes `+0x440` (A) and `+0x44C` (B), wanted velocity = max * (side*A - forward*B) (`+0x8EC`);
+gravity `+0x3A0`; air time `+0xB6C`.
+
+State table `0x8EAB38`, 0x30 bytes per state: `+0` id, `+4` name, `+8` anim, `+0x10` logic,
+`+0x14` animation update, `+0x18` exit, `+0x1C` next state, `+0x20` camera. SwitchState is vcall
+`+0x198(state, 1)` (EIHarry::SwitchState 0x4B1D60). All 146 states: `docs/harry_states.txt`
+(8 walkrun 0x4D7610, 9 jumping 0x4D1390, 10 landing, 11 falling, 26 jumpintro, 27 doublejump,
+99 ballroll 0x4E16C0 (Havok ball, crouch while running), 57 vineswing, 21 hanging, 83 grab, ...).
+
+- Ground: DoMoveWalkRun 0x4D2260 eases v toward the wanted velocity with `Ease` 0x650240
+  (`ease(target, current, rate, eps)`, ~1-exp(-rate*dt)) at rate 4 (8/20 without input), max speed
+  `_maxGroundSpeed`, `_maxSuperRunSpeed` when super-running (`+0x704`), `_maxRollSpeed` with `+0xBBC`.
+- Jump: 0x4D0FD0 (first frame) sets gravity from `_jumpHeight`/`_jumpDuration`, adds
+  `_speedJumpHeightAdd * speed/run` to the height and `_speedJumpHorizontalAdd` along `-facing`
+  (both 0 in retail), keeps v.
+- Air: 0x4CF440 (jumping, double jump, falling, strike jumps) eases v toward stick * `_maxAirSpeed`
+  (`_maxSuperJumpSpeed` for the double jump) at rate 20, integrates, orients, checks landing: back to
+  walkrun if the air time is short or speed is high, else `landing` (10).
+- Ball roll: initial speed min(speed, `_maxRollSpeed`), Havok drives it; walkrun restarts at v = 0.
+
+## Skinned characters (chest.cpp)
+
+Render command 0x69FB40 draws one triangle strip per mesh piece, each with its own vertex buffer
+(D3DPOOL_DEFAULT; stride 48 rigid: pos, normal, 2 colours, 2 UV; stride 64 blended: pos, weights
+(float4), normal, ...). Positions are in **bind-pose model space** (Z up, feet at 0, front = -Y,
+Harry/Nicole ~6 units tall). Before each strip the palette command (0x69B56E) uploads up to 4
+skinning matrices to VS constants c44..c55 (3 registers each, transposed):
+EAnimController +0x04 holds world * inverse-bind, not plain world matrices (so their translations all
+sit near the character's feet). Nicole (`nichole_as_harry`) uses Harry's 76-node skeleton, which has
+no chest bones; Mama Monkey has `Bone_Breast`.

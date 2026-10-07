@@ -25,6 +25,7 @@
 #include "../input/bindings.h"
 #include "../input/keys.h"
 #include "../ui/menu.h"
+#include "../ui/theme.h"
 #include "legacy.h"
 
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
@@ -314,6 +315,8 @@ void RevertDefaults() {
 }
 
 // ---------------------------------------------------------------- frame
+void ApplyStyle() { theme::Apply(g_cfg.menuTheme, g_scale); }
+
 void DrawUi() {
     ImGuiIO& io = ImGui::GetIO();
     ImGui::SetNextWindowPos(ImVec2(0, 0));
@@ -321,6 +324,12 @@ void DrawUi() {
     ImGui::Begin("##launcher", nullptr,
                  ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
                      ImGuiWindowFlags_NoBringToFrontOnFocus);
+    static int appliedTheme = g_cfg.menuTheme;
+    if (appliedTheme != g_cfg.menuTheme) {
+        appliedTheme = g_cfg.menuTheme;
+        ApplyStyle();
+    }
+    theme::Decorate();
     const float s = g_scale;
     if (g_banner) {
         const float maxH = 120 * s;
@@ -329,10 +338,13 @@ void DrawUi() {
         ImGui::SetCursorPosX((io.DisplaySize.x - w) * 0.5f);
         ImGui::Image(reinterpret_cast<ImTextureID>(g_banner), ImVec2(w, h));
     } else {
-        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.95f, 0.72f, 0.25f, 1));
-        ImGui::SetWindowFontScale(1.6f);
+        const bool journal = g_cfg.menuTheme == theme::Journal;
+        ImGui::PushStyleColor(ImGuiCol_Text, journal ? ImVec4(0.36f, 0.17f, 0.08f, 1) : ImVec4(0.95f, 0.72f, 0.25f, 1));
+        if (ImFont* h = theme::Heading()) ImGui::PushFont(h, h->LegacySize * 1.6f);
+        else ImGui::SetWindowFontScale(1.6f);
         ImGui::TextUnformatted("PITFALL: The Lost Expedition");
-        ImGui::SetWindowFontScale(1.0f);
+        if (theme::Heading()) ImGui::PopFont();
+        else ImGui::SetWindowFontScale(1.0f);
         ImGui::PopStyleColor();
     }
     if (!g_gameFound)
@@ -368,10 +380,11 @@ void DrawUi() {
     }
     ImGui::SameLine();
     ImGui::SetCursorPosX(io.DisplaySize.x - bsz.x - ImGui::GetStyle().WindowPadding.x);
-    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.80f, 0.55f, 0.12f, 1));
-    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.92f, 0.66f, 0.20f, 1));
-    ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.70f, 0.46f, 0.08f, 1));
-    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.08f, 0.06f, 0.02f, 1));
+    const bool journal = g_cfg.menuTheme == theme::Journal;
+    ImGui::PushStyleColor(ImGuiCol_Button, journal ? ImVec4(0.56f, 0.18f, 0.11f, 1) : ImVec4(0.80f, 0.55f, 0.12f, 1));
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, journal ? ImVec4(0.66f, 0.25f, 0.16f, 1) : ImVec4(0.92f, 0.66f, 0.20f, 1));
+    ImGui::PushStyleColor(ImGuiCol_ButtonActive, journal ? ImVec4(0.47f, 0.14f, 0.08f, 1) : ImVec4(0.70f, 0.46f, 0.08f, 1));
+    ImGui::PushStyleColor(ImGuiCol_Text, journal ? ImVec4(0.95f, 0.90f, 0.78f, 1) : ImVec4(0.08f, 0.06f, 0.02f, 1));
     ImGui::BeginDisabled(!g_gameFound);
     if (ImGui::Button("Play!", bsz)) Play();
     ImGui::EndDisabled();
@@ -389,45 +402,6 @@ void DrawUi() {
         ImGui::TextColored(ImVec4(1, 0.8f, 0.3f, 1), "%s", st);
     }
     ImGui::End();
-}
-
-void ApplyStyle() {
-    ImGui::StyleColorsDark();
-    ImGuiStyle& st = ImGui::GetStyle();
-    st.WindowRounding = 0;
-    st.FrameRounding = 4;
-    st.TabRounding = 4;
-    st.GrabRounding = 4;
-    st.WindowPadding = ImVec2(14, 12);
-    st.ItemSpacing = ImVec2(8, 6);
-    ImVec4* c = st.Colors;
-    const ImVec4 bg(0.075f, 0.09f, 0.075f, 1), panel(0.12f, 0.15f, 0.11f, 1), green(0.20f, 0.33f, 0.18f, 1),
-        greenHi(0.27f, 0.45f, 0.24f, 1), gold(0.88f, 0.63f, 0.18f, 1);
-    c[ImGuiCol_WindowBg] = bg;
-    c[ImGuiCol_ChildBg] = bg;
-    c[ImGuiCol_PopupBg] = ImVec4(0.10f, 0.12f, 0.10f, 0.98f);
-    c[ImGuiCol_FrameBg] = panel;
-    c[ImGuiCol_FrameBgHovered] = ImVec4(0.17f, 0.22f, 0.16f, 1);
-    c[ImGuiCol_FrameBgActive] = ImVec4(0.21f, 0.28f, 0.19f, 1);
-    c[ImGuiCol_Button] = green;
-    c[ImGuiCol_ButtonHovered] = greenHi;
-    c[ImGuiCol_ButtonActive] = ImVec4(0.16f, 0.27f, 0.14f, 1);
-    c[ImGuiCol_Header] = green;
-    c[ImGuiCol_HeaderHovered] = greenHi;
-    c[ImGuiCol_HeaderActive] = greenHi;
-    c[ImGuiCol_Tab] = panel;
-    c[ImGuiCol_TabHovered] = greenHi;
-    c[ImGuiCol_TabSelected] = green;
-    c[ImGuiCol_TabSelectedOverline] = gold;
-    c[ImGuiCol_CheckMark] = gold;
-    c[ImGuiCol_CheckboxSelectedBg] = green;
-    c[ImGuiCol_SliderGrab] = gold;
-    c[ImGuiCol_SliderGrabActive] = ImVec4(1.0f, 0.75f, 0.3f, 1);
-    c[ImGuiCol_Separator] = ImVec4(0.25f, 0.32f, 0.23f, 1);
-    c[ImGuiCol_TableRowBgAlt] = ImVec4(1, 1, 1, 0.03f);
-    c[ImGuiCol_TableHeaderBg] = panel;
-    st.ScaleAllSizes(g_scale);
-    st.FontScaleDpi = g_scale;
 }
 
 // ---------------------------------------------------------------- window / device
@@ -532,11 +506,8 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR, int show) {
     ImGuiIO& io = ImGui::GetIO();
     io.IniFilename = nullptr;
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
+    theme::LoadFonts();
     ApplyStyle();
-    char font[MAX_PATH];
-    GetWindowsDirectoryA(font, MAX_PATH);
-    strcat(font, "\\Fonts\\segoeui.ttf");
-    if (GetFileAttributesA(font) != INVALID_FILE_ATTRIBUTES) io.Fonts->AddFontFromFileTTF(font, 16.0f);
     ImGui_ImplWin32_Init(g_hwnd);
     ImGui_ImplDX9_Init(g_dev);
     menu::Init(menu::Host::Launcher, g_scale);

@@ -38,6 +38,8 @@ add_library(ptlefix SHARED
   src/input/input.cpp
   src/input/xpad.cpp
   src/ui/menu.cpp
+  src/ui/theme.cpp
+  src/ui/fonts_data.cpp
   src/ui/overlay.cpp
   third_party/imgui/imgui.cpp
   third_party/imgui/imgui_draw.cpp
@@ -72,6 +74,8 @@ add_executable(ptlefix_launcher WIN32
   src/launcher/legacy.cpp
   src/launcher/shim.cpp
   src/ui/menu.cpp
+  src/ui/theme.cpp
+  src/ui/fonts_data.cpp
   src/core/config.cpp
   src/core/log.cpp
   src/core/patch.cpp

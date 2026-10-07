@@ -54,6 +54,7 @@ struct FixConfig {
     bool backgroundAudio = false;
     bool altF4Quits = true;
     bool pauseOnFocusLoss = true;
+    int menuTheme = 0;            // 0 = journal (game look), 1 = dark
     bool skipIntros = true;       // skip the four startup logo movies
     bool skipLoadMessage = true;  // no "Load successful" box to confirm after loading a game
     bool jiggle = true;           // secondary motion on hair / backpack flap / sling

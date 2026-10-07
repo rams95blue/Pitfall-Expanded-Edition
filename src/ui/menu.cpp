@@ -1,5 +1,6 @@
 // Shared settings UI: see menu.h. The tab bodies were moved here from overlay.cpp (v0.2).
 #include "menu.h"
+#include "theme.h"
 
 #include <d3d9.h>
 
@@ -455,6 +456,9 @@ void TabControls() {
 }
 
 void TabSystem() {
+    static const char* styles[] = {"Journal (game look)", "Dark"};
+    ImGui::SetNextItemWidth(220 * g_scale);
+    ImGui::Combo("Menu style", &g_cfg.menuTheme, styles, 2);
     ImGui::Text("In-game menu key");
     ImGui::SameLine(160 * g_scale);
     KeyButton("menukey", &g_cfg.menuKey, "Menu");
@@ -527,7 +531,13 @@ bool DrawGameWindow() {
     bool open = true;
     char title[64];
     snprintf(title, sizeof(title), "ptlefix %s  -  %s closes###ptlefix", PTLEFIX_VERSION, keys::Name(g_cfg.menuKey));
+    static int appliedTheme = -1;
+    if (appliedTheme != g_cfg.menuTheme) {
+        if (appliedTheme != -1) theme::Apply(g_cfg.menuTheme, g_scale);
+        appliedTheme = g_cfg.menuTheme;
+    }
     if (ImGui::Begin(title, &open, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings)) {
+        theme::Decorate();
         const float footer = ImGui::GetFrameHeightWithSpacing() + ImGui::GetStyle().ItemSpacing.y * 2;
         DrawTabs(footer);
         ImGui::Separator();

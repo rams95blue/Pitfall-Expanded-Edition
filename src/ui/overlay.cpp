@@ -30,6 +30,7 @@
 #include "../input/keys.h"
 #include "../qol/graphics.h"
 #include "menu.h"
+#include "theme.h"
 
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
 
@@ -188,22 +189,12 @@ void InitImGui() {
     io.IniFilename = nullptr;
     io.LogFilename = nullptr;
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
-    ImGui::StyleColorsDark();
-    ImGuiStyle& style = ImGui::GetStyle();
-    style.WindowRounding = 6.0f;
-    style.FrameRounding = 4.0f;
-    style.Colors[ImGuiCol_WindowBg].w = 0.94f;
     RECT r;
     GetClientRect(g_hwnd, &r);
     const float h = static_cast<float>(r.bottom - r.top);
     g_scale = h > 0 ? std::max(1.0f, h / 760.0f) : 1.0f;
-    style.ScaleAllSizes(g_scale);
-    style.FontScaleDpi = g_scale;
-    char font[MAX_PATH];
-    GetWindowsDirectoryA(font, MAX_PATH);
-    strcat(font, "\\Fonts\\segoeui.ttf");
-    if (GetFileAttributesA(font) != INVALID_FILE_ATTRIBUTES && io.Fonts->AddFontFromFileTTF(font, 16.0f))
-        LOG("overlay: using %s", font);
+    theme::LoadFonts();
+    theme::Apply(g_cfg.menuTheme, g_scale);
     ImGui_ImplWin32_Init(g_hwnd);
     ImGui_ImplDX9_Init(g_dev);
     menu::Init(menu::Host::Game, g_scale);
