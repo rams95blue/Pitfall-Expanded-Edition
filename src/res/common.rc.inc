@@ -16,12 +16,12 @@ BEGIN
     BEGIN
         BLOCK "040904B0"
         BEGIN
-            VALUE "CompanyName",      "ptlefix project"
+            VALUE "CompanyName",      "Pitfall Expanded Edition project"
             VALUE "FileDescription",  PTLE_FILE_DESC
             VALUE "FileVersion",      PTLE_VER_STR
             VALUE "InternalName",     PTLE_INTERNAL
             VALUE "OriginalFilename", PTLE_ORIGINAL
-            VALUE "ProductName",      "ptlefix - fixes and enhancements for PITFALL: The Lost Expedition (PC)"
+            VALUE "ProductName",      "Pitfall: The Lost Expedition - Expanded Edition"
             VALUE "ProductVersion",   PTLE_VER_STR
             VALUE "LegalCopyright",   "Copyright (C) 2026 L\351o. Unofficial fan project, not affiliated with Activision or Aspyr."
             VALUE "Comments",         "Fan-made, unofficial. Third-party: Dear ImGui (MIT), stb (public domain), Patrick Hand fonts (OFL)."

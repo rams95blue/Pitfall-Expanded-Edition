@@ -287,6 +287,19 @@ from the depth buffer alone.
    contrast and blends along them. Pixels with low local contrast are left alone so textures stay
    sharp.
 
+**Two fixes found by testing (0.12).** (1) The redraw copy costs one extra draw per opaque draw,
+which adds up with a 4x draw distance. Drivers that support the "RESZ" trick (AMD, and DXVK and
+Wine, which emulate it) can resolve a multisampled depth buffer into an INTZ texture directly:
+bind the texture, draw one dummy point, then set `D3DRS_POINTSIZE` to the magic value
+`0x7FA05000`. ptlefix checks for the `RESZ` format and uses it when present. (2) Thin
+horizontal lines on ground seen at a grazing angle: the 4x4 blur that removes the sample-rotation
+pattern only averaged neighbours "at a similar depth", and on such surfaces the rows above and
+below are at very different depths, so the pattern survived row by row. The AO pass now also
+writes the surface normal (an `A16B16G16R16F` target: visibility, distance, normal.xy) and the
+blur asks whether a neighbour lies on the centre pixel's plane in 3D, which does not depend on
+the viewing angle. A "distance stripes" debug view (`[Debug] AOTest=1,2`) showed that the depth
+itself was precise, which ruled out the first suspect.
+
 **MSAA or FXAA?** MSAA renders several coverage samples per pixel along triangle edges: real
 geometric detail, sharp and stable in motion, but it does nothing for the inside of a triangle, so
 alpha-tested cut-outs (leaves, grass, fences: most of this jungle) stay jagged. FXAA works on the
@@ -326,6 +339,27 @@ See `animation.md` for the animation system. The two tricks:
   by matching the skinning matrices being uploaded (c44..) against each simulated skeleton's
   matrices from the same frame. Characters are recognised by the model hash their skeleton carries,
   so cutscene Nicole and Micay get it too.
+
+### Branding the main menu with the game's own art
+
+"Expanded Edition" on the main-menu book is not a shipped texture: `branding.cpp` watches textures
+as the game uploads them (the texture-pack hook, section 9). When the menu font atlas arrives it
+keeps a copy and cuts the glyphs out by their empty columns, checking each row has the expected
+number of characters. When the book spread arrives it rebuilds it at 4x (bicubic), washes out
+some faint scribbles with a blurred copy of the page, and writes the words with those glyphs in
+ink; the title logo gets the same in gold with a dark outline (after decoding its DXT1 blocks).
+The result goes to the GPU as a replacement texture. Textures are stored bottom-up, so images are
+flipped on the way in and out.
+
+### Hi-res water
+
+The PC port's "hi-res water" is a GPU wave simulation (HLSL source left in the exe) plus a
+vertex-texture-fetch surface (shader assembly, also as text). With it on, each wave patch's
+original update deletes its ripples at once and stops scrolling its texture, so flowing water and
+moving ripples (currents, creature effects) vanish. Each patch has a "classic water" switch the
+game already uses for quicksand and the well; ptlefix flips it for patches that use those
+features. The improved shader is new assembly text: the instruction that pushes the original
+string's address (`68 imm32`) is patched to point at ours, and the game assembles it as usual.
 
 ## 12. Gameplay: the state machine and bunny hopping
 

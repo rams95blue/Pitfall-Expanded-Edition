@@ -72,11 +72,14 @@ void LoadConfig(const char* ini) {
     c.aoStrength = GetFloat("Graphics", "AOStrength", c.aoStrength);
     c.aoRadius = GetFloat("Graphics", "AORadius", c.aoRadius);
     c.fxaa = GetInt("Graphics", "FXAA", c.fxaa);
+    c.aoDepthCopy = GetInt("Graphics", "AODepthCopy", c.aoDepthCopy);
     if (c.fxaa < 0 || c.fxaa > 2) c.fxaa = 1;
     c.aoDebugView = GetBool("Debug", "AOView", c.aoDebugView);
 
     c.shadows = GetInt("Game", "DetailedShadows", c.shadows);
     c.hiResWater = GetInt("Game", "HiResWater", c.hiResWater);
+    c.waterFix = GetBool("Graphics", "WaterFix", c.waterFix);
+    c.waterShader = GetBool("Graphics", "WaterShader", c.waterShader);
     c.fog = GetInt("Game", "Fog", c.fog);
     c.particles = GetInt("Game", "Particles", c.particles);
     c.hqModels = GetInt("Game", "HighQualityModels", c.hqModels);
@@ -86,6 +89,11 @@ void LoadConfig(const char* ini) {
     c.overrideBindings = GetBool("Controls", "OverrideBindings", c.overrideBindings);
     c.menuKey = GetKey("Controls", "MenuKey", c.menuKey);
     c.walkKey = GetKey("Controls", "WalkKey", c.walkKey);
+    c.speedWheel = GetBool("Controls", "SpeedWheel", c.speedWheel);
+    c.speedWheelStep = GetFloat("Controls", "SpeedWheelStep", c.speedWheelStep);
+    if (!(c.speedWheelStep >= 0.02f && c.speedWheelStep <= 0.5f)) c.speedWheelStep = 0.1f;
+    c.zoomInKey = GetKey("Controls", "ZoomInKey", c.zoomInKey);
+    c.zoomOutKey = GetKey("Controls", "ZoomOutKey", c.zoomOutKey);
     c.grabSteer = GetBool("Controls", "MouseSteer", c.grabSteer);
     c.steerKey = GetKey("Controls", "MouseSteerKey", c.steerKey);
     c.steerTarget = GetInt("Controls", "MouseSteerTarget", c.steerTarget);
@@ -123,6 +131,7 @@ void LoadConfig(const char* ini) {
     c.skipIntros = GetBool("System", "SkipIntroMovies", c.skipIntros);
     c.menuTheme = GetInt("System", "MenuStyle", c.menuTheme);
     c.mods = GetBool("System", "Mods", c.mods);
+    c.branding = GetBool("System", "Branding", c.branding);
     c.plugins = GetBool("System", "Plugins", c.plugins);
     c.skipLoadMessage = GetBool("System", "SkipLoadMessage", c.skipLoadMessage);
     c.jiggle = GetBool("Jiggle", "Enabled", c.jiggle);
@@ -192,9 +201,12 @@ bool SaveConfig() {
     ok &= PutFloat("Graphics", "AOStrength", c.aoStrength);
     ok &= PutFloat("Graphics", "AORadius", c.aoRadius);
     ok &= PutInt("Graphics", "FXAA", c.fxaa);
+    ok &= PutInt("Graphics", "AODepthCopy", c.aoDepthCopy);
 
     ok &= PutInt("Game", "DetailedShadows", c.shadows);
     ok &= PutInt("Game", "HiResWater", c.hiResWater);
+    ok &= PutInt("Graphics", "WaterFix", c.waterFix);
+    ok &= PutInt("Graphics", "WaterShader", c.waterShader);
     ok &= PutInt("Game", "Fog", c.fog);
     ok &= PutInt("Game", "Particles", c.particles);
     ok &= PutInt("Game", "HighQualityModels", c.hqModels);
@@ -204,6 +216,10 @@ bool SaveConfig() {
     ok &= PutInt("Controls", "OverrideBindings", c.overrideBindings);
     ok &= PutStr("Controls", "MenuKey", keys::Name(c.menuKey));
     ok &= PutStr("Controls", "WalkKey", keys::Name(c.walkKey));
+    ok &= PutInt("Controls", "SpeedWheel", c.speedWheel);
+    ok &= PutFloat("Controls", "SpeedWheelStep", c.speedWheelStep);
+    ok &= PutStr("Controls", "ZoomInKey", keys::Name(c.zoomInKey));
+    ok &= PutStr("Controls", "ZoomOutKey", keys::Name(c.zoomOutKey));
     ok &= PutInt("Controls", "MouseSteer", c.grabSteer);
     ok &= PutStr("Controls", "MouseSteerKey", keys::Name(c.steerKey));
     ok &= PutInt("Controls", "MouseSteerTarget", c.steerTarget);
@@ -236,6 +252,7 @@ bool SaveConfig() {
     ok &= PutInt("System", "SkipIntroMovies", c.skipIntros);
     ok &= PutInt("System", "MenuStyle", c.menuTheme);
     ok &= PutInt("System", "Mods", c.mods);
+    ok &= PutInt("System", "Branding", c.branding);
     ok &= PutInt("System", "Plugins", c.plugins);
     ok &= PutInt("System", "SkipLoadMessage", c.skipLoadMessage);
     ok &= PutInt("Jiggle", "Enabled", c.jiggle);

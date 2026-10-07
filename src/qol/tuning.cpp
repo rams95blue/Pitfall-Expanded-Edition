@@ -220,7 +220,7 @@ void Row(int i, const char* label, float lo, float hi, const char* help) {
 void Tab() {
     ImGui::SeparatorText("Camera");
     ImGui::SetNextItemWidth(260 * menu::Scale());
-    ImGui::SliderFloat("Camera distance", &g_camDistance, 0.5f, 2.0f, "%.2fx");
+    ImGui::SliderFloat("Camera distance", &g_camDistance, 0.5f, 2.5f, "%.2fx");
     if (ImGui::IsItemDeactivatedAfterEdit()) SaveCamera();
     menu::Help("Multiplies the follow camera's distance from Harry (each area sets its own distance).");
 

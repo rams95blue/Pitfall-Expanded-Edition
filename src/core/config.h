@@ -24,6 +24,7 @@ struct FixConfig {
     int anisotropy = 16;      // 0/1 off
     int shadowResolution = 1024; // character shadow texture (original 64); 0 = original (shadows.cpp)
     bool ao = true;           // screen-space ambient occlusion (ssao.cpp)
+    int aoDepthCopy = 0;      // with MSAA: 0 auto (resolve if supported), 1 resolve (RESZ), 2 redraw
     float aoStrength = 1.0f;  // 0..2
     float aoRadius = 1.5f;    // world units (Harry is about 6 tall)
     int fxaa = 2;             // post-process anti-aliasing: 0 off, 1 only when MSAA is off, 2 always
@@ -32,7 +33,9 @@ struct FixConfig {
     // [Game] launcher options, -1 = keep whatever the launcher/registry says. Defaults are the
     // highest quality, except hi-res water, which breaks some effects and is left to the launcher.
     int shadows = 1;          // "Detailed shadows"
-    int hiResWater = -1;      // "Enable hi-res water" (breaks eel / raft-bowling current effects)
+    int hiResWater = 1;       // "Enable hi-res water" (shader model 3); see water.cpp for the fix
+    bool waterFix = true;     // patches with flowing water / moving ripples fall back to the original water
+    bool waterShader = true;  // improved hi-res water pixel shader (sun glint, Schlick Fresnel)
     int fog = 1;              // hidden in the launcher (part of the intended look)
     int particles = 1;        // hidden
     int hqModels = 1;         // hidden "High quality models"
@@ -48,6 +51,10 @@ struct FixConfig {
     int steerTarget = 0;           // 0 = Harry's hands (right stick), 1 = movement (left stick)
     int walkMode = 0;              // 0 toggle, 1 hold
     float walkSpeed = 0.45f;       // stick magnitude while walking
+    bool speedWheel = false;       // mouse wheel sets the movement speed (Splinter Cell style)
+    float speedWheelStep = 0.1f;   // per notch
+    uint8_t zoomInKey = 0x2C;      // Z: camera closer (hold)
+    uint8_t zoomOutKey = 0x2D;     // X: camera farther
     bool quickItems = true;
     uint8_t quickItemKeys[4] = {0x02, 0x03, 0x04, 0x05};  // 1 2 3 4
     bool mouseCamera = true;       // mouse look on the follow camera (ini: MouseLook)
@@ -67,6 +74,7 @@ struct FixConfig {
     bool backgroundAudio = false;
     bool altF4Quits = true;
     bool pauseOnFocusLoss = true;
+    bool branding = true;         // "Expanded Edition" on the main menu, painted onto the game's textures
     bool mods = true;             // load Game\\mods\\data overlays (tools/arc/modpack.py)
     bool plugins = true;          // load Game\\mods\\plugins\\*.dll (sdk/ptlefix_sdk.h)
     int menuTheme = 0;            // 0 = journal (game look), 1 = dark

@@ -25,7 +25,7 @@
 #include "keys.h"
 #include "xpad.h"
 
-namespace tuning { void OnGameFrame(); }
+namespace tuning { void OnGameFrame(); extern float g_camDistance; }
 
 namespace plugins { void OnTick(); }
 
@@ -48,6 +48,17 @@ bool g_wheelHeld[2] = {false, false};
 volatile bool g_blocked = false;
 volatile bool g_pausePulse = false;
 bool g_walkToggled = false;
+// Speed wheel ([Controls] SpeedWheel): the wheel sets a movement speed level, Splinter Cell style
+volatile float g_speedLevel = 1.0f;
+volatile double g_speedChangedAt = -10.0, g_zoomChangedAt = -10.0;
+
+double NowSec() {
+    static LARGE_INTEGER f = {};
+    LARGE_INTEGER t;
+    if (!f.QuadPart) QueryPerformanceFrequency(&f);
+    QueryPerformanceCounter(&t);
+    return static_cast<double>(t.QuadPart) / static_cast<double>(f.QuadPart);
+}
 volatile LONG g_mouseDx = 0, g_mouseDy = 0;
 Monitor g_mon;
 volatile bool g_steering = false;
@@ -118,6 +129,8 @@ void __cdecl Keyboard_Poll_Hook() {
     const uint8_t steer = g_cfg.grabSteer ? g_cfg.steerKey : 0;
     g_steering = steer && Down(steer);
     if (steer) state[steer] = 0;
+    if (g_cfg.zoomInKey) state[g_cfg.zoomInKey] = 0;  // zoom keys belong to ptlefix too
+    if (g_cfg.zoomOutKey) state[g_cfg.zoomOutKey] = 0;
 
     // Secondary binds press the slot's game code.
     for (int s = 0; s < bindings::kSlots; ++s) {
@@ -158,18 +171,42 @@ void* __cdecl Pad_GetState_Hook(int player) {
 inline float& F(void* c, int off) { return *reinterpret_cast<float*>(static_cast<char*>(c) + off); }
 inline uint32_t& U(void* c, int off) { return *reinterpret_cast<uint32_t*>(static_cast<char*>(c) + off); }
 
+// Zoom keys ([Controls] ZoomInKey / ZoomOutKey): hold to zoom smoothly; a wheel binding steps
+// once per notch. Scales the follow camera's distance (tuning::g_camDistance, used by mousecam).
+void UpdateZoom() {
+    static double last = 0;
+    const double now = NowSec();
+    const float dt = last > 0 ? static_cast<float>(now - last) : 0.0f;
+    last = now;
+    float k = 1.0f;
+    for (int dir = 0; dir < 2; ++dir) {
+        const uint8_t key = dir ? g_cfg.zoomOutKey : g_cfg.zoomInKey;
+        if (!key || !Down(key)) continue;
+        const float sgn = dir ? 1.0f : -1.0f;  // in = closer = smaller distance
+        if (keys::IsWheel(key)) k *= dir ? 1.0f / 0.88f : 0.88f;
+        else k *= std::exp(sgn * 1.1f * (dt < 0.1f ? dt : 0.1f));
+    }
+    if (k != 1.0f) {
+        float v = tuning::g_camDistance * k;
+        tuning::g_camDistance = v < 0.5f ? 0.5f : v > 2.5f ? 2.5f : v;
+        g_zoomChangedAt = now;
+    }
+}
+
 void __fastcall PCController_Update_Hook(void* self, void* /*edx*/) {
     Update_Orig(self);
     tuning::OnGameFrame();  // game thread, once per frame
+    if (!g_blocked) UpdateZoom();
     if (g_blocked) {
         g_mouseDx = g_mouseDy = 0;
         return;
     }
     // Left stick at +0x5C/+0x60 (copied to +0x70/+0x74), right stick +0x64/+0x68 (+0x78/+0x7C).
-    if (Walking()) {
+    float target = Walking() ? g_cfg.walkSpeed : 1.0f;
+    if (g_cfg.speedWheel && g_speedLevel < target) target = g_speedLevel;
+    if (target < 0.999f) {
         const float lx = F(self, 0x5C), ly = F(self, 0x60);
         const float mag = std::sqrt(lx * lx + ly * ly);
-        const float target = g_cfg.walkSpeed;
         if (mag > target && mag > 0.0001f) {
             const float k = target / mag;
             F(self, 0x5C) = lx * k;
@@ -316,6 +353,12 @@ void AddWheel(int delta) {
     const int d = delta > 0 ? 0 : 1;
     int notches = (delta > 0 ? delta : -delta) / WHEEL_DELTA;
     if (notches < 1) notches = 1;  // high-resolution wheels send fractions of a notch
+    if (g_cfg.speedWheel) {  // the wheel is the speed control: up = faster
+        float v = g_speedLevel + (delta > 0 ? 1.0f : -1.0f) * notches * g_cfg.speedWheelStep;
+        g_speedLevel = v < 0.2f ? 0.2f : v > 1.0f ? 1.0f : v;
+        g_speedChangedAt = NowSec();
+        return;
+    }
     LONG q = g_wheelQueued[d] + notches;
     InterlockedExchange(&g_wheelQueued[d], q > 2 ? 2 : q);
 }
@@ -329,6 +372,11 @@ void AddMouseDelta(int dx, int dy) {
 }
 
 const Monitor& GetMonitor() { return g_mon; }
+
+float SpeedLevel() { return g_speedLevel; }
+double SpeedChangedAt() { return g_speedChangedAt; }
+double ZoomChangedAt() { return g_zoomChangedAt; }
+double Now() { return NowSec(); }
 
 bool Walking() {
     if (g_cfg.walkMode == 1) return Down(g_cfg.walkKey);

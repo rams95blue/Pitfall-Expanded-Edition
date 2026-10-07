@@ -1,4 +1,6 @@
-# ptle-pc — Pitfall: The Lost Expedition (PC) decomp + QoL
+# Pitfall: The Lost Expedition — Expanded Edition
+
+*(ptle-pc: decompilation + the ptlefix engine mod for the 2004 PC port)*
 
 A reverse-engineering / decompilation project for the 2004 Windows port of
 *Pitfall: The Lost Expedition* (Beenox / Aspyr), plus a drop-in fix DLL built from the
@@ -9,7 +11,7 @@ loads our `dinput8.dll`, which swaps original functions for C++ reimplementation
 time (`PTLE_REIMPL`). The exe keeps working at every step, and QoL features are just
 reimplementations that behave better than the originals.
 
-## For players: ptlefix 0.11.0
+## For players: Expanded Edition 0.12.0
 
 Copy `dinput8.dll` and `ptlefix.ini` into the **Game** folder, next to
 `PITFALL The Lost Expedition.exe`, and start that exe directly. The launcher (`Start.exe`,
@@ -35,6 +37,17 @@ DLL only acts as a dinput8 passthrough. `ptlefix.log` shows what was applied.
 folder). It has the same settings as the F1 menu plus a Legacy tab with everything the original
 launcher stored (resolution preset, all option bits including the hidden ones, clip distance,
 original keyboard and gamepad tables, gamepad device), and a Play button.
+
+**0.12.0 (Expanded Edition):** the mod is now **Pitfall: The Lost Expedition - Expanded Edition**:
+in the launcher (under the game's banner), the F1 menu, the file properties, and on the game's own
+main-menu book and title logo, written at load time onto the game's textures in the game's own
+handwriting font. **Ambient occlusion**: no more line artifacts on ground and walls seen at grazing
+angles (the blur now follows surfaces in 3D), far-away detail no longer flickers, AO fades at a fixed
+distance, and with MSAA the depth copy uses the RESZ resolve where supported (DXVK, Wine, AMD) instead
+of drawing the scene twice. **Hi-res water** on by default and fixed: water with flowing textures or
+moving ripples (currents, creature effects) keeps the original water; improved water shader (sun
+glint, Schlick Fresnel). **Speed wheel** (Splinter Cell style, Controls tab) and **camera zoom keys**
+(Z / X by default).
 
 **0.11.0:** **Plugins**: DLLs in `Game\mods\plugins\` are loaded at start and get a C API
 (`sdk/ptlefix_sdk.h`): patch and detour game code, run every tick or frame, add their own F1 tab with

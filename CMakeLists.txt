@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(ptlefix VERSION 0.11.0 LANGUAGES C CXX RC)
+project(ptlefix VERSION 0.12.0 LANGUAGES C CXX RC)
 configure_file(src/res/version.h.in ${CMAKE_BINARY_DIR}/res/version.h @ONLY)
 set(CMAKE_RC_FLAGS "${CMAKE_RC_FLAGS} -I${CMAKE_BINARY_DIR}/res -I${CMAKE_SOURCE_DIR}/src/res")
 
@@ -39,6 +39,8 @@ add_library(ptlefix SHARED
   src/qol/framerate.cpp
   src/qol/plugins.cpp
   src/qol/shadows.cpp
+  src/qol/branding.cpp
+  src/qol/water.cpp
   src/qol/mods.cpp
   src/game/anim.cpp
   src/input/keys.cpp

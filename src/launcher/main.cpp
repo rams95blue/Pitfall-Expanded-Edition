@@ -337,12 +337,22 @@ void DrawUi() {
         float w = h * g_bannerW / g_bannerH;
         ImGui::SetCursorPosX((io.DisplaySize.x - w) * 0.5f);
         ImGui::Image(reinterpret_cast<ImTextureID>(g_banner), ImVec2(w, h));
+        // the edition, centred under the game's own banner
+        const bool journal = g_cfg.menuTheme == theme::Journal;
+        ImGui::PushStyleColor(ImGuiCol_Text, journal ? ImVec4(0.56f, 0.18f, 0.11f, 1) : ImVec4(0.95f, 0.72f, 0.25f, 1));
+        ImFont* hf = theme::Heading();
+        if (hf) ImGui::PushFont(hf, hf->LegacySize * 1.35f);
+        const char* ed = "Expanded Edition";
+        ImGui::SetCursorPosX((io.DisplaySize.x - ImGui::CalcTextSize(ed).x) * 0.5f);
+        ImGui::TextUnformatted(ed);
+        if (hf) ImGui::PopFont();
+        ImGui::PopStyleColor();
     } else {
         const bool journal = g_cfg.menuTheme == theme::Journal;
         ImGui::PushStyleColor(ImGuiCol_Text, journal ? ImVec4(0.36f, 0.17f, 0.08f, 1) : ImVec4(0.95f, 0.72f, 0.25f, 1));
         if (ImFont* h = theme::Heading()) ImGui::PushFont(h, h->LegacySize * 1.6f);
         else ImGui::SetWindowFontScale(1.6f);
-        ImGui::TextUnformatted("PITFALL: The Lost Expedition");
+        ImGui::TextUnformatted("PITFALL: The Lost Expedition - Expanded Edition");
         if (theme::Heading()) ImGui::PopFont();
         else ImGui::SetWindowFontScale(1.0f);
         ImGui::PopStyleColor();
@@ -502,11 +512,11 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR, int show) {
     const int x = work.left + std::max(0L, (work.right - work.left - w) / 2);
     const int y = work.top + std::max(0L, (work.bottom - work.top - h) / 2);
     char title[96];
-    snprintf(title, sizeof(title), "PITFALL: The Lost Expedition - ptlefix launcher %s", PTLEFIX_VERSION);
+    snprintf(title, sizeof(title), "PITFALL: The Lost Expedition - Expanded Edition %s", PTLEFIX_VERSION);
     g_hwnd = CreateWindowA(wc.lpszClassName, title, style, x, y, w, std::min<int>(h, work.bottom - work.top), nullptr,
                            nullptr, inst, nullptr);
     if (!CreateDevice()) {
-        MessageBoxA(g_hwnd, "Direct3D 9 could not be initialised. Install the DirectX 9.0c runtime.", "ptlefix launcher",
+        MessageBoxA(g_hwnd, "Direct3D 9 could not be initialised. Install the DirectX 9.0c runtime.", "Expanded Edition launcher",
                     MB_ICONERROR);
         return 1;
     }

@@ -40,6 +40,10 @@
 #include "../../third_party/stb/stb_dxt.h"
 #pragma GCC diagnostic pop
 
+namespace branding {
+bool OnTexture(uint32_t hash, const uint8_t* bits, int pitch, int w, int h, int fmt, std::vector<uint8_t>& out, int* ow, int* oh);
+}
+
 namespace textures {
 namespace {
 
@@ -77,6 +81,7 @@ std::unordered_map<uint32_t, std::string> g_files;          // hash -> replaceme
 std::unordered_map<uint32_t, IDirect3DTexture9*> g_loaded;  // hash -> loaded replacement
 std::unordered_map<uint32_t, int> g_users;                  // hash -> game textures drawing it
 std::unordered_map<uint32_t, bool> g_dumped;
+std::unordered_map<uint32_t, bool> g_generated;  // replacements made by branding.cpp
 int g_stats[4] = {};  // created, hashed, dumped, replaced
 
 uint32_t g_crcTab[256];
@@ -284,12 +289,20 @@ void Encode(const std::vector<uint8_t>& rgba, int w, int h, D3DFORMAT fmt, std::
         }
 }
 
+IDirect3DTexture9* UploadRgba(std::vector<uint8_t> lvl, int w, int h);
+
 IDirect3DTexture9* LoadPng(const std::vector<uint8_t>& f) {
     int w, h, n;
     uint8_t* px = stbi_load_from_memory(f.data(), static_cast<int>(f.size()), &w, &h, &n, 4);
     if (!px) return nullptr;
     std::vector<uint8_t> lvl(px, px + static_cast<size_t>(w) * h * 4);
     stbi_image_free(px);
+    return UploadRgba(std::move(lvl), w, h);
+}
+
+// RGBA pixels (top level) -> managed texture with a box-filtered mip chain, DXT-compressed when
+// [Textures] Compress is on
+IDirect3DTexture9* UploadRgba(std::vector<uint8_t> lvl, int w, int h) {
     bool opaque = true;
     for (size_t i = 3; i < lvl.size() && opaque; i += 4) opaque = lvl[i] == 255;
     // DXT needs the top level to be a multiple of 4 in both directions
@@ -351,6 +364,7 @@ void Drop(Info& i) {
     if (l != g_loaded.end()) {
         if (l->second) l->second->Release();
         g_loaded.erase(l);  // loaded again if the texture comes back
+        g_generated.erase(i.hash);
     }
 }
 
@@ -414,9 +428,25 @@ HRESULT STDMETHODCALLTYPE UnlockRect_H(IDirect3DTexture9* t, UINT level) {
                 g_dumped[crc] = true;
                 Dump(i);
             }
+            // branding.cpp may build a replacement from this very texture (the "Expanded Edition" label)
+            IDirect3DTexture9* gen = nullptr;
+            if (g_cfg.branding) {
+                auto l = g_loaded.find(crc);
+                if (l != g_loaded.end() && g_generated.count(crc)) {
+                    gen = l->second;
+                } else {
+                    std::vector<uint8_t> rgba;
+                    int ow = 0, oh = 0;
+                    if (::branding::OnTexture(crc, p, i.pitch, static_cast<int>(i.w), static_cast<int>(i.h), static_cast<int>(i.fmt), rgba, &ow, &oh)) {
+                        gen = UploadRgba(std::move(rgba), ow, oh);
+                        g_loaded[crc] = gen;
+                        g_generated[crc] = true;
+                    }
+                }
+            }
             i.bits = nullptr;
             Drop(i);
-            Use(i, g_replace ? Replacement(crc) : nullptr);
+            Use(i, gen ? gen : g_replace ? Replacement(crc) : nullptr);
             if (i.repl) ++g_stats[3];
         }
         LeaveCriticalSection(&g_lock);
@@ -501,7 +531,7 @@ HRESULT STDMETHODCALLTYPE UpdateTexture_H(IDirect3DDevice9* d, IDirect3DBaseText
 
 void OnDevice(IDirect3DDevice9* dev) {
     g_dump = g_cfg.texDump;
-    g_replace = g_cfg.texReplace;
+    g_replace = g_cfg.texReplace || g_cfg.branding;  // branding draws its textures through the same redirect
     if (oCreateTexture) return;
     g_dev = dev;
     InitializeCriticalSection(&g_lock);
@@ -512,8 +542,8 @@ void OnDevice(IDirect3DDevice9* dev) {
         CreateDirectoryA(g_dir.c_str(), nullptr);
         CreateDirectoryA((g_dir + "dump").c_str(), nullptr);
     }
-    if (g_replace) ScanReplacements();
-    if (!g_dump && g_files.empty()) {
+    if (g_cfg.texReplace) ScanReplacements();
+    if (!g_dump && g_files.empty() && !g_cfg.branding) {
         LOG("textures: nothing to dump or replace, not hooked");
         return;
     }

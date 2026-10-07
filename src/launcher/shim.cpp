@@ -40,4 +40,5 @@ const Monitor& GetMonitor() {
     return m;
 }
 bool Walking() { return false; }
+float SpeedLevel() { return 1.0f; }
 }  // namespace input

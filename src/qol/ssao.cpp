@@ -17,8 +17,12 @@
 // opaque 3D draw (depth test and depth write on, drawn into the back buffer) is issued a second
 // time into a single-sample INTZ texture with colour writes off: a depth-only copy of the scene
 // that the AO pass reads. Depth clears are mirrored too. AO is then computed per pixel (not per
-// sample) and multiplied into the multisampled image. Costs one extra depth-only draw per opaque
-// draw call, which is cheap for a 2004 scene.
+// sample) and multiplied into the multisampled image. That costs one extra depth-only draw per
+// opaque draw call, which adds up in wide views with a long draw distance, so when the driver
+// supports it the copy is done instead with the "RESZ" depth resolve (an AMD extension that DXVK
+// and Wine also implement): bind the INTZ texture, draw one dummy point, then set
+// D3DRS_POINTSIZE to the magic value 0x7FA05000, and the driver resolves the multisampled depth
+// buffer into the texture in one step. [Graphics] AODepthCopy = 0 auto, 1 resolve, 2 redraw.
 //
 // The shaders are HLSL (ssao_shaders.h) compiled ahead of time (tools/shaders/build.sh) into
 // ssao_shaders_bin.h, so no shader compiler is needed at runtime.
@@ -67,6 +71,11 @@ bool g_active = false;        // resources for this device/size exist and INTZ i
 UINT g_w = 0, g_h = 0;
 const char* g_status = "not started";
 bool g_mirror = false;        // MSAA: depth is copied by re-drawing opaque geometry into g_depthSurf
+int g_aoDebugMode = 1;   // [Debug] AOTest view value: 1 occlusion, 2 distance stripes
+bool g_resz = false;          // MSAA: depth is copied with the RESZ resolve instead (g_mirror false)
+bool g_reszSupported = false;
+constexpr D3DFORMAT kRESZ = static_cast<D3DFORMAT>(MAKEFOURCC('R', 'E', 'S', 'Z'));
+constexpr DWORD kReszCode = 0x7FA05000;
 IDirect3DSurface9* g_bb = nullptr;      // back buffer (identity only, not referenced)
 IDirect3DSurface9* g_curRT = nullptr;   // current render target 0 / depth surface (tracked)
 IDirect3DSurface9* g_curDS = nullptr;
@@ -187,7 +196,7 @@ void CreateDefault() {
     if (!CreateShared() ||
         FAILED(g_dev->CreateTexture(g_w, g_h, 1, D3DUSAGE_DEPTHSTENCIL, kINTZ, D3DPOOL_DEFAULT, &g_depthTex, nullptr)) ||
         FAILED(g_depthTex->GetSurfaceLevel(0, &g_depthSurf)) ||
-        FAILED(g_dev->CreateTexture(aw, ah, 1, D3DUSAGE_RENDERTARGET, D3DFMT_G16R16F, D3DPOOL_DEFAULT, &g_aoTex, nullptr)) ||
+        FAILED(g_dev->CreateTexture(aw, ah, 1, D3DUSAGE_RENDERTARGET, D3DFMT_A16B16G16R16F, D3DPOOL_DEFAULT, &g_aoTex, nullptr)) ||
         FAILED(g_aoTex->GetSurfaceLevel(0, &g_aoSurf)) ||
         FAILED(g_dev->CreateTexture(g_w, g_h, 1, D3DUSAGE_RENDERTARGET, bd.Format, D3DPOOL_DEFAULT, &g_colorTex, nullptr)) ||
         FAILED(g_colorTex->GetSurfaceLevel(0, &g_colorSurf)) || !CreateStateBlock()) {
@@ -202,16 +211,18 @@ void CreateDefault() {
     if (SUCCEEDED(g_dev->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &g_bb))) g_bb->Release();
     g_curRT = nullptr;
     if (SUCCEEDED(g_dev->GetRenderTarget(0, &g_curRT)) && g_curRT) g_curRT->Release();
-    g_mirror = msaa;
-    if (g_mirror) {
+    g_resz = msaa && g_reszSupported && g_cfg.aoDepthCopy != 2;
+    g_mirror = msaa && !g_resz;
+    if (msaa) {
         g_curDS = ds;  // the game keeps its multisampled depth buffer
     } else {
         oSetDS(g_dev, g_depthSurf);
         g_curDS = g_depthSurf;
     }
     g_active = true;
-    g_status = msaa ? "on (with MSAA: depth copy pass)" : "on";
-    LOG("ssao: active, %ux%u depth texture (INTZ%s), AO buffer %ux%u", g_w, g_h, msaa ? ", copied from the MSAA scene" : "", aw, ah);
+    g_status = !msaa ? "on" : g_resz ? "on (with MSAA: depth resolve)" : "on (with MSAA: depth copy pass)";
+    LOG("ssao: active, %ux%u depth texture (INTZ%s), AO buffer %ux%u", g_w, g_h,
+        !msaa ? "" : g_resz ? ", resolved from the MSAA depth buffer (RESZ)" : ", redrawn from the MSAA scene", aw, ah);
 }
 
 void SetQuad(const D3DVIEWPORT9& vp, float scale) {
@@ -241,12 +252,34 @@ void Run() {
     d->GetDepthStencilSurface(&ds);
     D3DSURFACE_DESC rd;
     rt->GetDesc(&rd);
-    if (ds != (g_mirror ? g_autoDS : g_depthSurf) || rd.Width != g_w || rd.Height != g_h) {
+    if (ds != ((g_mirror || g_resz) ? g_autoDS : g_depthSurf) || rd.Width != g_w || rd.Height != g_h) {
         rt->Release();
         if (ds) ds->Release();
         return;
     }
     g_sb->Capture();
+
+    if (g_resz && g_cfg.ao) {  // multisampled depth -> g_depthTex (see the header)
+        DWORD ps = 0, fvf = 0;
+        d->GetRenderState(D3DRS_POINTSIZE, &ps);
+        d->GetFVF(&fvf);
+        d->SetVertexShader(nullptr);
+        d->SetPixelShader(nullptr);
+        d->SetFVF(D3DFVF_XYZ);
+        d->SetTexture(0, g_depthTex);
+        d->SetRenderState(D3DRS_ZENABLE, FALSE);
+        d->SetRenderState(D3DRS_ZWRITEENABLE, FALSE);
+        d->SetRenderState(D3DRS_COLORWRITEENABLE, 0);
+        const float pt[3] = {0, 0, 0};
+        d->DrawPrimitiveUP(D3DPT_POINTLIST, 1, pt, sizeof(pt));
+        d->SetRenderState(D3DRS_ZWRITEENABLE, TRUE);
+        d->SetRenderState(D3DRS_ZENABLE, TRUE);
+        d->SetRenderState(D3DRS_COLORWRITEENABLE, 0xF);
+        d->SetRenderState(D3DRS_POINTSIZE, kReszCode);
+        d->SetRenderState(D3DRS_POINTSIZE, ps);
+        d->SetTexture(0, nullptr);
+        d->SetFVF(fvf);
+    }
 
     const D3DVIEWPORT9& vp = g_projVP;
     d->SetVertexShader(g_vs);
@@ -280,13 +313,15 @@ void Run() {
         const float A = g_proj[10], B = g_proj[11], px = g_proj[0], py = g_proj[5];
         const float aw = static_cast<float>((g_w + 1) / 2), ah = static_cast<float>((g_h + 1) / 2);
         const float farZ = std::fabs(1.0f + A) > 1e-6f ? B / (1.0f + A) : 1e6f;
-        const float fadeEnd = farZ * 0.6f, fadeStart = fadeEnd * 0.45f;
+        // AO is a close-range effect: fade it out by a fixed distance (not the far plane, which
+        // the draw-distance setting moves out to 4x), where it is sub-pixel noise anyway
+        const float fadeEnd = std::fmin(farZ * 0.6f, 140.0f), fadeStart = fadeEnd * 0.4f;
         const float wx = static_cast<float>(vp.Width) / g_w, wy = static_cast<float>(vp.Height) / g_h;
         const float pc[4 * 5] = {
             A, B, 1.0f / px, 1.0f / py,
             1.0f / g_w, 1.0f / g_h, g_cfg.aoRadius, 1.6f,
             fadeStart, fadeEnd, 0.12f, 0.08f,
-            1.0f / aw, 1.0f / ah, g_cfg.aoStrength, 0,
+            1.0f / aw, 1.0f / ah, g_cfg.aoStrength, g_cfg.aoDebugView ? static_cast<float>(g_aoDebugMode) : 0.0f,
             static_cast<float>(vp.X) / g_w, static_cast<float>(vp.Y) / g_h, 1.0f / wx, 1.0f / wy,
         };
         d->SetPixelShaderConstantF(0, pc, 5);
@@ -442,7 +477,7 @@ void DebugOverride() {
     float st = -1, view = -1, rad = -1, fx = -1;
     if (sscanf(buf, "%f,%f,%f,%f", &st, &view, &rad, &fx) < 1) return;
     if (st >= 0) g_cfg.aoStrength = st;
-    if (view >= 0) g_cfg.aoDebugView = view > 0;
+    if (view >= 0) g_cfg.aoDebugView = view > 0, g_aoDebugMode = static_cast<int>(view);
     if (rad > 0) g_cfg.aoRadius = rad;
     if (fx >= 0) g_cfg.fxaa = static_cast<int>(fx);
 }
@@ -472,8 +507,14 @@ void OnDevice(IDirect3DDevice9* dev) {
     D3DDISPLAYMODE mode;
     if (SUCCEEDED(dev->GetDirect3D(&d3d)) && SUCCEEDED(dev->GetCreationParameters(&cp)) &&
         SUCCEEDED(d3d->GetAdapterDisplayMode(cp.AdapterOrdinal, &mode)))
+    {
         g_supported = SUCCEEDED(d3d->CheckDeviceFormat(cp.AdapterOrdinal, cp.DeviceType, mode.Format, D3DUSAGE_DEPTHSTENCIL,
                                                        D3DRTYPE_TEXTURE, kINTZ));
+        g_reszSupported = g_cfg.aoDepthCopy != 2 &&
+                          SUCCEEDED(d3d->CheckDeviceFormat(cp.AdapterOrdinal, cp.DeviceType, mode.Format, D3DUSAGE_RENDERTARGET,
+                                                           D3DRTYPE_SURFACE, kRESZ));
+        LOG("ssao: INTZ %s, RESZ depth resolve %s", g_supported ? "yes" : "no", g_reszSupported ? "yes" : "no");
+    }
     if (d3d) d3d->Release();
     oVSC = reinterpret_cast<SetVSC_t>(patch::VtableSwap(dev, 94, reinterpret_cast<void*>(&VSC_H)));
     oClear = reinterpret_cast<Clear_t>(patch::VtableSwap(dev, 43, reinterpret_cast<void*>(&Clear_H)));

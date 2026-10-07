@@ -1,4 +1,4 @@
-#define PTLE_FILE_DESC "ptlefix - widescreen, graphics, controls and engine fixes (DirectInput 8 proxy)"
+#define PTLE_FILE_DESC "Pitfall: The Lost Expedition - Expanded Edition (ptlefix engine, DirectInput 8 proxy)"
 #define PTLE_INTERNAL  "ptlefix"
 #define PTLE_ORIGINAL  "dinput8.dll"
 #define PTLE_FILETYPE  VFT_DLL

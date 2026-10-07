@@ -27,6 +27,10 @@ struct Monitor {
 };
 const Monitor& GetMonitor();
 bool Walking();
+float SpeedLevel();          // speed wheel level 0.2..1
+double SpeedChangedAt();     // Now() of the last speed-wheel / zoom change (for the on-screen note)
+double ZoomChangedAt();
+double Now();
 bool Steering();  // mouse-steer key held: the mouse drives the left stick, not the camera
 
 }  // namespace input

@@ -12,6 +12,7 @@
 #include <windows.h>
 
 #include <algorithm>
+#include <cfloat>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -38,6 +39,7 @@ extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg
 namespace chest { void OnPresent(); }
 namespace plugins { void OnPresent(); }
 namespace bhop { int Chain(); }
+namespace tuning { extern float g_camDistance; }
 namespace overlay {
 namespace {
 
@@ -187,6 +189,36 @@ void DrawHarryInfo() {
     }
 }
 
+// Speed wheel / zoom note: bottom centre, fades out 1.2 s after the last change.
+bool NoteActive() {
+    const double now = input::Now();
+    return now - input::SpeedChangedAt() < 1.2 || now - input::ZoomChangedAt() < 1.2;
+}
+
+void DrawNote() {
+    const double now = input::Now();
+    const double ts = input::SpeedChangedAt(), tz = input::ZoomChangedAt();
+    char buf[48];
+    double t;
+    if (ts >= tz) {
+        snprintf(buf, sizeof(buf), "Speed %.0f%%", input::SpeedLevel() * 100.0f);
+        t = ts;
+    } else {
+        snprintf(buf, sizeof(buf), "Camera %.2fx", ::tuning::g_camDistance);
+        t = tz;
+    }
+    const float age = static_cast<float>(now - t);
+    if (age >= 1.2f) return;
+    const int a = age < 0.8f ? 255 : static_cast<int>(255 * (1.2f - age) / 0.4f);
+    ImDrawList* dl = ImGui::GetForegroundDrawList();
+    ImFont* f = theme::Plain();
+    const float size = 20.0f * g_scale;
+    const ImVec2 ts2 = f->CalcTextSizeA(size, FLT_MAX, 0, buf);
+    const ImVec2 p((ImGui::GetIO().DisplaySize.x - ts2.x) * 0.5f, ImGui::GetIO().DisplaySize.y * 0.82f);
+    dl->AddText(f, size, ImVec2(p.x + 1, p.y + 1), IM_COL32(0, 0, 0, a * 2 / 3), buf);
+    dl->AddText(f, size, p, IM_COL32(255, 255, 255, a), buf);
+}
+
 void DrawFps() {
     const float fps = ImGui::GetIO().Framerate;
     char buf[48];
@@ -269,7 +301,7 @@ HRESULT STDMETHODCALLTYPE Present_Hook(IDirect3DDevice9* dev, const RECT* src, c
             if (g_cfg.debugOpenMenu) g_open = true;
         }
         UpdateToggle();
-        if ((g_open || g_cfg.showFps || g_cfg.showHarry) && dev->TestCooperativeLevel() == D3D_OK) {
+        if ((g_open || g_cfg.showFps || g_cfg.showHarry || NoteActive()) && dev->TestCooperativeLevel() == D3D_OK) {
             if (g_open) menu::UpdateCapture();
             {
                 Lock lock;
@@ -282,6 +314,7 @@ HRESULT STDMETHODCALLTYPE Present_Hook(IDirect3DDevice9* dev, const RECT* src, c
                 }
                 if (g_cfg.showFps) DrawFps();
                 if (g_cfg.showHarry) DrawHarryInfo();
+                DrawNote();
                 ImGui::EndFrame();
                 ImGui::Render();
             }

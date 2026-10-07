@@ -32,6 +32,7 @@ namespace bhop { void Install(); }
 namespace framerate { void Install(); }
 namespace mods { void Install(); }
 namespace shadows { void Install(); }
+namespace water { void Install(); }
 
 namespace {
 
@@ -92,6 +93,7 @@ void Init() {
     bhop::Install();
     framerate::Install();
     shadows::Install();
+    water::Install();
 }
 
 HMODULE RealDInput8() {

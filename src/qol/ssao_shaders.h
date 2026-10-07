@@ -32,7 +32,8 @@ VO main(float2 p : POSITION) {
     "float Dist(float2 uv) { return P0.y / (tex2Dlod(depthTex, float4(uv, 0, 0)).r + P0.x); }\n" \
     "float3 Pos(float2 uv, float d) { return float3((((uv - P4.xy) * P4.zw) * float2(2, -2) + float2(-1, 1)) * P0.zw * d, d); }\n"
 
-// Pass 1 (half resolution, G16R16F target): r = visibility, g = view distance.
+// Pass 1 (half resolution, A16B16G16R16F target): r = visibility, g = view distance,
+// b/a = the view-space normal's x/y (z is recovered: the normal faces the camera), for the blur.
 // Normal from the depth buffer (the smaller of the left/right and up/down differences, so
 // silhouettes do not smear), then 12 samples on a golden-angle spiral, rotated per pixel by a
 // 4x4 Bayer pattern (removed again by the 4x4 blur in pass 2). Each sample adds the cosine of
@@ -72,35 +73,52 @@ float4 main(float2 uv : TEXCOORD0, float2 vpos : VPOS) : COLOR0 {
     SAMPLE(0) SAMPLE(1) SAMPLE(2) SAMPLE(3) SAMPLE(4) SAMPLE(5)
     SAMPLE(6) SAMPLE(7) SAMPLE(8) SAMPLE(9) SAMPLE(10) SAMPLE(11)
     float vis = saturate(1 - P1.w * sum * (2.0 / 12.0));
-    return float4(vis, dc, 0, 0);
+    // detail smaller than the sampling can resolve (far away: the radius covers few pixels)
+    // only aliases into stripes, so fade the occlusion out below ~14 px of radius
+    float rpx = rUV.y / P1.y;
+    vis = lerp(1, vis, saturate((rpx - 6) / 8));
+    return float4(vis, dc, n.x, n.y);
 }
 )";
 
-// Pass 2 (full resolution, multiplied into the back buffer): 4x4 depth-aware blur of the
-// half-resolution result, faded out with distance (fog), then scaled by the strength.
+// Pass 2 (full resolution, multiplied into the back buffer): 4x4 blur of the half-resolution
+// result (which removes the 4x4 sample-rotation pattern), faded out with distance, scaled by the
+// strength. A tap counts only if it lies on the centre pixel's surface: its 3D position must be
+// close to the centre's tangent plane and its normal similar. Unlike comparing depths, that holds
+// for ground seen at a grazing angle and walls seen edge-on, where a depth test rejected the rows
+// above and below and left the pattern as thin horizontal / vertical lines.
 inline const char kComposite[] = PTLE_SSAO_COMMON R"(
 sampler2D aoTex : register(s1);
 
+float3 Nrm(float2 xy) { return float3(xy, -sqrt(saturate(1 - dot(xy, xy)))); }
+
 float4 main(float2 uv : TEXCOORD0) : COLOR0 {
     float dc = Dist(uv);
-    // depth slope per half-resolution texel, so surfaces seen at a grazing angle (tree trunks,
-    // walls) still blur along their plane instead of leaving the 4x4 noise pattern as streaks
-    float2 g = clamp(float2(ddx(dc), ddy(dc)) * 2, -0.25 * dc, 0.25 * dc);
-    float tol = 0.03 * dc + 0.05;
+    float3 pc = Pos(uv, dc);
+    float3 nc = Nrm(tex2Dlod(aoTex, float4(uv, 0, 0)).ba);
+    float tol = 0.02 * dc + 0.04;
     float sum = 0, wsum = 0;
-    float2 s;
+    float4 s;
+    float2 tuv;
+    float3 dv;
     float w;
-#define TAP(x, y)                                                                  \
-    s = tex2Dlod(aoTex, float4(uv + float2(x - 1.5, y - 1.5) * P3.xy, 0, 0)).rg;   \
-    w = max(saturate(1 - abs(s.g - dc - dot(float2(x - 1.5, y - 1.5), g)) / tol),  \
-            saturate(1 - abs(s.g - dc) / tol)) + 1e-4;                             \
-    sum += s.r * w;                                                                \
+    // the plane test allows ~11 degrees of normal error (0.2 per unit along the surface): normals
+    // estimated from depth are noisy on surfaces seen edge-on
+#define TAP(x, y)                                                                         \
+    tuv = uv + float2(x - 1.5, y - 1.5) * P3.xy;                                          \
+    s = tex2Dlod(aoTex, float4(tuv, 0, 0));                                               \
+    dv = Pos(tuv, s.g) - pc;                                                              \
+    w = saturate(1 - abs(dot(nc, dv)) / (tol + 0.2 * length(dv))) *                       \
+        saturate(dot(nc, Nrm(s.ba)) * 1.6 - 0.6) + 1e-4;                                  \
+    sum += s.r * w;                                                                       \
     wsum += w;
     TAP(0, 0) TAP(1, 0) TAP(2, 0) TAP(3, 0) TAP(0, 1) TAP(1, 1) TAP(2, 1) TAP(3, 1)
     TAP(0, 2) TAP(1, 2) TAP(2, 2) TAP(3, 2) TAP(0, 3) TAP(1, 3) TAP(2, 3) TAP(3, 3)
     float vis = sum / wsum;
     vis = lerp(vis, 1, saturate((dc - P2.x) / (P2.y - P2.x)));
     vis = lerp(1, vis, P3.z);
+    // debug (P3.w = 2): the reconstructed view distance as stripes, 1 unit per stripe
+    vis = lerp(vis, frac(dc), step(1.5, P3.w));
     return float4(vis, vis, vis, 1);
 }
 )";

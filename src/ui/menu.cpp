@@ -137,7 +137,7 @@ bool NeedsRestart() {
     const FixConfig& b = g_startCfg;
     return a.width != b.width || a.height != b.height || a.windowMode != b.windowMode ||
            a.refreshRate != b.refreshRate || a.widescreen != b.widescreen || a.msaa != b.msaa ||
-           a.shadows != b.shadows || a.hiResWater != b.hiResWater || a.fog != b.fog ||
+           a.shadows != b.shadows || a.hiResWater != b.hiResWater || a.waterFix != b.waterFix || a.waterShader != b.waterShader || a.fog != b.fog ||
            a.particles != b.particles || a.hqModels != b.hqModels || a.distClip != b.distClip ||
            a.distance != b.distance || a.desktopFriendly != b.desktopFriendly ||
            a.backgroundAudio != b.backgroundAudio;
@@ -377,6 +377,13 @@ void TabGraphics() {
     RESTART(shadows);
     TriState("Hi-res water", &g_cfg.hiResWater);
     RESTART(hiResWater);
+    ImGui::Checkbox("Fix hi-res water effects", &g_cfg.waterFix);
+    RESTART(waterFix);
+    Help("Hi-res water skips the original water's flowing textures and moving ripples (currents, some\n"
+         "creature effects). With this on, any water surface that uses them keeps the original water.");
+    ImGui::Checkbox("Improved water shader", &g_cfg.waterShader);
+    RESTART(waterShader);
+    Help("Hi-res water with a sun glint on the waves and a more physical reflection falloff.");
     Help("Known issue: breaks some water effects (electric eels, raft bowling current).");
     TriState("Fog##opt", &g_cfg.fog);
     RESTART(fog);
@@ -461,6 +468,35 @@ void TabControls() {
     ImGui::SetNextItemWidth(220 * g_scale);
     ImGui::SliderFloat("Walk speed", &g_cfg.walkSpeed, 0.15f, 0.9f, "%.2f");
     Help("Stick deflection used while walking (1.0 = full run).");
+
+    ImGui::SeparatorText("Speed wheel and camera zoom");
+    ImGui::Checkbox("Mouse wheel sets movement speed", &g_cfg.speedWheel);
+    Help("Like the old Splinter Cell games: scroll up to move faster, down to creep (20% to 100%).\n"
+         "The movement keys then move Harry at that speed; a note shows the level when it changes.");
+    if (g_cfg.speedWheel) {
+        bool clash = false;
+        for (int s = 0; s < bindings::kSlots; ++s)
+            clash |= keys::IsWheel(bindings::g_binds[s].primary) || keys::IsWheel(bindings::g_binds[s].secondary);
+        clash |= keys::IsWheel(g_cfg.zoomInKey) || keys::IsWheel(g_cfg.zoomOutKey);
+        if (clash)
+            ImGui::TextColored(ImVec4(0.75f, 0.25f, 0.1f, 1),
+                               "The wheel is also bound to an action (e.g. Jump): the speed wheel takes it over.");
+        ImGui::SetNextItemWidth(220 * g_scale);
+        ImGui::SliderFloat("Step per notch", &g_cfg.speedWheelStep, 0.05f, 0.25f, "%.2f");
+        if (g_host == Host::Game) {
+            ImGui::SameLine();
+            ImGui::Text("now %.0f%%", input::SpeedLevel() * 100.0f);
+        }
+    }
+    ImGui::Text("Zoom in");
+    ImGui::SameLine(140 * g_scale);
+    KeyButton("zoomin", &g_cfg.zoomInKey, "Zoom in");
+    ImGui::SameLine();
+    ImGui::Text("Zoom out");
+    ImGui::SameLine();
+    KeyButton("zoomout", &g_cfg.zoomOutKey, "Zoom out");
+    Help("Hold to move the camera closer / farther (0.5x to 2.5x of the game's distance). Bound to\n"
+         "WheelUp / WheelDown, each notch is one step. Same setting as Gameplay > Camera distance.");
 
     ImGui::SeparatorText("Quick items");
     ImGui::Checkbox("Number keys select items", &g_cfg.quickItems);
@@ -577,6 +613,9 @@ void TabSystem() {
     Help("Files in Game\\mods\\data replace the game's data files of the same name (built with\n"
          "tools/arc/modpack.py). Delete the folder or untick this to play the original game.");
     RESTART(mods);
+    ImGui::Checkbox("\"Expanded Edition\" on the main menu", &g_cfg.branding);
+    Help("Written onto the game's own main-menu book and title logo, in the game's own handwriting font.");
+    RESTART(branding);
     ImGui::Checkbox("Write ptlefix.log", &g_cfg.log);
     RESTART(log);
     ImGui::Separator();
@@ -584,13 +623,13 @@ void TabSystem() {
 }
 
 void TabAbout() {
-    ImGui::Text("ptlefix %s", PTLEFIX_VERSION);
+    ImGui::Text("Pitfall: The Lost Expedition - Expanded Edition %s", PTLEFIX_VERSION);
     ImGui::TextWrapped(
-        "Fixes and quality-of-life for the PC port of Pitfall: The Lost Expedition, part of the ptle-pc decompilation "
-        "project.");
+        "Fixes, graphics, controls and gameplay additions for the PC port of Pitfall: The Lost Expedition, built on "
+        "ptlefix and the ptle-pc decompilation project. Unofficial fan project, not affiliated with Activision or Aspyr.");
     ImGui::Spacing();
     ImGui::TextWrapped(g_host == Host::Game
-                           ? "Everything here is also in the ptlefix launcher, which additionally edits the original launcher's "
+                           ? "Everything here is also in the launcher (PTLE Launcher.exe), which additionally edits the original launcher's "
                              "settings (Legacy tab)."
                            : "Every setting except the Legacy tab is also available in game: press the menu key (F1 by "
                              "default). The game can be started from here or directly from its exe.");
@@ -632,7 +671,7 @@ bool DrawGameWindow() {
     ImGui::SetNextWindowSizeConstraints(ImVec2(520 * g_scale, 360 * g_scale), io.DisplaySize);
     bool open = true;
     char title[64];
-    snprintf(title, sizeof(title), "ptlefix %s  -  %s closes###ptlefix", PTLEFIX_VERSION, keys::Name(g_cfg.menuKey));
+    snprintf(title, sizeof(title), "Expanded Edition %s  -  %s closes###ptlefix", PTLEFIX_VERSION, keys::Name(g_cfg.menuKey));
     static int appliedTheme = -1;
     if (appliedTheme != g_cfg.menuTheme) {
         if (appliedTheme != -1) theme::Apply(g_cfg.menuTheme, g_scale);
