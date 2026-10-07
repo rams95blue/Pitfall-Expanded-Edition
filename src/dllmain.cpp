@@ -28,6 +28,7 @@ namespace anim { void Install(); }
 namespace jiggle { void Install(); }
 namespace tuning { void Install(); }
 namespace cheats { void Install(); }
+namespace bhop { void Install(); }
 
 namespace {
 
@@ -84,6 +85,7 @@ void Init() {
     jiggle::Install();
     tuning::Install();
     cheats::Install();
+    bhop::Install();
 }
 
 HMODULE RealDInput8() {

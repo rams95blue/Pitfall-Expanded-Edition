@@ -58,6 +58,16 @@ struct FixConfig {
     bool skipLoadMessage = true;  // no "Load successful" box to confirm after loading a game
     bool jiggle = true;           // secondary motion on hair / backpack flap / sling
     float jiggleStrength = 1.0f;  // scales the maximum sway
+    // momentum movement (bhop.cpp)
+    bool bhop = true;
+    bool bhopAirStrafe = true;
+    float bhopAirAccel = 10.0f;   // Source sv_airaccelerate-like
+    float bhopAirCap = 4.0f;      // units/s gained per strafe direction (Source: 30 of 320)
+    float bhopMaxSpeed = 3.0f;    // x run speed
+    bool bhopAutoHop = true;      // holding Jump re-jumps on landing
+    float bhopJumpBuffer = 0.15f; // seconds a Jump press before landing still counts
+    float bhopSpeedJump = 0.5f;   // extra jump height per run speed above running speed
+    bool bhopRollMomentum = true; // ball roll starts at and hands back the current speed
     bool chestJiggle = true;      // soft-body chest for female models without chest bones
     float chestStrength = 1.0f;
     bool texDump = false;         // write new textures to textures\dump

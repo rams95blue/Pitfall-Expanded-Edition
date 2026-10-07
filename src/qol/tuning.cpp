@@ -224,6 +224,33 @@ void Tab() {
     if (ImGui::IsItemDeactivatedAfterEdit()) SaveCamera();
     menu::Help("Multiplies the follow camera's distance from Harry (each area sets its own distance).");
 
+    ImGui::SeparatorText("Momentum movement");
+    ImGui::Checkbox("Momentum and bunnyhopping", &g_cfg.bhop);
+    menu::Help("Speed above a normal run is kept in the air (the original air control snaps every jump back to\n"
+               "run speed). Jump again right after landing to keep it; rolls start at and hand back your speed.\n"
+               "Normal platforming below run speed is unchanged.");
+    if (g_cfg.bhop) {
+        ImGui::Indent();
+        ImGui::Checkbox("Air strafing", &g_cfg.bhopAirStrafe);
+        menu::Help("Source-style: in the air hold only a sideways direction and turn the camera the same way\n"
+                   "(mouse) to gain speed. Diagonal and forward input keep the game's own air control.");
+        ImGui::SetNextItemWidth(200 * menu::Scale());
+        ImGui::SliderFloat("Air accelerate", &g_cfg.bhopAirAccel, 1.0f, 50.0f, "%.0f");
+        ImGui::SetNextItemWidth(200 * menu::Scale());
+        ImGui::SliderFloat("Strafe cap (units/s)", &g_cfg.bhopAirCap, 1.0f, 15.0f, "%.1f");
+        ImGui::SetNextItemWidth(200 * menu::Scale());
+        ImGui::SliderFloat("Top speed (x run)", &g_cfg.bhopMaxSpeed, 1.0f, 6.0f, "%.1f");
+        ImGui::Checkbox("Auto-hop while Jump is held", &g_cfg.bhopAutoHop);
+        ImGui::SetNextItemWidth(200 * menu::Scale());
+        ImGui::SliderFloat("Jump buffer", &g_cfg.bhopJumpBuffer, 0.0f, 0.4f, "%.2f s");
+        menu::Help("A Jump press this long before landing still re-jumps on touchdown.");
+        ImGui::SetNextItemWidth(200 * menu::Scale());
+        ImGui::SliderFloat("Speed jump height", &g_cfg.bhopSpeedJump, 0.0f, 2.0f, "%.2f");
+        menu::Help("Extra jump height per run speed of extra speed (0.5: twice run speed = 1.5x height).");
+        ImGui::Checkbox("Rolls keep momentum", &g_cfg.bhopRollMomentum);
+        ImGui::Unindent();
+    }
+
     ImGui::SeparatorText("Harry");
     ImGui::TextDisabled("The developers' tuning values. Changes apply immediately.");
     for (const Nice& n : kMovement) {
