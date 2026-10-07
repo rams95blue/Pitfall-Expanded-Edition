@@ -30,9 +30,9 @@ import struct, sys, os
 
 TABLES = [(0x8FBB10, 182), (0x8FC9A8, 15), (0x8FCAA8, 40), (0x8FC728, 39), (0x8FCD38, 43), (0x8FCFF8, 15),
           (0x8EEDE0, 400), (0x8F06F0, 103), (0x8F0FD0, 97), (0x8F0D70, 37), (0x8F15F0, 72)]
-TYPE_NAMES = {' ': 'void', 'i': 'int', 'f': 'float', 'v': 'vector', 'r': 'ref', 'o': 'object', 'p': 'pointer',
-              's': 'string', 'm': 'matrix', 'a': 'animation', 'w': 'shader', 'e': 'sound', 'h': 'script',
-              't': 'particletype', 'b': 'bool', 'c': 'char', 'x': 'model'}
+TYPE_NAMES = {' ': 'void', 'i': 'int', 'f': 'float', 'v': 'vector', 'm': 'matrix', 's': 'string',
+              'r': 'resource', 'p': 'instance', 'o': 'sound', 'e': 'script', 'a': 'animation', 'h': 'shader',
+              'w': 'model', 't': 'particletype', 'b': 'bool', 'c': 'char'}
 
 
 class Exe:

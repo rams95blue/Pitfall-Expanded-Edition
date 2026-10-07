@@ -1,195 +1,195 @@
 address,name,kind,comment
-0x00421610,Script_SetMoveAnim_ra,func,"script native 7:0 void SetMoveAnim(ref, animation)"
+0x00421610,Script_SetMoveAnim_ra,func,"script native 7:0 void SetMoveAnim(resource, animation)"
 0x00421670,Script_SetMoveAnim_a,func,script native 7:1 void SetMoveAnim(animation)
-0x004216B0,Script_SetIdleAnim_ra,func,"script native 7:8 void SetIdleAnim(ref, animation)"
+0x004216B0,Script_SetIdleAnim_ra,func,"script native 7:8 void SetIdleAnim(resource, animation)"
 0x00421710,Script_SetIdleAnim_a,func,script native 7:9 void SetIdleAnim(animation)
-0x00421750,Script_SetTurnAnim_ra,func,"script native 7:2 void SetTurnAnim(ref, animation)"
+0x00421750,Script_SetTurnAnim_ra,func,"script native 7:2 void SetTurnAnim(resource, animation)"
 0x004217B0,Script_SetTurnAnim_a,func,script native 7:3 void SetTurnAnim(animation)
-0x004217F0,Script_DeactivateTurnAnim_r,func,script native 7:97 void DeactivateTurnAnim(ref)
+0x004217F0,Script_DeactivateTurnAnim_r,func,script native 7:97 void DeactivateTurnAnim(resource)
 0x00421840,Script_DeactivateTurnAnim_v,func,script native 7:98 void DeactivateTurnAnim()
-0x00421870,Script_SetTurnRAnim_ra,func,"script native 7:4 void SetTurnRAnim(ref, animation)"
+0x00421870,Script_SetTurnRAnim_ra,func,"script native 7:4 void SetTurnRAnim(resource, animation)"
 0x004218D0,Script_SetTurnRAnim_a,func,script native 7:5 void SetTurnRAnim(animation)
-0x00421910,Script_SetTurnLAnim_ra,func,"script native 7:6 void SetTurnLAnim(ref, animation)"
+0x00421910,Script_SetTurnLAnim_ra,func,"script native 7:6 void SetTurnLAnim(resource, animation)"
 0x00421970,Script_SetTurnLAnim_a,func,script native 7:7 void SetTurnLAnim(animation)
-0x004219B0,Script_SetHitPoints_rf,func,"script native 7:10 void SetHitPoints(ref, float)"
+0x004219B0,Script_SetHitPoints_rf,func,"script native 7:10 void SetHitPoints(resource, float)"
 0x00421A10,Script_SetHitPoints_f,func,script native 7:11 void SetHitPoints(float)
-0x00421A50,Script_SetSlingDamage_rf,func,"script native 7:12 void SetSlingDamage(ref, float)"
+0x00421A50,Script_SetSlingDamage_rf,func,"script native 7:12 void SetSlingDamage(resource, float)"
 0x00421AB0,Script_SetSlingDamage_f,func,script native 7:13 void SetSlingDamage(float)
-0x00421AF0,Script_TurnBeastToFaceTarget_r,func,script native 7:58 void TurnBeastToFaceTarget(ref)
+0x00421AF0,Script_TurnBeastToFaceTarget_r,func,script native 7:58 void TurnBeastToFaceTarget(resource)
 0x00421B40,Script_TurnBeastToFaceTarget_v,func,script native 7:59 void TurnBeastToFaceTarget()
-0x00421B70,Script_SetBeastPosition_rv,func,"script native 7:56 void SetBeastPosition(ref, vector)"
+0x00421B70,Script_SetBeastPosition_rv,func,"script native 7:56 void SetBeastPosition(resource, vector)"
 0x00421BF0,Script_SetBeastPosition_v,func,script native 7:57 void SetBeastPosition(vector)
-0x00421C50,Script_GetStartOfBeastsSpline_r,func,script native 7:62 vector GetStartOfBeastsSpline(ref)
+0x00421C50,Script_GetStartOfBeastsSpline_r,func,script native 7:62 vector GetStartOfBeastsSpline(resource)
 0x00421CC0,Script_GetStartOfBeastsSpline_v,func,script native 7:63 vector GetStartOfBeastsSpline()
-0x00421D10,Script_GetEndOfBeastsSpline_r,func,script native 7:60 vector GetEndOfBeastsSpline(ref)
+0x00421D10,Script_GetEndOfBeastsSpline_r,func,script native 7:60 vector GetEndOfBeastsSpline(resource)
 0x00421D80,Script_GetEndOfBeastsSpline_v,func,script native 7:61 vector GetEndOfBeastsSpline()
-0x00421DD0,Script_SetCollision_rii,func,"script native 7:14 void SetCollision(ref, int, int)"
+0x00421DD0,Script_SetCollision_rii,func,"script native 7:14 void SetCollision(resource, int, int)"
 0x00421E50,Script_SetCollision_ii,func,"script native 7:15 void SetCollision(int, int)"
-0x00421EC0,Script_SetInvulnerable_rii,func,"script native 7:16 void SetInvulnerable(ref, int, int)"
+0x00421EC0,Script_SetInvulnerable_rii,func,"script native 7:16 void SetInvulnerable(resource, int, int)"
 0x00421F40,Script_SetInvulnerable_ii,func,"script native 7:17 void SetInvulnerable(int, int)"
-0x00421FB0,Script_SetNoiseRun_rf,func,"script native 7:18 void SetNoiseRun(ref, float)"
+0x00421FB0,Script_SetNoiseRun_rf,func,"script native 7:18 void SetNoiseRun(resource, float)"
 0x00422010,Script_SetNoiseRun_f,func,script native 7:19 void SetNoiseRun(float)
-0x00422050,Script_SetNoiseWalk_rf,func,"script native 7:20 void SetNoiseWalk(ref, float)"
+0x00422050,Script_SetNoiseWalk_rf,func,"script native 7:20 void SetNoiseWalk(resource, float)"
 0x004220B0,Script_SetNoiseWalk_f,func,script native 7:21 void SetNoiseWalk(float)
-0x004220F0,Script_SetNoiseSneak_rf,func,"script native 7:22 void SetNoiseSneak(ref, float)"
+0x004220F0,Script_SetNoiseSneak_rf,func,"script native 7:22 void SetNoiseSneak(resource, float)"
 0x00422150,Script_SetNoiseSneak_f,func,script native 7:23 void SetNoiseSneak(float)
-0x00422190,Script_SetAttack2_rfa,func,"script native 7:24 void SetAttack2(ref, float, animation)"
+0x00422190,Script_SetAttack2_rfa,func,"script native 7:24 void SetAttack2(resource, float, animation)"
 0x00422200,Script_SetAttack2_fa,func,"script native 7:25 void SetAttack2(float, animation)"
-0x00422250,Script_SetAttack3_rfa,func,"script native 7:26 void SetAttack3(ref, float, animation)"
+0x00422250,Script_SetAttack3_rfa,func,"script native 7:26 void SetAttack3(resource, float, animation)"
 0x004222C0,Script_SetAttack3_fa,func,"script native 7:27 void SetAttack3(float, animation)"
-0x00422310,Script_SetOverrunDistance_rf,func,"script native 7:28 void SetOverrunDistance(ref, float)"
+0x00422310,Script_SetOverrunDistance_rf,func,"script native 7:28 void SetOverrunDistance(resource, float)"
 0x00422370,Script_SetOverrunDistance_f,func,script native 7:29 void SetOverrunDistance(float)
-0x004223B0,Script_SetLOSDistance_rf,func,"script native 7:30 void SetLOSDistance(ref, float)"
+0x004223B0,Script_SetLOSDistance_rf,func,"script native 7:30 void SetLOSDistance(resource, float)"
 0x00422410,Script_SetLOSDistance_f,func,script native 7:31 void SetLOSDistance(float)
-0x00422450,Script_SetLOSAngle_rf,func,"script native 7:32 void SetLOSAngle(ref, float)"
+0x00422450,Script_SetLOSAngle_rf,func,"script native 7:32 void SetLOSAngle(resource, float)"
 0x004224B0,Script_SetLOSAngle_f,func,script native 7:33 void SetLOSAngle(float)
-0x004224F0,Script_GetCurrentFrameNumber_r,func,script native 7:34 int GetCurrentFrameNumber(ref)
+0x004224F0,Script_GetCurrentFrameNumber_r,func,script native 7:34 int GetCurrentFrameNumber(resource)
 0x00422550,Script_GetCurrentFrameNumber_v,func,script native 7:35 int GetCurrentFrameNumber()
-0x00422590,Script_SetTurnAroundAnim_ra,func,"script native 7:36 void SetTurnAroundAnim(ref, animation)"
+0x00422590,Script_SetTurnAroundAnim_ra,func,"script native 7:36 void SetTurnAroundAnim(resource, animation)"
 0x004225F0,Script_SetTurnAroundAnim_a,func,script native 7:37 void SetTurnAroundAnim(animation)
-0x00422630,Script_GetStartOfSpline_r,func,script native 7:65 vector GetStartOfSpline(ref)
-0x004226A0,Script_GetEndOfSpline_r,func,script native 7:64 vector GetEndOfSpline(ref)
-0x00422730,Script_SetCurrentSpline_rr,func,"script native 7:38 void SetCurrentSpline(ref, ref)"
-0x00422790,Script_SetCurrentSpline_r,func,script native 7:39 void SetCurrentSpline(ref)
-0x004227D0,Script_SetBeastSplineMode_ri,func,"script native 7:66 void SetBeastSplineMode(ref, int)"
+0x00422630,Script_GetStartOfSpline_r,func,script native 7:65 vector GetStartOfSpline(resource)
+0x004226A0,Script_GetEndOfSpline_r,func,script native 7:64 vector GetEndOfSpline(resource)
+0x00422730,Script_SetCurrentSpline_rr,func,"script native 7:38 void SetCurrentSpline(resource, resource)"
+0x00422790,Script_SetCurrentSpline_r,func,script native 7:39 void SetCurrentSpline(resource)
+0x004227D0,Script_SetBeastSplineMode_ri,func,"script native 7:66 void SetBeastSplineMode(resource, int)"
 0x00422830,Script_SetBeastSplineMode_i,func,script native 7:67 void SetBeastSplineMode(int)
-0x00422870,Script_GetCurrentState_r,func,script native 7:40 string GetCurrentState(ref)
+0x00422870,Script_GetCurrentState_r,func,script native 7:40 string GetCurrentState(resource)
 0x004228D0,Script_GetCurrentState_v,func,script native 7:41 string GetCurrentState()
-0x00422910,Script_SetCurrentState_rs,func,"script native 7:42 int SetCurrentState(ref, string)"
+0x00422910,Script_SetCurrentState_rs,func,"script native 7:42 int SetCurrentState(resource, string)"
 0x00422990,Script_SetCurrentState_s,func,script native 7:43 int SetCurrentState(string)
-0x004229F0,Script_SetHarryAwareOfMe_ri,func,"script native 7:44 void SetHarryAwareOfMe(ref, int)"
+0x004229F0,Script_SetHarryAwareOfMe_ri,func,"script native 7:44 void SetHarryAwareOfMe(resource, int)"
 0x00422A60,Script_SetHarryAwareOfMe_i,func,script native 7:45 void SetHarryAwareOfMe(int)
-0x00422AB0,Script_SetBeastDead_r,func,script native 7:46 void SetBeastDead(ref)
+0x00422AB0,Script_SetBeastDead_r,func,script native 7:46 void SetBeastDead(resource)
 0x00422B00,Script_SetBeastDead_v,func,script native 7:47 void SetBeastDead()
-0x00422B30,Script_SetBeastDying_r,func,script native 7:93 void SetBeastDying(ref)
+0x00422B30,Script_SetBeastDying_r,func,script native 7:93 void SetBeastDying(resource)
 0x00422B80,Script_SetBeastDying_v,func,script native 7:94 void SetBeastDying()
-0x00422BB0,Script_SetBeastTarget_rr,func,"script native 7:48 void SetBeastTarget(ref, ref)"
-0x00422C30,Script_SetBeastTarget_r,func,script native 7:49 void SetBeastTarget(ref)
-0x00422C90,Script_MoveBeastToTarget_r,func,script native 7:50 int MoveBeastToTarget(ref)
+0x00422BB0,Script_SetBeastTarget_rr,func,"script native 7:48 void SetBeastTarget(resource, resource)"
+0x00422C30,Script_SetBeastTarget_r,func,script native 7:49 void SetBeastTarget(resource)
+0x00422C90,Script_MoveBeastToTarget_r,func,script native 7:50 int MoveBeastToTarget(resource)
 0x00422CF0,Script_MoveBeastToTarget_v,func,script native 7:51 int MoveBeastToTarget()
-0x00422D30,Script_SetFlockBeastDistanceFromTarget_rf,func,"script native 9:0 void SetFlockBeastDistanceFromTarget(ref, float)"
+0x00422D30,Script_SetFlockBeastDistanceFromTarget_rf,func,"script native 9:0 void SetFlockBeastDistanceFromTarget(resource, float)"
 0x00422D90,Script_SetFlockBeastDistanceFromTarget_f,func,script native 9:1 void SetFlockBeastDistanceFromTarget(float)
-0x00422DD0,Script_SetFlockBeastAngleFromTarget_rf,func,"script native 9:2 void SetFlockBeastAngleFromTarget(ref, float)"
+0x00422DD0,Script_SetFlockBeastAngleFromTarget_rf,func,"script native 9:2 void SetFlockBeastAngleFromTarget(resource, float)"
 0x00422E60,Script_SetFlockBeastAngleFromTarget_f,func,script native 9:3 void SetFlockBeastAngleFromTarget(float)
-0x00422ED0,Script_SetMaxFlockBeastSpeed_rf,func,"script native 9:4 void SetMaxFlockBeastSpeed(ref, float)"
+0x00422ED0,Script_SetMaxFlockBeastSpeed_rf,func,"script native 9:4 void SetMaxFlockBeastSpeed(resource, float)"
 0x00422F30,Script_SetMaxFlockBeastSpeed_f,func,script native 9:5 void SetMaxFlockBeastSpeed(float)
-0x00422F70,Script_SetMinFlockBeastSpeed_rf,func,"script native 9:6 void SetMinFlockBeastSpeed(ref, float)"
+0x00422F70,Script_SetMinFlockBeastSpeed_rf,func,"script native 9:6 void SetMinFlockBeastSpeed(resource, float)"
 0x00422FD0,Script_SetMinFlockBeastSpeed_f,func,script native 9:7 void SetMinFlockBeastSpeed(float)
-0x00423010,Script_SetFlockBeastAccleration_rf,func,"script native 9:8 void SetFlockBeastAccleration(ref, float)"
+0x00423010,Script_SetFlockBeastAccleration_rf,func,"script native 9:8 void SetFlockBeastAccleration(resource, float)"
 0x00423070,Script_SetFlockBeastAccleration_f,func,script native 9:9 void SetFlockBeastAccleration(float)
-0x004230B0,Script_SetFlockBeastTargetSpeed_rf,func,"script native 9:10 void SetFlockBeastTargetSpeed(ref, float)"
+0x004230B0,Script_SetFlockBeastTargetSpeed_rf,func,"script native 9:10 void SetFlockBeastTargetSpeed(resource, float)"
 0x00423110,Script_SetFlockBeastTargetSpeed_f,func,script native 9:11 void SetFlockBeastTargetSpeed(float)
-0x00423150,Script_SetFlockBeastCollisionSize_rf,func,"script native 9:12 void SetFlockBeastCollisionSize(ref, float)"
+0x00423150,Script_SetFlockBeastCollisionSize_rf,func,"script native 9:12 void SetFlockBeastCollisionSize(resource, float)"
 0x004231A0,Script_SetFlockBeastCollisionSize_f,func,script native 9:13 void SetFlockBeastCollisionSize(float)
-0x004231D0,Script_TurnWallClimbingOff_r,func,script native 9:14 void TurnWallClimbingOff(ref)
+0x004231D0,Script_TurnWallClimbingOff_r,func,script native 9:14 void TurnWallClimbingOff(resource)
 0x00423220,Script_TurnWallClimbingOff_v,func,script native 9:15 void TurnWallClimbingOff()
-0x00423250,Script_TurnWallClimbingOn_r,func,script native 9:16 void TurnWallClimbingOn(ref)
+0x00423250,Script_TurnWallClimbingOn_r,func,script native 9:16 void TurnWallClimbingOn(resource)
 0x004232A0,Script_TurnWallClimbingOn_v,func,script native 9:17 void TurnWallClimbingOn()
-0x004232D0,Script_MoveBeastAlongSpline_r,func,script native 7:52 int MoveBeastAlongSpline(ref)
+0x004232D0,Script_MoveBeastAlongSpline_r,func,script native 7:52 int MoveBeastAlongSpline(resource)
 0x00423330,Script_MoveBeastAlongSpline_v,func,script native 7:53 int MoveBeastAlongSpline()
-0x00423370,Script_MMGetChildInstance_r,func,script native 9:18 ref MMGetChildInstance(ref)
-0x004233D0,Script_MMGetChildInstance_v,func,script native 9:19 ref MMGetChildInstance()
-0x00423410,Script_BeastMoveOnSplineEnter_r,func,script native 7:54 void BeastMoveOnSplineEnter(ref)
+0x00423370,Script_MMGetChildInstance_r,func,script native 9:18 resource MMGetChildInstance(resource)
+0x004233D0,Script_MMGetChildInstance_v,func,script native 9:19 resource MMGetChildInstance()
+0x00423410,Script_BeastMoveOnSplineEnter_r,func,script native 7:54 void BeastMoveOnSplineEnter(resource)
 0x00423460,Script_BeastMoveOnSplineEnter_v,func,script native 7:55 void BeastMoveOnSplineEnter()
-0x00423490,Script_EESetShockRadius_rf,func,"script native 9:20 void EESetShockRadius(ref, float)"
+0x00423490,Script_EESetShockRadius_rf,func,"script native 9:20 void EESetShockRadius(resource, float)"
 0x004234F0,Script_EESetShockRadius_f,func,script native 9:21 void EESetShockRadius(float)
-0x00423530,Script_PiranhaSetAttackTimer_ri,func,"script native 9:22 void PiranhaSetAttackTimer(ref, int)"
+0x00423530,Script_PiranhaSetAttackTimer_ri,func,"script native 9:22 void PiranhaSetAttackTimer(resource, int)"
 0x00423590,Script_PiranhaSetAttackTimer_i,func,script native 9:23 void PiranhaSetAttackTimer(int)
-0x004235D0,Script_MegaMonkeySetActive_ri,func,"script native 9:24 void MegaMonkeySetActive(ref, int)"
+0x004235D0,Script_MegaMonkeySetActive_ri,func,"script native 9:24 void MegaMonkeySetActive(resource, int)"
 0x00423640,Script_MegaMonkeySetActive_i,func,script native 9:25 void MegaMonkeySetActive(int)
-0x00423690,Script_PrintStateHistory_r,func,script native 7:70 void PrintStateHistory(ref)
-0x00423710,Script_GetBeastPosition_r,func,script native 7:71 vector GetBeastPosition(ref)
+0x00423690,Script_PrintStateHistory_r,func,script native 7:70 void PrintStateHistory(resource)
+0x00423710,Script_GetBeastPosition_r,func,script native 7:71 vector GetBeastPosition(resource)
 0x00423770,Script_GetBeastPositionI_v,func,script native 7:72 vector GetBeastPositionI()
-0x004237B0,Script_DamageBeast_rv,func,"script native 7:73 void DamageBeast(ref, vector)"
+0x004237B0,Script_DamageBeast_rv,func,"script native 7:73 void DamageBeast(resource, vector)"
 0x00423830,Script_DamageBeast_v,func,script native 7:74 void DamageBeast(vector)
-0x00423890,Script_SetBeastSplineDirection_ri,func,"script native 7:68 void SetBeastSplineDirection(ref, int)"
+0x00423890,Script_SetBeastSplineDirection_ri,func,"script native 7:68 void SetBeastSplineDirection(resource, int)"
 0x00423900,Script_SetBeastSplineDirection_i,func,script native 7:69 void SetBeastSplineDirection(int)
 0x00423950,Script_SetHarrySafeFromWaterCrocs_i,func,script native 9:26 void SetHarrySafeFromWaterCrocs(int)
-0x00423990,Script_RespawnBeast_r,func,script native 7:75 void RespawnBeast(ref)
+0x00423990,Script_RespawnBeast_r,func,script native 7:75 void RespawnBeast(resource)
 0x004239E0,Script_RespawnBeast_v,func,script native 7:76 void RespawnBeast()
-0x00423A10,Script_SetCurrentStateImmediate_rs,func,"script native 7:77 int SetCurrentStateImmediate(ref, string)"
+0x00423A10,Script_SetCurrentStateImmediate_rs,func,"script native 7:77 int SetCurrentStateImmediate(resource, string)"
 0x00423A90,Script_SetCurrentStateImmediate_s,func,script native 7:78 int SetCurrentStateImmediate(string)
-0x00423AF0,Script_PutHowlerToSleep_r,func,script native 9:27 void PutHowlerToSleep(ref)
+0x00423AF0,Script_PutHowlerToSleep_r,func,script native 9:27 void PutHowlerToSleep(resource)
 0x00423B40,Script_PutHowlerToSleep_v,func,script native 9:28 void PutHowlerToSleep()
-0x00423B70,Script_SetHowlersActive_r,func,script native 9:29 void SetHowlersActive(ref)
+0x00423B70,Script_SetHowlersActive_r,func,script native 9:29 void SetHowlersActive(resource)
 0x00423BC0,Script_SetHowlersActive_v,func,script native 9:30 void SetHowlersActive()
-0x00423BF0,Script_SetBeastMaxSplineTurnAngle_rf,func,"script native 7:79 void SetBeastMaxSplineTurnAngle(ref, float)"
+0x00423BF0,Script_SetBeastMaxSplineTurnAngle_rf,func,"script native 7:79 void SetBeastMaxSplineTurnAngle(resource, float)"
 0x00423C50,Script_SetBeastMaxSplineTurnAngle_f,func,script native 7:80 void SetBeastMaxSplineTurnAngle(float)
-0x00423C90,Script_SetBeastSplineAnimTurnAngle_rf,func,"script native 7:81 void SetBeastSplineAnimTurnAngle(ref, float)"
+0x00423C90,Script_SetBeastSplineAnimTurnAngle_rf,func,"script native 7:81 void SetBeastSplineAnimTurnAngle(resource, float)"
 0x00423CF0,Script_SetBeastSplineAnimTurnAngle_f,func,script native 7:82 void SetBeastSplineAnimTurnAngle(float)
-0x00423D30,Script_SetCoverAvailable_ri,func,"script native 7:83 void SetCoverAvailable(ref, int)"
+0x00423D30,Script_SetCoverAvailable_ri,func,"script native 7:83 void SetCoverAvailable(resource, int)"
 0x00423DC0,Script_SetCoverAvailable_i,func,script native 7:84 void SetCoverAvailable(int)
 0x00423E30,Script_DoesBeastHaveSpline_v,func,script native 7:86 int DoesBeastHaveSpline()
-0x00423E70,Script_DoesBeastHaveSpline_r,func,script native 7:85 int DoesBeastHaveSpline(ref)
-0x00423ED0,Script_PuscaCanSummonNow_ri,func,"script native 9:31 void PuscaCanSummonNow(ref, int)"
-0x00423F40,Script_SetSupaiFight_ri,func,"script native 9:32 void SetSupaiFight(ref, int)"
-0x00423FB0,Script_SetBeastBehavior_ri,func,"script native 7:87 void SetBeastBehavior(ref, int)"
+0x00423E70,Script_DoesBeastHaveSpline_r,func,script native 7:85 int DoesBeastHaveSpline(resource)
+0x00423ED0,Script_PuscaCanSummonNow_ri,func,"script native 9:31 void PuscaCanSummonNow(resource, int)"
+0x00423F40,Script_SetSupaiFight_ri,func,"script native 9:32 void SetSupaiFight(resource, int)"
+0x00423FB0,Script_SetBeastBehavior_ri,func,"script native 7:87 void SetBeastBehavior(resource, int)"
 0x00424020,Script_SetBeastBehavior_i,func,script native 7:88 void SetBeastBehavior(int)
-0x00424070,Script_SetBeastShotAccuracy_rf,func,"script native 7:89 void SetBeastShotAccuracy(ref, float)"
+0x00424070,Script_SetBeastShotAccuracy_rf,func,"script native 7:89 void SetBeastShotAccuracy(resource, float)"
 0x004240D0,Script_SetBeastShotAccuracy_f,func,script native 7:90 void SetBeastShotAccuracy(float)
-0x00424110,Script_SetBeastDrawRadius_rf,func,"script native 7:91 void SetBeastDrawRadius(ref, float)"
-0x00424170,Script_ResetBeastDrawRadius_r,func,script native 7:92 void ResetBeastDrawRadius(ref)
-0x004241C0,Script_SetPuscaScale_rf,func,"script native 9:33 void SetPuscaScale(ref, float)"
-0x00424220,Script_SetHarrySafeFromMe_ri,func,"script native 7:95 void SetHarrySafeFromMe(ref, int)"
+0x00424110,Script_SetBeastDrawRadius_rf,func,"script native 7:91 void SetBeastDrawRadius(resource, float)"
+0x00424170,Script_ResetBeastDrawRadius_r,func,script native 7:92 void ResetBeastDrawRadius(resource)
+0x004241C0,Script_SetPuscaScale_rf,func,"script native 9:33 void SetPuscaScale(resource, float)"
+0x00424220,Script_SetHarrySafeFromMe_ri,func,"script native 7:95 void SetHarrySafeFromMe(resource, int)"
 0x00424290,Script_SetHarrySafeFromMe_i,func,script native 7:96 void SetHarrySafeFromMe(int)
-0x004242E0,Script_BeastIsNotDeadOrDying_r,func,script native 7:99 int BeastIsNotDeadOrDying(ref)
+0x004242E0,Script_BeastIsNotDeadOrDying_r,func,script native 7:99 int BeastIsNotDeadOrDying(resource)
 0x00424340,Script_BeastIsNotDeadOrDying_v,func,script native 7:100 int BeastIsNotDeadOrDying()
-0x00424380,Script_SetButterflyChaseSpeed_rf,func,"script native 9:34 void SetButterflyChaseSpeed(ref, float)"
+0x00424380,Script_SetButterflyChaseSpeed_rf,func,"script native 9:34 void SetButterflyChaseSpeed(resource, float)"
 0x00424400,Script_SetButterflyChaseSpeed_f,func,script native 9:35 void SetButterflyChaseSpeed(float)
-0x00424450,Script_PuscaMinionsToSummon_r,func,script native 9:36 int PuscaMinionsToSummon(ref)
-0x004244C0,Script_SetBeastShadowRadius_rf,func,"script native 7:101 void SetBeastShadowRadius(ref, float)"
+0x00424450,Script_PuscaMinionsToSummon_r,func,script native 9:36 int PuscaMinionsToSummon(resource)
+0x004244C0,Script_SetBeastShadowRadius_rf,func,"script native 7:101 void SetBeastShadowRadius(resource, float)"
 0x00424540,Script_SetBeastShadowRadius_f,func,script native 7:102 void SetBeastShadowRadius(float)
 0x0042D730,Cheats_Reset,func,
 0x0042D7B0,Cheats_Update,func,cheat code entry
-0x0048F9C0,Script_PlatformMoveTo_rvf,func,"script native 6:20 void PlatformMoveTo(ref, vector, float)"
-0x0048FA30,Script_PlatformMoveToRelative_rvf,func,"script native 6:21 void PlatformMoveToRelative(ref, vector, float)"
-0x0048FAA0,Script_PlatformRotateTo_rv,func,"script native 6:22 void PlatformRotateTo(ref, vector)"
-0x0048FB40,Script_PlatformRotateToRelative_rvf,func,"script native 6:23 void PlatformRotateToRelative(ref, vector, float)"
-0x0048FBF0,Script_PlatformScaleTo_rvf,func,"script native 6:24 void PlatformScaleTo(ref, vector, float)"
-0x0048FC80,Script_PlatformScaleToRelative_rvf,func,"script native 6:25 void PlatformScaleToRelative(ref, vector, float)"
-0x0048FD10,Script_StartPlatformAnimation_rafff,func,"script native 6:26 void StartPlatformAnimation(ref, animation, float, float, float)"
-0x0048FDB0,Script_StopPlatformAnimation_ra,func,"script native 6:27 void StopPlatformAnimation(ref, animation)"
-0x0048FE00,Script_ChangePlatformAnimSpeed_raf,func,"script native 6:28 void ChangePlatformAnimSpeed(ref, animation, float)"
-0x0048FE70,Script_PlatformGetAnimLength_ra,func,"script native 6:41 float PlatformGetAnimLength(ref, animation)"
-0x0048FEE0,Script_ChangePlatformAnimIntensity_raf,func,"script native 6:29 void ChangePlatformAnimIntensity(ref, animation, float)"
-0x0048FF50,Script_AddInstanceToPlatform_rp,func,"script native 6:30 void AddInstanceToPlatform(ref, pointer)"
-0x0048FFC0,Script_GetPlatformPos_r,func,script native 6:31 vector GetPlatformPos(ref)
-0x00490010,Script_GetPlatformRot_r,func,script native 6:32 vector GetPlatformRot(ref)
-0x004900E0,Script_GetPlatformScale_r,func,script native 6:33 vector GetPlatformScale(ref)
-0x00490150,Script_IsPlatformMoving_r,func,script native 6:34 int IsPlatformMoving(ref)
-0x004901A0,Script_IsPlatformRotating_r,func,script native 6:35 int IsPlatformRotating(ref)
-0x004901F0,Script_IsPlatformScaling_r,func,script native 6:36 int IsPlatformScaling(ref)
-0x00490240,Script_IsPlatformAnimPlaying_ra,func,"script native 6:37 int IsPlatformAnimPlaying(ref, animation)"
-0x004902B0,Script_PlatformLastAnim_r,func,script native 6:38 ref PlatformLastAnim(ref)
-0x00490300,Script_IsHarryOnPlatform_r,func,script native 6:39 int IsHarryOnPlatform(ref)
+0x0048F9C0,Script_PlatformMoveTo_rvf,func,"script native 6:20 void PlatformMoveTo(resource, vector, float)"
+0x0048FA30,Script_PlatformMoveToRelative_rvf,func,"script native 6:21 void PlatformMoveToRelative(resource, vector, float)"
+0x0048FAA0,Script_PlatformRotateTo_rv,func,"script native 6:22 void PlatformRotateTo(resource, vector)"
+0x0048FB40,Script_PlatformRotateToRelative_rvf,func,"script native 6:23 void PlatformRotateToRelative(resource, vector, float)"
+0x0048FBF0,Script_PlatformScaleTo_rvf,func,"script native 6:24 void PlatformScaleTo(resource, vector, float)"
+0x0048FC80,Script_PlatformScaleToRelative_rvf,func,"script native 6:25 void PlatformScaleToRelative(resource, vector, float)"
+0x0048FD10,Script_StartPlatformAnimation_rafff,func,"script native 6:26 void StartPlatformAnimation(resource, animation, float, float, float)"
+0x0048FDB0,Script_StopPlatformAnimation_ra,func,"script native 6:27 void StopPlatformAnimation(resource, animation)"
+0x0048FE00,Script_ChangePlatformAnimSpeed_raf,func,"script native 6:28 void ChangePlatformAnimSpeed(resource, animation, float)"
+0x0048FE70,Script_PlatformGetAnimLength_ra,func,"script native 6:41 float PlatformGetAnimLength(resource, animation)"
+0x0048FEE0,Script_ChangePlatformAnimIntensity_raf,func,"script native 6:29 void ChangePlatformAnimIntensity(resource, animation, float)"
+0x0048FF50,Script_AddInstanceToPlatform_rp,func,"script native 6:30 void AddInstanceToPlatform(resource, instance)"
+0x0048FFC0,Script_GetPlatformPos_r,func,script native 6:31 vector GetPlatformPos(resource)
+0x00490010,Script_GetPlatformRot_r,func,script native 6:32 vector GetPlatformRot(resource)
+0x004900E0,Script_GetPlatformScale_r,func,script native 6:33 vector GetPlatformScale(resource)
+0x00490150,Script_IsPlatformMoving_r,func,script native 6:34 int IsPlatformMoving(resource)
+0x004901A0,Script_IsPlatformRotating_r,func,script native 6:35 int IsPlatformRotating(resource)
+0x004901F0,Script_IsPlatformScaling_r,func,script native 6:36 int IsPlatformScaling(resource)
+0x00490240,Script_IsPlatformAnimPlaying_ra,func,"script native 6:37 int IsPlatformAnimPlaying(resource, animation)"
+0x004902B0,Script_PlatformLastAnim_r,func,script native 6:38 resource PlatformLastAnim(resource)
+0x00490300,Script_IsHarryOnPlatform_r,func,script native 6:39 int IsHarryOnPlatform(resource)
 0x00490350,Script_IsHarryOnPlatform_v,func,script native 6:40 int IsHarryOnPlatform()
 0x00490430,Script_PlatformSetEmitterActive_i,func,script native 6:43 void PlatformSetEmitterActive(int)
-0x00490480,Script_PlatformSetEmitterActive_ri,func,"script native 6:44 void PlatformSetEmitterActive(ref, int)"
-0x004904D0,Script_PlatformSetSpline_rpffi,func,"script native 6:99 void PlatformSetSpline(ref, pointer, float, float, int)"
-0x004905A0,Script_PlatformSetSpline_rp,func,"script native 6:100 void PlatformSetSpline(ref, pointer)"
-0x00490600,Script_PlatformSetSpline_rrffi,func,"script native 6:45 void PlatformSetSpline(ref, ref, float, float, int)"
-0x004906E0,Script_PlatformSetSpline_rr,func,"script native 6:46 void PlatformSetSpline(ref, ref)"
-0x00490770,Script_PlatformSetSplineSpeed_rf,func,"script native 6:101 void PlatformSetSplineSpeed(ref, float)"
-0x004907C0,Script_PlatformSetSplineBlend_rf,func,"script native 6:102 void PlatformSetSplineBlend(ref, float)"
-0x00490830,Script_PlatformSetSplineDir_ri,func,"script native 6:103 void PlatformSetSplineDir(ref, int)"
-0x00490890,Script_PlatformSetSplineLoop_r,func,script native 6:104 void PlatformSetSplineLoop(ref)
-0x004908D0,Script_PlatformSetSplineMode_rr,func,"script native 6:42 void PlatformSetSplineMode(ref, ref)"
-0x00490920,Script_PlatformSetSplineNormal_r,func,script native 6:105 void PlatformSetSplineNormal(ref)
-0x00490960,Script_PlatformSetSplineTeleport_r,func,script native 6:106 void PlatformSetSplineTeleport(ref)
-0x004909A0,Script_PlatformGetSpline_r,func,script native 6:107 pointer PlatformGetSpline(ref)
-0x004909F0,Script_PlatformGetSplineDir_r,func,script native 6:108 int PlatformGetSplineDir(ref)
-0x00490A60,Script_PlatformGetSplineSpeed_r,func,script native 6:109 float PlatformGetSplineSpeed(ref)
-0x00490AB0,Script_PlatformGetSplineBlend_r,func,script native 6:110 float PlatformGetSplineBlend(ref)
-0x00490BA0,Script_IsPlatformSplineEnd_r,func,script native 6:111 int IsPlatformSplineEnd(ref)
-0x00490C00,Script_IsPlatformSplineEndTravel_r,func,script native 6:112 int IsPlatformSplineEndTravel(ref)
-0x00490C60,Script_PrintAnimPlatformNodes_r,func,script native 6:287 void PrintAnimPlatformNodes(ref)
-0x00490CF0,Script_PlatformFadeTo_rff,func,"script native 6:295 void PlatformFadeTo(ref, float, float)"
+0x00490480,Script_PlatformSetEmitterActive_ri,func,"script native 6:44 void PlatformSetEmitterActive(resource, int)"
+0x004904D0,Script_PlatformSetSpline_rpffi,func,"script native 6:99 void PlatformSetSpline(resource, instance, float, float, int)"
+0x004905A0,Script_PlatformSetSpline_rp,func,"script native 6:100 void PlatformSetSpline(resource, instance)"
+0x00490600,Script_PlatformSetSpline_rrffi,func,"script native 6:45 void PlatformSetSpline(resource, resource, float, float, int)"
+0x004906E0,Script_PlatformSetSpline_rr,func,"script native 6:46 void PlatformSetSpline(resource, resource)"
+0x00490770,Script_PlatformSetSplineSpeed_rf,func,"script native 6:101 void PlatformSetSplineSpeed(resource, float)"
+0x004907C0,Script_PlatformSetSplineBlend_rf,func,"script native 6:102 void PlatformSetSplineBlend(resource, float)"
+0x00490830,Script_PlatformSetSplineDir_ri,func,"script native 6:103 void PlatformSetSplineDir(resource, int)"
+0x00490890,Script_PlatformSetSplineLoop_r,func,script native 6:104 void PlatformSetSplineLoop(resource)
+0x004908D0,Script_PlatformSetSplineMode_rr,func,"script native 6:42 void PlatformSetSplineMode(resource, resource)"
+0x00490920,Script_PlatformSetSplineNormal_r,func,script native 6:105 void PlatformSetSplineNormal(resource)
+0x00490960,Script_PlatformSetSplineTeleport_r,func,script native 6:106 void PlatformSetSplineTeleport(resource)
+0x004909A0,Script_PlatformGetSpline_r,func,script native 6:107 instance PlatformGetSpline(resource)
+0x004909F0,Script_PlatformGetSplineDir_r,func,script native 6:108 int PlatformGetSplineDir(resource)
+0x00490A60,Script_PlatformGetSplineSpeed_r,func,script native 6:109 float PlatformGetSplineSpeed(resource)
+0x00490AB0,Script_PlatformGetSplineBlend_r,func,script native 6:110 float PlatformGetSplineBlend(resource)
+0x00490BA0,Script_IsPlatformSplineEnd_r,func,script native 6:111 int IsPlatformSplineEnd(resource)
+0x00490C00,Script_IsPlatformSplineEndTravel_r,func,script native 6:112 int IsPlatformSplineEndTravel(resource)
+0x00490C60,Script_PrintAnimPlatformNodes_r,func,script native 6:287 void PrintAnimPlatformNodes(resource)
+0x00490CF0,Script_PlatformFadeTo_rff,func,"script native 6:295 void PlatformFadeTo(resource, float, float)"
 0x00490D50,Script_PlatformFadeTo_ff,func,"script native 6:296 void PlatformFadeTo(float, float)"
-0x00490DB0,Script_AnimPlatformSetOverrideBounds_rvfff,func,"script native 6:346 void AnimPlatformSetOverrideBounds(ref, vector, float, float, float)"
+0x00490DB0,Script_AnimPlatformSetOverrideBounds_rvfff,func,"script native 6:346 void AnimPlatformSetOverrideBounds(resource, vector, float, float, float)"
 0x00490EA0,Script_AnimPlatformSetOverrideBounds_vfff,func,"script native 6:347 void AnimPlatformSetOverrideBounds(vector, float, float, float)"
-0x00490F70,Script_PlatformSetHitPlayer_ri,func,"script native 6:393 void PlatformSetHitPlayer(ref, int)"
+0x00490F70,Script_PlatformSetHitPlayer_ri,func,"script native 6:393 void PlatformSetHitPlayer(resource, int)"
 0x00490FD0,Script_PlatformSetHitPlayer_i,func,script native 6:394 void PlatformSetHitPlayer(int)
-0x00491020,Script_AnimPlatformOverrideLightingNode_rs,func,"script native 6:395 void AnimPlatformOverrideLightingNode(ref, string)"
+0x00491020,Script_AnimPlatformOverrideLightingNode_rs,func,"script native 6:395 void AnimPlatformOverrideLightingNode(resource, string)"
 0x00491080,Script_AnimPlatformOverrideLightingNode_s,func,script native 6:396 void AnimPlatformOverrideLightingNode(string)
 0x004B1D60,EIHarry::SwitchState,func,
 0x004C15A0,EIHarry::St_Nothing,func,empty state callback
@@ -481,23 +481,23 @@ address,name,kind,comment
 0x004E9B10,Script_HarryLookAtTarget_v,func,script native 6:84 void HarryLookAtTarget(vector)
 0x004E9B40,Script_HarryLookAtOff_v,func,script native 6:85 void HarryLookAtOff()
 0x004E9B60,Script_HarryGetTorchPos_v,func,script native 6:72 vector HarryGetTorchPos()
-0x004E9C00,Script_GetCurrentInventoryItemType_v,func,script native 6:73 ref GetCurrentInventoryItemType()
-0x004E9C60,Script_HarryEnterQuickSand_r,func,script native 6:78 void HarryEnterQuickSand(ref)
-0x004E9CD0,Script_HarryExitQuickSand_r,func,script native 6:79 void HarryExitQuickSand(ref)
-0x004E9D30,Script_HarrySetQuickItem_ir,func,"script native 6:284 void HarrySetQuickItem(int, ref)"
+0x004E9C00,Script_GetCurrentInventoryItemType_v,func,script native 6:73 resource GetCurrentInventoryItemType()
+0x004E9C60,Script_HarryEnterQuickSand_r,func,script native 6:78 void HarryEnterQuickSand(resource)
+0x004E9CD0,Script_HarryExitQuickSand_r,func,script native 6:79 void HarryExitQuickSand(resource)
+0x004E9D30,Script_HarrySetQuickItem_ir,func,"script native 6:284 void HarrySetQuickItem(int, resource)"
 0x004E9D90,Script_HarryQueueInventoryItem_s,func,script native 6:69 int HarryQueueInventoryItem(string)
-0x004E9E00,Script_HarryAddInventoryItem_r,func,script native 6:88 int HarryAddInventoryItem(ref)
-0x004E9E60,Script_HarryRemoveInventoryItem_r,func,script native 6:89 int HarryRemoveInventoryItem(ref)
-0x004E9EC0,Script_HarryIsInInventory_r,func,script native 6:87 int HarryIsInInventory(ref)
+0x004E9E00,Script_HarryAddInventoryItem_r,func,script native 6:88 int HarryAddInventoryItem(resource)
+0x004E9E60,Script_HarryRemoveInventoryItem_r,func,script native 6:89 int HarryRemoveInventoryItem(resource)
+0x004E9EC0,Script_HarryIsInInventory_r,func,script native 6:87 int HarryIsInInventory(resource)
 0x004E9F30,Script_HarryGetLastSafePos_v,func,script native 6:82 vector HarryGetLastSafePos()
 0x004E9F70,Script_HitHarry_vff,func,"script native 6:83 void HitHarry(vector, float, float)"
 0x004EA040,Script_IsHarryInTikiBall_v,func,script native 6:81 int IsHarryInTikiBall()
 0x004EA090,Script_SetSuperRunMeterSpeed_f,func,script native 6:90 void SetSuperRunMeterSpeed(float)
-0x004EA0D0,Script_HarryAddHeroic_r,func,script native 6:275 int HarryAddHeroic(ref)
-0x004EA370,Script_HarryRemoveHeroic_r,func,script native 6:276 int HarryRemoveHeroic(ref)
-0x004EA610,Script_HarryHasHeroic_r,func,script native 6:277 int HarryHasHeroic(ref)
-0x004EA730,Script_HarryDamage_rf,func,"script native 6:278 void HarryDamage(ref, float)"
-0x004EA7A0,Script_HarryDamage_rvff,func,"script native 6:279 void HarryDamage(ref, vector, float, float)"
+0x004EA0D0,Script_HarryAddHeroic_r,func,script native 6:275 int HarryAddHeroic(resource)
+0x004EA370,Script_HarryRemoveHeroic_r,func,script native 6:276 int HarryRemoveHeroic(resource)
+0x004EA610,Script_HarryHasHeroic_r,func,script native 6:277 int HarryHasHeroic(resource)
+0x004EA730,Script_HarryDamage_rf,func,"script native 6:278 void HarryDamage(resource, float)"
+0x004EA7A0,Script_HarryDamage_rvff,func,"script native 6:279 void HarryDamage(resource, vector, float, float)"
 0x004EA890,Script_HarryRightHandInWater_i,func,script native 6:285 void HarryRightHandInWater(int)
 0x004EA8E0,Script_HarryLeftHandInWater_i,func,script native 6:286 void HarryLeftHandInWater(int)
 0x004EA930,Script_GetHarryCurHealth_v,func,script native 6:293 int GetHarryCurHealth()
@@ -512,36 +512,36 @@ address,name,kind,comment
 0x004EB060,Script_HarrySetCollisionRadius_f,func,script native 6:315 void HarrySetCollisionRadius(float)
 0x004EB0B0,Script_HarrySetRaftAlwaysSlide_i,func,script native 6:318 void HarrySetRaftAlwaysSlide(int)
 0x004EB100,Script_HarrySetRaftCanSlide_i,func,script native 6:388 void HarrySetRaftCanSlide(int)
-0x004EB150,Script_HarryGetState_v,func,script native 6:319 ref HarryGetState()
+0x004EB150,Script_HarryGetState_v,func,script native 6:319 resource HarryGetState()
 0x004EB1B0,Script_HarryGetIsInWell_v,func,script native 6:389 int HarryGetIsInWell()
-0x004F51E0,Script_SetPinned_ri,func,"script native 8:0 void SetPinned(ref, int)"
-0x004F5250,Script_SetActive_ri,func,"script native 8:1 void SetActive(ref, int)"
-0x004F52C0,Script_SetMass_rf,func,"script native 8:2 void SetMass(ref, float)"
-0x004F5340,Script_SetRestitution_rf,func,"script native 8:3 void SetRestitution(ref, float)"
-0x004F53A0,Script_SetFriction_rf,func,"script native 8:4 void SetFriction(ref, float)"
-0x004F5400,Script_SetVelocity_rv,func,"script native 8:5 void SetVelocity(ref, vector)"
-0x004F5490,Script_GetRigidPosition_r,func,script native 8:6 vector GetRigidPosition(ref)
-0x004F54F0,Script_ApplyImpulse_rv,func,"script native 8:7 void ApplyImpulse(ref, vector)"
-0x004F5550,Script_ApplyImpulseAt_rvv,func,"script native 8:8 void ApplyImpulseAt(ref, vector, vector)"
-0x004F55D0,Script_ZeroForce_r,func,script native 8:9 void ZeroForce(ref)
-0x004F5650,Script_DisableCollision_rr,func,"script native 8:10 void DisableCollision(ref, ref)"
-0x004F56D0,Script_EnableCollision_rr,func,"script native 8:11 void EnableCollision(ref, ref)"
-0x004F5750,Script_ShiftCenterOfMass_rv,func,"script native 8:12 void ShiftCenterOfMass(ref, vector)"
-0x004F57D0,Script_IsHarryOnHKPlatform_r,func,script native 8:13 int IsHarryOnHKPlatform(ref)
-0x004F5850,Script_ApplyForce_rv,func,"script native 8:14 void ApplyForce(ref, vector)"
-0x004F58F0,Script_ApplyForce_rvv,func,"script native 8:15 void ApplyForce(ref, vector, vector)"
-0x004F5970,Script_IsRBCloseToMarker_rr,func,"script native 8:16 int IsRBCloseToMarker(ref, ref)"
-0x004F5A70,Script_GetRBSpeed_r,func,script native 8:17 float GetRBSpeed(ref)
-0x004F5B30,Script_SetPhantom_ri,func,"script native 8:18 void SetPhantom(ref, int)"
-0x004F5B80,Script_GetPhantom_r,func,script native 8:19 int GetPhantom(ref)
-0x004F5BE0,Script_GetAngularSpeed_r,func,script native 8:20 float GetAngularSpeed(ref)
-0x004F5C80,Script_AddToDragAction_rfff,func,"script native 8:21 void AddToDragAction(ref, float, float, float)"
-0x004F5D10,Script_RemoveFromDragAction_r,func,script native 8:22 void RemoveFromDragAction(ref)
+0x004F51E0,Script_SetPinned_ri,func,"script native 8:0 void SetPinned(resource, int)"
+0x004F5250,Script_SetActive_ri,func,"script native 8:1 void SetActive(resource, int)"
+0x004F52C0,Script_SetMass_rf,func,"script native 8:2 void SetMass(resource, float)"
+0x004F5340,Script_SetRestitution_rf,func,"script native 8:3 void SetRestitution(resource, float)"
+0x004F53A0,Script_SetFriction_rf,func,"script native 8:4 void SetFriction(resource, float)"
+0x004F5400,Script_SetVelocity_rv,func,"script native 8:5 void SetVelocity(resource, vector)"
+0x004F5490,Script_GetRigidPosition_r,func,script native 8:6 vector GetRigidPosition(resource)
+0x004F54F0,Script_ApplyImpulse_rv,func,"script native 8:7 void ApplyImpulse(resource, vector)"
+0x004F5550,Script_ApplyImpulseAt_rvv,func,"script native 8:8 void ApplyImpulseAt(resource, vector, vector)"
+0x004F55D0,Script_ZeroForce_r,func,script native 8:9 void ZeroForce(resource)
+0x004F5650,Script_DisableCollision_rr,func,"script native 8:10 void DisableCollision(resource, resource)"
+0x004F56D0,Script_EnableCollision_rr,func,"script native 8:11 void EnableCollision(resource, resource)"
+0x004F5750,Script_ShiftCenterOfMass_rv,func,"script native 8:12 void ShiftCenterOfMass(resource, vector)"
+0x004F57D0,Script_IsHarryOnHKPlatform_r,func,script native 8:13 int IsHarryOnHKPlatform(resource)
+0x004F5850,Script_ApplyForce_rv,func,"script native 8:14 void ApplyForce(resource, vector)"
+0x004F58F0,Script_ApplyForce_rvv,func,"script native 8:15 void ApplyForce(resource, vector, vector)"
+0x004F5970,Script_IsRBCloseToMarker_rr,func,"script native 8:16 int IsRBCloseToMarker(resource, resource)"
+0x004F5A70,Script_GetRBSpeed_r,func,script native 8:17 float GetRBSpeed(resource)
+0x004F5B30,Script_SetPhantom_ri,func,"script native 8:18 void SetPhantom(resource, int)"
+0x004F5B80,Script_GetPhantom_r,func,script native 8:19 int GetPhantom(resource)
+0x004F5BE0,Script_GetAngularSpeed_r,func,script native 8:20 float GetAngularSpeed(resource)
+0x004F5C80,Script_AddToDragAction_rfff,func,"script native 8:21 void AddToDragAction(resource, float, float, float)"
+0x004F5D10,Script_RemoveFromDragAction_r,func,script native 8:22 void RemoveFromDragAction(resource)
 0x004F5D70,Script_SetPtPStrength_ssf,func,"script native 8:23 void SetPtPStrength(string, string, float)"
 0x004F5E60,Script_SetPtPTau_ssf,func,"script native 8:24 void SetPtPTau(string, string, float)"
-0x004F5F50,Script_IsPinned_r,func,script native 8:25 int IsPinned(ref)
+0x004F5F50,Script_IsPinned_r,func,script native 8:25 int IsPinned(resource)
 0x004F5FD0,Script_IsPinned_v,func,script native 8:26 int IsPinned()
-0x004F6030,Script_IsActive_r,func,script native 8:27 int IsActive(ref)
+0x004F6030,Script_IsActive_r,func,script native 8:27 int IsActive(resource)
 0x004F60B0,Script_IsActive_v,func,script native 8:28 int IsActive()
 0x004F6110,Script_VineReleaseRightHand_v,func,script native 8:29 int VineReleaseRightHand()
 0x004F6180,Script_VineReleaseLeftHand_v,func,script native 8:30 int VineReleaseLeftHand()
@@ -551,7 +551,7 @@ address,name,kind,comment
 0x004F6360,Script_VineGrabLeftHandDown_v,func,script native 8:34 int VineGrabLeftHandDown()
 0x004F63D0,Script_VineGrabBothHandsDown_v,func,script native 8:61 void VineGrabBothHandsDown()
 0x004F6420,Script_VineClimbAnimFinished_v,func,script native 8:60 void VineClimbAnimFinished()
-0x004F6460,Script_SetRigidBodyPos_rv,func,"script native 8:35 void SetRigidBodyPos(ref, vector)"
+0x004F6460,Script_SetRigidBodyPos_rv,func,"script native 8:35 void SetRigidBodyPos(resource, vector)"
 0x004F64C0,Script_SetRigidBodyPos_v,func,script native 8:36 void SetRigidBodyPos(vector)
 0x004F6510,Script_SetPinned_i,func,script native 8:37 void SetPinned(int)
 0x004F6560,Script_SetActive_i,func,script native 8:38 void SetActive(int)
@@ -564,7 +564,7 @@ address,name,kind,comment
 0x004F67E0,Script_ApplyImpulseAt_vv,func,"script native 8:45 void ApplyImpulseAt(vector, vector)"
 0x004F6850,Script_ZeroForce_v,func,script native 8:46 void ZeroForce()
 0x004F68B0,Script_ShiftCenterOfMass_v,func,script native 8:47 void ShiftCenterOfMass(vector)
-0x004F6910,Script_IsRBCloseToMarker_r,func,script native 8:48 int IsRBCloseToMarker(ref)
+0x004F6910,Script_IsRBCloseToMarker_r,func,script native 8:48 int IsRBCloseToMarker(resource)
 0x004F69B0,Script_IsHarryOnHKPlatform_v,func,script native 8:49 int IsHarryOnHKPlatform()
 0x004F6A10,Script_ApplyForce_v,func,script native 8:50 void ApplyForce(vector)
 0x004F6A90,Script_ApplyForce_vv,func,"script native 8:51 void ApplyForce(vector, vector)"
@@ -574,121 +574,121 @@ address,name,kind,comment
 0x004F6CE0,Script_GetAngularSpeed_v,func,script native 8:55 float GetAngularSpeed()
 0x004F6D70,Script_AddToDragAction_fff,func,"script native 8:56 void AddToDragAction(float, float, float)"
 0x004F6DF0,Script_RemoveFromDragAction_v,func,script native 8:57 void RemoveFromDragAction()
-0x004F6E30,Script_SetRBEmitterActive_ri,func,"script native 8:58 void SetRBEmitterActive(ref, int)"
+0x004F6E30,Script_SetRBEmitterActive_ri,func,"script native 8:58 void SetRBEmitterActive(resource, int)"
 0x004F6EC0,Script_SetRBEmitterActive_i,func,script native 8:59 void SetRBEmitterActive(int)
-0x004F6F30,Script_SetRBEmitterActive_rii,func,"script native 8:78 void SetRBEmitterActive(ref, int, int)"
+0x004F6F30,Script_SetRBEmitterActive_rii,func,"script native 8:78 void SetRBEmitterActive(resource, int, int)"
 0x004F6FE0,Script_SetRBEmitterActive_ii,func,"script native 8:79 void SetRBEmitterActive(int, int)"
-0x004F7070,Script_SetRBEmitterInitialVelocity_rf,func,"script native 8:70 void SetRBEmitterInitialVelocity(ref, float)"
+0x004F7070,Script_SetRBEmitterInitialVelocity_rf,func,"script native 8:70 void SetRBEmitterInitialVelocity(resource, float)"
 0x004F70D0,Script_SetRBEmitterInitialVelocity_f,func,script native 8:71 void SetRBEmitterInitialVelocity(float)
-0x004F7120,Script_SetRBEmitterDamageProperties_rff,func,"script native 8:72 void SetRBEmitterDamageProperties(ref, float, float)"
+0x004F7120,Script_SetRBEmitterDamageProperties_rff,func,"script native 8:72 void SetRBEmitterDamageProperties(resource, float, float)"
 0x004F71B0,Script_SetRBEmitterDamageProperties_ff,func,"script native 8:73 void SetRBEmitterDamageProperties(float, float)"
-0x004F7220,Script_SetRBEmitterPosSpread_rv,func,"script native 8:74 void SetRBEmitterPosSpread(ref, vector)"
+0x004F7220,Script_SetRBEmitterPosSpread_rv,func,"script native 8:74 void SetRBEmitterPosSpread(resource, vector)"
 0x004F7290,Script_SetRBEmitterPosSpread_v,func,script native 8:75 void SetRBEmitterPosSpread(vector)
-0x004F72F0,Script_SetRBEmitterDirSpread_rf,func,"script native 8:76 void SetRBEmitterDirSpread(ref, float)"
+0x004F72F0,Script_SetRBEmitterDirSpread_rf,func,"script native 8:76 void SetRBEmitterDirSpread(resource, float)"
 0x004F7350,Script_SetRBEmitterDirSpread_f,func,script native 8:77 void SetRBEmitterDirSpread(float)
-0x004F73A0,Script_AddRBToWindAction_rvff,func,"script native 8:62 void AddRBToWindAction(ref, vector, float, float)"
+0x004F73A0,Script_AddRBToWindAction_rvff,func,"script native 8:62 void AddRBToWindAction(resource, vector, float, float)"
 0x004F7420,Script_AddRBToWindAction_vff,func,"script native 8:63 void AddRBToWindAction(vector, float, float)"
-0x004F7490,Script_RemoveRBFromWindAction_r,func,script native 8:64 void RemoveRBFromWindAction(ref)
+0x004F7490,Script_RemoveRBFromWindAction_r,func,script native 8:64 void RemoveRBFromWindAction(resource)
 0x004F74C0,Script_RemoveRBFromWindAction_v,func,script native 8:65 void RemoveRBFromWindAction()
-0x004F74F0,Script_AddClothToWindAction_rvff,func,"script native 8:66 void AddClothToWindAction(ref, vector, float, float)"
-0x004F75A0,Script_StartClothFadeOut_rf,func,"script native 8:96 void StartClothFadeOut(ref, float)"
-0x004F7630,Script_RemoveClothFromWindAction_r,func,script native 8:67 void RemoveClothFromWindAction(ref)
-0x004F7660,Script_BreakHavokBreakable_rvfi,func,"script native 8:68 void BreakHavokBreakable(ref, vector, float, int)"
+0x004F74F0,Script_AddClothToWindAction_rvff,func,"script native 8:66 void AddClothToWindAction(resource, vector, float, float)"
+0x004F75A0,Script_StartClothFadeOut_rf,func,"script native 8:96 void StartClothFadeOut(resource, float)"
+0x004F7630,Script_RemoveClothFromWindAction_r,func,script native 8:67 void RemoveClothFromWindAction(resource)
+0x004F7660,Script_BreakHavokBreakable_rvfi,func,"script native 8:68 void BreakHavokBreakable(resource, vector, float, int)"
 0x004F76F0,Script_BreakHavokBreakable_vfi,func,"script native 8:69 void BreakHavokBreakable(vector, float, int)"
-0x004F7760,Script_SetRigidBodyHitPlayer_ri,func,"script native 8:80 void SetRigidBodyHitPlayer(ref, int)"
+0x004F7760,Script_SetRigidBodyHitPlayer_ri,func,"script native 8:80 void SetRigidBodyHitPlayer(resource, int)"
 0x004F77C0,Script_SetRigidBodyHitPlayer_i,func,script native 8:81 void SetRigidBodyHitPlayer(int)
 0x004F7810,Script_EnableCollisionGroups_ii,func,"script native 8:82 void EnableCollisionGroups(int, int)"
 0x004F7860,Script_DisableCollisionGroups_ii,func,"script native 8:83 void DisableCollisionGroups(int, int)"
-0x004F78B0,Script_SetClothActive_ri,func,"script native 8:84 void SetClothActive(ref, int)"
+0x004F78B0,Script_SetClothActive_ri,func,"script native 8:84 void SetClothActive(resource, int)"
 0x004F7920,Script_SetClothActive_i,func,script native 8:85 void SetClothActive(int)
-0x004F7970,Script_GetHavokBreakableState_r,func,script native 8:86 ref GetHavokBreakableState(ref)
-0x004F79F0,Script_GetHavokBreakableState_v,func,script native 8:87 ref GetHavokBreakableState()
-0x004F7A60,Script_PuscaRigidBodyDeactivate_r,func,script native 8:88 ref PuscaRigidBodyDeactivate(ref)
-0x004F7AD0,Script_PuscaRigidBodyDeactivate_v,func,script native 8:89 ref PuscaRigidBodyDeactivate()
-0x004F7B20,Script_PuscaRigidBodyActivate_r,func,script native 8:90 ref PuscaRigidBodyActivate(ref)
-0x004F7B80,Script_PuscaRigidBodyActivate_v,func,script native 8:91 ref PuscaRigidBodyActivate()
-0x004F7BD0,Script_SetRigidBodyDamping_rf,func,"script native 8:92 void SetRigidBodyDamping(ref, float)"
+0x004F7970,Script_GetHavokBreakableState_r,func,script native 8:86 resource GetHavokBreakableState(resource)
+0x004F79F0,Script_GetHavokBreakableState_v,func,script native 8:87 resource GetHavokBreakableState()
+0x004F7A60,Script_PuscaRigidBodyDeactivate_r,func,script native 8:88 resource PuscaRigidBodyDeactivate(resource)
+0x004F7AD0,Script_PuscaRigidBodyDeactivate_v,func,script native 8:89 resource PuscaRigidBodyDeactivate()
+0x004F7B20,Script_PuscaRigidBodyActivate_r,func,script native 8:90 resource PuscaRigidBodyActivate(resource)
+0x004F7B80,Script_PuscaRigidBodyActivate_v,func,script native 8:91 resource PuscaRigidBodyActivate()
+0x004F7BD0,Script_SetRigidBodyDamping_rf,func,"script native 8:92 void SetRigidBodyDamping(resource, float)"
 0x004F7C70,Script_SetRigidBodyDamping_f,func,script native 8:93 void SetRigidBodyDamping(float)
-0x004F7D00,Script_SetHavokBreakableInvincible_ri,func,"script native 8:94 void SetHavokBreakableInvincible(ref, int)"
+0x004F7D00,Script_SetHavokBreakableInvincible_ri,func,"script native 8:94 void SetHavokBreakableInvincible(resource, int)"
 0x004F7DA0,Script_SetHavokBreakableInvincible_i,func,script native 8:95 void SetHavokBreakableInvincible(int)
-0x005050D0,Script_PointLightSetRefInstance_rr,func,"script native 10:38 void PointLightSetRefInstance(ref, ref)"
-0x00505130,Script_PointLightSetRefInstance_r,func,script native 10:39 void PointLightSetRefInstance(ref)
-0x00505180,Script_PointLightSetRefInstance_rri,func,"script native 10:70 void PointLightSetRefInstance(ref, ref, int)"
-0x00505200,Script_PointLightSetOn_ri,func,"script native 10:40 void PointLightSetOn(ref, int)"
+0x005050D0,Script_PointLightSetRefInstance_rr,func,"script native 10:38 void PointLightSetRefInstance(resource, resource)"
+0x00505130,Script_PointLightSetRefInstance_r,func,script native 10:39 void PointLightSetRefInstance(resource)
+0x00505180,Script_PointLightSetRefInstance_rri,func,"script native 10:70 void PointLightSetRefInstance(resource, resource, int)"
+0x00505200,Script_PointLightSetOn_ri,func,"script native 10:40 void PointLightSetOn(resource, int)"
 0x00505270,Script_PointLightSetOn_i,func,script native 10:41 void PointLightSetOn(int)
-0x005052C0,Script_PointLightSetPos_rv,func,"script native 10:42 void PointLightSetPos(ref, vector)"
+0x005052C0,Script_PointLightSetPos_rv,func,"script native 10:42 void PointLightSetPos(resource, vector)"
 0x00505330,Script_PointLightSetPos_v,func,script native 10:43 void PointLightSetPos(vector)
-0x00505390,Script_PointLightSetPosOff_rv,func,"script native 10:44 void PointLightSetPosOff(ref, vector)"
+0x00505390,Script_PointLightSetPosOff_rv,func,"script native 10:44 void PointLightSetPosOff(resource, vector)"
 0x00505400,Script_PointLightSetPosOff_v,func,script native 10:45 void PointLightSetPosOff(vector)
-0x00505460,Script_PointLightSetPosSpread_rv,func,"script native 10:46 void PointLightSetPosSpread(ref, vector)"
+0x00505460,Script_PointLightSetPosSpread_rv,func,"script native 10:46 void PointLightSetPosSpread(resource, vector)"
 0x005054D0,Script_PointLightSetPosSpread_v,func,script native 10:47 void PointLightSetPosSpread(vector)
-0x00505530,Script_PointLightSetColor_rv,func,"script native 10:48 void PointLightSetColor(ref, vector)"
+0x00505530,Script_PointLightSetColor_rv,func,"script native 10:48 void PointLightSetColor(resource, vector)"
 0x005055A0,Script_PointLightSetColor_v,func,script native 10:49 void PointLightSetColor(vector)
-0x00505600,Script_PointLightSetColor1_rv,func,"script native 10:50 void PointLightSetColor1(ref, vector)"
+0x00505600,Script_PointLightSetColor1_rv,func,"script native 10:50 void PointLightSetColor1(resource, vector)"
 0x00505670,Script_PointLightSetColor1_v,func,script native 10:51 void PointLightSetColor1(vector)
-0x005056C0,Script_PointLightSetIntensity_rf,func,"script native 10:52 void PointLightSetIntensity(ref, float)"
+0x005056C0,Script_PointLightSetIntensity_rf,func,"script native 10:52 void PointLightSetIntensity(resource, float)"
 0x00505720,Script_PointLightSetIntensity_f,func,script native 10:53 void PointLightSetIntensity(float)
-0x00505760,Script_PointLightSetIntensity1_rf,func,"script native 10:54 void PointLightSetIntensity1(ref, float)"
+0x00505760,Script_PointLightSetIntensity1_rf,func,"script native 10:54 void PointLightSetIntensity1(resource, float)"
 0x005057C0,Script_PointLightSetIntensity1_f,func,script native 10:55 void PointLightSetIntensity1(float)
-0x00505800,Script_PointLightSetIntensityFreq_rf,func,"script native 10:56 void PointLightSetIntensityFreq(ref, float)"
+0x00505800,Script_PointLightSetIntensityFreq_rf,func,"script native 10:56 void PointLightSetIntensityFreq(resource, float)"
 0x00505860,Script_PointLightSetIntensityFreq_f,func,script native 10:57 void PointLightSetIntensityFreq(float)
-0x005058A0,Script_PointLightSetIntensityFreqSpread_rf,func,"script native 10:58 void PointLightSetIntensityFreqSpread(ref, float)"
+0x005058A0,Script_PointLightSetIntensityFreqSpread_rf,func,"script native 10:58 void PointLightSetIntensityFreqSpread(resource, float)"
 0x00505900,Script_PointLightSetIntensityFreqSpread_f,func,script native 10:59 void PointLightSetIntensityFreqSpread(float)
-0x00505940,Script_PointLightSetColorFreq_rf,func,"script native 10:60 void PointLightSetColorFreq(ref, float)"
+0x00505940,Script_PointLightSetColorFreq_rf,func,"script native 10:60 void PointLightSetColorFreq(resource, float)"
 0x005059A0,Script_PointLightSetColorFreq_f,func,script native 10:61 void PointLightSetColorFreq(float)
-0x005059E0,Script_PointLightSetColorFreqSpread_rf,func,"script native 10:62 void PointLightSetColorFreqSpread(ref, float)"
+0x005059E0,Script_PointLightSetColorFreqSpread_rf,func,"script native 10:62 void PointLightSetColorFreqSpread(resource, float)"
 0x00505A40,Script_PointLightSetColorFreqSpread_f,func,script native 10:63 void PointLightSetColorFreqSpread(float)
-0x00505A80,Script_PointLightSetAlwaysUpdate_ri,func,"script native 10:71 void PointLightSetAlwaysUpdate(ref, int)"
+0x00505A80,Script_PointLightSetAlwaysUpdate_ri,func,"script native 10:71 void PointLightSetAlwaysUpdate(resource, int)"
 0x005096FD,Level_ApplyTimeScaleCheats,func,
-0x0050B6F0,Script_UseableCheckState_rr,func,"script native 10:0 int UseableCheckState(ref, ref)"
-0x0050B760,Script_UseableSetState_rri,func,"script native 10:1 void UseableSetState(ref, ref, int)"
-0x0050B7D0,Script_UseableCheckStateC_r,func,script native 10:2 int UseableCheckStateC(ref)
-0x0050B830,Script_UseableSetStateC_ri,func,"script native 10:3 void UseableSetStateC(ref, int)"
-0x0050B890,Script_PlantSetState_ri,func,"script native 10:4 void PlantSetState(ref, int)"
+0x0050B6F0,Script_UseableCheckState_rr,func,"script native 10:0 int UseableCheckState(resource, resource)"
+0x0050B760,Script_UseableSetState_rri,func,"script native 10:1 void UseableSetState(resource, resource, int)"
+0x0050B7D0,Script_UseableCheckStateC_r,func,script native 10:2 int UseableCheckStateC(resource)
+0x0050B830,Script_UseableSetStateC_ri,func,"script native 10:3 void UseableSetStateC(resource, int)"
+0x0050B890,Script_PlantSetState_ri,func,"script native 10:4 void PlantSetState(resource, int)"
 0x0050B900,Script_PlantSetStateC_i,func,script native 10:5 void PlantSetStateC(int)
-0x0050B960,Script_ProjGenGetAmmoType_r,func,script native 10:6 int ProjGenGetAmmoType(ref)
+0x0050B960,Script_ProjGenGetAmmoType_r,func,script native 10:6 int ProjGenGetAmmoType(resource)
 0x0050B9C0,Script_ProjGenGetAmmoTypeC_v,func,script native 10:7 int ProjGenGetAmmoTypeC()
-0x0050BA10,Script_ProjGenSetAmmoType_ri,func,"script native 10:8 void ProjGenSetAmmoType(ref, int)"
+0x0050BA10,Script_ProjGenSetAmmoType_ri,func,"script native 10:8 void ProjGenSetAmmoType(resource, int)"
 0x0050BA60,Script_ProjGenSetAmmoTypeC_i,func,script native 10:9 void ProjGenSetAmmoTypeC(int)
-0x0050BAA0,Script_ProjGenSetActive_ri,func,"script native 10:10 void ProjGenSetActive(ref, int)"
+0x0050BAA0,Script_ProjGenSetActive_ri,func,"script native 10:10 void ProjGenSetActive(resource, int)"
 0x0050BB40,Script_ProjGenSetActiveC_i,func,script native 10:11 void ProjGenSetActiveC(int)
-0x0050BBA0,Script_ProjGenSetPower_rf,func,"script native 10:12 void ProjGenSetPower(ref, float)"
+0x0050BBA0,Script_ProjGenSetPower_rf,func,"script native 10:12 void ProjGenSetPower(resource, float)"
 0x0050BC00,Script_ProjGenSetPowerC_f,func,script native 10:13 void ProjGenSetPowerC(float)
-0x0050BC50,Script_ProjGenSetShotDelta_rf,func,"script native 10:14 void ProjGenSetShotDelta(ref, float)"
+0x0050BC50,Script_ProjGenSetShotDelta_rf,func,"script native 10:14 void ProjGenSetShotDelta(resource, float)"
 0x0050BCB0,Script_ProjGenSetShotDeltaC_f,func,script native 10:15 void ProjGenSetShotDeltaC(float)
-0x0050BD00,Script_ProjGenSetvPosSpreadRad_rv,func,"script native 10:16 void ProjGenSetvPosSpreadRad(ref, vector)"
+0x0050BD00,Script_ProjGenSetvPosSpreadRad_rv,func,"script native 10:16 void ProjGenSetvPosSpreadRad(resource, vector)"
 0x0050BD70,Script_ProjGenSetvPosSpreadRadC_v,func,script native 10:17 void ProjGenSetvPosSpreadRadC(vector)
-0x0050BDC0,Script_ProjGenSetTurnSpreadAng_rf,func,"script native 10:18 void ProjGenSetTurnSpreadAng(ref, float)"
+0x0050BDC0,Script_ProjGenSetTurnSpreadAng_rf,func,"script native 10:18 void ProjGenSetTurnSpreadAng(resource, float)"
 0x0050BE20,Script_ProjGenSetTurnSpreadAngC_f,func,script native 10:19 void ProjGenSetTurnSpreadAngC(float)
-0x0050BE70,Script_ProjGenSetPitchSpreadAng_rf,func,"script native 10:20 void ProjGenSetPitchSpreadAng(ref, float)"
+0x0050BE70,Script_ProjGenSetPitchSpreadAng_rf,func,"script native 10:20 void ProjGenSetPitchSpreadAng(resource, float)"
 0x0050BED0,Script_ProjGenSetPitchSpreadAngC_f,func,script native 10:21 void ProjGenSetPitchSpreadAngC(float)
-0x0050BF20,Script_ProjGenSetshotDeltaSpread_rf,func,"script native 10:22 void ProjGenSetshotDeltaSpread(ref, float)"
+0x0050BF20,Script_ProjGenSetshotDeltaSpread_rf,func,"script native 10:22 void ProjGenSetshotDeltaSpread(resource, float)"
 0x0050BF80,Script_ProjGenSetshotDeltaSpreadC_f,func,script native 10:23 void ProjGenSetshotDeltaSpreadC(float)
-0x0050BFD0,Script_ProjGenSetshotPowerSpread_rf,func,"script native 10:24 void ProjGenSetshotPowerSpread(ref, float)"
+0x0050BFD0,Script_ProjGenSetshotPowerSpread_rf,func,"script native 10:24 void ProjGenSetshotPowerSpread(resource, float)"
 0x0050C030,Script_ProjGenSetshotPowerSpreadC_f,func,script native 10:25 void ProjGenSetshotPowerSpreadC(float)
-0x0050C080,Script_ProjGenSetshotSpeedMin_rf,func,"script native 10:26 void ProjGenSetshotSpeedMin(ref, float)"
+0x0050C080,Script_ProjGenSetshotSpeedMin_rf,func,"script native 10:26 void ProjGenSetshotSpeedMin(resource, float)"
 0x0050C0E0,Script_ProjGenSetshotSpeedMinC_f,func,script native 10:27 void ProjGenSetshotSpeedMinC(float)
-0x0050C130,Script_ProjGenSetshotSpeedMax_rf,func,"script native 10:28 void ProjGenSetshotSpeedMax(ref, float)"
+0x0050C130,Script_ProjGenSetshotSpeedMax_rf,func,"script native 10:28 void ProjGenSetshotSpeedMax(resource, float)"
 0x0050C190,Script_ProjGenSetshotSpeedMaxC_f,func,script native 10:29 void ProjGenSetshotSpeedMaxC(float)
-0x0050C1E0,Script_ProjGenSetTargetInstance_rr,func,"script native 10:65 void ProjGenSetTargetInstance(ref, ref)"
-0x0050C260,Script_ProjGenSetPos_rv,func,"script native 10:30 void ProjGenSetPos(ref, vector)"
+0x0050C1E0,Script_ProjGenSetTargetInstance_rr,func,"script native 10:65 void ProjGenSetTargetInstance(resource, resource)"
+0x0050C260,Script_ProjGenSetPos_rv,func,"script native 10:30 void ProjGenSetPos(resource, vector)"
 0x0050C2C0,Script_ProjGenSetPosC_v,func,script native 10:31 void ProjGenSetPosC(vector)
-0x0050C300,Script_ProjGenSetTrackPlayerXY_ri,func,"script native 10:32 void ProjGenSetTrackPlayerXY(ref, int)"
+0x0050C300,Script_ProjGenSetTrackPlayerXY_ri,func,"script native 10:32 void ProjGenSetTrackPlayerXY(resource, int)"
 0x0050C370,Script_ProjGenSetTrackPlayerXYC_i,func,script native 10:33 void ProjGenSetTrackPlayerXYC(int)
-0x0050C3C0,Script_ProjGenGetPos_r,func,script native 10:34 vector ProjGenGetPos(ref)
+0x0050C3C0,Script_ProjGenGetPos_r,func,script native 10:34 vector ProjGenGetPos(resource)
 0x0050C420,Script_ProjGenGetPosC_v,func,script native 10:35 vector ProjGenGetPosC()
-0x0050C470,Script_ProjGenGetTrackPlayerActive_r,func,script native 10:36 int ProjGenGetTrackPlayerActive(ref)
+0x0050C470,Script_ProjGenGetTrackPlayerActive_r,func,script native 10:36 int ProjGenGetTrackPlayerActive(resource)
 0x0050C4E0,Script_ProjGenGetTrackPlayerActiveC_v,func,script native 10:37 int ProjGenGetTrackPlayerActiveC()
-0x0050C530,Script_ProjGenSetAlwaysUpdate_ri,func,"script native 10:64 void ProjGenSetAlwaysUpdate(ref, int)"
-0x0050C590,Script_ProjGenGetLastShotPos_r,func,script native 10:69 vector ProjGenGetLastShotPos(ref)
-0x0050C600,Script_ProjGenGetLastShotDir_r,func,script native 10:68 vector ProjGenGetLastShotDir(ref)
+0x0050C530,Script_ProjGenSetAlwaysUpdate_ri,func,"script native 10:64 void ProjGenSetAlwaysUpdate(resource, int)"
+0x0050C590,Script_ProjGenGetLastShotPos_r,func,script native 10:69 vector ProjGenGetLastShotPos(resource)
+0x0050C600,Script_ProjGenGetLastShotDir_r,func,script native 10:68 vector ProjGenGetLastShotDir(resource)
 0x0050C670,Script_ProjGenGetLastShotPosC_v,func,script native 10:67 vector ProjGenGetLastShotPosC()
 0x0050C6C0,Script_ProjGenGetLastShotDirC_v,func,script native 10:66 vector ProjGenGetLastShotDirC()
 0x0053A790,Script_SetCameraToFollow_v,func,script native 6:207 void SetCameraToFollow()
 0x0053A7A0,Script_SetCameraToDefault_v,func,script native 6:208 void SetCameraToDefault()
-0x0053A800,Script_SetCameraToPath_r,func,script native 6:190 void SetCameraToPath(ref)
+0x0053A800,Script_SetCameraToPath_r,func,script native 6:190 void SetCameraToPath(resource)
 0x0053A8B0,Script_SetCameraToPath_v,func,script native 6:205 void SetCameraToPath()
-0x0053A900,Script_SetCameraToPath_p,func,script native 6:206 void SetCameraToPath(pointer)
+0x0053A900,Script_SetCameraToPath_p,func,script native 6:206 void SetCameraToPath(instance)
 0x0053A9C0,Script_CameraSetModeDuration_f,func,script native 6:201 void CameraSetModeDuration(float)
 0x0053AA00,Script_SetFarPlane_f,func,script native 6:5 void SetFarPlane(float)
 0x0053AA40,Script_ChangeFOV_f,func,script native 6:19 void ChangeFOV(float)
@@ -699,69 +699,69 @@ address,name,kind,comment
 0x0053AF70,Script_SetCameraLeftRightLead_f,func,script native 6:187 void SetCameraLeftRightLead(float)
 0x0053AFC0,Script_SetCameraFrontBackLead_f,func,script native 6:188 void SetCameraFrontBackLead(float)
 0x0053B010,Script_StartShakingCamera_ff,func,"script native 6:189 void StartShakingCamera(float, float)"
-0x0053B050,Script_CameraTransitionToFollowTargetOnly_vfr,func,"script native 6:194 void CameraTransitionToFollowTargetOnly(vector, float, ref)"
-0x0053B0E0,Script_CameraTransitionToFixed_vvfr,func,"script native 6:192 void CameraTransitionToFixed(vector, vector, float, ref)"
-0x0053B190,Script_CameraTransitionToFixed_fr,func,"script native 6:237 void CameraTransitionToFixed(float, ref)"
-0x0053B200,Script_CameraTransitionToWatch_vrfr,func,"script native 6:199 void CameraTransitionToWatch(vector, ref, float, ref)"
-0x0053B2C0,Script_CameraTransitionToFollow_fr,func,"script native 6:193 void CameraTransitionToFollow(float, ref)"
-0x0053B2D0,Script_CameraTransitionToLookAround_fr,func,"script native 6:197 void CameraTransitionToLookAround(float, ref)"
+0x0053B050,Script_CameraTransitionToFollowTargetOnly_vfr,func,"script native 6:194 void CameraTransitionToFollowTargetOnly(vector, float, resource)"
+0x0053B0E0,Script_CameraTransitionToFixed_vvfr,func,"script native 6:192 void CameraTransitionToFixed(vector, vector, float, resource)"
+0x0053B190,Script_CameraTransitionToFixed_fr,func,"script native 6:237 void CameraTransitionToFixed(float, resource)"
+0x0053B200,Script_CameraTransitionToWatch_vrfr,func,"script native 6:199 void CameraTransitionToWatch(vector, resource, float, resource)"
+0x0053B2C0,Script_CameraTransitionToFollow_fr,func,"script native 6:193 void CameraTransitionToFollow(float, resource)"
+0x0053B2D0,Script_CameraTransitionToLookAround_fr,func,"script native 6:197 void CameraTransitionToLookAround(float, resource)"
 0x0053B340,Script_CameraMoveFollowToCurrent_v,func,script native 6:220 void CameraMoveFollowToCurrent()
-0x0053B390,Script_CameraMoveFollowToPredefined_r,func,script native 6:221 void CameraMoveFollowToPredefined(ref)
+0x0053B390,Script_CameraMoveFollowToPredefined_r,func,script native 6:221 void CameraMoveFollowToPredefined(resource)
 0x0053B3D0,Script_CameraRecomputeFollowParameters_v,func,script native 6:202 void CameraRecomputeFollowParameters()
 0x0053B400,Script_CameraRecomputeFollowAzimuth_v,func,script native 6:203 void CameraRecomputeFollowAzimuth()
-0x0053B460,Script_CameraTransitionToLast_fr,func,"script native 6:191 void CameraTransitionToLast(float, ref)"
-0x0053B4D0,Script_CameraTransitionToTether_rfr,func,"script native 6:198 void CameraTransitionToTether(ref, float, ref)"
-0x0053B570,Script_CameraTransitionToPath_rrfr,func,"script native 6:195 void CameraTransitionToPath(ref, ref, float, ref)"
-0x0053B650,Script_CameraTransitionToPathFollow_rfr,func,"script native 6:196 void CameraTransitionToPathFollow(ref, float, ref)"
-0x0053B710,Script_CameraTransitionToFixed_vvfrr,func,"script native 6:212 void CameraTransitionToFixed(vector, vector, float, ref, ref)"
-0x0053B7F0,Script_CameraTransitionToWatch_vrfrr,func,"script native 6:218 void CameraTransitionToWatch(vector, ref, float, ref, ref)"
-0x0053B8E0,Script_CameraTransitionToFollow_frr,func,"script native 6:213 void CameraTransitionToFollow(float, ref, ref)"
-0x0053B980,Script_CameraTransitionToLast_frr,func,"script native 6:211 void CameraTransitionToLast(float, ref, ref)"
-0x0053BA20,Script_CameraTransitionToTether_rfrr,func,"script native 6:217 void CameraTransitionToTether(ref, float, ref, ref)"
-0x0053BAF0,Script_CameraTransitionToPath_rrfrr,func,"script native 6:215 void CameraTransitionToPath(ref, ref, float, ref, ref)"
-0x0053BCF0,Script_CameraTransitionToFollowTargetOnly_vfrr,func,"script native 6:214 void CameraTransitionToFollowTargetOnly(vector, float, ref, ref)"
-0x0053BDB0,Script_CameraTransitionToPathFollow_rfrr,func,"script native 6:216 void CameraTransitionToPathFollow(ref, float, ref, ref)"
-0x0053BEA0,Script_CameraTransitionToPredefined_rfrr,func,"script native 6:219 void CameraTransitionToPredefined(ref, float, ref, ref)"
+0x0053B460,Script_CameraTransitionToLast_fr,func,"script native 6:191 void CameraTransitionToLast(float, resource)"
+0x0053B4D0,Script_CameraTransitionToTether_rfr,func,"script native 6:198 void CameraTransitionToTether(resource, float, resource)"
+0x0053B570,Script_CameraTransitionToPath_rrfr,func,"script native 6:195 void CameraTransitionToPath(resource, resource, float, resource)"
+0x0053B650,Script_CameraTransitionToPathFollow_rfr,func,"script native 6:196 void CameraTransitionToPathFollow(resource, float, resource)"
+0x0053B710,Script_CameraTransitionToFixed_vvfrr,func,"script native 6:212 void CameraTransitionToFixed(vector, vector, float, resource, resource)"
+0x0053B7F0,Script_CameraTransitionToWatch_vrfrr,func,"script native 6:218 void CameraTransitionToWatch(vector, resource, float, resource, resource)"
+0x0053B8E0,Script_CameraTransitionToFollow_frr,func,"script native 6:213 void CameraTransitionToFollow(float, resource, resource)"
+0x0053B980,Script_CameraTransitionToLast_frr,func,"script native 6:211 void CameraTransitionToLast(float, resource, resource)"
+0x0053BA20,Script_CameraTransitionToTether_rfrr,func,"script native 6:217 void CameraTransitionToTether(resource, float, resource, resource)"
+0x0053BAF0,Script_CameraTransitionToPath_rrfrr,func,"script native 6:215 void CameraTransitionToPath(resource, resource, float, resource, resource)"
+0x0053BCF0,Script_CameraTransitionToFollowTargetOnly_vfrr,func,"script native 6:214 void CameraTransitionToFollowTargetOnly(vector, float, resource, resource)"
+0x0053BDB0,Script_CameraTransitionToPathFollow_rfrr,func,"script native 6:216 void CameraTransitionToPathFollow(resource, float, resource, resource)"
+0x0053BEA0,Script_CameraTransitionToPredefined_rfrr,func,"script native 6:219 void CameraTransitionToPredefined(resource, float, resource, resource)"
 0x0053BF60,Script_CameraDeactivateOcclusionFade_v,func,script native 6:223 void CameraDeactivateOcclusionFade()
 0x0053BF80,Script_CameraActivateOcclusionFade_v,func,script native 6:222 void CameraActivateOcclusionFade()
 0x0053BFD0,Script_CameraSetClimbCeiling_f,func,script native 6:227 void CameraSetClimbCeiling(float)
 0x0053C010,Script_CameraSetFollowFallFloor_f,func,script native 6:228 void CameraSetFollowFallFloor(float)
 0x0053C060,Script_CameraClearFollowFallFloor_v,func,script native 6:229 void CameraClearFollowFallFloor()
 0x0053C090,Script_CameraResetDefaultFollowMode_v,func,script native 6:230 void CameraResetDefaultFollowMode()
-0x0053C0A0,Script_SetDefaultCamera_r,func,script native 6:231 void SetDefaultCamera(ref)
-0x0053C0F0,Script_CameraActivatePredefined_r,func,script native 6:232 void CameraActivatePredefined(ref)
-0x0053C130,Script_CameraMovePredefinedToPredefined_rr,func,"script native 6:233 void CameraMovePredefinedToPredefined(ref, ref)"
-0x0053C410,Script_CameraMovePredefinedToFollow_r,func,script native 6:235 void CameraMovePredefinedToFollow(ref)
-0x0053C6B0,Script_CameraSetUpPredefined_r,func,script native 6:234 void CameraSetUpPredefined(ref)
+0x0053C0A0,Script_SetDefaultCamera_r,func,script native 6:231 void SetDefaultCamera(resource)
+0x0053C0F0,Script_CameraActivatePredefined_r,func,script native 6:232 void CameraActivatePredefined(resource)
+0x0053C130,Script_CameraMovePredefinedToPredefined_rr,func,"script native 6:233 void CameraMovePredefinedToPredefined(resource, resource)"
+0x0053C410,Script_CameraMovePredefinedToFollow_r,func,script native 6:235 void CameraMovePredefinedToFollow(resource)
+0x0053C6B0,Script_CameraSetUpPredefined_r,func,script native 6:234 void CameraSetUpPredefined(resource)
 0x0053C700,Script_CameraStartWideScreen_v,func,script native 6:301 void CameraStartWideScreen()
 0x0053C720,Script_CameraStartWideScreen_f,func,script native 6:370 void CameraStartWideScreen(float)
 0x0053C760,Script_CameraEndWideScreen_v,func,script native 6:302 void CameraEndWideScreen()
 0x0053C780,Script_CameraSetFadeColor_fff,func,"script native 6:365 void CameraSetFadeColor(float, float, float)"
-0x0053C8A0,Script_CameraFixOnInstance_rvff,func,"script native 6:236 int CameraFixOnInstance(ref, vector, float, float)"
-0x0053CE60,Script_CameraTransitionToDefault_fr,func,"script native 6:248 void CameraTransitionToDefault(float, ref)"
+0x0053C8A0,Script_CameraFixOnInstance_rvff,func,"script native 6:236 int CameraFixOnInstance(resource, vector, float, float)"
+0x0053CE60,Script_CameraTransitionToDefault_fr,func,"script native 6:248 void CameraTransitionToDefault(float, resource)"
 0x0053CEC0,Script_CameraGetEyePosition_v,func,script native 6:250 vector CameraGetEyePosition()
-0x0053CF10,Script_CameraQueueTransitionToFollowTargetOnly_vfr,func,"script native 6:246 void CameraQueueTransitionToFollowTargetOnly(vector, float, ref)"
-0x0053CF20,Script_CameraQueueTransitionToFixed_vvfr,func,"script native 6:245 void CameraQueueTransitionToFixed(vector, vector, float, ref)"
-0x0053CF90,Script_CameraQueueTransitionToWatch_vrfr,func,"script native 6:244 void CameraQueueTransitionToWatch(vector, ref, float, ref)"
-0x0053D000,Script_CameraQueueTransitionToFollow_fr,func,"script native 6:243 void CameraQueueTransitionToFollow(float, ref)"
-0x0053D050,Script_CameraQueueTransitionToLookAround_fr,func,"script native 6:242 void CameraQueueTransitionToLookAround(float, ref)"
-0x0053D0A0,Script_CameraQueueTransitionToTether_rfr,func,"script native 6:241 void CameraQueueTransitionToTether(ref, float, ref)"
-0x0053D100,Script_CameraQueueTransitionToPath_rrfr,func,"script native 6:240 void CameraQueueTransitionToPath(ref, ref, float, ref)"
-0x0053D180,Script_CameraQueueTransitionToPathFollow_rfr,func,"script native 6:239 void CameraQueueTransitionToPathFollow(ref, float, ref)"
-0x0053D1E0,Script_CameraQueueTransitionToPredefined_rfr,func,"script native 6:238 void CameraQueueTransitionToPredefined(ref, float, ref)"
+0x0053CF10,Script_CameraQueueTransitionToFollowTargetOnly_vfr,func,"script native 6:246 void CameraQueueTransitionToFollowTargetOnly(vector, float, resource)"
+0x0053CF20,Script_CameraQueueTransitionToFixed_vvfr,func,"script native 6:245 void CameraQueueTransitionToFixed(vector, vector, float, resource)"
+0x0053CF90,Script_CameraQueueTransitionToWatch_vrfr,func,"script native 6:244 void CameraQueueTransitionToWatch(vector, resource, float, resource)"
+0x0053D000,Script_CameraQueueTransitionToFollow_fr,func,"script native 6:243 void CameraQueueTransitionToFollow(float, resource)"
+0x0053D050,Script_CameraQueueTransitionToLookAround_fr,func,"script native 6:242 void CameraQueueTransitionToLookAround(float, resource)"
+0x0053D0A0,Script_CameraQueueTransitionToTether_rfr,func,"script native 6:241 void CameraQueueTransitionToTether(resource, float, resource)"
+0x0053D100,Script_CameraQueueTransitionToPath_rrfr,func,"script native 6:240 void CameraQueueTransitionToPath(resource, resource, float, resource)"
+0x0053D180,Script_CameraQueueTransitionToPathFollow_rfr,func,"script native 6:239 void CameraQueueTransitionToPathFollow(resource, float, resource)"
+0x0053D1E0,Script_CameraQueueTransitionToPredefined_rfr,func,"script native 6:238 void CameraQueueTransitionToPredefined(resource, float, resource)"
 0x0053D240,Script_CameraBeginQueuedTransitions_v,func,script native 6:247 void CameraBeginQueuedTransitions()
-0x0053D260,Script_CameraQueueTransitionToDefault_fr,func,"script native 6:249 void CameraQueueTransitionToDefault(float, ref)"
-0x0053D350,Script_CameraSetFollowWatchInstance_r,func,script native 6:251 void CameraSetFollowWatchInstance(ref)
-0x0053D3B0,Script_CameraSetFollowWatchInstance_p,func,script native 6:252 void CameraSetFollowWatchInstance(pointer)
+0x0053D260,Script_CameraQueueTransitionToDefault_fr,func,"script native 6:249 void CameraQueueTransitionToDefault(float, resource)"
+0x0053D350,Script_CameraSetFollowWatchInstance_r,func,script native 6:251 void CameraSetFollowWatchInstance(resource)
+0x0053D3B0,Script_CameraSetFollowWatchInstance_p,func,script native 6:252 void CameraSetFollowWatchInstance(instance)
 0x0053D3F0,Script_CameraSkipCurrentQueuedTransition_v,func,script native 6:253 void CameraSkipCurrentQueuedTransition()
 0x0053D400,Script_CameraLockFollowXY_ff,func,"script native 6:254 void CameraLockFollowXY(float, float)"
 0x0053D470,Script_CameraUnlockFollowXY_v,func,script native 6:255 void CameraUnlockFollowXY()
 0x0053D490,Script_CameraLockFollowTargetXY_ff,func,"script native 6:256 void CameraLockFollowTargetXY(float, float)"
 0x0053D500,Script_CameraUnlockFollowTargetXY_v,func,script native 6:257 void CameraUnlockFollowTargetXY()
-0x0053D520,Script_CameraGetTarget_r,func,script native 6:258 vector CameraGetTarget(ref)
-0x0053D580,Script_CameraSetTarget_rv,func,"script native 6:259 void CameraSetTarget(ref, vector)"
+0x0053D520,Script_CameraGetTarget_r,func,script native 6:258 vector CameraGetTarget(resource)
+0x0053D580,Script_CameraSetTarget_rv,func,"script native 6:259 void CameraSetTarget(resource, vector)"
 0x0053D5E0,Script_CameraLockSnapBehindPlayer_i,func,script native 6:260 void CameraLockSnapBehindPlayer(int)
-0x0053D620,Script_CameraQueueScript_e,func,script native 6:261 void CameraQueueScript(sound)
+0x0053D620,Script_CameraQueueScript_e,func,script native 6:261 void CameraQueueScript(script)
 0x0053D660,Script_CameraGetCurrentPosition_v,func,script native 6:262 vector CameraGetCurrentPosition()
 0x0053D6B0,Script_CameraActivateSwimAutoPitch_v,func,script native 6:263 void CameraActivateSwimAutoPitch()
 0x0053D6D0,Script_CameraDeactivateSwimAutoPitch_v,func,script native 6:264 void CameraDeactivateSwimAutoPitch()
@@ -771,17 +771,17 @@ address,name,kind,comment
 0x0053D790,Script_CameraOverrideQueueInterrupt_v,func,script native 6:350 void CameraOverrideQueueInterrupt()
 0x0053D7B0,Script_CameraRestoreQueueInterrupt_v,func,script native 6:351 void CameraRestoreQueueInterrupt()
 0x0053D7D0,Script_CameraForceTunnelMode_i,func,script native 6:381 void CameraForceTunnelMode(int)
-0x0053D910,Script_CameraForceTunnelMode_ri,func,"script native 6:382 void CameraForceTunnelMode(ref, int)"
+0x0053D910,Script_CameraForceTunnelMode_ri,func,"script native 6:382 void CameraForceTunnelMode(resource, int)"
 0x0053D960,Script_CameraSetAllowFollowRotation_i,func,script native 6:383 void CameraSetAllowFollowRotation(int)
 0x0053D9A0,Script_CameraSetRaftLandElevation_f,func,script native 6:385 void CameraSetRaftLandElevation(float)
 0x0053D9D0,Script_CameraSetBossZoomOn_i,func,script native 6:386 void CameraSetBossZoomOn(int)
-0x0053DA10,Script_CameraSetWatchOffset_rv,func,"script native 6:387 void CameraSetWatchOffset(ref, vector)"
-0x0053DAA0,Script_ResetCharacterPosition_pv,func,"script native 6:0 int ResetCharacterPosition(pointer, vector)"
-0x0053DB40,Script_GetSpline_v,func,script native 6:1 pointer GetSpline()
-0x0053DBB0,Script_ShowBackground_r,func,script native 6:2 void ShowBackground(ref)
-0x0053DBF0,Script_HideBackground_r,func,script native 6:3 void HideBackground(ref)
-0x0053DC30,Script_AddBackground_w,func,script native 6:4 void AddBackground(shader)
-0x0053DC70,Script_GetHarryPointer_v,func,script native 6:6 pointer GetHarryPointer()
+0x0053DA10,Script_CameraSetWatchOffset_rv,func,"script native 6:387 void CameraSetWatchOffset(resource, vector)"
+0x0053DAA0,Script_ResetCharacterPosition_pv,func,"script native 6:0 int ResetCharacterPosition(instance, vector)"
+0x0053DB40,Script_GetSpline_v,func,script native 6:1 instance GetSpline()
+0x0053DBB0,Script_ShowBackground_r,func,script native 6:2 void ShowBackground(resource)
+0x0053DBF0,Script_HideBackground_r,func,script native 6:3 void HideBackground(resource)
+0x0053DC30,Script_AddBackground_w,func,script native 6:4 void AddBackground(model)
+0x0053DC70,Script_GetHarryPointer_v,func,script native 6:6 instance GetHarryPointer()
 0x0053DCA0,Script_TurnOnLeaves_v,func,script native 6:7 void TurnOnLeaves()
 0x0053DCD0,Script_TurnOffLeaves_v,func,script native 6:8 void TurnOffLeaves()
 0x0053DD00,Script_StartSnow_f,func,script native 6:9 void StartSnow(float)
@@ -801,22 +801,22 @@ address,name,kind,comment
 0x0053E020,Script_DeactivateSunWashout_v,func,script native 6:131 void DeactivateSunWashout()
 0x0053E040,Script_ActivateLensFlare_v,func,script native 6:132 void ActivateLensFlare()
 0x0053E060,Script_DeactivateLensFlare_v,func,script native 6:133 void DeactivateLensFlare()
-0x0053E080,Script_StartScriptAnim_r,func,script native 6:48 void StartScriptAnim(ref)
-0x0053E0E0,Script_LoadLevel_r,func,script native 6:91 void LoadLevel(ref)
-0x0053E120,Script_PreFetchLevel_r,func,script native 6:169 void PreFetchLevel(ref)
-0x0053E150,Script_StartLevel_r,func,script native 6:92 void StartLevel(ref)
+0x0053E080,Script_StartScriptAnim_r,func,script native 6:48 void StartScriptAnim(resource)
+0x0053E0E0,Script_LoadLevel_r,func,script native 6:91 void LoadLevel(resource)
+0x0053E120,Script_PreFetchLevel_r,func,script native 6:169 void PreFetchLevel(resource)
+0x0053E150,Script_StartLevel_r,func,script native 6:92 void StartLevel(resource)
 0x0053E180,Script_HarryVisible_i,func,script native 6:94 void HarryVisible(int)
 0x0053E1C0,Script_HarryHeading_f,func,script native 6:95 void HarryHeading(float)
 0x0053E210,Script_AmbientLight_v,func,script native 6:96 void AmbientLight(vector)
 0x0053E240,Script_DirectionalLight_vff,func,"script native 6:97 void DirectionalLight(vector, float, float)"
 0x0053E2C0,Script_CrocEatingHarry_v,func,script native 6:98 int CrocEatingHarry()
 0x0053E310,Script_SetTorchGlowRadius_f,func,script native 6:113 void SetTorchGlowRadius(float)
-0x0053E350,Script_GetMarkerPos_r,func,script native 6:116 vector GetMarkerPos(ref)
-0x0053E410,Script_TestMarkerRadius_rv,func,"script native 6:117 int TestMarkerRadius(ref, vector)"
+0x0053E350,Script_GetMarkerPos_r,func,script native 6:116 vector GetMarkerPos(resource)
+0x0053E410,Script_TestMarkerRadius_rv,func,"script native 6:117 int TestMarkerRadius(resource, vector)"
 0x0053E4D0,Script_GetMarkerPos_v,func,script native 6:118 vector GetMarkerPos()
 0x0053E520,Script_TestMarkerRadius_v,func,script native 6:119 int TestMarkerRadius(vector)
-0x0053E590,Script_SetMarkerVis_ri,func,"script native 6:127 void SetMarkerVis(ref, int)"
-0x0053E600,Script_FindInstance_r,func,script native 6:120 pointer FindInstance(ref)
+0x0053E590,Script_SetMarkerVis_ri,func,"script native 6:127 void SetMarkerVis(resource, int)"
+0x0053E600,Script_FindInstance_r,func,script native 6:120 instance FindInstance(resource)
 0x0053E680,Script_HitHarry_vf,func,"script native 6:68 void HitHarry(vector, float)"
 0x0053E780,Script_GetCurrentTime_v,func,script native 6:125 float GetCurrentTime()
 0x0053E7B0,Script_SetRainSplashiness_f,func,script native 6:126 void SetRainSplashiness(float)
@@ -831,43 +831,43 @@ address,name,kind,comment
 0x0053E9C0,Script_LockControllers_v,func,script native 6:143 void LockControllers()
 0x0053EA20,Script_ReleaseControllers_v,func,script native 6:144 void ReleaseControllers()
 0x0053EA60,Script_SetWaterfallSplashIntensity_f,func,script native 6:147 void SetWaterfallSplashIntensity(float)
-0x0053EAF0,Script_SetWaterfallSplashParticle_r,func,script native 6:148 void SetWaterfallSplashParticle(ref)
+0x0053EAF0,Script_SetWaterfallSplashParticle_r,func,script native 6:148 void SetWaterfallSplashParticle(resource)
 0x0053EB30,Script_QueueDialog_s,func,script native 6:153 void QueueDialog(string)
-0x0053EBA0,Script_ActivateEffector_r,func,script native 6:156 void ActivateEffector(ref)
-0x0053EBF0,Script_DeactivateEffector_r,func,script native 6:157 void DeactivateEffector(ref)
+0x0053EBA0,Script_ActivateEffector_r,func,script native 6:156 void ActivateEffector(resource)
+0x0053EBF0,Script_DeactivateEffector_r,func,script native 6:157 void DeactivateEffector(resource)
 0x0053EC40,Script_ActivateEffector_v,func,script native 6:158 void ActivateEffector()
 0x0053EC80,Script_DeactivateEffector_v,func,script native 6:159 void DeactivateEffector()
-0x0053ECC0,Script_ActivateEffectorFront_r,func,script native 6:160 void ActivateEffectorFront(ref)
-0x0053ED10,Script_DeactivateEffectorFront_r,func,script native 6:161 void DeactivateEffectorFront(ref)
+0x0053ECC0,Script_ActivateEffectorFront_r,func,script native 6:160 void ActivateEffectorFront(resource)
+0x0053ED10,Script_DeactivateEffectorFront_r,func,script native 6:161 void DeactivateEffectorFront(resource)
 0x0053ED60,Script_ActivateEffectorFront_v,func,script native 6:162 void ActivateEffectorFront()
 0x0053EDA0,Script_DeactivateEffectorFront_v,func,script native 6:163 void DeactivateEffectorFront()
-0x0053EDE0,Script_ActivateEffectorBack_r,func,script native 6:164 void ActivateEffectorBack(ref)
-0x0053EE30,Script_DeactivateEffectorBack_r,func,script native 6:165 void DeactivateEffectorBack(ref)
+0x0053EDE0,Script_ActivateEffectorBack_r,func,script native 6:164 void ActivateEffectorBack(resource)
+0x0053EE30,Script_DeactivateEffectorBack_r,func,script native 6:165 void DeactivateEffectorBack(resource)
 0x0053EE80,Script_ActivateEffectorBack_v,func,script native 6:166 void ActivateEffectorBack()
 0x0053EEC0,Script_DeactivateEffectorBack_v,func,script native 6:167 void DeactivateEffectorBack()
 0x0053EF00,Script_DrawDebugSphere_v,func,script native 6:168 void DrawDebugSphere()
 0x0053EF20,Script_CameraSetFade_f,func,script native 6:204 void CameraSetFade(float)
-0x0053EFA0,Script_StartCinematic_r,func,script native 6:171 void StartCinematic(ref)
+0x0053EFA0,Script_StartCinematic_r,func,script native 6:171 void StartCinematic(resource)
 0x0053EFE0,Script_StartCinematic_v,func,script native 6:172 void StartCinematic()
-0x0053F010,Script_IsCinematicPlaying_r,func,script native 6:173 int IsCinematicPlaying(ref)
+0x0053F010,Script_IsCinematicPlaying_r,func,script native 6:173 int IsCinematicPlaying(resource)
 0x0053F080,Script_IsCinematicPlaying_v,func,script native 6:174 int IsCinematicPlaying()
-0x0053F0E0,Script_IsCinematicActivated_r,func,script native 6:175 int IsCinematicActivated(ref)
+0x0053F0E0,Script_IsCinematicActivated_r,func,script native 6:175 int IsCinematicActivated(resource)
 0x0053F150,Script_IsCinematicActivated_v,func,script native 6:176 int IsCinematicActivated()
-0x0053F1B0,Script_SetCinematicActive_ri,func,"script native 6:177 void SetCinematicActive(ref, int)"
+0x0053F1B0,Script_SetCinematicActive_ri,func,"script native 6:177 void SetCinematicActive(resource, int)"
 0x0053F220,Script_SetCinematicActive_i,func,script native 6:178 void SetCinematicActive(int)
-0x0053F270,Script_HasCinematicPlayed_r,func,script native 6:179 int HasCinematicPlayed(ref)
+0x0053F270,Script_HasCinematicPlayed_r,func,script native 6:179 int HasCinematicPlayed(resource)
 0x0053F2E0,Script_HasCinematicPlayed_v,func,script native 6:180 int HasCinematicPlayed()
 0x0053F340,Script_AreAnyCinematicsPlaying_v,func,script native 6:335 int AreAnyCinematicsPlaying()
-0x0053F380,Script_SetDangerZoneActive_ri,func,"script native 6:181 void SetDangerZoneActive(ref, int)"
-0x0053F3F0,Script_CinematicSetLightScalar_rf,func,"script native 6:398 void CinematicSetLightScalar(ref, float)"
+0x0053F380,Script_SetDangerZoneActive_ri,func,"script native 6:181 void SetDangerZoneActive(resource, int)"
+0x0053F3F0,Script_CinematicSetLightScalar_rf,func,"script native 6:398 void CinematicSetLightScalar(resource, float)"
 0x0053F440,Script_SetDangerZoneActive_i,func,script native 6:182 void SetDangerZoneActive(int)
 0x0053F4A0,Script_LockCamera_v,func,script native 6:209 void LockCamera()
-0x0053F4E0,Script_LockNamedCamera_r,func,script native 6:224 void LockNamedCamera(ref)
+0x0053F4E0,Script_LockNamedCamera_r,func,script native 6:224 void LockNamedCamera(resource)
 0x0053F520,Script_UnlockCamera_v,func,script native 6:210 void UnlockCamera()
-0x0053F560,Script_UnlockNamedCamera_r,func,script native 6:225 void UnlockNamedCamera(ref)
-0x0053F5A0,Script_MoveHarryToStartInstance_r,func,script native 6:70 void MoveHarryToStartInstance(ref)
+0x0053F560,Script_UnlockNamedCamera_r,func,script native 6:225 void UnlockNamedCamera(resource)
+0x0053F5A0,Script_MoveHarryToStartInstance_r,func,script native 6:70 void MoveHarryToStartInstance(resource)
 0x0053F5F0,Script_MoveHarryToLastStartInstance_v,func,script native 6:71 void MoveHarryToLastStartInstance()
-0x0053F620,Script_CameraTransitionToPredefined_rfr,func,"script native 6:200 void CameraTransitionToPredefined(ref, float, ref)"
+0x0053F620,Script_CameraTransitionToPredefined_rfr,func,"script native 6:200 void CameraTransitionToPredefined(resource, float, resource)"
 0x0053F6B0,Script_InitSwimEffects_v,func,script native 6:151 void InitSwimEffects()
 0x0053F6F0,Script_InitSwimEffects_ffffffff,func,"script native 6:152 void InitSwimEffects(float, float, float, float, float, float, float, float)"
 0x0053F7C0,Script_ActivateSwimEffects_v,func,script native 6:149 void ActivateSwimEffects()
@@ -876,28 +876,28 @@ address,name,kind,comment
 0x0053F890,Script_DeactivateFog_v,func,script native 6:310 void DeactivateFog()
 0x0053F8B0,Script_AnimPlatformBoundBoxDraw_i,func,script native 6:47 void AnimPlatformBoundBoxDraw(int)
 0x0053F8D0,Script_AnimPlatDrawCollision_v,func,script native 6:342 void AnimPlatDrawCollision()
-0x0053F8E0,Script_GetGasRegionActive_r,func,script native 6:265 int GetGasRegionActive(ref)
-0x0053F960,Script_SetGasRegionActive_ri,func,"script native 6:266 void SetGasRegionActive(ref, int)"
-0x0053F9E0,Script_GetLookAtPointActive_r,func,script native 6:267 int GetLookAtPointActive(ref)
-0x0053FA40,Script_SetLookAtPointActive_ri,func,"script native 6:268 void SetLookAtPointActive(ref, int)"
-0x0053FAA0,Script_PlayMusic_r,func,script native 6:269 void PlayMusic(ref)
+0x0053F8E0,Script_GetGasRegionActive_r,func,script native 6:265 int GetGasRegionActive(resource)
+0x0053F960,Script_SetGasRegionActive_ri,func,"script native 6:266 void SetGasRegionActive(resource, int)"
+0x0053F9E0,Script_GetLookAtPointActive_r,func,script native 6:267 int GetLookAtPointActive(resource)
+0x0053FA40,Script_SetLookAtPointActive_ri,func,"script native 6:268 void SetLookAtPointActive(resource, int)"
+0x0053FAA0,Script_PlayMusic_r,func,script native 6:269 void PlayMusic(resource)
 0x0053FAD0,Script_StopMusic_v,func,script native 6:272 void StopMusic()
 0x0053FAE0,Script_SetMusicVolumeScale_f,func,script native 6:399 void SetMusicVolumeScale(float)
-0x0053FB10,Script_MusicTransition_rf,func,"script native 6:270 void MusicTransition(ref, float)"
-0x0053FB50,Script_MusicTransition_rfo,func,"script native 6:271 void MusicTransition(ref, float, object)"
+0x0053FB10,Script_MusicTransition_rf,func,"script native 6:270 void MusicTransition(resource, float)"
+0x0053FB50,Script_MusicTransition_rfo,func,"script native 6:271 void MusicTransition(resource, float, sound)"
 0x0053FBB0,Script_StopMusic_f,func,script native 6:273 void StopMusic(float)
-0x0053FBE0,Script_StopMusic_fo,func,"script native 6:274 void StopMusic(float, object)"
-0x0053FC20,Script_DamageInstance_rrf,func,"script native 6:280 void DamageInstance(ref, ref, float)"
-0x0053FCB0,Script_DamageInstance_rrvff,func,"script native 6:281 void DamageInstance(ref, ref, vector, float, float)"
-0x0053FDB0,Script_DamageInstance_rf,func,"script native 6:282 void DamageInstance(ref, float)"
-0x0053FE30,Script_DamageInstance_rvff,func,"script native 6:283 void DamageInstance(ref, vector, float, float)"
-0x0053FF20,Script_BreakableSetState_ri,func,"script native 6:298 void BreakableSetState(ref, int)"
+0x0053FBE0,Script_StopMusic_fo,func,"script native 6:274 void StopMusic(float, sound)"
+0x0053FC20,Script_DamageInstance_rrf,func,"script native 6:280 void DamageInstance(resource, resource, float)"
+0x0053FCB0,Script_DamageInstance_rrvff,func,"script native 6:281 void DamageInstance(resource, resource, vector, float, float)"
+0x0053FDB0,Script_DamageInstance_rf,func,"script native 6:282 void DamageInstance(resource, float)"
+0x0053FE30,Script_DamageInstance_rvff,func,"script native 6:283 void DamageInstance(resource, vector, float, float)"
+0x0053FF20,Script_BreakableSetState_ri,func,"script native 6:298 void BreakableSetState(resource, int)"
 0x0053FFD0,Script_BreakableSetState_i,func,script native 6:299 void BreakableSetState(int)
-0x00540060,Script_BreakableGetState_r,func,script native 6:330 ref BreakableGetState(ref)
-0x005400C0,Script_BreakableGetState_v,func,script native 6:331 ref BreakableGetState()
+0x00540060,Script_BreakableGetState_r,func,script native 6:330 resource BreakableGetState(resource)
+0x005400C0,Script_BreakableGetState_v,func,script native 6:331 resource BreakableGetState()
 0x00540100,Script_SetLevelUpdateRegion_f,func,script native 6:93 void SetLevelUpdateRegion(float)
-0x00540140,Script_ActivateAreaBox_r,func,script native 6:289 void ActivateAreaBox(ref)
-0x00540180,Script_DeactivateAreaBox_r,func,script native 6:291 void DeactivateAreaBox(ref)
+0x00540140,Script_ActivateAreaBox_r,func,script native 6:289 void ActivateAreaBox(resource)
+0x00540180,Script_DeactivateAreaBox_r,func,script native 6:291 void DeactivateAreaBox(resource)
 0x005401C0,Script_ActivateAreaBox_v,func,script native 6:290 void ActivateAreaBox()
 0x005401F0,Script_DeactivateAreaBox_v,func,script native 6:292 void DeactivateAreaBox()
 0x00540220,Script_SetMotionBlur_f,func,script native 6:297 void SetMotionBlur(float)
@@ -907,16 +907,16 @@ address,name,kind,comment
 0x00540560,Script_OPMDemoQuit_v,func,script native 6:303 void OPMDemoQuit()
 0x00540570,Script_SetBestiaryState_si,func,"script native 6:305 void SetBestiaryState(string, int)"
 0x005406F0,Script_SetJournalState_si,func,"script native 6:306 void SetJournalState(string, int)"
-0x00540870,Script_PlayRumble_r,func,script native 6:308 void PlayRumble(ref)
+0x00540870,Script_PlayRumble_r,func,script native 6:308 void PlayRumble(resource)
 0x005408A0,Script_GetRumbleFloat_v,func,script native 6:356 float GetRumbleFloat()
 0x005408D0,Script_GetRumbleInt_v,func,script native 6:357 int GetRumbleInt()
-0x00540900,Script_GetRumbleClass_v,func,script native 6:358 ref GetRumbleClass()
+0x00540900,Script_GetRumbleClass_v,func,script native 6:358 resource GetRumbleClass()
 0x00540930,Script_CrowdRaiseTimed_f,func,script native 6:321 void CrowdRaiseTimed(float)
 0x00540970,Script_CrowdRaise_v,func,script native 6:322 void CrowdRaise()
 0x00540990,Script_CrowdLower_v,func,script native 6:323 void CrowdLower()
-0x005409B0,Script_CrowdSectionRaiseTimed_fr,func,"script native 6:326 void CrowdSectionRaiseTimed(float, ref)"
-0x00540A10,Script_CrowdSectionRaise_r,func,script native 6:327 void CrowdSectionRaise(ref)
-0x00540A60,Script_CrowdSectionLower_r,func,script native 6:328 void CrowdSectionLower(ref)
+0x005409B0,Script_CrowdSectionRaiseTimed_fr,func,"script native 6:326 void CrowdSectionRaiseTimed(float, resource)"
+0x00540A10,Script_CrowdSectionRaise_r,func,script native 6:327 void CrowdSectionRaise(resource)
+0x00540A60,Script_CrowdSectionLower_r,func,script native 6:328 void CrowdSectionLower(resource)
 0x00540AB0,Script_IsOPMBuild_v,func,script native 6:307 int IsOPMBuild()
 0x00540AD0,Script_TriggerOlympicsMenu_v,func,script native 6:311 void TriggerOlympicsMenu()
 0x00540B10,Script_SetBossMeterInstance_s,func,script native 6:312 void SetBossMeterInstance(string)
@@ -930,10 +930,10 @@ address,name,kind,comment
 0x00540E70,Script_QueueEmulatorDialog_v,func,script native 6:337 void QueueEmulatorDialog()
 0x00540EA0,Script_GetCanPlayEmulator_v,func,script native 6:338 int GetCanPlayEmulator()
 0x00540F40,Script_GetNativeGameDifficulty_v,func,script native 6:339 int GetNativeGameDifficulty()
-0x00540FA0,Script_ObjectSetNoFade_r,func,script native 6:146 void ObjectSetNoFade(ref)
+0x00540FA0,Script_ObjectSetNoFade_r,func,script native 6:146 void ObjectSetNoFade(resource)
 0x00541010,Script_SetHarryIdolCount_i,func,script native 6:340 void SetHarryIdolCount(int)
 0x00541090,Script_IncHarryIdolCount_v,func,script native 6:371 void IncHarryIdolCount()
-0x00541100,Script_CharacterPrintNodes_r,func,script native 6:341 void CharacterPrintNodes(ref)
+0x00541100,Script_CharacterPrintNodes_r,func,script native 6:341 void CharacterPrintNodes(resource)
 0x00541120,Script_SetGameSpeed_f,func,script native 6:349 void SetGameSpeed(float)
 0x00541190,Script_SetHarrySafePosition_v,func,script native 6:344 void SetHarrySafePosition(vector)
 0x005411D0,Script_QueueDialogHint_s,func,script native 6:352 void QueueDialogHint(string)
@@ -942,8 +942,8 @@ address,name,kind,comment
 0x005414A0,Script_DismissDialogHint_sf,func,"script native 6:369 void DismissDialogHint(string, float)"
 0x00541550,Script_EnablePrefetchMeter_i,func,script native 6:354 void EnablePrefetchMeter(int)
 0x00541570,Script_GetDialogHintVisible_s,func,script native 6:355 int GetDialogHintVisible(string)
-0x00541640,Script_SetMiniBossCheckpoint_r,func,script native 6:360 void SetMiniBossCheckpoint(ref)
-0x00541670,Script_GetMiniBossCheckpoint_v,func,script native 6:361 ref GetMiniBossCheckpoint()
+0x00541640,Script_SetMiniBossCheckpoint_r,func,script native 6:360 void SetMiniBossCheckpoint(resource)
+0x00541670,Script_GetMiniBossCheckpoint_v,func,script native 6:361 resource GetMiniBossCheckpoint()
 0x005416A0,Script_SetMapConnectionState_si,func,"script native 6:359 void SetMapConnectionState(string, int)"
 0x00541820,Script_TriggerMapEvent_s,func,script native 6:362 void TriggerMapEvent(string)
 0x00541880,Script_HarryTogglePowerGloves_i,func,script native 6:363 void HarryTogglePowerGloves(int)
@@ -959,8 +959,8 @@ address,name,kind,comment
 0x00541C50,Script_ModifyButtScore_i,func,script native 6:378 void ModifyButtScore(int)
 0x00541CC0,Script_SetMikayScore_i,func,script native 6:379 void SetMikayScore(int)
 0x00541D30,Script_ShowButtScores_i,func,script native 6:380 void ShowButtScores(int)
-0x00541DA0,Script_WebSensorGetState_r,func,script native 6:384 int WebSensorGetState(ref)
-0x00541E20,Script_SetInstanceSparkLevel_ri,func,"script native 6:391 void SetInstanceSparkLevel(ref, int)"
+0x00541DA0,Script_WebSensorGetState_r,func,script native 6:384 int WebSensorGetState(resource)
+0x00541E20,Script_SetInstanceSparkLevel_ri,func,"script native 6:391 void SetInstanceSparkLevel(resource, int)"
 0x00541EC0,Script_WhatEmulatorJustPlayed_v,func,script native 6:392 int WhatEmulatorJustPlayed()
 0x00541EF0,Script_EnablePlantLodAlpha_i,func,script native 6:397 void EnablePlantLodAlpha(int)
 0x00572920,ELoadUi_LoadSuccessful_Enter,func,
@@ -971,115 +971,115 @@ address,name,kind,comment
 0x0065DA70,Script_SpawnEmitter_tf,func,"script native 4:2 void SpawnEmitter(particletype, float)"
 0x0065DAD0,Script_SpawnEmitter_tvf,func,"script native 4:3 void SpawnEmitter(particletype, vector, float)"
 0x0065DB40,Script_SpawnEmitter_tvvf,func,"script native 4:4 void SpawnEmitter(particletype, vector, vector, float)"
-0x0065DBC0,Script_SpawnEmitterFromInstance_tfr,func,"script native 4:7 void SpawnEmitterFromInstance(particletype, float, ref)"
-0x0065DC60,Script_SpawnEmitterFromInstance_tfri,func,"script native 4:8 void SpawnEmitterFromInstance(particletype, float, ref, int)"
+0x0065DBC0,Script_SpawnEmitterFromInstance_tfr,func,"script native 4:7 void SpawnEmitterFromInstance(particletype, float, resource)"
+0x0065DC60,Script_SpawnEmitterFromInstance_tfri,func,"script native 4:8 void SpawnEmitterFromInstance(particletype, float, resource, int)"
 0x0065DD10,Script_SpawnEmitterFromEvent_tfi,func,"script native 4:5 void SpawnEmitterFromEvent(particletype, float, int)"
 0x0065DE00,Script_SpawnEmitterFromEvent_tfii,func,"script native 4:6 void SpawnEmitterFromEvent(particletype, float, int, int)"
-0x0065DF10,Script_SpawnLimpetEmitter_stfrrii,func,"script native 4:10 ref SpawnLimpetEmitter(string, particletype, float, ref, ref, int, int)"
-0x0065E070,Script_SpawnLimpetEmitter_stfrii,func,"script native 4:18 ref SpawnLimpetEmitter(string, particletype, float, ref, int, int)"
-0x0065E1A0,Script_SpawnLimpetEmitterAnim_stfrriiiv,func,"script native 4:21 ref SpawnLimpetEmitterAnim(string, particletype, float, ref, ref, int, int, int, vector)"
-0x0065E310,Script_SpawnLimpetEmitterAnim_stfriiiv,func,"script native 4:22 ref SpawnLimpetEmitterAnim(string, particletype, float, ref, int, int, int, vector)"
-0x0065E450,Script_SpawnLimpetEmitterAnim_stfrriiivv,func,"script native 4:23 ref SpawnLimpetEmitterAnim(string, particletype, float, ref, ref, int, int, int, vector, vector)"
-0x0065E5C0,Script_SpawnLimpetEmitterAnim_stfriiivv,func,"script native 4:24 ref SpawnLimpetEmitterAnim(string, particletype, float, ref, int, int, int, vector, vector)"
-0x0065E700,Script_KillLimpetEmitter_sr,func,"script native 4:17 void KillLimpetEmitter(string, ref)"
-0x0065E8E0,Script_ActivateEmitter_r,func,script native 4:11 void ActivateEmitter(ref)
-0x0065E9A0,Script_IsEmitterActive_r,func,script native 4:9 int IsEmitterActive(ref)
-0x0065EA30,Script_DeactivateEmitter_r,func,script native 4:12 void DeactivateEmitter(ref)
+0x0065DF10,Script_SpawnLimpetEmitter_stfrrii,func,"script native 4:10 resource SpawnLimpetEmitter(string, particletype, float, resource, resource, int, int)"
+0x0065E070,Script_SpawnLimpetEmitter_stfrii,func,"script native 4:18 resource SpawnLimpetEmitter(string, particletype, float, resource, int, int)"
+0x0065E1A0,Script_SpawnLimpetEmitterAnim_stfrriiiv,func,"script native 4:21 resource SpawnLimpetEmitterAnim(string, particletype, float, resource, resource, int, int, int, vector)"
+0x0065E310,Script_SpawnLimpetEmitterAnim_stfriiiv,func,"script native 4:22 resource SpawnLimpetEmitterAnim(string, particletype, float, resource, int, int, int, vector)"
+0x0065E450,Script_SpawnLimpetEmitterAnim_stfrriiivv,func,"script native 4:23 resource SpawnLimpetEmitterAnim(string, particletype, float, resource, resource, int, int, int, vector, vector)"
+0x0065E5C0,Script_SpawnLimpetEmitterAnim_stfriiivv,func,"script native 4:24 resource SpawnLimpetEmitterAnim(string, particletype, float, resource, int, int, int, vector, vector)"
+0x0065E700,Script_KillLimpetEmitter_sr,func,"script native 4:17 void KillLimpetEmitter(string, resource)"
+0x0065E8E0,Script_ActivateEmitter_r,func,script native 4:11 void ActivateEmitter(resource)
+0x0065E9A0,Script_IsEmitterActive_r,func,script native 4:9 int IsEmitterActive(resource)
+0x0065EA30,Script_DeactivateEmitter_r,func,script native 4:12 void DeactivateEmitter(resource)
 0x0065EAA0,Script_ActivateEmitter_s,func,script native 4:13 void ActivateEmitter(string)
 0x0065EB30,Script_DeactivateEmitter_s,func,script native 4:14 void DeactivateEmitter(string)
-0x0065EBB0,Script_ActivateLimpetEmitter_sr,func,"script native 4:15 void ActivateLimpetEmitter(string, ref)"
-0x0065ED20,Script_DeactivateLimpetEmitter_sr,func,"script native 4:16 void DeactivateLimpetEmitter(string, ref)"
+0x0065EBB0,Script_ActivateLimpetEmitter_sr,func,"script native 4:15 void ActivateLimpetEmitter(string, resource)"
+0x0065ED20,Script_DeactivateLimpetEmitter_sr,func,"script native 4:16 void DeactivateLimpetEmitter(string, resource)"
 0x0065EE60,Script_ActivateEmitter_v,func,script native 4:19 void ActivateEmitter()
 0x0065EEB0,Script_DeactivateEmitter_v,func,script native 4:20 void DeactivateEmitter()
-0x0065EEF0,Script_EmitSetSpline_rrffi,func,"script native 4:25 void EmitSetSpline(ref, ref, float, float, int)"
-0x0065F050,Script_EmitSetSpline_rr,func,"script native 4:26 void EmitSetSpline(ref, ref)"
-0x0065F120,Script_EmitSetSplineSpeed_rf,func,"script native 4:27 void EmitSetSplineSpeed(ref, float)"
-0x0065F1B0,Script_EmitSetSplineBlend_rf,func,"script native 4:28 void EmitSetSplineBlend(ref, float)"
-0x0065F250,Script_EmitSetSplineDir_ri,func,"script native 4:29 void EmitSetSplineDir(ref, int)"
-0x0065F2E0,Script_EmitSetSplineLoop_r,func,script native 4:30 void EmitSetSplineLoop(ref)
-0x0065F350,Script_EmitSetSplineNormal_r,func,script native 4:31 void EmitSetSplineNormal(ref)
-0x0065F3C0,Script_EmitSetSplineMode_rr,func,"script native 4:32 void EmitSetSplineMode(ref, ref)"
-0x0065F450,Script_EmitSetSplineTeleport_r,func,script native 4:33 void EmitSetSplineTeleport(ref)
-0x0065F4C0,Script_EmitGetSplineDir_r,func,script native 4:34 int EmitGetSplineDir(ref)
-0x0065F560,Script_EmitGetSplineSpeed_r,func,script native 4:35 float EmitGetSplineSpeed(ref)
-0x0065F5F0,Script_EmitGetSplineBlend_r,func,script native 4:36 float EmitGetSplineBlend(ref)
-0x0065F6D0,Script_EmitGetSplineTime_r,func,script native 4:37 float EmitGetSplineTime(ref)
-0x0065F760,Script_IsEmitSplineEnd_r,func,script native 4:38 int IsEmitSplineEnd(ref)
-0x0065F800,Script_IsEmitSplineEndTravel_r,func,script native 4:39 int IsEmitSplineEndTravel(ref)
+0x0065EEF0,Script_EmitSetSpline_rrffi,func,"script native 4:25 void EmitSetSpline(resource, resource, float, float, int)"
+0x0065F050,Script_EmitSetSpline_rr,func,"script native 4:26 void EmitSetSpline(resource, resource)"
+0x0065F120,Script_EmitSetSplineSpeed_rf,func,"script native 4:27 void EmitSetSplineSpeed(resource, float)"
+0x0065F1B0,Script_EmitSetSplineBlend_rf,func,"script native 4:28 void EmitSetSplineBlend(resource, float)"
+0x0065F250,Script_EmitSetSplineDir_ri,func,"script native 4:29 void EmitSetSplineDir(resource, int)"
+0x0065F2E0,Script_EmitSetSplineLoop_r,func,script native 4:30 void EmitSetSplineLoop(resource)
+0x0065F350,Script_EmitSetSplineNormal_r,func,script native 4:31 void EmitSetSplineNormal(resource)
+0x0065F3C0,Script_EmitSetSplineMode_rr,func,"script native 4:32 void EmitSetSplineMode(resource, resource)"
+0x0065F450,Script_EmitSetSplineTeleport_r,func,script native 4:33 void EmitSetSplineTeleport(resource)
+0x0065F4C0,Script_EmitGetSplineDir_r,func,script native 4:34 int EmitGetSplineDir(resource)
+0x0065F560,Script_EmitGetSplineSpeed_r,func,script native 4:35 float EmitGetSplineSpeed(resource)
+0x0065F5F0,Script_EmitGetSplineBlend_r,func,script native 4:36 float EmitGetSplineBlend(resource)
+0x0065F6D0,Script_EmitGetSplineTime_r,func,script native 4:37 float EmitGetSplineTime(resource)
+0x0065F760,Script_IsEmitSplineEnd_r,func,script native 4:38 int IsEmitSplineEnd(resource)
+0x0065F800,Script_IsEmitSplineEndTravel_r,func,script native 4:39 int IsEmitSplineEndTravel(resource)
 0x0065F8A0,Script_PauseEmitters_i,func,script native 4:40 void PauseEmitters(int)
 0x0069FB40,RenderCmd_DrawMeshStrip,func,"one skinned strip, own VB"
-0x006BAE50,Script_PlaySfx_o,func,script native 5:0 ref PlaySfx(object)
-0x006BAE90,Script_PlaySfx_ov,func,"script native 5:1 ref PlaySfx(object, vector)"
-0x006BAEF0,Script_PlaySfx_ovf,func,"script native 5:2 ref PlaySfx(object, vector, float)"
-0x006BAF60,Script_PlaySfx_or,func,"script native 5:3 ref PlaySfx(object, ref)"
-0x006BB010,Script_PlaySfx_orf,func,"script native 5:4 ref PlaySfx(object, ref, float)"
-0x006BB0D0,Script_PlaySfx_orff,func,"script native 5:13 ref PlaySfx(object, ref, float, float)"
-0x006BB230,Script_PlaySfx_ovff,func,"script native 5:14 ref PlaySfx(object, vector, float, float)"
-0x006BB340,Script_PlaySfxWithRef_o,func,script native 5:5 ref PlaySfxWithRef(object)
-0x006BB3D0,Script_PlaySfxWithRef_of,func,"script native 5:6 ref PlaySfxWithRef(object, float)"
-0x006BB470,Script_IsSfxPlaying_r,func,script native 5:7 int IsSfxPlaying(ref)
-0x006BB4D0,Script_StopSfx_r,func,script native 5:8 void StopSfx(ref)
+0x006BAE50,Script_PlaySfx_o,func,script native 5:0 resource PlaySfx(sound)
+0x006BAE90,Script_PlaySfx_ov,func,"script native 5:1 resource PlaySfx(sound, vector)"
+0x006BAEF0,Script_PlaySfx_ovf,func,"script native 5:2 resource PlaySfx(sound, vector, float)"
+0x006BAF60,Script_PlaySfx_or,func,"script native 5:3 resource PlaySfx(sound, resource)"
+0x006BB010,Script_PlaySfx_orf,func,"script native 5:4 resource PlaySfx(sound, resource, float)"
+0x006BB0D0,Script_PlaySfx_orff,func,"script native 5:13 resource PlaySfx(sound, resource, float, float)"
+0x006BB230,Script_PlaySfx_ovff,func,"script native 5:14 resource PlaySfx(sound, vector, float, float)"
+0x006BB340,Script_PlaySfxWithRef_o,func,script native 5:5 resource PlaySfxWithRef(sound)
+0x006BB3D0,Script_PlaySfxWithRef_of,func,"script native 5:6 resource PlaySfxWithRef(sound, float)"
+0x006BB470,Script_IsSfxPlaying_r,func,script native 5:7 int IsSfxPlaying(resource)
+0x006BB4D0,Script_StopSfx_r,func,script native 5:8 void StopSfx(resource)
 0x006BB500,Script_StopAllSfx_v,func,script native 5:10 void StopAllSfx()
-0x006BB510,Script_StopSfxOnInstance_r,func,script native 5:11 void StopSfxOnInstance(ref)
-0x006BB590,Script_PlaySfxFromEventPos_o,func,script native 5:9 ref PlaySfxFromEventPos(object)
+0x006BB510,Script_StopSfxOnInstance_r,func,script native 5:11 void StopSfxOnInstance(resource)
+0x006BB590,Script_PlaySfxFromEventPos_o,func,script native 5:9 resource PlaySfxFromEventPos(sound)
 0x006BB5F0,Script_PrintAudioState_v,func,script native 5:12 void PrintAudioState()
 0x006BB620,Script_Show_v,func,script native 2:0 void Show()
 0x006BB670,Script_Hide_v,func,script native 2:1 void Hide()
-0x006BB6C0,Script_Show_p,func,script native 2:2 void Show(pointer)
-0x006BB710,Script_Hide_p,func,script native 2:3 void Hide(pointer)
+0x006BB6C0,Script_Show_p,func,script native 2:2 void Show(instance)
+0x006BB710,Script_Hide_p,func,script native 2:3 void Hide(instance)
 0x006BB760,Script_ShowSelf_v,func,script native 2:4 void ShowSelf()
 0x006BB7A0,Script_HideSelf_v,func,script native 2:5 void HideSelf()
 0x006BB7E0,Script_IsVisible_v,func,script native 2:6 int IsVisible()
-0x006BB850,Script_IsVisible_p,func,script native 2:7 int IsVisible(pointer)
+0x006BB850,Script_IsVisible_p,func,script native 2:7 int IsVisible(instance)
 0x006BB8C0,Script_EffectorGetNormal_v,func,script native 2:8 vector EffectorGetNormal()
-0x006BB900,Script_EffectorGetTriggeringInstance_v,func,script native 2:9 ref EffectorGetTriggeringInstance()
-0x006BB950,Script_SetWavePatchActive_ri,func,"script native 2:10 void SetWavePatchActive(ref, int)"
-0x006BB9C0,Script_SetWavePatchPos_rv,func,"script native 2:11 void SetWavePatchPos(ref, vector)"
-0x006BBA30,Script_ChangeWavePatchElevation_rff,func,"script native 2:13 void ChangeWavePatchElevation(ref, float, float)"
-0x006BBAB0,Script_ChangeWavePatchElevationRelative_rffff,func,"script native 2:12 void ChangeWavePatchElevationRelative(ref, float, float, float, float)"
-0x006BBBB0,Script_SetInstanceVisible_ri,func,"script native 2:18 void SetInstanceVisible(ref, int)"
+0x006BB900,Script_EffectorGetTriggeringInstance_v,func,script native 2:9 resource EffectorGetTriggeringInstance()
+0x006BB950,Script_SetWavePatchActive_ri,func,"script native 2:10 void SetWavePatchActive(resource, int)"
+0x006BB9C0,Script_SetWavePatchPos_rv,func,"script native 2:11 void SetWavePatchPos(resource, vector)"
+0x006BBA30,Script_ChangeWavePatchElevation_rff,func,"script native 2:13 void ChangeWavePatchElevation(resource, float, float)"
+0x006BBAB0,Script_ChangeWavePatchElevationRelative_rffff,func,"script native 2:12 void ChangeWavePatchElevationRelative(resource, float, float, float, float)"
+0x006BBBB0,Script_SetInstanceVisible_ri,func,"script native 2:18 void SetInstanceVisible(resource, int)"
 0x006BBC70,Script_SetInstanceVisible_i,func,script native 2:19 void SetInstanceVisible(int)
-0x006BBD10,Script_SetInstanceCollidable_ri,func,"script native 2:20 void SetInstanceCollidable(ref, int)"
+0x006BBD10,Script_SetInstanceCollidable_ri,func,"script native 2:20 void SetInstanceCollidable(resource, int)"
 0x006BBDD0,Script_SetInstanceCollidable_i,func,script native 2:21 void SetInstanceCollidable(int)
-0x006BBE70,Script_SetInstanceUpdate_ri,func,"script native 2:22 void SetInstanceUpdate(ref, int)"
+0x006BBE70,Script_SetInstanceUpdate_ri,func,"script native 2:22 void SetInstanceUpdate(resource, int)"
 0x006BBF30,Script_SetInstanceUpdate_i,func,script native 2:23 void SetInstanceUpdate(int)
-0x006BBFD0,Script_SetInstanceFlags_riii,func,"script native 2:24 void SetInstanceFlags(ref, int, int, int)"
+0x006BBFD0,Script_SetInstanceFlags_riii,func,"script native 2:24 void SetInstanceFlags(resource, int, int, int)"
 0x006BC090,Script_SetInstanceFlags_iii,func,"script native 2:25 void SetInstanceFlags(int, int, int)"
-0x006BC130,Script_SetCameraCollisionFlags_rii,func,"script native 2:38 void SetCameraCollisionFlags(ref, int, int)"
+0x006BC130,Script_SetCameraCollisionFlags_rii,func,"script native 2:38 void SetCameraCollisionFlags(resource, int, int)"
 0x006BC1E0,Script_SetCameraCollisionFlags_ii,func,"script native 2:39 void SetCameraCollisionFlags(int, int)"
-0x006BC260,Script_BlendInstanceAlpha_rff,func,"script native 2:26 void BlendInstanceAlpha(ref, float, float)"
-0x006BC2E0,Script_SetInstanceAlpha_rf,func,"script native 2:27 void SetInstanceAlpha(ref, float)"
+0x006BC260,Script_BlendInstanceAlpha_rff,func,"script native 2:26 void BlendInstanceAlpha(resource, float, float)"
+0x006BC2E0,Script_SetInstanceAlpha_rf,func,"script native 2:27 void SetInstanceAlpha(resource, float)"
 0x006BC3A0,Script_SetInstanceAlpha_f,func,script native 2:28 void SetInstanceAlpha(float)
-0x006BC440,Script_GetInstanceAlpha_r,func,script native 2:29 float GetInstanceAlpha(ref)
+0x006BC440,Script_GetInstanceAlpha_r,func,script native 2:29 float GetInstanceAlpha(resource)
 0x006BC4A0,Script_GetInstanceAlpha_v,func,script native 2:30 float GetInstanceAlpha()
-0x006BC4E0,Script_GetWavePatchHeight_r,func,script native 2:14 float GetWavePatchHeight(ref)
-0x006BC570,Script_SetInstanceWaterPatch_rr,func,"script native 2:15 void SetInstanceWaterPatch(ref, ref)"
-0x006BC610,Script_GetInstancePos_r,func,script native 2:16 vector GetInstancePos(ref)
-0x006BC670,Script_ModifyInstanceFadeDistance_rf,func,"script native 2:17 void ModifyInstanceFadeDistance(ref, float)"
+0x006BC4E0,Script_GetWavePatchHeight_r,func,script native 2:14 float GetWavePatchHeight(resource)
+0x006BC570,Script_SetInstanceWaterPatch_rr,func,"script native 2:15 void SetInstanceWaterPatch(resource, resource)"
+0x006BC610,Script_GetInstancePos_r,func,script native 2:16 vector GetInstancePos(resource)
+0x006BC670,Script_ModifyInstanceFadeDistance_rf,func,"script native 2:17 void ModifyInstanceFadeDistance(resource, float)"
 0x006BC6E0,Script_EnableWireFrame_i,func,script native 2:31 void EnableWireFrame(int)
-0x006BC700,Script_SetInstanceFadeDistance_rf,func,"script native 2:32 void SetInstanceFadeDistance(ref, float)"
+0x006BC700,Script_SetInstanceFadeDistance_rf,func,"script native 2:32 void SetInstanceFadeDistance(resource, float)"
 0x006BC790,Script_PauseShaderScrolling_i,func,script native 2:33 void PauseShaderScrolling(int)
-0x006BC7C0,Script_GetCurLevel_v,func,script native 2:34 ref GetCurLevel()
-0x006BC810,Script_EnableLightModifier_ri,func,"script native 2:35 void EnableLightModifier(ref, int)"
-0x006BC890,Script_SetAlternateShader_hh,func,"script native 2:36 void SetAlternateShader(script, script)"
-0x006BC960,Script_ClearAlternateShader_h,func,script native 2:37 void ClearAlternateShader(script)
+0x006BC7C0,Script_GetCurLevel_v,func,script native 2:34 resource GetCurLevel()
+0x006BC810,Script_EnableLightModifier_ri,func,"script native 2:35 void EnableLightModifier(resource, int)"
+0x006BC890,Script_SetAlternateShader_hh,func,"script native 2:36 void SetAlternateShader(shader, shader)"
+0x006BC960,Script_ClearAlternateShader_h,func,script native 2:37 void ClearAlternateShader(shader)
 0x006BC9D0,Script_EnableWaterPatchWaves_i,func,script native 4:41 void EnableWaterPatchWaves(int)
-0x006BC9F0,Script_SetWaveScale_rf,func,"script native 4:42 void SetWaveScale(ref, float)"
-0x006BCA70,Script_SendEvent_rr,func,"script native 1:0 void SendEvent(ref, ref)"
-0x006BCAC0,Script_SendSelfEvent_r,func,script native 1:1 void SendSelfEvent(ref)
-0x006BCB00,Script_SendDelayedEvent_rrf,func,"script native 1:2 void SendDelayedEvent(ref, ref, float)"
-0x006BCB60,Script_SendDelayedSelfEvent_rf,func,"script native 1:3 void SendDelayedSelfEvent(ref, float)"
-0x006BCBB0,Script_AddListener_rre,func,"script native 1:4 void AddListener(ref, ref, sound)"
-0x006BCC10,Script_AddListeningInstance_rrre,func,"script native 1:5 void AddListeningInstance(ref, ref, ref, sound)"
-0x006BCC80,Script_AddSelfToListeners_rre,func,"script native 1:6 void AddSelfToListeners(ref, ref, sound)"
-0x006BCCF0,Script_RemoveListener_rre,func,"script native 1:7 void RemoveListener(ref, ref, sound)"
-0x006BCD50,Script_RemoveListeningInstance_rrre,func,"script native 1:8 void RemoveListeningInstance(ref, ref, ref, sound)"
-0x006BCDC0,Script_RemoveSelfFromListeners_rre,func,"script native 1:9 void RemoveSelfFromListeners(ref, ref, sound)"
-0x006BCE30,Script_SuspendListener_rref,func,"script native 1:10 void SuspendListener(ref, ref, sound, float)"
-0x006BCEA0,Script_SuspendSelfListener_rref,func,"script native 1:11 void SuspendSelfListener(ref, ref, sound, float)"
-0x006BCF20,Script_SuspendListeningInstance_rrref,func,"script native 1:12 void SuspendListeningInstance(ref, ref, ref, sound, float)"
+0x006BC9F0,Script_SetWaveScale_rf,func,"script native 4:42 void SetWaveScale(resource, float)"
+0x006BCA70,Script_SendEvent_rr,func,"script native 1:0 void SendEvent(resource, resource)"
+0x006BCAC0,Script_SendSelfEvent_r,func,script native 1:1 void SendSelfEvent(resource)
+0x006BCB00,Script_SendDelayedEvent_rrf,func,"script native 1:2 void SendDelayedEvent(resource, resource, float)"
+0x006BCB60,Script_SendDelayedSelfEvent_rf,func,"script native 1:3 void SendDelayedSelfEvent(resource, float)"
+0x006BCBB0,Script_AddListener_rre,func,"script native 1:4 void AddListener(resource, resource, script)"
+0x006BCC10,Script_AddListeningInstance_rrre,func,"script native 1:5 void AddListeningInstance(resource, resource, resource, script)"
+0x006BCC80,Script_AddSelfToListeners_rre,func,"script native 1:6 void AddSelfToListeners(resource, resource, script)"
+0x006BCCF0,Script_RemoveListener_rre,func,"script native 1:7 void RemoveListener(resource, resource, script)"
+0x006BCD50,Script_RemoveListeningInstance_rrre,func,"script native 1:8 void RemoveListeningInstance(resource, resource, resource, script)"
+0x006BCDC0,Script_RemoveSelfFromListeners_rre,func,"script native 1:9 void RemoveSelfFromListeners(resource, resource, script)"
+0x006BCE30,Script_SuspendListener_rref,func,"script native 1:10 void SuspendListener(resource, resource, script, float)"
+0x006BCEA0,Script_SuspendSelfListener_rref,func,"script native 1:11 void SuspendSelfListener(resource, resource, script, float)"
+0x006BCF20,Script_SuspendListeningInstance_rrref,func,"script native 1:12 void SuspendListeningInstance(resource, resource, resource, script, float)"
 0x006BCFA0,Script_GetGameTime_v,func,script native 1:13 float GetGameTime()
-0x006BCFD0,Script_GetSenderId_v,func,script native 1:14 ref GetSenderId()
+0x006BCFD0,Script_GetSenderId_v,func,script native 1:14 resource GetSenderId()
 0x006BD000,Script_PlatformMoveTo_vf,func,"script native 3:0 void PlatformMoveTo(vector, float)"
 0x006BD060,Script_PlatformMoveToRelative_vf,func,"script native 3:1 void PlatformMoveToRelative(vector, float)"
 0x006BD0C0,Script_PlatformRotateTo_v,func,script native 3:2 void PlatformRotateTo(vector)
@@ -1091,8 +1091,8 @@ address,name,kind,comment
 0x006BD3F0,Script_ChangePlatformAnimSpeed_af,func,"script native 3:8 void ChangePlatformAnimSpeed(animation, float)"
 0x006BD450,Script_ChangePlatformAnimIntensity_af,func,"script native 3:9 void ChangePlatformAnimIntensity(animation, float)"
 0x006BD4B0,Script_PlatformGetAnimLength_a,func,script native 3:37 float PlatformGetAnimLength(animation)
-0x006BD510,Script_CheckPlatformId_r,func,script native 3:10 int CheckPlatformId(ref)
-0x006BD570,Script_AddInstanceToPlatform_p,func,script native 3:11 void AddInstanceToPlatform(pointer)
+0x006BD510,Script_CheckPlatformId_r,func,script native 3:10 int CheckPlatformId(resource)
+0x006BD570,Script_AddInstanceToPlatform_p,func,script native 3:11 void AddInstanceToPlatform(instance)
 0x006BD5D0,Script_GetPlatformPos_v,func,script native 3:12 vector GetPlatformPos()
 0x006BD620,Script_GetPlatformRot_v,func,script native 3:13 vector GetPlatformRot()
 0x006BD680,Script_GetPlatformScale_v,func,script native 3:14 vector GetPlatformScale()
@@ -1100,19 +1100,19 @@ address,name,kind,comment
 0x006BD730,Script_IsPlatformRotating_v,func,script native 3:16 int IsPlatformRotating()
 0x006BD780,Script_IsPlatformScaling_v,func,script native 3:17 int IsPlatformScaling()
 0x006BD7D0,Script_IsPlatformAnimPlaying_a,func,script native 3:18 int IsPlatformAnimPlaying(animation)
-0x006BD830,Script_PlatformLastAnim_v,func,script native 3:19 ref PlatformLastAnim()
-0x006BD880,Script_PlatformSetSpline_pffi,func,"script native 3:20 void PlatformSetSpline(pointer, float, float, int)"
-0x006BD940,Script_PlatformSetSpline_p,func,script native 3:21 void PlatformSetSpline(pointer)
-0x006BD9A0,Script_PlatformSetSpline_rffi,func,"script native 3:35 void PlatformSetSpline(ref, float, float, int)"
-0x006BDA80,Script_PlatformSetSpline_r,func,script native 3:36 void PlatformSetSpline(ref)
+0x006BD830,Script_PlatformLastAnim_v,func,script native 3:19 resource PlatformLastAnim()
+0x006BD880,Script_PlatformSetSpline_pffi,func,"script native 3:20 void PlatformSetSpline(instance, float, float, int)"
+0x006BD940,Script_PlatformSetSpline_p,func,script native 3:21 void PlatformSetSpline(instance)
+0x006BD9A0,Script_PlatformSetSpline_rffi,func,"script native 3:35 void PlatformSetSpline(resource, float, float, int)"
+0x006BDA80,Script_PlatformSetSpline_r,func,script native 3:36 void PlatformSetSpline(resource)
 0x006BDAF0,Script_PlatformSetSplineSpeed_f,func,script native 3:22 void PlatformSetSplineSpeed(float)
 0x006BDB40,Script_PlatformSetSplineBlend_f,func,script native 3:23 void PlatformSetSplineBlend(float)
 0x006BDBA0,Script_PlatformSetSplineDir_i,func,script native 3:24 void PlatformSetSplineDir(int)
 0x006BDBF0,Script_PlatformSetSplineLoop_v,func,script native 3:25 void PlatformSetSplineLoop()
 0x006BDC30,Script_PlatformSetSplineNormal_v,func,script native 3:26 void PlatformSetSplineNormal()
-0x006BDC70,Script_PlatformSetSplineMode_r,func,script native 3:38 void PlatformSetSplineMode(ref)
+0x006BDC70,Script_PlatformSetSplineMode_r,func,script native 3:38 void PlatformSetSplineMode(resource)
 0x006BDCC0,Script_PlatformSetSplineTeleport_v,func,script native 3:27 void PlatformSetSplineTeleport()
-0x006BDD00,Script_PlatformGetSpline_v,func,script native 3:28 pointer PlatformGetSpline()
+0x006BDD00,Script_PlatformGetSpline_v,func,script native 3:28 instance PlatformGetSpline()
 0x006BDD50,Script_PlatformGetSplineDir_v,func,script native 3:29 int PlatformGetSplineDir()
 0x006BDDB0,Script_PlatformGetSplineSpeed_v,func,script native 3:30 float PlatformGetSplineSpeed()
 0x006BDE00,Script_PlatformGetSplineBlend_v,func,script native 3:31 float PlatformGetSplineBlend()
@@ -1120,7 +1120,7 @@ address,name,kind,comment
 0x006BDEF0,Script_IsPlatformSplineEnd_v,func,script native 3:33 int IsPlatformSplineEnd()
 0x006BDF50,Script_IsPlatformSplineEndTravel_v,func,script native 3:34 int IsPlatformSplineEndTravel()
 0x006BE590,Script_Name_v,func,script native 0:125 void Name()
-0x006BE5C0,Script_ViewLevel_r,func,script native 0:122 void ViewLevel(ref)
+0x006BE5C0,Script_ViewLevel_r,func,script native 0:122 void ViewLevel(resource)
 0x006BE5F0,Script_ClearResourceGlobal_v,func,script native 0:124 void ClearResourceGlobal()
 0x006BE600,Script_Print_s,func,script native 0:0 void Print(string)
 0x006BE6B0,Script_Add_ss,func,"script native 0:2 string Add(string, string)"
@@ -1223,14 +1223,14 @@ address,name,kind,comment
 0x006C0B60,Script_MatrixGet_mi,func,"script native 0:177 float MatrixGet(matrix, int)"
 0x006C0BE0,Script_MatrixSet_mif,func,"script native 0:176 void MatrixSet(matrix, int, float)"
 0x006C0C60,Script_MatrixGet_mii,func,"script native 0:168 float MatrixGet(matrix, int, int)"
-0x006C0CD0,Script_Print_r,func,script native 0:97 void Print(ref)
-0x006C0D30,Script_Eq_rr,func,"script native 0:98 void =(ref, ref)"
-0x006C0D70,Script_EqEq_rr,func,"script native 0:99 int ==(ref, ref)"
-0x006C0DD0,Script_ComposeResource_sii,func,"script native 0:162 ref ComposeResource(string, int, int)"
-0x006C0EE0,Script_ComposeResource_ss,func,"script native 0:163 ref ComposeResource(string, string)"
-0x006C0F90,Script_Not_r,func,script native 0:178 int !(ref)
-0x006C0FE0,Script_Print_p,func,script native 0:100 void Print(pointer)
-0x006C1070,Script_Eq_pp,func,"script native 0:101 void =(pointer, pointer)"
+0x006C0CD0,Script_Print_r,func,script native 0:97 void Print(resource)
+0x006C0D30,Script_Eq_rr,func,"script native 0:98 void =(resource, resource)"
+0x006C0D70,Script_EqEq_rr,func,"script native 0:99 int ==(resource, resource)"
+0x006C0DD0,Script_ComposeResource_sii,func,"script native 0:162 resource ComposeResource(string, int, int)"
+0x006C0EE0,Script_ComposeResource_ss,func,"script native 0:163 resource ComposeResource(string, string)"
+0x006C0F90,Script_Not_r,func,script native 0:178 int !(resource)
+0x006C0FE0,Script_Print_p,func,script native 0:100 void Print(instance)
+0x006C1070,Script_Eq_pp,func,"script native 0:101 void =(instance, instance)"
 0x006C10B0,Script_EqEq_if,func,"script native 0:102 int ==(int, float)"
 0x006C1120,Script_EqEq_fi,func,"script native 0:103 int ==(float, int)"
 0x006C1190,Script_Gt_if,func,"script native 0:104 int >(int, float)"
@@ -1251,53 +1251,53 @@ address,name,kind,comment
 0x006C1830,Script_OrOr_ii,func,"script native 0:119 int ||(int, int)"
 0x006C1890,Script_OrOr_if,func,"script native 0:120 int ||(int, float)"
 0x006C1900,Script_OrOr_fi,func,"script native 0:121 int ||(float, int)"
-0x006C1970,Script_StringToResource_s,func,script native 0:126 ref StringToResource(string)
+0x006C1970,Script_StringToResource_s,func,script native 0:126 resource StringToResource(string)
 0x006C19C0,Script_IntToString_i,func,script native 0:127 string IntToString(int)
 0x006C1A00,Script_FloatToString_f,func,script native 0:128 string FloatToString(float)
 0x006C1A40,Script_Floor_f,func,script native 0:129 int Floor(float)
 0x006C1AA0,Script_Ceiling_f,func,script native 0:130 int Ceiling(float)
-0x006C1B00,Script_GetContextId_v,func,script native 0:131 ref GetContextId()
+0x006C1B00,Script_GetContextId_v,func,script native 0:131 resource GetContextId()
 0x006C1B70,Script_RandomFloat_f,func,script native 0:132 float RandomFloat(float)
 0x006C1CA0,Script_FloatToInt_f,func,script native 0:160 int FloatToInt(float)
 0x006C1CE0,Script_IntToFloat_i,func,script native 0:161 float IntToFloat(int)
-0x006C1D20,Script_RunScript_e,func,script native 0:133 void RunScript(sound)
-0x006C1D90,Script_RunScript_er,func,"script native 0:134 void RunScript(sound, ref)"
+0x006C1D20,Script_RunScript_e,func,script native 0:133 void RunScript(script)
+0x006C1D90,Script_RunScript_er,func,"script native 0:134 void RunScript(script, resource)"
 0x006C1E20,Script_Print_t,func,script native 0:135 void Print(particletype)
-0x006C1E80,Script_Eq_tr,func,"script native 0:136 void =(particletype, ref)"
+0x006C1E80,Script_Eq_tr,func,"script native 0:136 void =(particletype, resource)"
 0x006C1EC0,Script_Eq_tt,func,"script native 0:137 void =(particletype, particletype)"
 0x006C1F00,Script_IsParticleTypeLoaded_t,func,script native 0:138 int IsParticleTypeLoaded(particletype)
-0x006C1F60,Script_IsParticleTypeLoaded_r,func,script native 0:139 int IsParticleTypeLoaded(ref)
-0x006C1FC0,Script_Print_e,func,script native 0:140 void Print(sound)
-0x006C2020,Script_Eq_er,func,"script native 0:141 void =(sound, ref)"
-0x006C2060,Script_Eq_ee,func,"script native 0:142 void =(sound, sound)"
-0x006C20A0,Script_IsScriptLoaded_e,func,script native 0:143 int IsScriptLoaded(sound)
+0x006C1F60,Script_IsParticleTypeLoaded_r,func,script native 0:139 int IsParticleTypeLoaded(resource)
+0x006C1FC0,Script_Print_e,func,script native 0:140 void Print(script)
+0x006C2020,Script_Eq_er,func,"script native 0:141 void =(script, resource)"
+0x006C2060,Script_Eq_ee,func,"script native 0:142 void =(script, script)"
+0x006C20A0,Script_IsScriptLoaded_e,func,script native 0:143 int IsScriptLoaded(script)
 0x006C2160,Script_Print_a,func,script native 0:145 void Print(animation)
-0x006C21C0,Script_Eq_ar,func,"script native 0:146 void =(animation, ref)"
+0x006C21C0,Script_Eq_ar,func,"script native 0:146 void =(animation, resource)"
 0x006C2200,Script_Eq_aa,func,"script native 0:147 void =(animation, animation)"
 0x006C2240,Script_IsAnimationLoaded_a,func,script native 0:148 int IsAnimationLoaded(animation)
-0x006C22A0,Script_IsAnimationLoaded_r,func,script native 0:149 int IsAnimationLoaded(ref)
-0x006C2300,Script_Print_w,func,script native 0:150 void Print(shader)
-0x006C2360,Script_Eq_wr,func,"script native 0:151 void =(shader, ref)"
-0x006C23A0,Script_Eq_ww,func,"script native 0:152 void =(shader, shader)"
-0x006C23E0,Script_IsModelLoaded_w,func,script native 0:153 int IsModelLoaded(shader)
-0x006C2440,Script_IsModelLoaded_r,func,script native 0:154 int IsModelLoaded(ref)
-0x006C24A0,Script_Print_h,func,script native 0:155 void Print(script)
-0x006C2500,Script_Eq_hr,func,"script native 0:156 void =(script, ref)"
-0x006C2540,Script_Eq_hh,func,"script native 0:157 void =(script, script)"
-0x006C2580,Script_IsShaderLoaded_h,func,script native 0:158 int IsShaderLoaded(script)
-0x006C25E0,Script_IsShaderLoaded_r,func,script native 0:159 int IsShaderLoaded(ref)
-0x006C2640,Script_SetShaderScrollSpeed_hffii,func,"script native 0:174 void SetShaderScrollSpeed(script, float, float, int, int)"
-0x006C2700,Script_SetShaderVelocity_hvf,func,"script native 0:175 void SetShaderVelocity(script, vector, float)"
-0x006C27C0,Script_Print_o,func,script native 0:164 void Print(object)
-0x006C2820,Script_Eq_or,func,"script native 0:165 void =(object, ref)"
-0x006C2860,Script_Eq_oo,func,"script native 0:166 void =(object, object)"
+0x006C22A0,Script_IsAnimationLoaded_r,func,script native 0:149 int IsAnimationLoaded(resource)
+0x006C2300,Script_Print_w,func,script native 0:150 void Print(model)
+0x006C2360,Script_Eq_wr,func,"script native 0:151 void =(model, resource)"
+0x006C23A0,Script_Eq_ww,func,"script native 0:152 void =(model, model)"
+0x006C23E0,Script_IsModelLoaded_w,func,script native 0:153 int IsModelLoaded(model)
+0x006C2440,Script_IsModelLoaded_r,func,script native 0:154 int IsModelLoaded(resource)
+0x006C24A0,Script_Print_h,func,script native 0:155 void Print(shader)
+0x006C2500,Script_Eq_hr,func,"script native 0:156 void =(shader, resource)"
+0x006C2540,Script_Eq_hh,func,"script native 0:157 void =(shader, shader)"
+0x006C2580,Script_IsShaderLoaded_h,func,script native 0:158 int IsShaderLoaded(shader)
+0x006C25E0,Script_IsShaderLoaded_r,func,script native 0:159 int IsShaderLoaded(resource)
+0x006C2640,Script_SetShaderScrollSpeed_hffii,func,"script native 0:174 void SetShaderScrollSpeed(shader, float, float, int, int)"
+0x006C2700,Script_SetShaderVelocity_hvf,func,"script native 0:175 void SetShaderVelocity(shader, vector, float)"
+0x006C27C0,Script_Print_o,func,script native 0:164 void Print(sound)
+0x006C2820,Script_Eq_or,func,"script native 0:165 void =(sound, resource)"
+0x006C2860,Script_Eq_oo,func,"script native 0:166 void =(sound, sound)"
 0x006C28A0,Script_IsGameCube_v,func,script native 0:170 int IsGameCube()
 0x006C28C0,Script_IsPS2_v,func,script native 0:171 int IsPS2()
 0x006C28E0,Script_IsXBox_v,func,script native 0:172 int IsXBox()
 0x006C2910,Script_IsPC_v,func,script native 0:173 int IsPC()
 0x006C2930,Script_GetParamMatrix_v,func,script native 0:179 matrix GetParamMatrix()
 0x006C2990,Script_GetParamPos_v,func,script native 0:180 vector GetParamPos()
-0x006C2A10,Script_CinemaViewerAdd_rrr,func,"script native 0:181 void CinemaViewerAdd(ref, ref, ref)"
+0x006C2A10,Script_CinemaViewerAdd_rrr,func,"script native 0:181 void CinemaViewerAdd(resource, resource, resource)"
 0x008A56A0,k_MinFrameTime,data,frame limiter: Sleep below 0.01657 s
 0x008EA1C4,g_tweak_autoLookAtPointRadius,data,"d:\tweak.txt variable (type 2, default 15)"
 0x008EAB18,g_tweak_maxHeadTurn,data,"d:\tweak.txt variable (type 2, default 0.7)"

@@ -4843,7 +4843,7 @@ afn Script_SetCameraToPath_v @ 0x0053A8B0
 CCu src: pitfallfunctions.cpp [table (script native 6:205 void SetCameraToPath())] @ 0x0053A8B0
 af Script_SetCameraToPath_p @ 0x0053A900
 afn Script_SetCameraToPath_p @ 0x0053A900
-CCu src: pitfallfunctions.cpp [table (script native 6:206 void SetCameraToPath(pointer))] @ 0x0053A900
+CCu src: pitfallfunctions.cpp [table (script native 6:206 void SetCameraToPath(instance))] @ 0x0053A900
 af Script_CameraSetModeDuration_f @ 0x0053A9C0
 afn Script_CameraSetModeDuration_f @ 0x0053A9C0
 CCu src: pitfallfunctions.cpp [table (script native 6:201 void CameraSetModeDuration(float))] @ 0x0053A9C0
@@ -4876,10 +4876,10 @@ afn Script_StartShakingCamera_ff @ 0x0053B010
 CCu src: pitfallfunctions.cpp [table (script native 6:189 void StartShakingCamera(float, float))] @ 0x0053B010
 af Script_CameraTransitionToFollowTargetOnly_vfr @ 0x0053B050
 afn Script_CameraTransitionToFollowTargetOnly_vfr @ 0x0053B050
-CCu src: pitfallfunctions.cpp [table (script native 6:194 void CameraTransitionToFollowTargetOnly(vector, float, ref))] @ 0x0053B050
+CCu src: pitfallfunctions.cpp [table (script native 6:194 void CameraTransitionToFollowTargetOnly(vector, float, resource))] @ 0x0053B050
 af Script_CameraTransitionToFixed_vvfr @ 0x0053B0E0
 afn Script_CameraTransitionToFixed_vvfr @ 0x0053B0E0
-CCu src: pitfallfunctions.cpp [table (script native 6:192 void CameraTransitionToFixed(vector, vector, float, ref))] @ 0x0053B0E0
+CCu src: pitfallfunctions.cpp [table (script native 6:192 void CameraTransitionToFixed(vector, vector, float, resource))] @ 0x0053B0E0
 af Script_CameraTransitionToFixed_fr @ 0x0053B190
 afn Script_CameraTransitionToFixed_fr @ 0x0053B190
 af Script_CameraTransitionToWatch_vrfr @ 0x0053B200
@@ -9394,16 +9394,16 @@ af Script_PlaySfxWithRef_of @ 0x006BB3D0
 afn Script_PlaySfxWithRef_of @ 0x006BB3D0
 af Script_IsSfxPlaying_r @ 0x006BB470
 afn Script_IsSfxPlaying_r @ 0x006BB470
-CCu src: e_sfxfunctions.cpp [table (script native 5:7 int IsSfxPlaying(ref))] @ 0x006BB470
+CCu src: e_sfxfunctions.cpp [table (script native 5:7 int IsSfxPlaying(resource))] @ 0x006BB470
 af Script_StopSfx_r @ 0x006BB4D0
 afn Script_StopSfx_r @ 0x006BB4D0
-CCu src: e_sfxfunctions.cpp [table (script native 5:8 void StopSfx(ref))] @ 0x006BB4D0
+CCu src: e_sfxfunctions.cpp [table (script native 5:8 void StopSfx(resource))] @ 0x006BB4D0
 af Script_StopAllSfx_v @ 0x006BB500
 afn Script_StopAllSfx_v @ 0x006BB500
 CCu src: e_sfxfunctions.cpp [table (script native 5:10 void StopAllSfx())] @ 0x006BB500
 af Script_StopSfxOnInstance_r @ 0x006BB510
 afn Script_StopSfxOnInstance_r @ 0x006BB510
-CCu src: e_sfxfunctions.cpp [table (script native 5:11 void StopSfxOnInstance(ref))] @ 0x006BB510
+CCu src: e_sfxfunctions.cpp [table (script native 5:11 void StopSfxOnInstance(resource))] @ 0x006BB510
 af Script_PlaySfxFromEventPos_o @ 0x006BB590
 afn Script_PlaySfxFromEventPos_o @ 0x006BB590
 af Script_PrintAudioState_v @ 0x006BB5F0
@@ -9425,34 +9425,34 @@ afn Script_IsVisible_v @ 0x006BB7E0
 CCu src: e_scriptlevelfuns.cpp [table (script native 2:6 int IsVisible())] @ 0x006BB7E0
 af Script_IsVisible_p @ 0x006BB850
 afn Script_IsVisible_p @ 0x006BB850
-CCu src: e_scriptlevelfuns.cpp [table (script native 2:7 int IsVisible(pointer))] @ 0x006BB850
+CCu src: e_scriptlevelfuns.cpp [table (script native 2:7 int IsVisible(instance))] @ 0x006BB850
 af Script_EffectorGetNormal_v @ 0x006BB8C0
 afn Script_EffectorGetNormal_v @ 0x006BB8C0
 CCu src: e_scriptlevelfuns.cpp [table (script native 2:8 vector EffectorGetNormal())] @ 0x006BB8C0
 af Script_EffectorGetTriggeringInstance_v @ 0x006BB900
 afn Script_EffectorGetTriggeringInstance_v @ 0x006BB900
-CCu src: e_scriptlevelfuns.cpp [table (script native 2:9 ref EffectorGetTriggeringInstance())] @ 0x006BB900
+CCu src: e_scriptlevelfuns.cpp [table (script native 2:9 resource EffectorGetTriggeringInstance())] @ 0x006BB900
 af Script_SetWavePatchActive_ri @ 0x006BB950
 afn Script_SetWavePatchActive_ri @ 0x006BB950
-CCu src: e_scriptlevelfuns.cpp [table (script native 2:10 void SetWavePatchActive(ref, int))] @ 0x006BB950
+CCu src: e_scriptlevelfuns.cpp [table (script native 2:10 void SetWavePatchActive(resource, int))] @ 0x006BB950
 af Script_SetWavePatchPos_rv @ 0x006BB9C0
 afn Script_SetWavePatchPos_rv @ 0x006BB9C0
-CCu src: e_scriptlevelfuns.cpp [table (script native 2:11 void SetWavePatchPos(ref, vector))] @ 0x006BB9C0
+CCu src: e_scriptlevelfuns.cpp [table (script native 2:11 void SetWavePatchPos(resource, vector))] @ 0x006BB9C0
 af Script_ChangeWavePatchElevation_rff @ 0x006BBA30
 afn Script_ChangeWavePatchElevation_rff @ 0x006BBA30
-CCu src: e_scriptlevelfuns.cpp [table (script native 2:13 void ChangeWavePatchElevation(ref, float, float))] @ 0x006BBA30
+CCu src: e_scriptlevelfuns.cpp [table (script native 2:13 void ChangeWavePatchElevation(resource, float, float))] @ 0x006BBA30
 af Script_ChangeWavePatchElevationRelative_rffff @ 0x006BBAB0
 afn Script_ChangeWavePatchElevationRelative_rffff @ 0x006BBAB0
-CCu src: e_scriptlevelfuns.cpp [table (script native 2:12 void ChangeWavePatchElevationRelative(ref, float, float, float, float))] @ 0x006BBAB0
+CCu src: e_scriptlevelfuns.cpp [table (script native 2:12 void ChangeWavePatchElevationRelative(resource, float, float, float, float))] @ 0x006BBAB0
 af Script_SetInstanceVisible_ri @ 0x006BBBB0
 afn Script_SetInstanceVisible_ri @ 0x006BBBB0
-CCu src: e_scriptlevelfuns.cpp [table (script native 2:18 void SetInstanceVisible(ref, int))] @ 0x006BBBB0
+CCu src: e_scriptlevelfuns.cpp [table (script native 2:18 void SetInstanceVisible(resource, int))] @ 0x006BBBB0
 af Script_SetInstanceVisible_i @ 0x006BBC70
 afn Script_SetInstanceVisible_i @ 0x006BBC70
 CCu src: e_scriptlevelfuns.cpp [table (script native 2:19 void SetInstanceVisible(int))] @ 0x006BBC70
 af Script_SetInstanceCollidable_ri @ 0x006BBD10
 afn Script_SetInstanceCollidable_ri @ 0x006BBD10
-CCu src: e_scriptlevelfuns.cpp [table (script native 2:20 void SetInstanceCollidable(ref, int))] @ 0x006BBD10
+CCu src: e_scriptlevelfuns.cpp [table (script native 2:20 void SetInstanceCollidable(resource, int))] @ 0x006BBD10
 af Script_SetInstanceCollidable_i @ 0x006BBDD0
 afn Script_SetInstanceCollidable_i @ 0x006BBDD0
 af Script_SetInstanceUpdate_ri @ 0x006BBE70

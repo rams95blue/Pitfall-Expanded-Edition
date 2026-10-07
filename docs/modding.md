@@ -57,9 +57,9 @@ Each command is a 32-bit word: opcode = low 4 bits, operand = the upper 28 bits.
 | 10 | `TRACE` | debug print (next word is op 11) |
 | 12 | `BREAK n` | debugger breakpoint |
 
-Types (chars in DECL/LIT and in the function signatures): `i` int, `f` float, `v` vector, `r` reference
-(instance / marker / spline by hash), `o` object (the script's owner), `s` string, `m` matrix,
-`a` animation, `e` script/event, `w` shader, `t` particle type, `p` pointer.
+Types (chars in DECL/LIT and in the function signatures): `i` int, `f` float, `v` vector, `m` matrix,
+`s` string, `r` resource (anything by hash: markers, splines, levels), `p` instance (Show/Hide,
+platforms), `o` sound, `e` script, `a` animation, `h` shader, `w` model, `t` particle type.
 
 The script engine object lives at `0x91F918` (11 native tables at +0x404, counts at +0x484). Opcode
 handlers (Xbox debug build, with asserts): 0x45E230..0x45EE50, table at 0x71500C; the native call
