@@ -8,7 +8,7 @@ struct FixConfig {
     int width = 0;            // 0 = desktop resolution
     int height = 0;
     int windowMode = 0;       // 0 fullscreen, 1 borderless window
-    float drawDistance = 1.0f; // multiplies the 3D camera's far clip plane
+    float drawDistance = 4.0f; // multiplies the 3D camera's far clip plane (1 = original, max 4)
     int renderer = 0;         // 0 = Direct3D 9, 1 = Vulkan (DXVK, dxvk\\d3d9.dll)
     int fpsLimit = 60;        // frame rate cap (original 60)
     bool vsync = true;        // present interval one (off = immediate)
@@ -19,22 +19,23 @@ struct FixConfig {
     bool hud43 = true;        // draw the 2D HUD / menu layer in a centred 4:3 area
 
     // [Graphics]
-    int msaa = 4;             // -1 = launcher's FSAA (2x), 0 off, 2/4/8
+    int msaa = 8;             // -1 = launcher's FSAA (2x), 0 off, 2/4/8 (clamped to what the GPU supports)
     int anisotropy = 16;      // 0/1 off
-    bool ao = true;           // screen-space ambient occlusion (ssao.cpp); turns MSAA off
+    bool ao = true;           // screen-space ambient occlusion (ssao.cpp)
     float aoStrength = 1.0f;  // 0..2
     float aoRadius = 1.5f;    // world units (Harry is about 6 tall)
-    int fxaa = 1;             // post-process anti-aliasing: 0 off, 1 only when MSAA is off, 2 always
+    int fxaa = 2;             // post-process anti-aliasing: 0 off, 1 only when MSAA is off, 2 always
     bool aoDebugView = false; // [Debug] AOView: show the occlusion alone
 
-    // [Game] launcher options, -1 = keep whatever the launcher/registry says
-    int shadows = -1;         // "Detailed shadows"
+    // [Game] launcher options, -1 = keep whatever the launcher/registry says. Defaults are the
+    // highest quality, except hi-res water, which breaks some effects and is left to the launcher.
+    int shadows = 1;          // "Detailed shadows"
     int hiResWater = -1;      // "Enable hi-res water" (breaks eel / raft-bowling current effects)
-    int fog = -1;             // hidden in the launcher
-    int particles = -1;       // hidden
-    int hqModels = -1;        // hidden "High quality models"
-    int distClip = -1;        // hidden "Enable distance clipping"
-    int distance = -1;        // hidden slider 1..100 (far plane = dist*5+95)
+    int fog = 1;              // hidden in the launcher (part of the intended look)
+    int particles = 1;        // hidden
+    int hqModels = 1;         // hidden "High quality models"
+    int distClip = 0;         // hidden "Enable distance clipping" (off = nothing pops in early)
+    int distance = 100;       // hidden slider 1..100 (far plane = dist*5+95, only with clipping)
 
     // [Controls]
     bool overrideBindings = true;  // use the [Keyboard] section instead of the launcher's keys

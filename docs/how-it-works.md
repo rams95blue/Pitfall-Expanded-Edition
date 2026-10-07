@@ -249,8 +249,19 @@ from the depth buffer alone.
 1. **Get a readable depth buffer.** Direct3D 9 cannot sample the normal depth buffer. Every GPU
    since ~2008 (and Wine and DXVK) supports a vendor format called `INTZ`: a depth-stencil
    *texture*. ptlefix creates one the size of the back buffer and makes it the depth buffer
-   (`SetDepthStencilSurface`); the game never notices. A multisampled back buffer would need a
-   multisampled depth buffer, which INTZ cannot be, so AO turns MSAA off and adds FXAA.
+   (`SetDepthStencilSurface`); the game never notices.
+
+   **With MSAA** that trick fails: a multisampled back buffer needs a multisampled depth buffer,
+   INTZ cannot be multisampled, and D3D9 has no way to resolve depth into a texture. So ptlefix
+   keeps the game's own multisampled depth buffer and builds a *copy* of the depth: every draw
+   call that goes into the back buffer with depth test and depth write on is issued a second
+   time, right after, into the single-sample INTZ texture with colour writes off
+   (`D3DRS_COLORWRITEENABLE = 0`). That needs a single-sample colour target of the same size
+   bound alongside it (D3D9 requires one; nothing is written to it), and the viewport has to be
+   set again after each `SetRenderTarget`, which resets it. Depth clears are mirrored the same
+   way. Transparent draws (depth write off) are skipped: they don't belong in the depth copy
+   anyway. The cost is one cheap depth-only draw per opaque draw call. AO is then computed per
+   pixel and multiplied into the multisampled image; MSAA still smooths the edges.
 2. **Know the camera.** To turn a depth value `d` into a distance you need the projection. The game
    uploads it to c24..c27, so a `SetVertexShaderConstantF` hook copies it. For this right-handed
    projection `z_clip = A*z + B`, `w = -z`, so `distance = B / (d + A)`, and a pixel's view-space
@@ -276,6 +287,13 @@ from the depth buffer alone.
    contrast and blends along them. Pixels with low local contrast are left alone so textures stay
    sharp.
 
+**MSAA or FXAA?** MSAA renders several coverage samples per pixel along triangle edges: real
+geometric detail, sharp and stable in motion, but it does nothing for the inside of a triangle, so
+alpha-tested cut-outs (leaves, grass, fences: most of this jungle) stay jagged. FXAA works on the
+finished image, so it smooths every high-contrast edge including cut-outs, but it only guesses,
+softens fine texture detail a little and can shimmer in motion. Hence the FXAA setting: Off, Auto
+(only when MSAA is off) or Always (on top of MSAA, for the foliage).
+
 **Shipping shaders without a compiler.** Shaders are HLSL, but the DLL contains compiled bytecode
 (`ssao_shaders_bin.h`). `tools/shaders/build.sh` compiles them with Microsoft's `d3dcompiler_47.dll`
 running under Wine. Wine's own compiler cannot do shader model 3 loops, branches or `sin`/`cos`
@@ -293,12 +311,15 @@ See `animation.md` for the animation system. The two tricks:
   *bind-pose* positions; the GPU skins them. So ptlefix:
   1. picks spheres in bind space (measured once from a vertex dump, or derived from the skeleton:
      torso height H = neck - pelvis, chest at 0.74 H above the pelvis, glutes 0.15 H below it,
-     0.13 H behind);
+     0.13 H behind, belly 0.30 H above it and 0.22 H in front; each thigh 40% of the way from its
+     hip joint to its knee);
   2. gives each sphere centre a spring in world space, carried by an anchor bone (Spine2 for the
-     chest, the pelvis for the glutes);
+     chest, the pelvis for the glutes, the lower spine for the belly, and each thigh its own thigh
+     bone, which is why every area keeps a centre and an anchor per side);
   3. turns the spring's lag back into a bind-space offset through the anchor bone's rotation;
   4. keeps a system-memory copy of each affected vertex buffer, adds the weighted offset to the
-     vertices inside the sphere (smooth falloff, front or back half only), and swaps the copy in at
+     vertices inside the sphere (smooth falloff; front half, back half, or for the thighs only that
+     leg's side of the body), and swaps the copy in at
      `SetStreamSource`.
 
   The GPU then skins the displaced vertices as usual. Which character a strip belongs to is found
@@ -389,6 +410,18 @@ results back where the game (or ptlefix) can load them. See `tools/restore/READM
 | Wine, Xvfb, xdotool, DXVK + lavapipe | running and driving the game headless |
 | ffmpeg | identifying and decoding Bink audio |
 | Microsoft d3dcompiler_47 (via Wine) | compiling HLSL to bytecode |
+
+**Reading the whole game as C.** `tools/re/export_decomp.py` decompiles every function whose
+original source file is known (from the Xbox debug prototype's link order) with r2ghidra, with all
+recovered names applied, into `decomp/<file>.c`: `decomp/harrymove.c` holds Harry's movement code,
+`decomp/beast.c` the animals, and so on; `--all` adds the rest in link order under
+`decomp/_unsorted/`. It is pseudo-C for reading and finding things, not source that compiles. The
+step after that is a *matching* decompilation: rewriting a function in C++ until MSVC 7.1 produces
+the same bytes, then replacing it in the game (`PTLE_REIMPL`, section 6) so it can be changed freely.
+
+Building radare2 and r2ghidra (Linux): `git clone https://github.com/radareorg/radare2 &&
+radare2/sys/install.sh`, then `git clone https://github.com/radareorg/r2ghidra && cd r2ghidra &&
+./preconfigure && ./configure && make && make install`.
 
 Suggested path if you want to learn this: start with a small game and Cheat Engine (finding values,
 "what writes to this address"); learn x86 calling conventions and how MSVC lays out classes and

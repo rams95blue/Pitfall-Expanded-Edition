@@ -1,0 +1,173 @@
+#!/usr/bin/env python3
+"""
+Export decompiled pseudo-C for the game, one file per original source file.
+
+The Xbox debug prototype tells us which .cpp each matched function came from
+(symbols/ptle_pc_full.csv, column source_file). This script decompiles those functions with
+r2ghidra, with every known name applied (so calls read `Harry::DoMoveWalkRun(...)` instead of
+`fcn.004d2260(...)`), and writes decomp/<source>.c. Functions with no known source file go to
+decomp/_unsorted/<address range>.c in link order, 256 per file.
+
+    python tools/re/export_decomp.py --file harrymove.cpp --file harry.cpp
+    python tools/re/export_decomp.py --match "harry|beast"       # regex on the source file
+    python tools/re/export_decomp.py --all                       # everything (takes hours)
+    python tools/re/export_decomp.py --addr 0x4D2260 0x4CF440    # single functions to stdout
+
+Needs radare2 with r2ghidra (see docs/how-it-works.md, section 16) and work/PITFALL_unpacked.exe
+(tools/unpack/unpack.py). The output is a reading aid, not compilable source: the decompiler's
+types are guesses, and the matching decomp (byte-identical C++) is a separate, long-term goal.
+"""
+import argparse
+import collections
+import csv
+import os
+import re
+import subprocess
+import sys
+import tempfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+EXE = os.path.join(ROOT, 'work', 'PITFALL_unpacked.exe')
+SYMS = os.path.join(ROOT, 'symbols', 'ptle_pc_full.csv')
+MARK = '@@@@PTLE-FUNC '
+
+
+def load_symbols():
+    rows = list(csv.DictReader(open(SYMS, newline='')))
+    funcs = sorted((r for r in rows if r['kind'] == 'func'), key=lambda r: int(r['address'], 16))
+    data = [r for r in rows if r['kind'] != 'func' and r['name']]
+    return funcs, data
+
+
+def r2_name(name):
+    # r2 flag names: no spaces, no '::' (r2ghidra prints them back as written)
+    return re.sub(r'[^A-Za-z0-9_.]', '_', name.replace('::', '__'))
+
+
+def build_script(funcs, data, targets):
+    """r2 commands: name everything, then decompile the targets with markers between them."""
+    lines = ['e scr.color=0', 'e asm.bytes=false', 'e scr.utf8=false', 'e bin.relocs.apply=true',
+             'e r2ghidra.indent=4', 'e r2ghidra.linelen=110', 'e r2ghidra.casts=false']
+    for r in funcs:
+        a = int(r['address'], 16)
+        nm = r2_name(r['name']) if r['name'] else 'fcn_%08x' % a
+        lines.append('af %s @ 0x%08x' % (nm, a))
+        lines.append('afn %s @ 0x%08x' % (nm, a))
+    for r in data:
+        lines.append('f %s @ %s' % ('obj.' + r2_name(r['name']), r['address']))
+    for r in targets:
+        a = int(r['address'], 16)
+        lines.append('?e %s0x%08x' % (MARK, a))
+        lines.append('s 0x%08x' % a)
+        lines.append('pdg')
+    return '\n'.join(lines) + '\n'
+
+
+def run_r2(script, timeout):
+    with tempfile.NamedTemporaryFile('w', suffix='.r2', delete=False) as f:
+        f.write(script)
+        path = f.name
+    try:
+        p = subprocess.run(['r2', '-q', '-e', 'bin.cache=true', '-i', path, EXE], capture_output=True,
+                           text=True, timeout=timeout, stdin=subprocess.DEVNULL)
+        return p.stdout
+    finally:
+        os.unlink(path)
+
+
+def split_output(out):
+    res = {}
+    cur = None
+    buf = []
+    for line in out.splitlines():
+        if line.startswith(MARK):
+            if cur is not None:
+                res[cur] = '\n'.join(buf).strip()
+            cur = int(line[len(MARK):], 16)
+            buf = []
+        elif cur is not None:
+            buf.append(line)
+    if cur is not None:
+        res[cur] = '\n'.join(buf).strip()
+    return res
+
+
+def header(title, rows):
+    named = sum(1 for r in rows if r['name'])
+    out = ['/*', ' * %s' % title,
+           ' * Decompiled from PITFALL The Lost Expedition (PC, 2004) by tools/re/export_decomp.py.',
+           ' * Pseudo-C for reading: types are the decompiler\'s guesses. %d functions, %d named.' % (len(rows), named),
+           ' *', ' *   address    name (provenance, confidence)']
+    for r in rows:
+        out.append(' *   %s %s (%s, %s)' % (r['address'], r['name'] or '-', r['provenance'] or '-', r['confidence'] or '-'))
+    out.append(' */\n')
+    return '\n'.join(out)
+
+
+def write_group(path, title, rows, code):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, 'w') as f:
+        f.write(header(title, rows))
+        for r in rows:
+            a = int(r['address'], 16)
+            f.write('\n// ---- 0x%08x %s\n' % (a, r['name'] or ''))
+            f.write(code.get(a, '// (decompilation failed)') + '\n')
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('--file', action='append', default=[], help='source file name (repeatable)')
+    ap.add_argument('--match', help='regex on source file names')
+    ap.add_argument('--all', action='store_true')
+    ap.add_argument('--addr', nargs='*', help='decompile these addresses to stdout')
+    ap.add_argument('--out', default=os.path.join(ROOT, 'decomp'))
+    ap.add_argument('--batch', type=int, default=400, help='functions per r2 run')
+    ap.add_argument('--timeout', type=int, default=3600)
+    a = ap.parse_args()
+    if not os.path.exists(EXE):
+        sys.exit('missing %s: run tools/unpack/unpack.py first' % EXE)
+    funcs, data = load_symbols()
+
+    if a.addr:
+        want = {int(x, 16) for x in a.addr}
+        targets = [r for r in funcs if int(r['address'], 16) in want]
+        code = split_output(run_r2(build_script(funcs, data, targets), a.timeout))
+        for r in targets:
+            ad = int(r['address'], 16)
+            print('// ---- 0x%08x %s\n%s\n' % (ad, r['name'], code.get(ad, '// (failed)')))
+        return
+
+    groups = collections.OrderedDict()
+    unsorted = []
+    for r in funcs:
+        sf = r['source_file']
+        if sf:
+            if a.all or sf in a.file or (a.match and re.search(a.match, sf, re.I)):
+                groups.setdefault(sf, []).append(r)
+        elif a.all:
+            unsorted.append(r)
+    for i in range(0, len(unsorted), 256):
+        chunk = unsorted[i:i + 256]
+        groups['_unsorted/%s-%s' % (chunk[0]['address'], chunk[-1]['address'])] = chunk
+    if not groups:
+        sys.exit('nothing selected (see --help)')
+
+    targets = [r for rows in groups.values() for r in rows]
+    print('decompiling %d functions in %d files' % (len(targets), len(groups)), file=sys.stderr)
+    code = {}
+    for i in range(0, len(targets), a.batch):
+        part = targets[i:i + a.batch]
+        code.update(split_output(run_r2(build_script(funcs, data, part), a.timeout)))
+        print('  %d/%d' % (min(i + a.batch, len(targets)), len(targets)), file=sys.stderr)
+    for sf, rows in groups.items():
+        name = sf.replace('\\', '/')
+        if not name.startswith('_unsorted/'):
+            name = os.path.splitext(name)[0] + '.c'
+        else:
+            name += '.c'
+        write_group(os.path.join(a.out, name), sf, rows, code)
+    print('wrote %s' % a.out, file=sys.stderr)
+
+
+if __name__ == '__main__':
+    main()

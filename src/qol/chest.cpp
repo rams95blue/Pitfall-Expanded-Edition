@@ -321,7 +321,47 @@ void Classify(IDirect3DVertexBuffer9* vb, UINT stride, Strip& st, const Params& 
     vb->AddRef();  // keep the game's buffer alive so its address is never reused for another mesh
     st.chest = true;
     LOG("chest: strip %p (%u vertices, %u moved) for %s", static_cast<void*>(vb), n, static_cast<unsigned>(st.verts.size()), name);
+    if (g_cfg.debugDumpKey) {  // which area took which vertices (bind-space bounding box per area)
+        for (int k = 0; k < kAreas; ++k) {
+            int cnt = 0;
+            float lo[3] = {1e9f, 1e9f, 1e9f}, hi[3] = {-1e9f, -1e9f, -1e9f};
+            for (const auto& e : st.verts) {
+                if (e.w[k][0] + e.w[k][1] <= 0.05f) continue;
+                const float* v = reinterpret_cast<const float*>(st.orig.data() + e.i * stride);
+                for (int a = 0; a < 3; ++a) lo[a] = v[a] < lo[a] ? v[a] : lo[a], hi[a] = v[a] > hi[a] ? v[a] : hi[a];
+                ++cnt;
+            }
+            if (cnt)
+                LOG("chest:   %s: %d vertices, x %.2f..%.2f y %.2f..%.2f z %.2f..%.2f", kAreaName[k], cnt, lo[0], hi[0], lo[1],
+                    hi[1], lo[2], hi[2]);
+        }
+    }
 }
+
+// [Debug] ChestTest=x,y,z[,area]: a fixed bind-space offset on every area or on one (0 chest,
+// 1 glutes, 2 thighs, 3 belly), applied here on the render side so it also works with the game
+// frozen (time scale 0), to check the vertex selection with A/B screenshots
+float g_test[3] = {0, 0, 0};
+int g_testArea = -1;
+LONG g_testSeq = 0;
+
+void ReadTest() {
+    static DWORD next = 0;
+    if (!g_cfg.debugDumpKey || GetTickCount() < next) return;
+    next = GetTickCount() + 1000;
+    char buf[64];
+    GetPrivateProfileStringA("Debug", "ChestTest", "", buf, sizeof(buf), ConfigPath());
+    float t[3] = {0, 0, 0};
+    int area = -1;
+    sscanf(buf, "%f,%f,%f,%d", &t[0], &t[1], &t[2], &area);
+    if (std::memcmp(t, g_test, sizeof(t)) != 0 || area != g_testArea) {
+        std::memcpy(g_test, t, sizeof(t));
+        g_testArea = area;
+        ++g_testSeq;
+    }
+}
+
+bool Testing() { return g_test[0] != 0 || g_test[1] != 0 || g_test[2] != 0; }
 
 // returns false when the owner is gone (draw the original)
 bool Update(Strip& st) {
@@ -335,7 +375,14 @@ bool Update(Strip& st) {
         seq = it->second.seq;
     }
     LeaveCriticalSection(&g_lock);
-    if (!alive) return false;
+    if (!alive && !Testing()) return false;
+    if (Testing()) {
+        seq = -2 - g_testSeq;
+        for (int k = 0; k < kAreas; ++k)
+            for (int side = 0; side < 2; ++side)
+                for (int a = 0; a < 3; ++a)
+                    off[k][side][a] = (g_testArea < 0 || g_testArea == k) ? g_test[a] * (a == 0 && side ? -1.0f : 1.0f) : 0.0f;
+    }
     if (st.seq == seq) return true;
     st.seq = seq;
     void* data = nullptr;
@@ -380,6 +427,7 @@ HRESULT STDMETHODCALLTYPE VSC_H(IDirect3DDevice9* d, UINT r, const float* f, UIN
 }
 
 HRESULT STDMETHODCALLTYPE SSS_H(IDirect3DDevice9* d, UINT s, IDirect3DVertexBuffer9* vb, UINT off, UINT stride) {
+    ReadTest();
     if (s == 0 && vb && AnyOn() && (stride == 48 || stride == 64)) {
         auto it = g_strips.find(vb);
         if (it == g_strips.end()) {
@@ -506,26 +554,6 @@ void OnCompute(anim::Controller* c, const float* root) {
             }
         }
         s.init[k] = true;
-    }
-    if (g_cfg.debugDumpKey) {
-        // [Debug] ChestTest=x,y,z[,area] forces a bind-space offset on every area, or on one
-        // (0 chest, 1 glutes, 2 thighs, 3 belly), to check the vertex selection
-        static DWORD next = 0;
-        static float test[3] = {0, 0, 0};
-        static int testArea = -1;
-        if (GetTickCount() >= next) {
-            next = GetTickCount() + 1000;
-            char buf[64];
-            GetPrivateProfileStringA("Debug", "ChestTest", "", buf, sizeof(buf), ConfigPath());
-            test[0] = test[1] = test[2] = 0;
-            testArea = -1;
-            sscanf(buf, "%f,%f,%f,%d", &test[0], &test[1], &test[2], &testArea);
-        }
-        if (test[0] != 0 || test[1] != 0 || test[2] != 0)
-            for (int side = 0; side < 2; ++side)
-                for (int k = 0; k < kAreas; ++k)
-                    for (int a = 0; a < 3; ++a)
-                        off[k][side][a] = (testArea < 0 || testArea == k) ? test[a] * (a == 0 && side ? -1.0f : 1.0f) : 0.0f;
     }
     EnterCriticalSection(&g_lock);
     std::memcpy(s.off, off, sizeof(off));
