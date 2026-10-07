@@ -40,6 +40,9 @@ const auto Update_Orig = reinterpret_cast<Update_t>(addr::PCController_Update);
 
 uint8_t g_raw[256];
 bool g_mouse[6];
+// Wheel notches from WM_MOUSEWHEEL (window thread), consumed one per poll (game thread).
+volatile LONG g_wheelQueued[2] = {0, 0};  // 0 = up, 1 = down
+bool g_wheelHeld[2] = {false, false};
 volatile bool g_blocked = false;
 volatile bool g_pausePulse = false;
 bool g_walkToggled = false;
@@ -56,10 +59,22 @@ void ReadMouse() {
     const bool focus = GameHasFocus();
     static const int vks[6] = {0, VK_LBUTTON, VK_RBUTTON, VK_MBUTTON, VK_XBUTTON1, VK_XBUTTON2};
     for (int i = 1; i <= 5; ++i) g_mouse[i] = focus && (GetAsyncKeyState(vks[i]) & 0x8000);
+    // A notch is down for one poll and up for the next, so the game sees a new press per notch
+    // (its IsKeyPressed is "down now, up last poll"). At most 2 notches wait in the queue: a fast
+    // spin should not keep jumping for a second after the wheel stops.
+    for (int d = 0; d < 2; ++d) {
+        if (g_wheelHeld[d]) {
+            g_wheelHeld[d] = false;
+        } else if (g_wheelQueued[d] > 0) {
+            InterlockedDecrement(&g_wheelQueued[d]);
+            g_wheelHeld[d] = focus;
+        }
+    }
 }
 
 bool Down(uint8_t code) {
     if (code == 0) return false;
+    if (keys::IsWheel(code)) return g_wheelHeld[code - keys::kWheelUp];
     if (keys::IsMouse(code)) return g_mouse[code - keys::kMouse1 + 1];
     return (g_raw[code] & 0x80) != 0;
 }
@@ -93,6 +108,8 @@ void __cdecl Keyboard_Poll_Hook() {
 
     // Mouse buttons live at 0xF1..0xF5 in the game's view.
     for (int i = 1; i <= 5; ++i) state[keys::kMouse1 + i - 1] = g_mouse[i] ? 0x80 : 0;
+    state[keys::kWheelUp] = g_wheelHeld[0] ? 0x80 : 0;
+    state[keys::kWheelDown] = g_wheelHeld[1] ? 0x80 : 0;
 
     // The mouse-steer key belongs to ptlefix while that feature is on: it presses nothing in game.
     const uint8_t steer = g_cfg.grabSteer ? g_cfg.steerKey : 0;
@@ -289,6 +306,15 @@ void PulsePause() { g_pausePulse = true; }
 void TakeMouseDelta(int* dx, int* dy) {
     *dx = InterlockedExchange(&g_mouseDx, 0);
     *dy = InterlockedExchange(&g_mouseDy, 0);
+}
+
+void AddWheel(int delta) {
+    if (g_blocked || delta == 0) return;
+    const int d = delta > 0 ? 0 : 1;
+    int notches = (delta > 0 ? delta : -delta) / WHEEL_DELTA;
+    if (notches < 1) notches = 1;  // high-resolution wheels send fractions of a notch
+    LONG q = g_wheelQueued[d] + notches;
+    InterlockedExchange(&g_wheelQueued[d], q > 2 ? 2 : q);
 }
 
 void AddMouseDelta(int dx, int dy) {

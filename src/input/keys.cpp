@@ -41,6 +41,7 @@ const KeyInfo kKeys[] = {
     {0xDD, VK_APPS, "Menu"},
     {kMouse1, VK_LBUTTON, "Mouse1"}, {kMouse2, VK_RBUTTON, "Mouse2"}, {kMouse3, VK_MBUTTON, "Mouse3"},
     {kMouse4, VK_XBUTTON1, "Mouse4"}, {kMouse5, VK_XBUTTON2, "Mouse5"},
+    {kWheelUp, 0, "WheelUp"}, {kWheelDown, 0, "WheelDown"},
 };
 
 }  // namespace
@@ -72,6 +73,7 @@ int ToVk(uint8_t dik) {
     return 0;
 }
 
-bool IsMouse(uint8_t dik) { return dik >= kMouse1 && dik <= kMouse5; }
+bool IsMouse(uint8_t dik) { return dik >= kMouse1 && dik <= kWheelDown; }
+bool IsWheel(uint8_t dik) { return dik == kWheelUp || dik == kWheelDown; }
 
 }  // namespace keys

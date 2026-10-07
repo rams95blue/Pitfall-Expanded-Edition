@@ -118,6 +118,8 @@ void FeedMessage(UINT msg, WPARAM wp, LPARAM lp) {
         c = keys::kMouse3;
     } else if (msg == WM_XBUTTONDOWN) {
         c = HIWORD(wp) == XBUTTON1 ? keys::kMouse4 : keys::kMouse5;
+    } else if (msg == WM_MOUSEWHEEL) {
+        c = GET_WHEEL_DELTA_WPARAM(wp) > 0 ? keys::kWheelUp : keys::kWheelDown;
     }
     if (c && !g_capturedMsg) g_capturedMsg = c;
 }

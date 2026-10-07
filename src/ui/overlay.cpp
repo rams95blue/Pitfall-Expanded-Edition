@@ -292,6 +292,9 @@ LRESULT CALLBACK WndProc_Hook(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 input::AddMouseDelta(ri.data.mouse.lLastX, ri.data.mouse.lLastY);
             break;
         }
+        case WM_MOUSEWHEEL:
+            if (!g_open) input::AddWheel(GET_WHEEL_DELTA_WPARAM(wp));
+            break;
         case WM_SYSKEYDOWN:
             if (wp == VK_F4 && g_cfg.altF4Quits) Quit();
             break;
