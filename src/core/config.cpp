@@ -69,7 +69,8 @@ void LoadConfig(const char* ini) {
     c.ao = GetBool("Graphics", "AmbientOcclusion", c.ao);
     c.aoStrength = GetFloat("Graphics", "AOStrength", c.aoStrength);
     c.aoRadius = GetFloat("Graphics", "AORadius", c.aoRadius);
-    c.fxaa = GetBool("Graphics", "FXAA", c.fxaa);
+    c.fxaa = GetInt("Graphics", "FXAA", c.fxaa);
+    if (c.fxaa < 0 || c.fxaa > 2) c.fxaa = 1;
     c.aoDebugView = GetBool("Debug", "AOView", c.aoDebugView);
 
     c.shadows = GetInt("Game", "DetailedShadows", c.shadows);
@@ -125,6 +126,8 @@ void LoadConfig(const char* ini) {
     c.jiggleStrength = GetFloat("Jiggle", "Strength", c.jiggleStrength);
     c.chestJiggle = GetBool("Jiggle", "Chest", c.chestJiggle);
     c.gluteJiggle = GetBool("Jiggle", "Glutes", c.gluteJiggle);
+    c.thighJiggle = GetBool("Jiggle", "Thighs", c.thighJiggle);
+    c.bellyJiggle = GetBool("Jiggle", "Belly", c.bellyJiggle);
     c.bhop = GetBool("Movement", "Momentum", c.bhop);
     c.bhopAirStrafe = GetBool("Movement", "AirStrafe", c.bhopAirStrafe);
     c.bhopAirAccel = GetFloat("Movement", "AirAccelerate", c.bhopAirAccel);
@@ -145,6 +148,8 @@ void LoadConfig(const char* ini) {
     c.bhopRollBoost = GetFloat("Movement", "RollJumpComboBoost", c.bhopRollBoost);
     c.chestStrength = GetFloat("Jiggle", "ChestStrength", c.chestStrength);
     c.gluteStrength = GetFloat("Jiggle", "GluteStrength", c.gluteStrength);
+    c.thighStrength = GetFloat("Jiggle", "ThighStrength", c.thighStrength);
+    c.bellyStrength = GetFloat("Jiggle", "BellyStrength", c.bellyStrength);
     c.texDump = GetBool("Textures", "Dump", c.texDump);
     c.texReplace = GetBool("Textures", "Replace", c.texReplace);
     c.texCompress = GetBool("Textures", "Compress", c.texCompress);
@@ -231,6 +236,8 @@ bool SaveConfig() {
     ok &= PutFloat("Jiggle", "Strength", c.jiggleStrength);
     ok &= PutInt("Jiggle", "Chest", c.chestJiggle);
     ok &= PutInt("Jiggle", "Glutes", c.gluteJiggle);
+    ok &= PutInt("Jiggle", "Thighs", c.thighJiggle);
+    ok &= PutInt("Jiggle", "Belly", c.bellyJiggle);
     ok &= PutInt("Movement", "Momentum", c.bhop);
     ok &= PutInt("Movement", "AirStrafe", c.bhopAirStrafe);
     ok &= PutFloat("Movement", "AirAccelerate", c.bhopAirAccel);
@@ -251,6 +258,8 @@ bool SaveConfig() {
     ok &= PutFloat("Movement", "RollJumpComboBoost", c.bhopRollBoost);
     ok &= PutFloat("Jiggle", "ChestStrength", c.chestStrength);
     ok &= PutFloat("Jiggle", "GluteStrength", c.gluteStrength);
+    ok &= PutFloat("Jiggle", "ThighStrength", c.thighStrength);
+    ok &= PutFloat("Jiggle", "BellyStrength", c.bellyStrength);
     ok &= PutInt("Textures", "Dump", c.texDump);
     ok &= PutInt("Textures", "Replace", c.texReplace);
     ok &= PutInt("Textures", "Compress", c.texCompress);

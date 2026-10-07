@@ -24,7 +24,7 @@ struct FixConfig {
     bool ao = true;           // screen-space ambient occlusion (ssao.cpp); turns MSAA off
     float aoStrength = 1.0f;  // 0..2
     float aoRadius = 1.5f;    // world units (Harry is about 6 tall)
-    bool fxaa = true;         // post-process anti-aliasing (only without MSAA)
+    int fxaa = 1;             // post-process anti-aliasing: 0 off, 1 only when MSAA is off, 2 always
     bool aoDebugView = false; // [Debug] AOView: show the occlusion alone
 
     // [Game] launcher options, -1 = keep whatever the launcher/registry says
@@ -93,6 +93,10 @@ struct FixConfig {
     float chestStrength = 1.0f;
     bool gluteJiggle = true;      // same soft-body spring on the hips/glutes
     float gluteStrength = 1.0f;
+    bool thighJiggle = true;      // subtle: thighs, each following its thigh bone
+    float thighStrength = 1.0f;
+    bool bellyJiggle = true;      // subtle: belly, following the lower spine
+    float bellyStrength = 1.0f;
     bool texDump = false;         // write new textures to textures\dump
     bool texReplace = true;       // use textures\replace\<hash>*.dds/png
     bool texCompress = true;      // PNG replacements -> DXT1/5 when loaded

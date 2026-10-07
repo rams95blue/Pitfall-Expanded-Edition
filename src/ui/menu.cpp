@@ -285,12 +285,10 @@ void TabGraphics() {
         g_cfg.msaa = v[idx];
     }
     RESTART(msaa);
-    if (g_cfg.ao) Help("Ambient occlusion is on, so MSAA is off; FXAA smooths the edges instead.");
 
     if (ImGui::Checkbox("Ambient occlusion (SSAO)", &g_cfg.ao)) ssao::Refresh();
-    RestartTag(g_cfg.ao && !g_startCfg.ao && g_startCfg.msaa != 0);
-    Help("Contact shadows where surfaces meet: corners, under plants, around Harry. Computed from the depth buffer, "
-         "so it needs MSAA off (switched off while this is on; turning it on needs a restart if MSAA was in use).");
+    Help("Contact shadows where surfaces meet: corners, under plants, around Harry. Computed from the depth buffer; "
+         "with MSAA on, opaque geometry is drawn a second time, depth only, to get a readable copy of it.");
     char st[160];
     snprintf(st, sizeof(st), "Status: %s", ssao::Status());
     ImGui::TextDisabled("%s", st);
@@ -298,8 +296,11 @@ void TabGraphics() {
     ImGui::SliderFloat("AO strength", &g_cfg.aoStrength, 0.0f, 2.0f, "%.2f");
     ImGui::SetNextItemWidth(220 * g_scale);
     ImGui::SliderFloat("AO radius", &g_cfg.aoRadius, 0.3f, 5.0f, "%.2f");
-    if (ImGui::Checkbox("FXAA", &g_cfg.fxaa)) ssao::Refresh();
-    Help("Post-process anti-aliasing on the 3D view, for when MSAA is off.");
+    static const char* fxItems[] = {"Off", "Auto (when MSAA is off)", "Always"};
+    ImGui::SetNextItemWidth(220 * g_scale);
+    if (ImGui::Combo("FXAA", &g_cfg.fxaa, fxItems, 3)) ssao::Refresh();
+    Help("Post-process anti-aliasing on the 3D view. MSAA gives sharper, steadier edges but does not smooth "
+         "see-through foliage (leaf cut-outs); 'Always' runs FXAA on top of MSAA for those, at the cost of a slight blur.");
 
     static const char* afItems[] = {"Off", "2x", "4x", "8x", "16x"};
     int af = g_cfg.anisotropy <= 1 ? 0 : g_cfg.anisotropy <= 2 ? 1 : g_cfg.anisotropy <= 4 ? 2 : g_cfg.anisotropy <= 8 ? 3 : 4;
@@ -323,6 +324,14 @@ void TabGraphics() {
     Help("The same spring on the hips/glutes, following the pelvis bone.");
     ImGui::SetNextItemWidth(220 * g_scale);
     ImGui::SliderFloat("Glute strength", &g_cfg.gluteStrength, 0.0f, 3.0f, "%.2f");
+    ImGui::Checkbox("Soft-body thighs (female models)", &g_cfg.thighJiggle);
+    Help("A subtle settle on landings and footsteps; each thigh follows its own bone.");
+    ImGui::SetNextItemWidth(220 * g_scale);
+    ImGui::SliderFloat("Thigh strength", &g_cfg.thighStrength, 0.0f, 3.0f, "%.2f");
+    ImGui::Checkbox("Soft-body belly (female models)", &g_cfg.bellyJiggle);
+    Help("A subtle spring on the belly, following the lower spine.");
+    ImGui::SetNextItemWidth(220 * g_scale);
+    ImGui::SliderFloat("Belly strength", &g_cfg.bellyStrength, 0.0f, 3.0f, "%.2f");
 
     ImGui::SeparatorText("Texture packs");
     ImGui::Checkbox("Use replacement textures (textures\\replace)", &g_cfg.texReplace);

@@ -149,10 +149,8 @@ void ApplyPresentOverrides(D3DPRESENT_PARAMETERS& pp, HWND hwnd) {
             pp.FullScreen_RefreshRateInHz = static_cast<UINT>(g_cfg.refreshRate);
     }
     pp.PresentationInterval = g_cfg.vsync ? D3DPRESENT_INTERVAL_ONE : D3DPRESENT_INTERVAL_IMMEDIATE;
-    if (ssao::Wanted()) {  // the depth buffer has to be readable: no MSAA (FXAA instead)
-        pp.MultiSampleType = D3DMULTISAMPLE_NONE;
-        pp.MultiSampleQuality = 0;
-    } else if (g_cfg.msaa >= 0) {
+    // (with MSAA and AO both on, ssao copies the depth with a depth-only pass)
+    if (g_cfg.msaa >= 0) {
         pp.MultiSampleType = g_cfg.msaa >= 2 ? PickMsaa(pp) : D3DMULTISAMPLE_NONE;
         pp.MultiSampleQuality = 0;
     }

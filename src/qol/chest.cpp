@@ -26,7 +26,14 @@
 // back side (y > pelvis + 0.03 H) move (measured on nichole_as_harry: glute apex x +-0.17,
 // y 0.62-0.80, z 2.3-2.7 with the pelvis at y 0.43, z 2.64).
 //
-// [Jiggle] Chest=1, ChestStrength, Glutes=1, GluteStrength (0..3).
+// Thighs: each side follows its own thigh bone ("Bip01 L/R Thigh"); centre 40% of the way from the
+// hip joint to the knee ("Bip01 L/R Calf"), radius 0.42 x thigh length, and only vertices on that
+// leg's side of the body move. Belly: one centre in front of the lower spine, 0.30 H above the
+// pelvis, 0.22 H in front of it, radius 0.2 H, front side only. Both are stiffer and travel less
+// than the chest: a subtle settle on landings and footsteps.
+//
+// [Jiggle] Chest=1, ChestStrength, Glutes=1, GluteStrength, Thighs=1, ThighStrength,
+// Belly=1, BellyStrength (strengths 0..3).
 #include <d3d9.h>
 #include <windows.h>
 
@@ -35,6 +42,7 @@
 #include <cstdio>
 #include <cstring>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include "../core/config.h"
@@ -66,13 +74,36 @@ const Profile kProfiles[] = {
     {0x0954D8DF, "Micay", "", false, 0, 0, 0, 0, 0, Always},
 };
 
-// one soft area = two springs (left/right) around mirrored centres
-enum { kChest, kGlutes, kAreas };
+// one soft area = two springs (one per side; the belly uses only side 0)
+enum { kChest, kGlutes, kThighs, kBelly, kAreas };
+const char* const kAreaName[kAreas] = {"chest", "glutes", "thighs", "belly"};
+enum Filter { kFront, kBack, kOwnSide };
 struct Area {
     bool ok = false;
-    int anchor = -1;            // node whose skinning matrix carries the area
-    float cx, cy, cz, radius;   // right-side centre (x mirrored for the left), bind space
-    float filterY;              // half-space: chest keeps y < filterY (front), glutes y > filterY (back)
+    bool single = false;        // one centre (side 0 only)
+    int anchor[2] = {-1, -1};   // node whose skinning matrix carries each side
+    float c[2][3] = {};         // centre per side, bind space
+    float radius = 0;
+    Filter filter = kFront;
+    float filterVal = 0;        // kFront: keep y < v; kBack: keep y > v; kOwnSide: keep |x| > v on the side's half
+};
+
+void SetMirrored(Area* a, int anchor, float cx, float cy, float cz) {
+    a->anchor[0] = a->anchor[1] = anchor;
+    a->c[0][0] = cx, a->c[0][1] = cy, a->c[0][2] = cz;
+    a->c[1][0] = -cx, a->c[1][1] = cy, a->c[1][2] = cz;
+}
+
+// spring tuning per area: reference radius (reach scales with body size), stiffness, damping,
+// gravity, maximum offset, and how much of the lag reaches each bind axis (x, y, z)
+struct Tune {
+    float refRadius, stiffness, damping, gravity, maxOff, axis[3];
+};
+const Tune kTune[kAreas] = {
+    {0.34f, 160.0f, 6.5f, 3.0f, 0.090f, {0.45f, 0.55f, 1.0f}},  // chest
+    {0.30f, 210.0f, 7.5f, 2.4f, 0.070f, {0.35f, 0.45f, 1.0f}},  // glutes: firmer, the pelvis bounces every step
+    {0.55f, 300.0f, 9.0f, 1.6f, 0.035f, {0.7f, 0.7f, 0.5f}},    // thighs: subtle
+    {0.30f, 240.0f, 8.0f, 2.0f, 0.040f, {0.25f, 0.6f, 1.0f}},   // belly: subtle
 };
 struct Params {
     Area a[kAreas];
@@ -110,29 +141,78 @@ const float* BindPos(const anim::Controller* c, int node) {
     return reinterpret_cast<const float*>(reinterpret_cast<const char*>(&c->skeleton->nodes[node]) + 0x10);
 }
 
-void DeriveGlutes(anim::Controller* c, Area* g) {
+// torso height (neck - pelvis) or 0
+float TorsoHeight(anim::Controller* c, int* pelvisOut) {
     const int pelvis = anim::FindNode(c, "Bip01 Pelvis"), neck = anim::FindNode(c, "Bip01 Neck");
-    if (pelvis < 0 || neck < 0) return;
+    if (pelvis < 0 || neck < 0) return 0;
+    const float h = BindPos(c, neck)[2] - BindPos(c, pelvis)[2];
+    if (!(h > 0.2f && h < 50.0f)) return 0;
+    *pelvisOut = pelvis;
+    return h;
+}
+
+void DeriveGlutes(anim::Controller* c, Area* g) {
+    int pelvis;
+    const float h = TorsoHeight(c, &pelvis);
+    if (h <= 0) return;
     const float* pz = BindPos(c, pelvis);
-    const float h = BindPos(c, neck)[2] - pz[2];
-    if (!(h > 0.2f && h < 50.0f)) return;
-    g->cx = 0.113f * h;
-    g->cy = pz[1] + 0.13f * h;
-    g->cz = pz[2] - 0.15f * h;
+    SetMirrored(g, pelvis, 0.113f * h, pz[1] + 0.13f * h, pz[2] - 0.15f * h);
     g->radius = 0.2f * h;
-    g->filterY = pz[1] + 0.03f * h;
-    g->anchor = pelvis;
+    g->filter = kBack;
+    g->filterVal = pz[1] + 0.03f * h;
     g->ok = true;
+}
+
+void DeriveThighs(anim::Controller* c, Area* t) {
+    const int th[2] = {anim::FindNode(c, "Bip01 R Thigh"), anim::FindNode(c, "Bip01 L Thigh")};
+    const int ca[2] = {anim::FindNode(c, "Bip01 R Calf"), anim::FindNode(c, "Bip01 L Calf")};
+    if (th[0] < 0 || th[1] < 0 || ca[0] < 0 || ca[1] < 0) return;
+    float len = 0;
+    for (int s = 0; s < 2; ++s) {
+        const float* hip = BindPos(c, th[s]);
+        const float* knee = BindPos(c, ca[s]);
+        const float d[3] = {knee[0] - hip[0], knee[1] - hip[1], knee[2] - hip[2]};
+        len += 0.5f * std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+        for (int a = 0; a < 3; ++a) t->c[s][a] = hip[a] + 0.4f * d[a];
+        t->anchor[s] = th[s];
+    }
+    if (!(len > 0.1f && len < 50.0f)) return;
+    if (t->c[0][0] < t->c[1][0]) {  // side 0 is the +x leg (as the chest/glute side 0)
+        std::swap(t->anchor[0], t->anchor[1]);
+        for (int a = 0; a < 3; ++a) std::swap(t->c[0][a], t->c[1][a]);
+    }
+    t->radius = 0.42f * len;
+    t->filter = kOwnSide;
+    t->filterVal = 0.25f * std::fabs(t->c[0][0] - t->c[1][0]) * 0.5f;
+    t->ok = true;
+}
+
+void DeriveBelly(anim::Controller* c, Area* b) {
+    int pelvis;
+    const float h = TorsoHeight(c, &pelvis);
+    const int spine = anim::FindNode(c, "Bip01 Spine");
+    if (h <= 0 || spine < 0) return;
+    const float* pz = BindPos(c, pelvis);
+    SetMirrored(b, spine, 0.0f, pz[1] - 0.22f * h, pz[2] + 0.30f * h);
+    b->single = true;
+    b->radius = 0.2f * h;
+    b->filter = kFront;
+    b->filterVal = pz[1] - 0.08f * h;
+    b->ok = true;
 }
 
 void Derive(anim::Controller* c, const Profile& p, Params* out) {
     *out = Params();
     DeriveGlutes(c, &out->a[kGlutes]);
+    DeriveThighs(c, &out->a[kThighs]);
+    DeriveBelly(c, &out->a[kBelly]);
     Area& ch = out->a[kChest];
+    ch.filter = kFront;
     if (p.measured) {
-        ch.cx = p.cx, ch.cy = p.cy, ch.cz = p.cz, ch.radius = p.radius, ch.filterY = p.frontY;
-        ch.anchor = anim::FindNode(c, p.anchorNode);
-        ch.ok = ch.anchor >= 0;
+        const int an = anim::FindNode(c, p.anchorNode);
+        SetMirrored(&ch, an, p.cx, p.cy, p.cz);
+        ch.radius = p.radius, ch.filterVal = p.frontY;
+        ch.ok = an >= 0;
         return;
     }
     int a = anim::FindNode(c, "Bip01 Spine2");
@@ -144,12 +224,9 @@ void Derive(anim::Controller* c, const Profile& p, Params* out) {
     const float* sp = BindPos(c, a);
     const float h = nz[2] - pz[2];
     if (!(h > 0.2f && h < 50.0f)) return;
-    ch.cx = 0.153f * h;
-    ch.cy = sp[1] - 0.30f * h;
-    ch.cz = pz[2] + 0.74f * h;
+    SetMirrored(&ch, a, 0.153f * h, sp[1] - 0.30f * h, pz[2] + 0.74f * h);
     ch.radius = 0.227f * h;
-    ch.filterY = sp[1] - 0.22f * h;
-    ch.anchor = a;
+    ch.filterVal = sp[1] - 0.22f * h;
     ch.ok = true;
 }
 
@@ -216,12 +293,15 @@ void Classify(IDirect3DVertexBuffer9* vb, UINT stride, Strip& st, const Params& 
         for (int k = 0; k < kAreas; ++k) {
             const Area& a = p.a[k];
             if (!a.ok) continue;
-            // half-space filter: chest = front (-y), glutes = back (+y); soft over 0.6 r / 0.5 r
-            const float side = k == kChest ? (a.filterY - v[1]) / (0.6f * a.radius) : (v[1] - a.filterY) / (0.5f * a.radius);
-            if (side <= 0.0f) continue;
-            for (int s = 0; s < 2; ++s) {
-                const float cx = s ? -a.cx : a.cx;
-                const float dx = v[0] - cx, dy = v[1] - a.cy, dz = v[2] - a.cz;
+            for (int s = 0; s < (a.single ? 1 : 2); ++s) {
+                // half-space filter, soft over part of the radius: chest/belly = front (-y),
+                // glutes = back (+y), thighs = this leg's side of the body (side 0 = +x)
+                float side;
+                if (a.filter == kFront) side = (a.filterVal - v[1]) / (0.6f * a.radius);
+                else if (a.filter == kBack) side = (v[1] - a.filterVal) / (0.5f * a.radius);
+                else side = ((s ? -v[0] : v[0]) - a.filterVal) / (0.3f * a.radius);
+                if (side <= 0.0f) continue;
+                const float dx = v[0] - a.c[s][0], dy = v[1] - a.c[s][1], dz = v[2] - a.c[s][2];
                 const float r2 = (dx * dx + dy * dy + dz * dz) / (a.radius * a.radius);
                 if (r2 < 1.0f) e.w[k][s] = (1.0f - r2) * (1.0f - r2) * (side > 1.0f ? 1.0f : side);
                 if (e.w[k][s] > 0.01f) any = true;
@@ -270,6 +350,24 @@ bool Update(Strip& st) {
     return true;
 }
 
+bool AreaOn(int k) {
+    switch (k) {
+        case kChest: return g_cfg.chestJiggle;
+        case kGlutes: return g_cfg.gluteJiggle;
+        case kThighs: return g_cfg.thighJiggle;
+        default: return g_cfg.bellyJiggle;
+    }
+}
+float AreaStrength(int k) {
+    switch (k) {
+        case kChest: return g_cfg.chestStrength;
+        case kGlutes: return g_cfg.gluteStrength;
+        case kThighs: return g_cfg.thighStrength;
+        default: return g_cfg.bellyStrength;
+    }
+}
+bool AnyOn() { return g_cfg.chestJiggle || g_cfg.gluteJiggle || g_cfg.thighJiggle || g_cfg.bellyJiggle; }
+
 HRESULT STDMETHODCALLTYPE VSC_H(IDirect3DDevice9* d, UINT r, const float* f, UINT n) {
     if (f && n == 3 && r >= 44 && r <= 53 && (r - 44) % 3 == 0) {
         const int slot = static_cast<int>(r - 44) / 3;
@@ -282,7 +380,7 @@ HRESULT STDMETHODCALLTYPE VSC_H(IDirect3DDevice9* d, UINT r, const float* f, UIN
 }
 
 HRESULT STDMETHODCALLTYPE SSS_H(IDirect3DDevice9* d, UINT s, IDirect3DVertexBuffer9* vb, UINT off, UINT stride) {
-    if (s == 0 && vb && (g_cfg.chestJiggle || g_cfg.gluteJiggle) && (stride == 48 || stride == 64)) {
+    if (s == 0 && vb && AnyOn() && (stride == 48 || stride == 64)) {
         auto it = g_strips.find(vb);
         if (it == g_strips.end()) {
             Params par;
@@ -310,7 +408,7 @@ HRESULT STDMETHODCALLTYPE SSS_H(IDirect3DDevice9* d, UINT s, IDirect3DVertexBuff
 
 // Game thread, after every ComputeMatrices (from anim::PostCompute).
 void OnCompute(anim::Controller* c, const float* root) {
-    if (!(g_cfg.chestJiggle || g_cfg.gluteJiggle) || !c->skeleton || !root) return;
+    if (!AnyOn() || !c->skeleton || !root) return;
     const float rt = std::sqrt(root[12] * root[12] + root[13] * root[13] + root[14] * root[14]);
     if (rt <= 5.0f) return;  // model-space pass; the drawn palette comes from the world pass
     // profile for this skeleton (cached)
@@ -337,14 +435,17 @@ void OnCompute(anim::Controller* c, const float* root) {
         for (int k = 0; k < kAreas; ++k) {
             const Area& a = s.par.a[k];
             if (a.ok)
-                LOG("chest: controller %p is %s, %s: node %d, centre %.3f %.3f %.3f r %.3f, filter y %.3f", static_cast<void*>(c),
-                    prof.name, k ? "glutes" : "chest", a.anchor, a.cx, a.cy, a.cz, a.radius, a.filterY);
+                LOG("chest: controller %p is %s, %s: nodes %d/%d, centre %.3f %.3f %.3f r %.3f, filter %d %.3f",
+                    static_cast<void*>(c), prof.name, kAreaName[k], a.anchor[0], a.anchor[1], a.c[0][0], a.c[0][1], a.c[0][2],
+                    a.radius, static_cast<int>(a.filter), a.filterVal);
             else
-                LOG("chest: %s: no usable bones for the %s", prof.name, k ? "glutes" : "chest");
+                LOG("chest: %s: no usable bones for the %s", prof.name, kAreaName[k]);
         }
     }
     LeaveCriticalSection(&g_lock);
-    if (!s.par.a[kChest].ok && !s.par.a[kGlutes].ok) return;
+    bool anyArea = false;
+    for (int k = 0; k < kAreas; ++k) anyArea |= s.par.a[k].ok;
+    if (!anyArea) return;
 
     const double now = Now();
     float dt = s.lastT > 0 ? static_cast<float>(now - s.lastT) : 0.0f;
@@ -361,21 +462,18 @@ void OnCompute(anim::Controller* c, const float* root) {
     float off[kAreas][2][3] = {};
     for (int k = 0; k < kAreas; ++k) {
         const Area& ar = s.par.a[k];
-        const bool on = k == kChest ? g_cfg.chestJiggle : g_cfg.gluteJiggle;
-        if (!ar.ok || !on) {
+        if (!ar.ok || !AreaOn(k)) {
             s.init[k] = false;  // re-seat the springs when switched back on
             continue;
         }
-        const float* m = c->world[ar.anchor].m;
-        // springs tuned on Nicole (chest r 0.34, glutes r 0.30); scale reach with body size.
-        // The glutes are a bit firmer and follow the pelvis, which bounces with every step.
-        const bool chestArea = k == kChest;
-        const float strength = chestArea ? g_cfg.chestStrength : g_cfg.gluteStrength;
-        const float scale = ar.radius / (chestArea ? 0.34f : 0.30f);
-        const float stiffness = chestArea ? 160.0f : 210.0f, damping = chestArea ? 6.5f : 7.5f;
-        const float gravity = (chestArea ? 3.0f : 2.4f) * scale, maxOff = (chestArea ? 0.09f : 0.07f) * strength * scale;
-        for (int side = 0; side < 2; ++side) {
-            const float bind[3] = {side ? -ar.cx : ar.cx, ar.cy, ar.cz};
+        // springs tuned on Nicole; reach scales with body size (radius / reference radius)
+        const Tune& tu = kTune[k];
+        const float scale = ar.radius / tu.refRadius;
+        const float stiffness = tu.stiffness, damping = tu.damping;
+        const float gravity = tu.gravity * scale, maxOff = tu.maxOff * AreaStrength(k) * scale;
+        for (int side = 0; side < (ar.single ? 1 : 2); ++side) {
+            const float* m = c->world[ar.anchor[side]].m;
+            const float* bind = ar.c[side];
             float p[3];
             Xform(m, bind, p);
             float* q = s.q[k][side];
@@ -401,29 +499,33 @@ void OnCompute(anim::Controller* c, const float* root) {
                 for (int a = 0; a < 3; ++a) d[a] *= f, q[a] = p[a] + d[a];
             }
             // world offset -> bind space; mostly vertical so the surface does not sink or slide
-            static const float kAxis[kAreas][3] = {{0.45f, 0.55f, 1.0f}, {0.35f, 0.45f, 1.0f}};
             for (int a = 0; a < 3; ++a) {
                 const float* row = m + a * 4;
                 const float l2 = row[0] * row[0] + row[1] * row[1] + row[2] * row[2];
-                off[k][side][a] = l2 > 1e-6f ? kAxis[k][a] * (row[0] * d[0] + row[1] * d[1] + row[2] * d[2]) / l2 : 0.0f;
+                off[k][side][a] = l2 > 1e-6f ? tu.axis[a] * (row[0] * d[0] + row[1] * d[1] + row[2] * d[2]) / l2 : 0.0f;
             }
         }
         s.init[k] = true;
     }
-    if (g_cfg.debugDumpKey) {  // [Debug] ChestTest=x,y,z forces a bind-space offset (to check the vertex selection)
+    if (g_cfg.debugDumpKey) {
+        // [Debug] ChestTest=x,y,z[,area] forces a bind-space offset on every area, or on one
+        // (0 chest, 1 glutes, 2 thighs, 3 belly), to check the vertex selection
         static DWORD next = 0;
         static float test[3] = {0, 0, 0};
+        static int testArea = -1;
         if (GetTickCount() >= next) {
             next = GetTickCount() + 1000;
             char buf[64];
             GetPrivateProfileStringA("Debug", "ChestTest", "", buf, sizeof(buf), ConfigPath());
             test[0] = test[1] = test[2] = 0;
-            sscanf(buf, "%f,%f,%f", &test[0], &test[1], &test[2]);
+            testArea = -1;
+            sscanf(buf, "%f,%f,%f,%d", &test[0], &test[1], &test[2], &testArea);
         }
         if (test[0] != 0 || test[1] != 0 || test[2] != 0)
             for (int side = 0; side < 2; ++side)
                 for (int k = 0; k < kAreas; ++k)
-                    for (int a = 0; a < 3; ++a) off[k][side][a] = test[a] * (a == 0 && side ? -1.0f : 1.0f);
+                    for (int a = 0; a < 3; ++a)
+                        off[k][side][a] = (testArea < 0 || testArea == k) ? test[a] * (a == 0 && side ? -1.0f : 1.0f) : 0.0f;
     }
     EnterCriticalSection(&g_lock);
     std::memcpy(s.off, off, sizeof(off));
@@ -437,7 +539,8 @@ void OnDevice(IDirect3DDevice9* dev) {
     InitializeCriticalSection(&g_lock);
     oVSC = reinterpret_cast<SetVSC_t>(patch::VtableSwap(dev, 94, reinterpret_cast<void*>(&VSC_H)));
     oSSS = reinterpret_cast<SSS_t>(patch::VtableSwap(dev, 100, reinterpret_cast<void*>(&SSS_H)));
-    LOG("chest: hooked (chest %s, glutes %s)", g_cfg.chestJiggle ? "on" : "off", g_cfg.gluteJiggle ? "on" : "off");
+    LOG("chest: hooked (chest %s, glutes %s, thighs %s, belly %s)", g_cfg.chestJiggle ? "on" : "off",
+        g_cfg.gluteJiggle ? "on" : "off", g_cfg.thighJiggle ? "on" : "off", g_cfg.bellyJiggle ? "on" : "off");
 }
 
 void OnPresent() {}
