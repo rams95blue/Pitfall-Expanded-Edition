@@ -9,7 +9,7 @@ loads our `dinput8.dll`, which swaps original functions for C++ reimplementation
 time (`PTLE_REIMPL`). The exe keeps working at every step, and QoL features are just
 reimplementations that behave better than the originals.
 
-## For players: ptlefix 0.8.0
+## For players: ptlefix 0.9.0
 
 Copy `dinput8.dll` and `ptlefix.ini` into the **Game** folder, next to
 `PITFALL The Lost Expedition.exe`, and start that exe directly. The launcher (`Start.exe`,
@@ -18,7 +18,7 @@ which also has a CD check) is no longer needed. Press **F1** in game for the set
 | Area | Feature |
 |---|---|
 | Display | Any resolution (desktop res by default; the game knew only 5), Hor+ widescreen, live FOV offset, refresh rate (60 Hz default), borderless window, FPS counter |
-| Graphics | MSAA 2/4/8x, anisotropic filtering up to 16x, plus the launcher's options, including 4 it hides (fog, particles, high-quality models, distance clipping) |
+| Graphics | Screen-space ambient occlusion, FXAA, MSAA 2/4/8x, anisotropic filtering up to 16x, plus the launcher's options, including 4 it hides (fog, particles, high-quality models, distance clipping) |
 | Controls | Mouse look, XInput controllers, rebindable keys **and mouse buttons**, primary + secondary per action, modern preset (WASD / Space / Shift / Ctrl / F / mouse), walk toggle or hold (CapsLock), quick items on 1–4, experimental mouse camera, input monitor |
 | Gameplay | Live editing of the developers' 70 tuning values (run/jump/super-run speed, jump height, falling damage, ...), camera distance |
 | Movement | Optional momentum / bunnyhopping: speed is kept in the air, Source-style air strafing, auto-hop, speed jumps, rolls that keep momentum; hold the middle mouse button to steer Harry with the mouse (ledges, vines, grabs) |
@@ -35,6 +35,17 @@ DLL only acts as a dinput8 passthrough. `ptlefix.log` shows what was applied.
 folder). It has the same settings as the F1 menu plus a Legacy tab with everything the original
 launcher stored (resolution preset, all option bits including the hidden ones, clip distance,
 original keyboard and gamepad tables, gamepad device), and a Play button.
+
+**0.9.0:** **Ambient occlusion** (SSAO, Graphics tab): contact shading under plants, in roots and
+corners and around characters, read from the game's own depth buffer; FXAA replaces MSAA while it is
+on. **Bhop**: a late Jump press near landing is kept for the hop instead of turning into a double
+jump; a hop right after a double jump gets a bigger boost; Jump while ball-rolling leaps out with the
+roll's speed and makes the next hop stronger (Gameplay tab > Momentum). **Mouse wheel** bindable as
+WheelUp / WheelDown (each notch is one press, e.g. `Jump=Space, WheelDown`). **Soft body**: glutes
+for the female models next to the chest ([Jiggle] Glutes). **Texture packs**: PNG replacements are
+compressed to DXT at load and freed with the original (much less memory for large packs).
+**Docs/tools**: `docs/how-it-works.md` walks through every technique used in the project;
+`tools/restore` has texture-upscaling and audio-restoration pipelines.
 
 **0.8.0:** **Engine**: frame-rate limit up to 360 fps (the game's 60 fps Sleep limiter and its time
 step clamp are moved together, so the game still runs in real time), VSync switch, **Vulkan renderer**
