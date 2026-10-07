@@ -131,14 +131,31 @@ def load_fields():
 FIELD_MAP = None
 
 
-def polish(code, name, ro):
+def file_classes(funcs):
+    """source file -> class, when >= 80% of the file's named methods belong to that class
+    (harrymove.cpp -> EIHarry): unnamed functions there are almost always methods of it too."""
+    per = collections.defaultdict(collections.Counter)
+    for r in funcs:
+        if r['source_file'] and '::' in r['name']:
+            per[r['source_file']][r['name'].split('::')[0]] += 1
+    out = {}
+    for sf, c in per.items():
+        cls, n = c.most_common(1)[0]
+        if n >= 3 and n >= 0.8 * sum(c.values()):
+            out[sf] = cls
+    return out
+
+
+def polish(code, name, ro, cls_hint=None):
     """Readability passes over r2ghidra's output."""
     global FIELD_MAP
     if FIELD_MAP is None:
         FIELD_MAP = load_fields()
-    if '::' in (name or '') and 'in_ECX' in code:  # MSVC __thiscall: ECX is `this`
+    cls = name.split('::')[0] if '::' in (name or '') else cls_hint
+    if cls and 'in_ECX' in code:  # MSVC __thiscall: ECX is `this`
         code = re.sub(r'\bin_ECX\b', 'this', code)
-        cls = name.split('::')[0]
+        if '::' not in (name or ''):
+            code = '// class %s inferred from the source file\n' % cls + code
         fm = FIELD_MAP.get(cls)
         if fm:  # *(this + 0x344) -> this->speed (known members, symbols/ptle_pc_fields.csv)
             # r2ghidra declares `this` either as a plain integer (byte offsets) or as a typed pointer
@@ -235,10 +252,11 @@ def main():
         code.update(split_output(run_r2(build_script(funcs, data, part), a.timeout)))
         print('  %d/%d' % (min(i + a.batch, len(targets)), len(targets)), file=sys.stderr)
     ro = Rodata()
+    hints = file_classes(funcs)
     for r in targets:
         ad = int(r['address'], 16)
         if ad in code:
-            code[ad] = polish(code[ad], r['name'], ro)
+            code[ad] = polish(code[ad], r['name'], ro, hints.get(r['source_file']))
     for sf, rows in groups.items():
         name = sf.replace('\\', '/')
         if not name.startswith('_unsorted/'):
