@@ -21,6 +21,11 @@ struct FixConfig {
     // [Graphics]
     int msaa = 4;             // -1 = launcher's FSAA (2x), 0 off, 2/4/8
     int anisotropy = 16;      // 0/1 off
+    bool ao = true;           // screen-space ambient occlusion (ssao.cpp); turns MSAA off
+    float aoStrength = 1.0f;  // 0..2
+    float aoRadius = 1.5f;    // world units (Harry is about 6 tall)
+    bool fxaa = true;         // post-process anti-aliasing (only without MSAA)
+    bool aoDebugView = false; // [Debug] AOView: show the occlusion alone
 
     // [Game] launcher options, -1 = keep whatever the launcher/registry says
     int shadows = -1;         // "Detailed shadows"

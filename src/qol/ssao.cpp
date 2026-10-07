@@ -1,0 +1,403 @@
+// Screen-space ambient occlusion (and FXAA) for the 3D view.
+//
+// The game draws everything straight into the back buffer: the sky window (near plane 50), the
+// world window (EGameCamera: near 1, far 300, a right-handed perspective whose rows go to VS
+// constants c24..c27), then Clear(ZBUFFER) for the HUD's 3D window (hearts, item icons), then the
+// 2D layer (pretransformed quads through DrawIndexedPrimitiveUP), then Present.
+//
+// D3D9 cannot read the automatic depth buffer, so it is replaced with an INTZ depth texture of the
+// same size (the "INTZ" FOURCC: a D24S8 depth-stencil that can also be sampled; supported by every
+// D3D10-class GPU, Wine and DXVK). Right before the HUD window clears depth (or before the 2D layer
+// or Present, whichever comes first), the occlusion is computed from that depth at half resolution
+// and multiplied into the back buffer over the 3D window, using the world projection captured
+// from c24..c27. A multisampled back buffer would need a multisampled depth buffer, which cannot be
+// sampled, so with AO on MSAA is turned off and FXAA smooths the edges instead.
+//
+// The shaders are HLSL (ssao_shaders.h) compiled ahead of time (tools/shaders/build.sh) into
+// ssao_shaders_bin.h, so no shader compiler is needed at runtime.
+//
+// [Graphics] AmbientOcclusion=1, AOStrength, AORadius, FXAA=1
+#include <d3d9.h>
+#include <windows.h>
+
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+
+#include "../core/config.h"
+#include "../core/log.h"
+#include "../core/patch.h"
+#include "ssao_shaders_bin.h"
+
+namespace ssao {
+namespace {
+
+constexpr D3DFORMAT kINTZ = static_cast<D3DFORMAT>(MAKEFOURCC('I', 'N', 'T', 'Z'));
+
+using SetVSC_t = HRESULT(STDMETHODCALLTYPE*)(IDirect3DDevice9*, UINT, const float*, UINT);
+using Clear_t = HRESULT(STDMETHODCALLTYPE*)(IDirect3DDevice9*, DWORD, const D3DRECT*, DWORD, D3DCOLOR, float, DWORD);
+using DIPUP_t = HRESULT(STDMETHODCALLTYPE*)(IDirect3DDevice9*, D3DPRIMITIVETYPE, UINT, UINT, UINT, const void*, D3DFORMAT, const void*, UINT);
+using Present_t = HRESULT(STDMETHODCALLTYPE*)(IDirect3DDevice9*, const RECT*, const RECT*, HWND, const RGNDATA*);
+using SetDS_t = HRESULT(STDMETHODCALLTYPE*)(IDirect3DDevice9*, IDirect3DSurface9*);
+
+SetVSC_t oVSC;
+Clear_t oClear;
+DIPUP_t oDIPUP;
+Present_t oPresent;
+SetDS_t oSetDS;
+
+IDirect3DDevice9* g_dev = nullptr;
+bool g_supported = false;     // INTZ available
+bool g_active = false;        // resources for this device/size exist and INTZ is the depth buffer
+UINT g_w = 0, g_h = 0;
+const char* g_status = "not started";
+
+// device-lifetime resources
+IDirect3DVertexShader9* g_vs = nullptr;
+IDirect3DPixelShader9* g_psAO = nullptr;
+IDirect3DPixelShader9* g_psComp = nullptr;
+IDirect3DPixelShader9* g_psFxaa = nullptr;
+IDirect3DVertexDeclaration9* g_decl = nullptr;
+IDirect3DVertexBuffer9* g_vb = nullptr;  // managed
+// default-pool resources (released around Reset)
+IDirect3DTexture9* g_depthTex = nullptr;
+IDirect3DSurface9* g_depthSurf = nullptr;
+IDirect3DSurface9* g_autoDS = nullptr;
+IDirect3DTexture9* g_aoTex = nullptr;
+IDirect3DSurface9* g_aoSurf = nullptr;
+IDirect3DTexture9* g_colorTex = nullptr;
+IDirect3DSurface9* g_colorSurf = nullptr;
+IDirect3DStateBlock9* g_sb = nullptr;
+
+// per frame
+float g_proj[16];      // c24..c27 of the last perspective projection uploaded this frame
+D3DVIEWPORT9 g_projVP; // the viewport it was drawn with
+bool g_pending = false, g_done = false;
+
+template <class T>
+void Rel(T*& p) {
+    if (p) p->Release();
+    p = nullptr;
+}
+
+void ReleaseDefault() {
+    if (g_autoDS) {
+        oSetDS(g_dev, g_autoDS);  // Reset needs our depth texture unbound
+        Rel(g_autoDS);
+    }
+    Rel(g_depthSurf);
+    Rel(g_depthTex);
+    Rel(g_aoSurf);
+    Rel(g_aoTex);
+    Rel(g_colorSurf);
+    Rel(g_colorTex);
+    Rel(g_sb);
+    g_active = false;
+}
+
+bool CreateShared() {
+    if (g_vs) return true;
+    if (FAILED(g_dev->CreateVertexShader(reinterpret_cast<const DWORD*>(kVS_bin), &g_vs)) ||
+        FAILED(g_dev->CreatePixelShader(reinterpret_cast<const DWORD*>(kAO_bin), &g_psAO)) ||
+        FAILED(g_dev->CreatePixelShader(reinterpret_cast<const DWORD*>(kComposite_bin), &g_psComp)) ||
+        FAILED(g_dev->CreatePixelShader(reinterpret_cast<const DWORD*>(kFXAA_bin), &g_psFxaa))) {
+        g_status = "the GPU rejected the shaders (needs shader model 3)";
+        return false;
+    }
+    const D3DVERTEXELEMENT9 el[] = {{0, 0, D3DDECLTYPE_FLOAT2, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_POSITION, 0}, D3DDECL_END()};
+    if (FAILED(g_dev->CreateVertexDeclaration(el, &g_decl))) return false;
+    if (FAILED(g_dev->CreateVertexBuffer(4 * 8, D3DUSAGE_WRITEONLY, 0, D3DPOOL_MANAGED, &g_vb, nullptr))) return false;
+    float* v = nullptr;
+    if (FAILED(g_vb->Lock(0, 0, reinterpret_cast<void**>(&v), 0))) return false;
+    const float q[8] = {-1, 1, 1, 1, -1, -1, 1, -1};  // triangle strip
+    std::memcpy(v, q, sizeof(q));
+    g_vb->Unlock();
+    return true;
+}
+
+// Every state the passes touch, recorded once so Capture() saves exactly those and Apply()
+// restores them (stream source included, without going through anyone's SetStreamSource hook).
+bool CreateStateBlock() {
+    if (FAILED(g_dev->BeginStateBlock())) return false;
+    IDirect3DDevice9* d = g_dev;
+    d->SetVertexShader(g_vs);
+    d->SetPixelShader(g_psAO);
+    d->SetVertexDeclaration(g_decl);
+    d->SetStreamSource(0, g_vb, 0, 8);
+    const float zero[4 * 5] = {};
+    d->SetVertexShaderConstantF(0, zero, 2);
+    d->SetPixelShaderConstantF(0, zero, 5);
+    for (DWORD s = 0; s < 3; ++s) {
+        d->SetTexture(s, nullptr);
+        d->SetSamplerState(s, D3DSAMP_ADDRESSU, D3DTADDRESS_CLAMP);
+        d->SetSamplerState(s, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP);
+        d->SetSamplerState(s, D3DSAMP_MINFILTER, D3DTEXF_POINT);
+        d->SetSamplerState(s, D3DSAMP_MAGFILTER, D3DTEXF_POINT);
+        d->SetSamplerState(s, D3DSAMP_MIPFILTER, D3DTEXF_NONE);
+        d->SetSamplerState(s, D3DSAMP_SRGBTEXTURE, 0);
+    }
+    static const D3DRENDERSTATETYPE rs[] = {D3DRS_ZENABLE, D3DRS_ZWRITEENABLE, D3DRS_ALPHATESTENABLE, D3DRS_ALPHABLENDENABLE,
+                                            D3DRS_SRCBLEND, D3DRS_DESTBLEND, D3DRS_BLENDOP, D3DRS_CULLMODE, D3DRS_FOGENABLE,
+                                            D3DRS_STENCILENABLE, D3DRS_SCISSORTESTENABLE, D3DRS_COLORWRITEENABLE, D3DRS_SRGBWRITEENABLE,
+                                            D3DRS_SEPARATEALPHABLENDENABLE, D3DRS_FILLMODE, D3DRS_CLIPPLANEENABLE};
+    for (D3DRENDERSTATETYPE r : rs) d->SetRenderState(r, 0);
+    D3DVIEWPORT9 vp = {0, 0, 1, 1, 0, 1};
+    d->SetViewport(&vp);
+    return SUCCEEDED(d->EndStateBlock(&g_sb));
+}
+
+void CreateDefault() {
+    if (!g_supported || !g_dev) return;
+    IDirect3DSurface9* bb = nullptr;
+    if (FAILED(g_dev->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &bb))) return;
+    D3DSURFACE_DESC bd;
+    bb->GetDesc(&bd);
+    bb->Release();
+    if (bd.MultiSampleType != D3DMULTISAMPLE_NONE) {
+        g_status = "off: MSAA is on (restart the game after enabling AO)";
+        LOG("ssao: back buffer is multisampled, ambient occlusion unavailable until restart");
+        return;
+    }
+    IDirect3DSurface9* ds = nullptr;
+    if (FAILED(g_dev->GetDepthStencilSurface(&ds)) || !ds) {
+        g_status = "off: the game has no depth buffer";
+        return;
+    }
+    g_w = bd.Width;
+    g_h = bd.Height;
+    const UINT aw = (g_w + 1) / 2, ah = (g_h + 1) / 2;
+    if (!CreateShared() ||
+        FAILED(g_dev->CreateTexture(g_w, g_h, 1, D3DUSAGE_DEPTHSTENCIL, kINTZ, D3DPOOL_DEFAULT, &g_depthTex, nullptr)) ||
+        FAILED(g_depthTex->GetSurfaceLevel(0, &g_depthSurf)) ||
+        FAILED(g_dev->CreateTexture(aw, ah, 1, D3DUSAGE_RENDERTARGET, D3DFMT_G16R16F, D3DPOOL_DEFAULT, &g_aoTex, nullptr)) ||
+        FAILED(g_aoTex->GetSurfaceLevel(0, &g_aoSurf)) ||
+        FAILED(g_dev->CreateTexture(g_w, g_h, 1, D3DUSAGE_RENDERTARGET, bd.Format, D3DPOOL_DEFAULT, &g_colorTex, nullptr)) ||
+        FAILED(g_colorTex->GetSurfaceLevel(0, &g_colorSurf)) || !CreateStateBlock()) {
+        if (!strstr(g_status, "shader")) g_status = "off: could not create the render targets";
+        LOG("ssao: resource creation failed (%s)", g_status);
+        ds->Release();
+        ReleaseDefault();
+        return;
+    }
+    g_autoDS = ds;
+    oSetDS(g_dev, g_depthSurf);
+    g_active = true;
+    g_status = "on";
+    LOG("ssao: active, %ux%u depth texture (INTZ), AO buffer %ux%u", g_w, g_h, aw, ah);
+}
+
+void SetQuad(const D3DVIEWPORT9& vp, float scale) {
+    // viewport in target pixels (scale 0.5 for the half-resolution AO target)
+    D3DVIEWPORT9 v = vp;
+    v.X = static_cast<DWORD>(vp.X * scale);
+    v.Y = static_cast<DWORD>(vp.Y * scale);
+    v.Width = static_cast<DWORD>(std::ceil(vp.Width * scale));
+    v.Height = static_cast<DWORD>(std::ceil(vp.Height * scale));
+    v.MinZ = 0;
+    v.MaxZ = 1;
+    g_dev->SetViewport(&v);
+    const float c[8] = {-1.0f / v.Width, 1.0f / v.Height, 0, 0,
+                        static_cast<float>(vp.Width) / g_w, static_cast<float>(vp.Height) / g_h,
+                        static_cast<float>(vp.X) / g_w, static_cast<float>(vp.Y) / g_h};
+    g_dev->SetVertexShaderConstantF(0, c, 2);
+}
+
+void Run() {
+    g_done = true;
+    if (!g_active || !g_pending || (!g_cfg.ao && !g_cfg.fxaa)) return;
+    IDirect3DDevice9* d = g_dev;
+    IDirect3DSurface9 *rt = nullptr, *ds = nullptr;
+    if (FAILED(d->GetRenderTarget(0, &rt)) || !rt) return;
+    d->GetDepthStencilSurface(&ds);
+    D3DSURFACE_DESC rd;
+    rt->GetDesc(&rd);
+    if (ds != g_depthSurf || rd.Width != g_w || rd.Height != g_h) {
+        rt->Release();
+        if (ds) ds->Release();
+        return;
+    }
+    g_sb->Capture();
+
+    const D3DVIEWPORT9& vp = g_projVP;
+    d->SetVertexShader(g_vs);
+    d->SetVertexDeclaration(g_decl);
+    d->SetStreamSource(0, g_vb, 0, 8);
+    d->SetRenderState(D3DRS_ZENABLE, FALSE);
+    d->SetRenderState(D3DRS_ZWRITEENABLE, FALSE);
+    d->SetRenderState(D3DRS_ALPHATESTENABLE, FALSE);
+    d->SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE);
+    d->SetRenderState(D3DRS_SEPARATEALPHABLENDENABLE, FALSE);
+    d->SetRenderState(D3DRS_BLENDOP, D3DBLENDOP_ADD);
+    d->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
+    d->SetRenderState(D3DRS_FOGENABLE, FALSE);
+    d->SetRenderState(D3DRS_STENCILENABLE, FALSE);
+    d->SetRenderState(D3DRS_SCISSORTESTENABLE, FALSE);
+    d->SetRenderState(D3DRS_SRGBWRITEENABLE, FALSE);
+    d->SetRenderState(D3DRS_FILLMODE, D3DFILL_SOLID);
+    d->SetRenderState(D3DRS_CLIPPLANEENABLE, 0);
+    d->SetRenderState(D3DRS_COLORWRITEENABLE, 0xF);
+    for (DWORD s = 0; s < 3; ++s) {
+        d->SetSamplerState(s, D3DSAMP_ADDRESSU, D3DTADDRESS_CLAMP);
+        d->SetSamplerState(s, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP);
+        d->SetSamplerState(s, D3DSAMP_MINFILTER, s == 2 ? D3DTEXF_LINEAR : D3DTEXF_POINT);
+        d->SetSamplerState(s, D3DSAMP_MAGFILTER, s == 2 ? D3DTEXF_LINEAR : D3DTEXF_POINT);
+        d->SetSamplerState(s, D3DSAMP_MIPFILTER, D3DTEXF_NONE);
+        d->SetSamplerState(s, D3DSAMP_SRGBTEXTURE, 0);
+    }
+
+    if (g_cfg.ao) {
+        // projection: c26 = (0, 0, A, B), c24.x / c25.y = x / y scale
+        const float A = g_proj[10], B = g_proj[11], px = g_proj[0], py = g_proj[5];
+        const float aw = static_cast<float>((g_w + 1) / 2), ah = static_cast<float>((g_h + 1) / 2);
+        const float farZ = std::fabs(1.0f + A) > 1e-6f ? B / (1.0f + A) : 1e6f;
+        const float fadeEnd = farZ * 0.6f, fadeStart = fadeEnd * 0.45f;
+        const float wx = static_cast<float>(vp.Width) / g_w, wy = static_cast<float>(vp.Height) / g_h;
+        const float pc[4 * 5] = {
+            A, B, 1.0f / px, 1.0f / py,
+            1.0f / g_w, 1.0f / g_h, g_cfg.aoRadius, 1.6f,
+            fadeStart, fadeEnd, 0.12f, 0.08f,
+            1.0f / aw, 1.0f / ah, g_cfg.aoStrength, 0,
+            static_cast<float>(vp.X) / g_w, static_cast<float>(vp.Y) / g_h, 1.0f / wx, 1.0f / wy,
+        };
+        d->SetPixelShaderConstantF(0, pc, 5);
+        d->SetDepthStencilSurface(nullptr);
+        d->SetTexture(0, g_depthTex);
+
+        // pass 1: occlusion at half resolution
+        d->SetRenderTarget(0, g_aoSurf);
+        SetQuad(vp, 0.5f);
+        d->SetPixelShader(g_psAO);
+        d->DrawPrimitive(D3DPT_TRIANGLESTRIP, 0, 2);
+
+        // pass 2: blur + multiply into the back buffer
+        d->SetRenderTarget(0, rt);
+        SetQuad(vp, 1.0f);
+        d->SetTexture(1, g_aoTex);
+        if (!g_cfg.aoDebugView) {
+            d->SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
+            d->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_ZERO);
+            d->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_SRCCOLOR);
+        }
+        d->SetRenderState(D3DRS_COLORWRITEENABLE, 7);
+        d->SetPixelShader(g_psComp);
+        d->DrawPrimitive(D3DPT_TRIANGLESTRIP, 0, 2);
+        d->SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE);
+        d->SetRenderState(D3DRS_COLORWRITEENABLE, 0xF);
+        d->SetTexture(0, nullptr);
+        d->SetTexture(1, nullptr);
+    }
+
+    if (g_cfg.fxaa) {
+        RECT r = {static_cast<LONG>(vp.X), static_cast<LONG>(vp.Y), static_cast<LONG>(vp.X + vp.Width), static_cast<LONG>(vp.Y + vp.Height)};
+        d->SetRenderTarget(0, rt);
+        if (SUCCEEDED(d->StretchRect(rt, &r, g_colorSurf, &r, D3DTEXF_NONE))) {
+            d->SetDepthStencilSurface(nullptr);
+            SetQuad(vp, 1.0f);
+            const float c[4] = {1.0f / g_w, 1.0f / g_h, 0, 0};
+            d->SetPixelShaderConstantF(0, c, 1);
+            d->SetTexture(2, g_colorTex);
+            d->SetPixelShader(g_psFxaa);
+            d->DrawPrimitive(D3DPT_TRIANGLESTRIP, 0, 2);
+            d->SetTexture(2, nullptr);
+        }
+    }
+
+    d->SetRenderTarget(0, rt);
+    d->SetDepthStencilSurface(ds);
+    g_sb->Apply();
+    rt->Release();
+    ds->Release();
+}
+
+// ---------------------------------------------------------------- hooks
+HRESULT STDMETHODCALLTYPE VSC_H(IDirect3DDevice9* d, UINT r, const float* f, UINT n) {
+    // the 3D windows upload their projection to c24..c27 (render 0x6A0762)
+    if (r == 24 && n >= 4 && f && !g_done && std::fabs(f[14] + 1.0f) < 1e-3f && std::fabs(f[15]) < 1e-4f && f[11] < 0.0f) {
+        std::memcpy(g_proj, f, sizeof(g_proj));
+        d->GetViewport(&g_projVP);
+        g_pending = true;
+    }
+    return oVSC(d, r, f, n);
+}
+
+HRESULT STDMETHODCALLTYPE Clear_H(IDirect3DDevice9* d, DWORD n, const D3DRECT* rc, DWORD flags, D3DCOLOR c, float z, DWORD s) {
+    if ((flags & D3DCLEAR_ZBUFFER) && !(flags & D3DCLEAR_TARGET) && g_pending && !g_done) Run();
+    return oClear(d, n, rc, flags, c, z, s);
+}
+
+HRESULT STDMETHODCALLTYPE DIPUP_H(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, UINT mi, UINT nv, UINT pc, const void* idx, D3DFORMAT f,
+                                  const void* v, UINT stride) {
+    if (g_pending && !g_done && stride == 28) Run();  // 2D layer: FVF 0x144 (XYZRHW, DIFFUSE, TEX1)
+    return oDIPUP(d, t, mi, nv, pc, idx, f, v, stride);
+}
+
+// [Debug] DumpKey=1 and AOTest=strength,view[,radius,fxaa]: re-read once a second (A/B screenshots)
+void DebugOverride() {
+    static DWORD next = 0;
+    if (!g_cfg.debugDumpKey || GetTickCount() < next) return;
+    next = GetTickCount() + 1000;
+    char buf[64];
+    GetPrivateProfileStringA("Debug", "AOTest", "", buf, sizeof(buf), ConfigPath());
+    float st = -1, view = -1, rad = -1, fx = -1;
+    if (sscanf(buf, "%f,%f,%f,%f", &st, &view, &rad, &fx) < 1) return;
+    if (st >= 0) g_cfg.aoStrength = st;
+    if (view >= 0) g_cfg.aoDebugView = view > 0;
+    if (rad > 0) g_cfg.aoRadius = rad;
+    if (fx >= 0) g_cfg.fxaa = fx > 0;
+}
+
+HRESULT STDMETHODCALLTYPE Present_H(IDirect3DDevice9* d, const RECT* a, const RECT* b, HWND w, const RGNDATA* r) {
+    if (g_pending && !g_done) Run();
+    DebugOverride();
+    g_pending = g_done = false;
+    return oPresent(d, a, b, w, r);
+}
+
+HRESULT STDMETHODCALLTYPE SetDS_H(IDirect3DDevice9* d, IDirect3DSurface9* s) {
+    if (g_active && s && s == g_autoDS) s = g_depthSurf;  // the game putting its depth buffer back
+    return oSetDS(d, s);
+}
+
+}  // namespace
+
+bool Wanted() { return g_cfg.ao; }
+const char* Status() { return g_status; }
+
+void OnDevice(IDirect3DDevice9* dev) {
+    if (oPresent) return;
+    g_dev = dev;
+    IDirect3D9* d3d = nullptr;
+    D3DDEVICE_CREATION_PARAMETERS cp;
+    D3DDISPLAYMODE mode;
+    if (SUCCEEDED(dev->GetDirect3D(&d3d)) && SUCCEEDED(dev->GetCreationParameters(&cp)) &&
+        SUCCEEDED(d3d->GetAdapterDisplayMode(cp.AdapterOrdinal, &mode)))
+        g_supported = SUCCEEDED(d3d->CheckDeviceFormat(cp.AdapterOrdinal, cp.DeviceType, mode.Format, D3DUSAGE_DEPTHSTENCIL,
+                                                       D3DRTYPE_TEXTURE, kINTZ));
+    if (d3d) d3d->Release();
+    oVSC = reinterpret_cast<SetVSC_t>(patch::VtableSwap(dev, 94, reinterpret_cast<void*>(&VSC_H)));
+    oClear = reinterpret_cast<Clear_t>(patch::VtableSwap(dev, 43, reinterpret_cast<void*>(&Clear_H)));
+    oDIPUP = reinterpret_cast<DIPUP_t>(patch::VtableSwap(dev, 84, reinterpret_cast<void*>(&DIPUP_H)));
+    oPresent = reinterpret_cast<Present_t>(patch::VtableSwap(dev, 17, reinterpret_cast<void*>(&Present_H)));
+    oSetDS = reinterpret_cast<SetDS_t>(patch::VtableSwap(dev, 39, reinterpret_cast<void*>(&SetDS_H)));
+    if (!g_supported) {
+        g_status = "off: the GPU/driver has no readable depth format (INTZ)";
+        LOG("ssao: INTZ depth textures not supported, ambient occlusion off");
+        return;
+    }
+    if (g_cfg.ao || g_cfg.fxaa) CreateDefault();
+}
+
+void BeforeReset() {
+    if (g_dev) ReleaseDefault();
+}
+
+void AfterReset() {
+    if (g_dev && (g_cfg.ao || g_cfg.fxaa)) CreateDefault();
+}
+
+// menu toggles: create the resources on demand (they are only made when AO or FXAA is on)
+void Refresh() {
+    if (g_dev && !g_active && g_supported && (g_cfg.ao || g_cfg.fxaa)) CreateDefault();
+}
+
+}  // namespace ssao

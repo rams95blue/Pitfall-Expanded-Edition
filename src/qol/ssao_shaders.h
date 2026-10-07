@@ -1,0 +1,138 @@
+// HLSL for the ambient occlusion pass (ssao.cpp). Compiled at runtime with D3DCompile
+// (d3dcompiler_47.dll, part of Windows 8.1 and later; Wine ships its own).
+#pragma once
+
+namespace ssao {
+
+// Quad over the viewport (the 3D window, letterboxed in cutscenes). c0.xy = D3D9 half-pixel
+// offset in clip units (-1/vw, +1/vh); c1 = window size and origin as fractions of the screen,
+// so uv addresses the full-screen textures.
+inline const char kVS[] = R"(
+float4 hp : register(c0);
+float4 win : register(c1);
+struct VO { float4 p : POSITION; float2 uv : TEXCOORD0; };
+VO main(float2 p : POSITION) {
+    VO o;
+    o.p = float4(p + hp.xy, 0, 1);
+    o.uv = (p * float2(0.5, -0.5) + 0.5) * win.xy + win.zw;
+    return o;
+}
+)";
+
+// Shared helpers. s0 = scene depth (INTZ, point). The world camera is a right-handed
+// perspective projection (D3DXMatrixPerspectiveFovRH): z_clip = A*z + B, w = -z, so the view
+// distance of a depth-buffer value d is B / (d + A).
+#define PTLE_SSAO_COMMON                                                                        \
+    "sampler2D depthTex : register(s0);\n"                                                     \
+    "float4 P0 : register(c0);\n" /* A, B, 1/projX, 1/projY */                                 \
+    "float4 P1 : register(c1);\n" /* full-res texel (1/w, 1/h), radius, intensity */           \
+    "float4 P2 : register(c2);\n" /* fade start, fade end, bias, max screen radius (uv) */     \
+    "float4 P3 : register(c3);\n" /* AO texel (1/aw, 1/ah), strength, unused */                \
+    "float4 P4 : register(c4);\n" /* window origin (uv), 1 / window size (uv) */               \
+    "float Dist(float2 uv) { return P0.y / (tex2Dlod(depthTex, float4(uv, 0, 0)).r + P0.x); }\n" \
+    "float3 Pos(float2 uv, float d) { return float3((((uv - P4.xy) * P4.zw) * float2(2, -2) + float2(-1, 1)) * P0.zw * d, d); }\n"
+
+// Pass 1 (half resolution, G16R16F target): r = visibility, g = view distance.
+// Normal from the depth buffer (the smaller of the left/right and up/down differences, so
+// silhouettes do not smear), then 12 samples on a golden-angle spiral, rotated per pixel by a
+// 4x4 Bayer pattern (removed again by the 4x4 blur in pass 2). Each sample adds the cosine of
+// the angle between the normal and the direction to it (minus a bias), fading with distance.
+// Written without branches or loops: Wine's HLSL compiler (vkd3d-shader) does not support them
+// for shader model 3 yet, and Proton players get that compiler.
+inline const char kAO[] = PTLE_SSAO_COMMON R"(
+float Bayer2(float2 a) { a = floor(a); return frac(a.x * 0.5 + a.y * a.y * 0.75); }
+float Bayer4(float2 a) { return Bayer2(0.5 * a) * 0.25 + Bayer2(a); }
+
+float4 main(float2 uv : TEXCOORD0, float2 vpos : VPOS) : COLOR0 {
+    float dc = Dist(uv);
+    float3 pc = Pos(uv, dc);
+    float2 t = P1.xy;
+    float3 pr = Pos(uv + float2(t.x, 0), Dist(uv + float2(t.x, 0)));
+    float3 pl = Pos(uv - float2(t.x, 0), Dist(uv - float2(t.x, 0)));
+    float3 pd = Pos(uv + float2(0, t.y), Dist(uv + float2(0, t.y)));
+    float3 pu = Pos(uv - float2(0, t.y), Dist(uv - float2(0, t.y)));
+    float3 dx = lerp(pc - pl, pr - pc, step(abs(pr.z - pc.z), abs(pc.z - pl.z)));
+    float3 dy = lerp(pc - pu, pd - pc, step(abs(pd.z - pc.z), abs(pc.z - pu.z)));
+    float3 n = normalize(cross(dx, dy));
+    n *= 1 - 2 * step(0, dot(n, pc));  // face the camera
+
+    float R = P1.z;
+    // radius in uv units at this distance (projX/2 per unit at distance 1, times the window size), capped
+    float2 rUV = min(R / dc * 0.5 / P0.zw / P4.zw, P2.ww);
+    float ang = Bayer4(vpos) * 6.2831853;
+    float sum = 0;
+    float2 suv;
+    float3 v;
+    float vv;
+#define SAMPLE(i)                                                                  \
+    suv = uv + float2(cos(ang + i * 2.3999632), sin(ang + i * 2.3999632)) * ((i + 0.5) / 12.0) * rUV; \
+    v = Pos(suv, Dist(suv)) - pc;                                                  \
+    vv = dot(v, v);                                                                \
+    sum += max(0, dot(v, n) * rsqrt(vv + 1e-6) - P2.z) * saturate(1 - vv / (R * R));
+    SAMPLE(0) SAMPLE(1) SAMPLE(2) SAMPLE(3) SAMPLE(4) SAMPLE(5)
+    SAMPLE(6) SAMPLE(7) SAMPLE(8) SAMPLE(9) SAMPLE(10) SAMPLE(11)
+    float vis = saturate(1 - P1.w * sum * (2.0 / 12.0));
+    return float4(vis, dc, 0, 0);
+}
+)";
+
+// Pass 2 (full resolution, multiplied into the back buffer): 4x4 depth-aware blur of the
+// half-resolution result, faded out with distance (fog), then scaled by the strength.
+inline const char kComposite[] = PTLE_SSAO_COMMON R"(
+sampler2D aoTex : register(s1);
+
+float4 main(float2 uv : TEXCOORD0) : COLOR0 {
+    float dc = Dist(uv);
+    // depth slope per half-resolution texel, so surfaces seen at a grazing angle (tree trunks,
+    // walls) still blur along their plane instead of leaving the 4x4 noise pattern as streaks
+    float2 g = clamp(float2(ddx(dc), ddy(dc)) * 2, -0.25 * dc, 0.25 * dc);
+    float tol = 0.03 * dc + 0.05;
+    float sum = 0, wsum = 0;
+    float2 s;
+    float w;
+#define TAP(x, y)                                                                  \
+    s = tex2Dlod(aoTex, float4(uv + float2(x - 1.5, y - 1.5) * P3.xy, 0, 0)).rg;   \
+    w = max(saturate(1 - abs(s.g - dc - dot(float2(x - 1.5, y - 1.5), g)) / tol),  \
+            saturate(1 - abs(s.g - dc) / tol)) + 1e-4;                             \
+    sum += s.r * w;                                                                \
+    wsum += w;
+    TAP(0, 0) TAP(1, 0) TAP(2, 0) TAP(3, 0) TAP(0, 1) TAP(1, 1) TAP(2, 1) TAP(3, 1)
+    TAP(0, 2) TAP(1, 2) TAP(2, 2) TAP(3, 2) TAP(0, 3) TAP(1, 3) TAP(2, 3) TAP(3, 3)
+    float vis = sum / wsum;
+    vis = lerp(vis, 1, saturate((dc - P2.x) / (P2.y - P2.x)));
+    vis = lerp(1, vis, P3.z);
+    return float4(vis, vis, vis, 1);
+}
+)";
+
+// FXAA (the compact "FXAA 2" variant): s2 = copy of the back buffer (linear), c0.xy = 1 / size.
+// Replaces MSAA while ambient occlusion is on (a multisampled depth buffer cannot be read in D3D9).
+inline const char kFXAA[] = R"(
+sampler2D colorTex : register(s2);
+float4 T : register(c0);
+float Luma(float3 c) { return dot(c, float3(0.299, 0.587, 0.114)); }
+float3 C(float2 uv) { return tex2Dlod(colorTex, float4(uv, 0, 0)).rgb; }
+float4 main(float2 uv : TEXCOORD0) : COLOR0 {
+    float3 m = C(uv);
+    float lNW = Luma(C(uv + float2(-1, -1) * T.xy)), lNE = Luma(C(uv + float2(1, -1) * T.xy));
+    float lSW = Luma(C(uv + float2(-1, 1) * T.xy)), lSE = Luma(C(uv + float2(1, 1) * T.xy));
+    float lM = Luma(m);
+    float lMin = min(lM, min(min(lNW, lNE), min(lSW, lSE)));
+    float lMax = max(lM, max(max(lNW, lNE), max(lSW, lSE)));
+    float2 dir = float2(-((lNW + lNE) - (lSW + lSE)), (lNW + lSW) - (lNE + lSE));
+    float reduce = max((lNW + lNE + lSW + lSE) * (0.25 * 0.125), 1.0 / 128.0);
+    float rcpMin = 1.0 / (min(abs(dir.x), abs(dir.y)) + reduce);
+    dir = clamp(dir * rcpMin, -8.0, 8.0) * T.xy;
+    float3 a = 0.5 * (C(uv + dir * (1.0 / 3.0 - 0.5)) + C(uv + dir * (2.0 / 3.0 - 0.5)));
+    float3 b = a * 0.5 + 0.25 * (C(uv - dir * 0.5) + C(uv + dir * 0.5));
+    float lB = Luma(b);
+    float useA = step(lB, lMin - 1e-5) + step(lMax + 1e-5, lB);
+    float3 aa = lerp(b, a, saturate(useA));
+    // only edges: leave pixels with little local contrast alone (FXAA 3.11 thresholds), so
+    // texture detail is not softened
+    float edge = step(max(0.0625, 0.166 * lMax), lMax - lMin);
+    return float4(lerp(m, aa, edge), 1);
+}
+)";
+
+}  // namespace ssao

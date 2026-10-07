@@ -19,6 +19,7 @@
 #include "../input/keys.h"
 #include "../input/xpad.h"
 #include "../qol/graphics.h"
+#include "../qol/ssao.h"
 
 namespace menu {
 namespace {
@@ -282,6 +283,21 @@ void TabGraphics() {
         g_cfg.msaa = v[idx];
     }
     RESTART(msaa);
+    if (g_cfg.ao) Help("Ambient occlusion is on, so MSAA is off; FXAA smooths the edges instead.");
+
+    if (ImGui::Checkbox("Ambient occlusion (SSAO)", &g_cfg.ao)) ssao::Refresh();
+    RestartTag(g_cfg.ao && !g_startCfg.ao && g_startCfg.msaa != 0);
+    Help("Contact shadows where surfaces meet: corners, under plants, around Harry. Computed from the depth buffer, "
+         "so it needs MSAA off (switched off while this is on; turning it on needs a restart if MSAA was in use).");
+    char st[160];
+    snprintf(st, sizeof(st), "Status: %s", ssao::Status());
+    ImGui::TextDisabled("%s", st);
+    ImGui::SetNextItemWidth(220 * g_scale);
+    ImGui::SliderFloat("AO strength", &g_cfg.aoStrength, 0.0f, 2.0f, "%.2f");
+    ImGui::SetNextItemWidth(220 * g_scale);
+    ImGui::SliderFloat("AO radius", &g_cfg.aoRadius, 0.3f, 5.0f, "%.2f");
+    if (ImGui::Checkbox("FXAA", &g_cfg.fxaa)) ssao::Refresh();
+    Help("Post-process anti-aliasing on the 3D view, for when MSAA is off.");
 
     static const char* afItems[] = {"Off", "2x", "4x", "8x", "16x"};
     int af = g_cfg.anisotropy <= 1 ? 0 : g_cfg.anisotropy <= 2 ? 1 : g_cfg.anisotropy <= 4 ? 2 : g_cfg.anisotropy <= 8 ? 3 : 4;

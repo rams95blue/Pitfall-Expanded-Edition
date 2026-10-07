@@ -41,6 +41,10 @@ using SetVSC_t = HRESULT(STDMETHODCALLTYPE*)(IDirect3DDevice9*, UINT, const floa
 using SetVP_t = HRESULT(STDMETHODCALLTYPE*)(IDirect3DDevice9*, const D3DVIEWPORT9*);
 using SetDecl_t = HRESULT(STDMETHODCALLTYPE*)(IDirect3DDevice9*, IDirect3DVertexDeclaration9*);
 using Clear_t = HRESULT(STDMETHODCALLTYPE*)(IDirect3DDevice9*, DWORD, const D3DRECT*, DWORD, D3DCOLOR, float, DWORD);
+using SetRT_t = HRESULT(STDMETHODCALLTYPE*)(IDirect3DDevice9*, DWORD, IDirect3DSurface9*);
+using SetDS_t = HRESULT(STDMETHODCALLTYPE*)(IDirect3DDevice9*, IDirect3DSurface9*);
+using SetRS_t = HRESULT(STDMETHODCALLTYPE*)(IDirect3DDevice9*, D3DRENDERSTATETYPE, DWORD);
+using SetPS_t = HRESULT(STDMETHODCALLTYPE*)(IDirect3DDevice9*, IDirect3DPixelShader9*);
 
 Present_t oPresent;
 DPUP_t oDPUP;
@@ -54,6 +58,10 @@ SetVSC_t oSetVSC;
 SetVP_t oSetVP;
 SetDecl_t oSetDecl;
 Clear_t oClear;
+SetRT_t oSetRT;
+SetDS_t oSetDS;
+SetRS_t oSetRS;
+SetPS_t oSetPS;
 DWORD g_fvf = 0;
 
 void Verts(const void* v, UINT stride, UINT n) {
@@ -139,6 +147,30 @@ HRESULT STDMETHODCALLTYPE Clear_H(IDirect3DDevice9* d, DWORD n, const D3DRECT* r
     return oClear(d, n, r, f, c, z, s);
 }
 
+void Surf(const char* what, DWORD i, IDirect3DSurface9* s, void* ret) {
+    D3DSURFACE_DESC d = {};
+    if (s) s->GetDesc(&d);
+    T("  %s %lu %p (%ux%u fmt %d usage %lX ms %d) from %p", what, i, static_cast<void*>(s), d.Width, d.Height, d.Format, d.Usage,
+      d.MultiSampleType, ret);
+}
+HRESULT STDMETHODCALLTYPE SetRT_H(IDirect3DDevice9* d, DWORD i, IDirect3DSurface9* s) {
+    if (g_on) Surf("SetRenderTarget", i, s, __builtin_return_address(0));
+    return oSetRT(d, i, s);
+}
+HRESULT STDMETHODCALLTYPE SetDS_H(IDirect3DDevice9* d, IDirect3DSurface9* s) {
+    if (g_on) Surf("SetDepthStencilSurface", 0, s, __builtin_return_address(0));
+    return oSetDS(d, s);
+}
+HRESULT STDMETHODCALLTYPE SetRS_H(IDirect3DDevice9* d, D3DRENDERSTATETYPE t, DWORD v) {
+    if (t == D3DRS_ZENABLE || t == D3DRS_ZWRITEENABLE || t == D3DRS_ALPHABLENDENABLE || t == D3DRS_ALPHATESTENABLE || t == D3DRS_FOGENABLE)
+        T("  SetRenderState %d = %lu", t, v);
+    return oSetRS(d, t, v);
+}
+HRESULT STDMETHODCALLTYPE SetPS_H(IDirect3DDevice9* d, IDirect3DPixelShader9* p) {
+    T("  SetPixelShader %p", static_cast<void*>(p));
+    return oSetPS(d, p);
+}
+
 // render command 4 (0x69B150, table 0x8FFF94[4]): set the viewport for a 3D window
 using Cmd_t = void(__thiscall*)(void*, void*);
 Cmd_t oCmd4 = nullptr;
@@ -179,6 +211,10 @@ void OnDevice(IDirect3DDevice9* dev) {
     Swap(dev, 94, &SetVSC_H, &oSetVSC);
     Swap(dev, 47, &SetVP_H, &oSetVP);
     Swap(dev, 43, &Clear_H, &oClear);
+    Swap(dev, 37, &SetRT_H, &oSetRT);
+    Swap(dev, 39, &SetDS_H, &oSetDS);
+    Swap(dev, 57, &SetRS_H, &oSetRS);
+    Swap(dev, 107, &SetPS_H, &oSetPS);
     if (!oCmd4) {
         oCmd4 = *reinterpret_cast<Cmd_t*>(0x8FFFA4);
         const uintptr_t h = reinterpret_cast<uintptr_t>(&Cmd4_H);

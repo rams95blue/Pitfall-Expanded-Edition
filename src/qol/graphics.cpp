@@ -18,6 +18,7 @@
 #include "../input/bindings.h"
 #include "../ui/overlay.h"
 #include "graphics.h"
+#include "ssao.h"
 
 namespace d3dtrace { void OnDevice(IDirect3DDevice9* dev); }
 namespace hud { void OnDevice(IDirect3DDevice9* dev); }
@@ -148,7 +149,10 @@ void ApplyPresentOverrides(D3DPRESENT_PARAMETERS& pp, HWND hwnd) {
             pp.FullScreen_RefreshRateInHz = static_cast<UINT>(g_cfg.refreshRate);
     }
     pp.PresentationInterval = g_cfg.vsync ? D3DPRESENT_INTERVAL_ONE : D3DPRESENT_INTERVAL_IMMEDIATE;
-    if (g_cfg.msaa >= 0) {
+    if (ssao::Wanted()) {  // the depth buffer has to be readable: no MSAA (FXAA instead)
+        pp.MultiSampleType = D3DMULTISAMPLE_NONE;
+        pp.MultiSampleQuality = 0;
+    } else if (g_cfg.msaa >= 0) {
         pp.MultiSampleType = g_cfg.msaa >= 2 ? PickMsaa(pp) : D3DMULTISAMPLE_NONE;
         pp.MultiSampleQuality = 0;
     }
@@ -170,13 +174,17 @@ HRESULT STDMETHODCALLTYPE Reset_Hook(IDirect3DDevice9* dev, D3DPRESENT_PARAMETER
     D3DPRESENT_PARAMETERS original = *pp;
     ApplyPresentOverrides(*pp, pp->hDeviceWindow);
     overlay::BeforeReset();
+    ssao::BeforeReset();
     HRESULT hr = g_origReset(dev, pp);
     if (FAILED(hr)) {
         LOG("d3d: Reset with overrides failed (%08lX), retrying game params", static_cast<unsigned long>(hr));
         *pp = original;
         hr = g_origReset(dev, pp);
     }
-    if (SUCCEEDED(hr)) overlay::AfterReset();
+    if (SUCCEEDED(hr)) {
+        overlay::AfterReset();
+        ssao::AfterReset();
+    }
     return hr;
 }
 
@@ -240,6 +248,7 @@ HRESULT STDMETHODCALLTYPE CreateDevice_Hook(IDirect3D9* self, UINT adapter, D3DD
         HookDevice(*out);
         overlay::OnDeviceCreated(*out, pp->hDeviceWindow ? pp->hDeviceWindow : focus);
         d3dtrace::OnDevice(*out);
+        ssao::OnDevice(*out);  // before hud: hud's DIPUP hook must be the one the game calls
         hud::OnDevice(*out);  // after the trace so its return-address filter sees game code
         textures::OnDevice(*out);
         chest::OnDevice(*out);

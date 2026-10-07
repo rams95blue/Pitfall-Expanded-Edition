@@ -27,6 +27,11 @@ std::vector<Mode> DisplayModes() {
 void RefreshAnisotropy() {}
 }  // namespace gfx
 
+namespace ssao {
+void Refresh() {}
+const char* Status() { return "applies in game"; }
+}  // namespace ssao
+
 namespace input {
 // Rebinding in the launcher is fed from the window procedure (menu::FeedMessage).
 uint8_t CapturePress() { return 0; }

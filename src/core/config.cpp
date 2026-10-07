@@ -66,6 +66,11 @@ void LoadConfig(const char* ini) {
 
     c.msaa = GetInt("Graphics", "MSAA", c.msaa);
     c.anisotropy = GetInt("Graphics", "Anisotropy", c.anisotropy);
+    c.ao = GetBool("Graphics", "AmbientOcclusion", c.ao);
+    c.aoStrength = GetFloat("Graphics", "AOStrength", c.aoStrength);
+    c.aoRadius = GetFloat("Graphics", "AORadius", c.aoRadius);
+    c.fxaa = GetBool("Graphics", "FXAA", c.fxaa);
+    c.aoDebugView = GetBool("Debug", "AOView", c.aoDebugView);
 
     c.shadows = GetInt("Game", "DetailedShadows", c.shadows);
     c.hiResWater = GetInt("Game", "HiResWater", c.hiResWater);
@@ -172,6 +177,10 @@ bool SaveConfig() {
 
     ok &= PutInt("Graphics", "MSAA", c.msaa);
     ok &= PutInt("Graphics", "Anisotropy", c.anisotropy);
+    ok &= PutInt("Graphics", "AmbientOcclusion", c.ao);
+    ok &= PutFloat("Graphics", "AOStrength", c.aoStrength);
+    ok &= PutFloat("Graphics", "AORadius", c.aoRadius);
+    ok &= PutInt("Graphics", "FXAA", c.fxaa);
 
     ok &= PutInt("Game", "DetailedShadows", c.shadows);
     ok &= PutInt("Game", "HiResWater", c.hiResWater);
