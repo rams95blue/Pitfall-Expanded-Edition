@@ -3,7 +3,7 @@
 // Shows the same settings as the in-game F1 menu (shared code in src/ui/menu.cpp, saved to
 // Game\ptlefix.ini) plus a Legacy tab with everything the original launcher stored in the
 // registry (resolution preset, option bits incl. the hidden ones, clip distance, keyboard and
-// gamepad tables, gamepad device). Play saves both and starts the game.
+// gamepad tables, gamepad device). Save writes both, Play saves and starts the game.
 //
 // Put it next to Start.exe (install root) or inside the Game folder; it finds the game either way.
 #define DIRECTINPUT_VERSION 0x0800
@@ -360,6 +360,13 @@ void DrawUi() {
     const ImVec2 bsz(150 * s, ImGui::GetFrameHeight() * 1.4f);
     if (ImGui::Button("Quit", bsz)) g_quit = true;
     ImGui::SameLine();
+    if (ImGui::Button("Save", bsz)) {
+        if (SaveAll())
+            menu::SetStatus("Settings saved.");
+        else
+            menu::SetStatus("Could not save the settings!");
+    }
+    ImGui::SameLine();
     if (ImGui::Button("Save and Quit", bsz)) {
         if (SaveAll())
             g_quit = true;
@@ -476,9 +483,11 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR, int show) {
     wc.hInstance = inst;
     wc.hCursor = LoadCursor(nullptr, IDC_ARROW);
     wc.lpszClassName = "ptlefixLauncher";
-    const std::string iconSrc = g_gameDir + kGameExe;
-    wc.hIcon = ExtractIconA(inst, iconSrc.c_str(), 0);
-    if (reinterpret_cast<UINT_PTR>(wc.hIcon) <= 1) wc.hIcon = LoadIcon(nullptr, IDI_APPLICATION);
+    wc.hIcon = static_cast<HICON>(LoadImageA(inst, MAKEINTRESOURCEA(1), IMAGE_ICON, GetSystemMetrics(SM_CXICON),
+                                             GetSystemMetrics(SM_CYICON), LR_DEFAULTCOLOR));
+    wc.hIconSm = static_cast<HICON>(LoadImageA(inst, MAKEINTRESOURCEA(1), IMAGE_ICON, GetSystemMetrics(SM_CXSMICON),
+                                               GetSystemMetrics(SM_CYSMICON), LR_DEFAULTCOLOR));
+    if (!wc.hIcon) wc.hIcon = LoadIcon(nullptr, IDI_APPLICATION);
     RegisterClassExA(&wc);
 
     const DWORD style = WS_OVERLAPPEDWINDOW;

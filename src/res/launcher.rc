@@ -1,0 +1,8 @@
+#define PTLE_FILE_DESC "PTLE Launcher - settings and launcher for PITFALL: The Lost Expedition"
+#define PTLE_INTERNAL  "ptlefix_launcher"
+#define PTLE_ORIGINAL  "PTLE Launcher.exe"
+#define PTLE_FILETYPE  VFT_APP
+#include "common.rc.inc"
+
+1 ICON "ptlefix.ico"
+1 24 "launcher.manifest"

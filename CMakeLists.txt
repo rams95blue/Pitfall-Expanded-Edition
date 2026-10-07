@@ -1,5 +1,7 @@
 cmake_minimum_required(VERSION 3.16)
-project(ptlefix VERSION 0.9.0 LANGUAGES CXX)
+project(ptlefix VERSION 0.9.0 LANGUAGES CXX RC)
+configure_file(src/res/version.h.in ${CMAKE_BINARY_DIR}/res/version.h @ONLY)
+set(CMAKE_RC_FLAGS "${CMAKE_RC_FLAGS} -I${CMAKE_BINARY_DIR}/res -I${CMAKE_SOURCE_DIR}/src/res")
 
 # The game is a 32-bit process: build Win32/x86 only.
 if(NOT CMAKE_SIZEOF_VOID_P EQUAL 4)
@@ -12,6 +14,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 add_library(ptlefix SHARED
   src/dllmain.cpp
   src/dinput8.def
+  src/res/ptlefix.rc
   src/core/config.cpp
   src/core/log.cpp
   src/core/patch.cpp
@@ -76,6 +79,7 @@ add_executable(ptlefix_launcher WIN32
   src/launcher/main.cpp
   src/launcher/legacy.cpp
   src/launcher/shim.cpp
+  src/res/launcher.rc
   src/ui/menu.cpp
   src/ui/theme.cpp
   src/ui/fonts_data.cpp
