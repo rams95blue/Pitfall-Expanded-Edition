@@ -45,6 +45,9 @@ const BoneDef kBones[] = {
     {"BackPFlapBone_1", 0.10f, 2.0f}, {"F_HairBone", 0.05f, 0.5f}, {"L_HairBone", 0.05f, 0.5f},
     {"R_HairBone", 0.05f, 0.5f},      {"SlingBone_2", 0.10f, 2.0f}, {"HatBone", 0.02f, 0.0f},
     {"Bone_Breast", 0.12f, 1.0f},  // Mama Monkey
+    // cutscene / NPC models: Nicole's hair strands, Micay's (and Pusca's) ponytail
+    {"Bone_Hair_01", 0.05f, 0.8f},    {"Bone_Hair_02", 0.04f, 0.8f}, {"Bone_Hair_03", 0.04f, 0.8f},
+    {"Bone_Hair_04", 0.04f, 0.8f},    {"Bip01 Ponytail1", 0.08f, 1.5f}, {"Bip01 Ponytail11", 0.05f, 1.0f},
 };
 
 struct Spring {

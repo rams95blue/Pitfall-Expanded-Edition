@@ -15,6 +15,12 @@
 // with the displaced positions and swapped in at SetStreamSource. The skinning shader then moves
 // the displaced points with the torso as usual.
 //
+// Characters are recognised by the model hash the skeleton carries (ESkeleton +0x0C, e.g. 0x7BBEDDE3
+// nichole_as_harry). Nicole as Harry has measured anchors; the other female models (cutscene Nicole,
+// Nicole with the parachute, Micay) get anchors derived from their bind-pose skeleton (ESkeleton node
+// +0x10 = bind position): torso height H = neck - pelvis, anchors at x = +-0.153 H, 0.30 H in front of
+// the spine, 0.74 H above the pelvis, radius 0.227 H (the proportions measured on Nicole).
+//
 // [Jiggle] Chest=1, ChestStrength (0..3).
 #include <d3d9.h>
 #include <windows.h>
@@ -35,39 +41,46 @@ namespace chest {
 namespace {
 
 struct Profile {
+    uint32_t model;             // ESkeleton +0x0C
     const char* name;
-    const char* signatureNode;  // skeleton must contain this node
-    const char* anchorNode;     // the torso bone the chest follows
-    float cx, cy, cz;           // right anchor in bind space (left is mirrored in X)
-    float radius;               // falloff radius (bind units)
-    float frontY;               // vertices behind this Y (towards +Y) are not moved
-    bool (*active)();           // extra condition (model check)
+    const char* anchorNode;     // the torso bone the chest follows ("" = auto: Spine2, else Spine1)
+    bool measured;              // cx..frontY given; otherwise derived from the skeleton
+    float cx, cy, cz, radius, frontY;
+    bool (*active)();
 };
 
+bool Always() { return true; }
 bool NicoleActive() { return *reinterpret_cast<volatile uint8_t*>(0x90DA18) != 0; }
 
-// Nicole as Harry: measured from the mesh (breast apex at x +-0.23, z 3.62-3.9, y -0.13)
 const Profile kProfiles[] = {
-    {"nichole_as_harry", "BackPFlapBone_1", "Bip01 Spine2", 0.23f, 0.0f, 3.75f, 0.34f, 0.12f, NicoleActive},
+    // Nicole as Harry (cheat): measured from the mesh (breast apex x +-0.23, z 3.62-3.9, y -0.13)
+    {0x7BBEDDE3, "nichole_as_harry", "Bip01 Spine2", true, 0.23f, 0.0f, 3.75f, 0.34f, 0.12f, NicoleActive},
+    {0xC140A75E, "nichole", "", false, 0, 0, 0, 0, 0, Always},
+    {0xFD2D7939, "nichole_stage2", "", false, 0, 0, 0, 0, 0, Always},
+    {0x503D2B7E, "NicholeWchuteModel", "", false, 0, 0, 0, 0, 0, Always},
+    {0x0954D8DF, "Micay", "", false, 0, 0, 0, 0, 0, Always},
+};
+
+struct Params {
+    float cx, cy, cz, radius, frontY;
 };
 
 // ------------------------------------------------------------------ simulation (game thread)
 struct Sim {
-    anim::Controller* ctl = nullptr;
     const Profile* prof = nullptr;
+    Params par = {};
     int anchor = -1;
     float q[2][3] = {}, v[2][3] = {};
     bool init = false;
     double lastT = 0;
-    float tr[2][96][3] = {};  // two snapshots of the controller's matrix translations (for matching)
+    float tr[2][128][3] = {};  // two snapshots of the controller's matrix translations (for matching)
     int nTr = 0, cur = 0;
+    float off[2][3] = {};      // published bind-space offsets
+    LONG seq = 0;
 };
-Sim g_sim;
-
-// published to the render thread
-volatile LONG g_seq = 0;
-float g_offBind[2][3] = {};
-volatile bool g_live = false;
+std::unordered_map<anim::Controller*, Sim> g_sims;  // guarded by g_lock
+std::unordered_map<const void*, int> g_skelProfile;  // skeleton -> profile index (-1 none)
+CRITICAL_SECTION g_lock;
 
 double Now() {
     static LARGE_INTEGER f = {};
@@ -81,6 +94,34 @@ void Xform(const float* m, const float* p, float* out) {  // row-vector * M (D3D
     for (int a = 0; a < 3; ++a) out[a] = p[0] * m[a] + p[1] * m[4 + a] + p[2] * m[8 + a] + m[12 + a];
 }
 
+const float* BindPos(const anim::Controller* c, int node) {
+    return reinterpret_cast<const float*>(reinterpret_cast<const char*>(&c->skeleton->nodes[node]) + 0x10);
+}
+
+bool Derive(anim::Controller* c, const Profile& p, Params* out, int* anchor) {
+    if (p.measured) {
+        *out = {p.cx, p.cy, p.cz, p.radius, p.frontY};
+        *anchor = anim::FindNode(c, p.anchorNode);
+        return *anchor >= 0;
+    }
+    int a = anim::FindNode(c, "Bip01 Spine2");
+    if (a < 0) a = anim::FindNode(c, "Bip01 Spine1");
+    const int pelvis = anim::FindNode(c, "Bip01 Pelvis"), neck = anim::FindNode(c, "Bip01 Neck");
+    if (a < 0 || pelvis < 0 || neck < 0) return false;
+    const float* pz = BindPos(c, pelvis);
+    const float* nz = BindPos(c, neck);
+    const float* sp = BindPos(c, a);
+    const float h = nz[2] - pz[2];
+    if (!(h > 0.2f && h < 50.0f)) return false;
+    out->cx = 0.153f * h;
+    out->cy = sp[1] - 0.30f * h;
+    out->cz = pz[2] + 0.74f * h;
+    out->radius = 0.227f * h;
+    out->frontY = sp[1] - 0.22f * h;
+    *anchor = a;
+    return true;
+}
+
 // ------------------------------------------------------------------ render side
 using SSS_t = HRESULT(STDMETHODCALLTYPE*)(IDirect3DDevice9*, UINT, IDirect3DVertexBuffer9*, UINT, UINT);
 using SetVSC_t = HRESULT(STDMETHODCALLTYPE*)(IDirect3DDevice9*, UINT, const float*, UINT);
@@ -92,48 +133,56 @@ int g_palN = 0;
 
 struct Strip {
     bool chest = false;
+    anim::Controller* owner = nullptr;
     IDirect3DVertexBuffer9* copy = nullptr;
     std::vector<uint8_t> orig;
     std::vector<std::pair<UINT, float[2]>> verts;  // vertex index, weight per side
     UINT stride = 0;
     LONG seq = -1;
-    float lastOff[2][3] = {};
 };
 std::unordered_map<IDirect3DVertexBuffer9*, Strip> g_strips;
-CRITICAL_SECTION g_lock;
 
-bool PaletteIsOurs() {
-    if (!g_live || !g_palN) return false;
+// which simulated character does the current palette belong to? (render thread)
+anim::Controller* PaletteOwner(Params* par) {
+    if (!g_palN) return nullptr;
+    anim::Controller* found = nullptr;
     EnterCriticalSection(&g_lock);
-    bool ok = false;
-    for (int s = 0; s < 2 && !ok; ++s)
-        for (int i = 0; i < g_sim.nTr && !ok; ++i) {
-            const float* t = g_sim.tr[s][i];
-            ok = std::fabs(t[0] - g_palT[0][0]) < 1e-3f && std::fabs(t[1] - g_palT[0][1]) < 1e-3f && std::fabs(t[2] - g_palT[0][2]) < 1e-3f;
-        }
+    for (auto& kv : g_sims) {
+        const Sim& s = kv.second;
+        for (int k = 0; k < 2 && !found; ++k)
+            for (int i = 0; i < s.nTr && !found; ++i) {
+                const float* t = s.tr[k][i];
+                if (std::fabs(t[0] - g_palT[0][0]) < 1e-3f && std::fabs(t[1] - g_palT[0][1]) < 1e-3f &&
+                    std::fabs(t[2] - g_palT[0][2]) < 1e-3f) {
+                    found = kv.first;
+                    *par = s.par;
+                }
+            }
+        if (found) break;
+    }
     LeaveCriticalSection(&g_lock);
-    return ok;
+    return found;
 }
 
-void Classify(IDirect3DVertexBuffer9* vb, UINT stride, Strip& st) {
-    const Profile* p = g_sim.prof;
+void Classify(IDirect3DVertexBuffer9* vb, UINT stride, Strip& st, const Params& p, anim::Controller* owner, const char* name) {
     D3DVERTEXBUFFER_DESC d;
-    if (!p || FAILED(vb->GetDesc(&d)) || stride < 12) return;
+    if (FAILED(vb->GetDesc(&d)) || stride < 12) return;
     void* data = nullptr;
     if (FAILED(vb->Lock(0, 0, &data, D3DLOCK_READONLY))) return;
     st.orig.assign(static_cast<uint8_t*>(data), static_cast<uint8_t*>(data) + d.Size);
     vb->Unlock();
     st.stride = stride;
+    st.owner = owner;
     const UINT n = d.Size / stride;
     for (UINT i = 0; i < n; ++i) {
         const float* v = reinterpret_cast<const float*>(st.orig.data() + i * stride);
         float w[2] = {0, 0};
-        const float front = (p->frontY - v[1]) / 0.2f;
+        const float front = (p.frontY - v[1]) / (0.6f * p.radius);
         if (front <= 0.0f) continue;
         for (int s = 0; s < 2; ++s) {
-            const float cx = s ? -p->cx : p->cx;
-            const float dx = v[0] - cx, dy = v[1] - p->cy, dz = v[2] - p->cz;
-            const float r2 = (dx * dx + dy * dy + dz * dz) / (p->radius * p->radius);
+            const float cx = s ? -p.cx : p.cx;
+            const float dx = v[0] - cx, dy = v[1] - p.cy, dz = v[2] - p.cz;
+            const float r2 = (dx * dx + dy * dy + dz * dz) / (p.radius * p.radius);
             if (r2 < 1.0f) w[s] = (1.0f - r2) * (1.0f - r2) * (front > 1.0f ? 1.0f : front);
         }
         if (w[0] > 0.01f || w[1] > 0.01f) {
@@ -154,23 +203,33 @@ void Classify(IDirect3DVertexBuffer9* vb, UINT stride, Strip& st) {
     }
     vb->AddRef();  // keep the game's buffer alive so its address is never reused for another mesh
     st.chest = true;
-    LOG("chest: strip %p (%u vertices, %u moved) for %s", static_cast<void*>(vb), n, static_cast<unsigned>(st.verts.size()), p->name);
+    LOG("chest: strip %p (%u vertices, %u moved) for %s", static_cast<void*>(vb), n, static_cast<unsigned>(st.verts.size()), name);
 }
 
-void Update(Strip& st) {
-    const LONG seq = g_seq;
-    if (st.seq == seq) return;
-    st.seq = seq;
+// returns false when the owner is gone (draw the original)
+bool Update(Strip& st) {
     float off[2][3];
-    std::memcpy(off, g_offBind, sizeof(off));
+    LONG seq;
+    EnterCriticalSection(&g_lock);
+    auto it = g_sims.find(st.owner);
+    const bool alive = it != g_sims.end() && Now() - it->second.lastT < 1.0;
+    if (alive) {
+        std::memcpy(off, it->second.off, sizeof(off));
+        seq = it->second.seq;
+    }
+    LeaveCriticalSection(&g_lock);
+    if (!alive) return false;
+    if (st.seq == seq) return true;
+    st.seq = seq;
     void* data = nullptr;
-    if (FAILED(st.copy->Lock(0, 0, &data, D3DLOCK_DISCARD))) return;
+    if (FAILED(st.copy->Lock(0, 0, &data, D3DLOCK_DISCARD))) return false;
     std::memcpy(data, st.orig.data(), st.orig.size());
     for (const auto& e : st.verts) {
         float* v = reinterpret_cast<float*>(static_cast<uint8_t*>(data) + e.first * st.stride);
         for (int a = 0; a < 3; ++a) v[a] += e.second[0] * off[0][a] + e.second[1] * off[1][a];
     }
     st.copy->Unlock();
+    return true;
 }
 
 HRESULT STDMETHODCALLTYPE VSC_H(IDirect3DDevice9* d, UINT r, const float* f, UINT n) {
@@ -187,15 +246,24 @@ HRESULT STDMETHODCALLTYPE VSC_H(IDirect3DDevice9* d, UINT r, const float* f, UIN
 HRESULT STDMETHODCALLTYPE SSS_H(IDirect3DDevice9* d, UINT s, IDirect3DVertexBuffer9* vb, UINT off, UINT stride) {
     if (s == 0 && vb && g_cfg.chestJiggle && (stride == 48 || stride == 64)) {
         auto it = g_strips.find(vb);
-        if (it == g_strips.end() && PaletteIsOurs()) {
-            Strip& st = g_strips[vb];
-            Classify(vb, stride, st);
-            it = g_strips.find(vb);
+        if (it == g_strips.end()) {
+            Params par;
+            if (anim::Controller* owner = PaletteOwner(&par)) {
+                const char* name = "?";
+                EnterCriticalSection(&g_lock);
+                auto si = g_sims.find(owner);
+                if (si != g_sims.end() && si->second.prof) name = si->second.prof->name;
+                LeaveCriticalSection(&g_lock);
+                Strip& st = g_strips[vb];
+                Classify(vb, stride, st, par, owner, name);
+                it = g_strips.find(vb);
+            }
+        } else if (it->second.chest) {
+            // the same mesh drawn for another instance of the model: follow whoever is drawing it
+            Params par;
+            if (anim::Controller* owner = PaletteOwner(&par)) it->second.owner = owner;
         }
-        if (it != g_strips.end() && it->second.chest && g_live) {
-            Update(it->second);
-            vb = it->second.copy;
-        }
+        if (it != g_strips.end() && it->second.chest && Update(it->second)) vb = it->second.copy;
     }
     return oSSS(d, s, vb, off, stride);
 }
@@ -207,47 +275,56 @@ void OnCompute(anim::Controller* c, const float* root) {
     if (!g_cfg.chestJiggle || !c->skeleton || !root) return;
     const float rt = std::sqrt(root[12] * root[12] + root[13] * root[13] + root[14] * root[14]);
     if (rt <= 5.0f) return;  // model-space pass; the drawn palette comes from the world pass
-    Sim& s = g_sim;
-    if (s.ctl != c) {
-        // is this controller one of ours?
-        for (const Profile& p : kProfiles) {
-            if (!p.active() || anim::FindNode(c, p.signatureNode) < 0) continue;
-            const int a = anim::FindNode(c, p.anchorNode);
-            if (a < 0) continue;
-            if (s.ctl && s.init && Now() - s.lastT < 0.5) return;  // the current one is still alive
-            EnterCriticalSection(&g_lock);
-            s = Sim();
-            LeaveCriticalSection(&g_lock);
-            s.ctl = c;
-            s.prof = &p;
-            s.anchor = a;
-            LOG("chest: controller %p uses profile %s (anchor node %d)", static_cast<void*>(c), p.name, a);
-            break;
+    // profile for this skeleton (cached)
+    int pi;
+    auto pc = g_skelProfile.find(c->skeleton);
+    if (pc == g_skelProfile.end()) {
+        const uint32_t model = *reinterpret_cast<const uint32_t*>(reinterpret_cast<const char*>(c->skeleton) + 0x0C);
+        pi = -1;
+        for (int i = 0; i < static_cast<int>(sizeof(kProfiles) / sizeof(kProfiles[0])); ++i)
+            if (kProfiles[i].model == model) pi = i;
+        g_skelProfile[c->skeleton] = pi;
+    } else {
+        pi = pc->second;
+    }
+    if (pi < 0 || !kProfiles[pi].active()) return;
+    const Profile& prof = kProfiles[pi];
+
+    EnterCriticalSection(&g_lock);
+    Sim& s = g_sims[c];
+    if (s.prof != &prof) {
+        s = Sim();
+        s.prof = &prof;
+        if (!Derive(c, prof, &s.par, &s.anchor)) {
+            s.anchor = -1;
+            LOG("chest: %s: skeleton has no usable torso bones", prof.name);
+        } else {
+            LOG("chest: controller %p is %s (anchor node %d, centre %.2f %.2f %.2f r %.2f)", static_cast<void*>(c), prof.name,
+                s.anchor, s.par.cx, s.par.cy, s.par.cz, s.par.radius);
         }
-        if (s.ctl != c) return;
     }
-    if (!s.prof->active()) {
-        g_live = false;
-        return;
-    }
+    LeaveCriticalSection(&g_lock);
+    if (s.anchor < 0) return;
+
     const double now = Now();
     float dt = s.lastT > 0 ? static_cast<float>(now - s.lastT) : 0.0f;
     if (s.lastT > 0 && dt < 0.004f) return;  // one step per frame (shadow/reflection passes)
-    s.lastT = now;
     if (dt > 0.05f) dt = 0.05f;
 
     EnterCriticalSection(&g_lock);
+    s.lastT = now;
     s.cur ^= 1;
-    s.nTr = c->skeleton->count < 96 ? c->skeleton->count : 96;
+    s.nTr = c->skeleton->count < 128 ? c->skeleton->count : 128;
     for (int i = 0; i < s.nTr; ++i) std::memcpy(s.tr[s.cur][i], &c->world[i].m[12], 12);
     LeaveCriticalSection(&g_lock);
 
     const float* m = c->world[s.anchor].m;
     const float strength = g_cfg.chestStrength;
-    const float stiffness = 160.0f, damping = 6.5f, gravity = 3.0f, maxOff = 0.09f * strength;
+    const float scale = s.par.radius / 0.34f;  // springs tuned on Nicole; scale reach with body size
+    const float stiffness = 160.0f, damping = 6.5f, gravity = 3.0f * scale, maxOff = 0.09f * strength * scale;
     float off[2][3];
     for (int side = 0; side < 2; ++side) {
-        const float bind[3] = {side ? -s.prof->cx : s.prof->cx, s.prof->cy, s.prof->cz};
+        const float bind[3] = {side ? -s.par.cx : s.par.cx, s.par.cy, s.par.cz};
         float p[3];
         Xform(m, bind, p);
         float* q = s.q[side];
@@ -261,7 +338,7 @@ void OnCompute(anim::Controller* c, const float* root) {
             for (int it = 0; it < steps; ++it)
                 for (int a = 0; a < 3; ++a) {
                     float acc = stiffness * (p[a] - q[a]) - damping * v[a];
-                    if (a == 2) acc -= gravity;  // world Z is up for characters' matrices here
+                    if (a == 2) acc -= gravity;  // world Z is up
                     v[a] += acc * h;
                     q[a] += v[a] * h;
                 }
@@ -272,9 +349,7 @@ void OnCompute(anim::Controller* c, const float* root) {
             const float f = maxOff / len;
             for (int a = 0; a < 3; ++a) d[a] *= f, q[a] = p[a] + d[a];
         }
-        // world offset -> bind space (rows of the anchor matrix are the bind axes in world space).
-        // Mostly vertical: side-to-side and front/back motion is damped down so the surface does
-        // not sink into the torso or slide sideways.
+        // world offset -> bind space; mostly vertical so the surface does not sink or slide
         static const float kAxis[3] = {0.45f, 0.55f, 1.0f};
         for (int a = 0; a < 3; ++a) {
             const float* row = m + a * 4;
@@ -283,13 +358,6 @@ void OnCompute(anim::Controller* c, const float* root) {
         }
     }
     s.init = true;
-    if (g_cfg.debugInputLog) {
-        static DWORD next = 0;
-        if (GetTickCount() >= next) {
-            next = GetTickCount() + 250;
-            LOG("chest: off R %.3f %.3f %.3f L %.3f %.3f %.3f", off[0][0], off[0][1], off[0][2], off[1][0], off[1][1], off[1][2]);
-        }
-    }
     if (g_cfg.debugDumpKey) {  // [Debug] ChestTest=x,y,z forces a bind-space offset (to check the vertex selection)
         static DWORD next = 0;
         static float test[3] = {0, 0, 0};
@@ -304,9 +372,10 @@ void OnCompute(anim::Controller* c, const float* root) {
             for (int side = 0; side < 2; ++side)
                 for (int a = 0; a < 3; ++a) off[side][a] = test[a] * (a == 0 && side ? -1.0f : 1.0f);
     }
-    std::memcpy(g_offBind, off, sizeof(off));
-    InterlockedIncrement(&g_seq);
-    g_live = strength > 0.0f;
+    EnterCriticalSection(&g_lock);
+    std::memcpy(s.off, off, sizeof(off));
+    ++s.seq;
+    LeaveCriticalSection(&g_lock);
 }
 
 void OnDevice(IDirect3DDevice9* dev) {
