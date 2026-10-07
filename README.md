@@ -9,7 +9,7 @@ loads our `dinput8.dll`, which swaps original functions for C++ reimplementation
 time (`PTLE_REIMPL`). The exe keeps working at every step, and QoL features are just
 reimplementations that behave better than the originals.
 
-## For players: ptlefix 0.7.0
+## For players: ptlefix 0.8.0
 
 Copy `dinput8.dll` and `ptlefix.ini` into the **Game** folder, next to
 `PITFALL The Lost Expedition.exe`, and start that exe directly. The launcher (`Start.exe`,
@@ -22,6 +22,8 @@ which also has a CD check) is no longer needed. Press **F1** in game for the set
 | Controls | Mouse look, XInput controllers, rebindable keys **and mouse buttons**, primary + secondary per action, modern preset (WASD / Space / Shift / Ctrl / F / mouse), walk toggle or hold (CapsLock), quick items on 1–4, experimental mouse camera, input monitor |
 | Gameplay | Live editing of the developers' 70 tuning values (run/jump/super-run speed, jump height, falling damage, ...), camera distance |
 | Movement | Optional momentum / bunnyhopping: speed is kept in the air, Source-style air strafing, auto-hop, speed jumps, rolls that keep momentum; hold the middle mouse button to steer Harry with the mouse (ledges, vines, grabs) |
+| Engine | Frame-rate limit up to 360, VSync switch, Vulkan renderer (DXVK), draw distance |
+| Modding | Mod overlay folder, archive repacker, script disassembler/assembler, script API reference |
 | Cheats | All 12 console cheats as toggles (play as Nicole / the Native / 1982 Harry, slow/fast motion, bottomless canteen, hyper punch, Pitfall! and Pitfall II unlocks, ...) |
 | Textures | Texture dumping and replacement packs (DDS/PNG, any resolution) |
 | System | No Kbhook keyboard hook, no global hotkeys, taskbar left alone, **Alt+Tab no longer quits the game**, pause on focus loss, working Alt+F4, optional background audio |
@@ -33,6 +35,16 @@ DLL only acts as a dinput8 passthrough. `ptlefix.log` shows what was applied.
 folder). It has the same settings as the F1 menu plus a Legacy tab with everything the original
 launcher stored (resolution preset, all option bits including the hidden ones, clip distance,
 original keyboard and gamepad tables, gamepad device), and a Play button.
+
+**0.8.0:** **Engine**: frame-rate limit up to 360 fps (the game's 60 fps Sleep limiter and its time
+step clamp are moved together, so the game still runs in real time), VSync switch, **Vulkan renderer**
+(DXVK; copy the `dxvk` folder next to the game exe and pick Vulkan in Display), draw distance. **Modding**:
+`Game\mods\data` overlays, `tools/arc/modpack.py`, a disassembler/assembler for the game's compiled
+scripts and the full list of 1,043 script functions (`docs/modding.md`). **Hands**: the middle mouse
+button now moves Harry's hands like the arrow keys (reach/grab follows the mouse). **Bunnyhop**: hold
+Jump and a direction to chain hops; each hop keeps the landing speed and adds a little; no crouch between
+hops; at speed the jump follows your direction. **Soft-body chest** for every female model (cutscene
+Nicole, Nicole with the parachute, Micay) and hair/ponytail jiggle in cutscenes. Plain white FPS text.
 
 **0.7.0:** **Momentum movement** ([Movement], Gameplay tab): Harry's air control used to snap every jump
 back to run speed; now speed above a run is kept in the air, pure strafes follow Source air-strafing
