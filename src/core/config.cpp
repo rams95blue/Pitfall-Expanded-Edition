@@ -76,6 +76,7 @@ void LoadConfig(const char* ini) {
     c.walkKey = GetKey("Controls", "WalkKey", c.walkKey);
     c.grabSteer = GetBool("Controls", "MouseSteer", c.grabSteer);
     c.steerKey = GetKey("Controls", "MouseSteerKey", c.steerKey);
+    c.steerTarget = GetInt("Controls", "MouseSteerTarget", c.steerTarget);
     c.walkMode = GetInt("Controls", "WalkMode", c.walkMode);
     c.walkSpeed = GetFloat("Controls", "WalkSpeed", c.walkSpeed);
     c.quickItems = GetBool("Controls", "QuickItems", c.quickItems);
@@ -165,6 +166,7 @@ bool SaveConfig() {
     ok &= PutStr("Controls", "WalkKey", keys::Name(c.walkKey));
     ok &= PutInt("Controls", "MouseSteer", c.grabSteer);
     ok &= PutStr("Controls", "MouseSteerKey", keys::Name(c.steerKey));
+    ok &= PutInt("Controls", "MouseSteerTarget", c.steerTarget);
     ok &= PutInt("Controls", "WalkMode", c.walkMode);
     ok &= PutFloat("Controls", "WalkSpeed", c.walkSpeed);
     ok &= PutInt("Controls", "QuickItems", c.quickItems);

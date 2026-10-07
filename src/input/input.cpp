@@ -199,7 +199,35 @@ void __fastcall PCController_Update_Hook(void* self, void* /*edx*/) {
         float dt = last.QuadPart ? static_cast<float>(now.QuadPart - last.QuadPart) / static_cast<float>(freq.QuadPart) : 0.0f;
         if (dt > 0.1f) dt = 0.1f;
         last = now;
-        if (g_steering && !looking) {
+        if (g_steering && !looking && g_cfg.steerTarget == 0) {
+            // Hands: the right stick (arrow keys) is where Harry reaches / grabs. The mouse moves a
+            // virtual stick that stays where it is put while the button is held.
+            if (!wasSteering) {
+                int ox, oy;
+                TakeMouseDelta(&ox, &oy);
+                sx = sy = 0;
+            }
+            int dx = 0, dy = 0;
+            TakeMouseDelta(&dx, &dy);
+            const float k = 0.006f * g_cfg.mouseSens;  // ~170 counts = full reach
+            sx += static_cast<float>(g_cfg.mouseInvertX ? -dx : dx) * k;
+            sy += static_cast<float>(g_cfg.mouseInvertY ? dy : -dy) * k;
+            const float m = std::sqrt(sx * sx + sy * sy);
+            if (m > 1.0f) sx /= m, sy /= m;
+            if (sx * sx + sy * sy > F(self, 0x64) * F(self, 0x64) + F(self, 0x68) * F(self, 0x68)) {
+                F(self, 0x64) = F(self, 0x78) = sx;
+                F(self, 0x68) = F(self, 0x7C) = sy;
+            }
+            // the reach/grab animation is driven by the item-direction buttons the arrow keys also
+            // press (up 0x100000, right 0x200000, down 0x400000, left 0x800000), not by the stick
+            uint32_t dirBits = 0;
+            if (sy > 0.45f) dirBits |= 0x100000;
+            if (sx > 0.45f) dirBits |= 0x200000;
+            if (sy < -0.45f) dirBits |= 0x400000;
+            if (sx < -0.45f) dirBits |= 0x800000;
+            U(self, 0x58) |= dirBits;
+            U(self, 0x6C) |= dirBits;
+        } else if (g_steering && !looking) {
             if (!wasSteering) {
                 int ox, oy;
                 TakeMouseDelta(&ox, &oy);
@@ -219,6 +247,13 @@ void __fastcall PCController_Update_Hook(void* self, void* /*edx*/) {
             }
         }
         wasSteering = g_steering && !looking;
+    }
+    if (g_cfg.debugInputLog && (F(self, 0x78) != 0.0f || F(self, 0x7C) != 0.0f)) {
+        static DWORD next = 0;
+        if (GetTickCount() >= next) {
+            next = GetTickCount() + 300;
+            LOG("input: right stick %.2f %.2f (raw %.2f %.2f) left %.2f %.2f buttons %08X %08X", F(self, 0x78), F(self, 0x7C), F(self, 0x64), F(self, 0x68), F(self, 0x70), F(self, 0x74), U(self, 0x58), U(self, 0x6C));
+        }
     }
     g_mon.buttons = U(self, 0x6C);
     g_mon.lx = F(self, 0x70);

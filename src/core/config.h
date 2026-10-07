@@ -33,6 +33,7 @@ struct FixConfig {
     uint8_t walkKey = 0x3A;        // CapsLock
     bool grabSteer = true;         // hold steerKey: mouse motion steers Harry (ledges, vines, grabs)
     uint8_t steerKey = 0xF3;       // Mouse3 (middle)
+    int steerTarget = 0;           // 0 = Harry's hands (right stick), 1 = movement (left stick)
     int walkMode = 0;              // 0 toggle, 1 hold
     float walkSpeed = 0.45f;       // stick magnitude while walking
     bool quickItems = true;

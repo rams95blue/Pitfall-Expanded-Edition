@@ -137,6 +137,8 @@ void Apply(int style, float scale) {
     st.FontScaleDpi = scale;
 }
 
+ImFont* Plain() { return g_plain; }
+
 ImFont* Heading() { return g_style == Journal && g_handSC ? g_handSC : nullptr; }
 
 void Decorate() {

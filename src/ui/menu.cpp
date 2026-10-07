@@ -388,13 +388,17 @@ void TabControls() {
     ImGui::Checkbox("Invert X", &g_cfg.mouseInvertX);
     ImGui::SameLine();
     ImGui::Checkbox("Invert Y", &g_cfg.mouseInvertY);
-    ImGui::Checkbox("Hold a button to steer with the mouse", &g_cfg.grabSteer);
-    Help("While the key is held, moving the mouse moves Harry like the movement keys do (and the camera\n"
-         "stays still): grab ledges and vines, shimmy and climb in the direction you move the mouse.\n"
-         "The key does nothing else in game while this is on.");
+    ImGui::Checkbox("Hold a button to use the mouse for Harry's hands", &g_cfg.grabSteer);
+    Help("While the key is held the camera stays still and the mouse moves Harry's hands like the item\n"
+         "(arrow) keys: reach and grab in the direction you move the mouse; let go to drop the hands.\n"
+         "'Movement' instead moves Harry like the movement keys. The key does nothing else in game.");
     if (g_cfg.grabSteer) {
         ImGui::SameLine();
         KeyButton("steer", &g_cfg.steerKey, "Steer");
+        ImGui::SameLine();
+        static const char* targets[] = {"Hands", "Movement"};
+        ImGui::SetNextItemWidth(120 * g_scale);
+        ImGui::Combo("##steertarget", &g_cfg.steerTarget, targets, 2);
     }
     ImGui::Checkbox("Mouse aims in Look / sling mode", &g_cfg.mouseInLook);
     Help("While the Look button is held (first person, sling aiming) the mouse turns the view.");

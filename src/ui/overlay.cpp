@@ -129,16 +129,17 @@ void DebugInputTick() {
         static_cast<void*>(GetForegroundWindow()), static_cast<void*>(g_hwnd));
 }
 
+// Bare white text in the top-left corner (1 px shadow so it stays readable on bright scenes).
 void DrawFps() {
-    ImGui::SetNextWindowPos(ImVec2(8, 8), ImGuiCond_Always);
-    ImGui::SetNextWindowBgAlpha(0.35f);
-    if (ImGui::Begin("##fps", nullptr,
-                     ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoInputs |
-                         ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav)) {
-        const float fps = ImGui::GetIO().Framerate;
-        ImGui::Text("%.0f fps  %.2f ms", fps, fps > 0 ? 1000.0f / fps : 0.0f);
-    }
-    ImGui::End();
+    const float fps = ImGui::GetIO().Framerate;
+    char buf[48];
+    snprintf(buf, sizeof(buf), "%.0f fps  %.1f ms", fps, fps > 0 ? 1000.0f / fps : 0.0f);
+    ImDrawList* dl = ImGui::GetForegroundDrawList();
+    ImFont* f = theme::Plain();
+    const float size = 16.0f * g_scale;
+    const ImVec2 p(8 * g_scale, 6 * g_scale);
+    dl->AddText(f, size, ImVec2(p.x + 1, p.y + 1), IM_COL32(0, 0, 0, 160), buf);
+    dl->AddText(f, size, p, IM_COL32(255, 255, 255, 255), buf);
 }
 
 // ---------------------------------------------------------------- plumbing
