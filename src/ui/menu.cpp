@@ -5,6 +5,7 @@
 #include <d3d9.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <vector>
@@ -20,6 +21,8 @@
 #include "../input/xpad.h"
 #include "../qol/graphics.h"
 #include "../qol/ssao.h"
+
+namespace audio { void SetMasterVolume(int percent); }
 
 namespace menu {
 namespace {
@@ -315,10 +318,15 @@ void TabGraphics() {
 
     if (ImGui::Checkbox("Ambient occlusion (SSAO)", &g_cfg.ao)) ssao::Refresh();
     Help("Contact shadows where surfaces meet: corners, under plants, around Harry. Computed from the depth buffer; "
-         "with MSAA on, opaque geometry is drawn a second time, depth only, to get a readable copy of it.");
+         "with MSAA on, the depth is resolved into a readable copy (or, where the driver cannot, opaque geometry is "
+         "drawn a second time, depth only, which costs more in wide views).");
     char st[160];
     snprintf(st, sizeof(st), "Status: %s", ssao::Status());
     ImGui::TextDisabled("%s", st);
+    static const char* aqItems[] = {"Low (6 samples)", "Medium (8 samples)", "High (12 samples)"};
+    ImGui::SetNextItemWidth(220 * g_scale);
+    ImGui::Combo("AO quality", &g_cfg.aoQuality, aqItems, 3);
+    Help("Samples per pixel of the occlusion pass. Lower is faster; the blur hides most of the difference.");
     ImGui::SetNextItemWidth(220 * g_scale);
     ImGui::SliderFloat("AO strength", &g_cfg.aoStrength, 0.0f, 2.0f, "%.2f");
     ImGui::SetNextItemWidth(220 * g_scale);
@@ -469,20 +477,30 @@ void TabControls() {
     ImGui::SliderFloat("Walk speed", &g_cfg.walkSpeed, 0.15f, 0.9f, "%.2f");
     Help("Stick deflection used while walking (1.0 = full run).");
 
-    ImGui::SeparatorText("Speed wheel and camera zoom");
-    ImGui::Checkbox("Mouse wheel sets movement speed", &g_cfg.speedWheel);
-    Help("Like the old Splinter Cell games: scroll up to move faster, down to creep (20% to 100%).\n"
-         "The movement keys then move Harry at that speed; a note shows the level when it changes.");
+    ImGui::SeparatorText("Movement speed and camera zoom");
+    ImGui::Checkbox("Speed control keys", &g_cfg.speedWheel);
+    Help("Like the old Splinter Cell games: one key (or wheel direction) makes Harry move faster, the other\n"
+         "slower (20% to 100%). The movement keys then move him at that speed; a note shows the level.\n"
+         "Press both keys together for full speed again (keyboard keys; the wheel cannot do both).");
     if (g_cfg.speedWheel) {
+        ImGui::Text("Faster");
+        ImGui::SameLine(140 * g_scale);
+        KeyButton("speedup", &g_cfg.speedUpKey, "Faster");
+        ImGui::SameLine();
+        ImGui::Text("Slower");
+        ImGui::SameLine();
+        KeyButton("speeddown", &g_cfg.speedDownKey, "Slower");
         bool clash = false;
         for (int s = 0; s < bindings::kSlots; ++s)
-            clash |= keys::IsWheel(bindings::g_binds[s].primary) || keys::IsWheel(bindings::g_binds[s].secondary);
-        clash |= keys::IsWheel(g_cfg.zoomInKey) || keys::IsWheel(g_cfg.zoomOutKey);
+            for (uint8_t k : {bindings::g_binds[s].primary, bindings::g_binds[s].secondary})
+                clash |= k && (k == g_cfg.speedUpKey || k == g_cfg.speedDownKey);
+        clash |= g_cfg.speedUpKey && (g_cfg.speedUpKey == g_cfg.zoomInKey || g_cfg.speedUpKey == g_cfg.zoomOutKey);
+        clash |= g_cfg.speedDownKey && (g_cfg.speedDownKey == g_cfg.zoomInKey || g_cfg.speedDownKey == g_cfg.zoomOutKey);
         if (clash)
             ImGui::TextColored(ImVec4(0.75f, 0.25f, 0.1f, 1),
-                               "The wheel is also bound to an action (e.g. Jump): the speed wheel takes it over.");
+                               "A speed key is also bound to an action or to zoom: speed control takes it over.");
         ImGui::SetNextItemWidth(220 * g_scale);
-        ImGui::SliderFloat("Step per notch", &g_cfg.speedWheelStep, 0.05f, 0.25f, "%.2f");
+        ImGui::SliderFloat("Step per press", &g_cfg.speedWheelStep, 0.05f, 0.25f, "%.2f");
         if (g_host == Host::Game) {
             ImGui::SameLine();
             ImGui::Text("now %.0f%%", input::SpeedLevel() * 100.0f);
@@ -495,8 +513,17 @@ void TabControls() {
     ImGui::Text("Zoom out");
     ImGui::SameLine();
     KeyButton("zoomout", &g_cfg.zoomOutKey, "Zoom out");
-    Help("Hold to move the camera closer / farther (0.5x to 2.5x of the game's distance). Bound to\n"
-         "WheelUp / WheelDown, each notch is one step. Same setting as Gameplay > Camera distance.");
+    Help("Moves the camera closer / farther (0.5x to 2.5x of the game's distance). Press both keys together\n"
+         "to go back to 1.0x. Same setting as Gameplay > Camera distance.");
+    static const char* zsItems[] = {"Smooth (hold)", "Steps of 0.10x", "Steps of 0.25x", "Steps of 0.50x"};
+    static const float zsVals[] = {0.0f, 0.1f, 0.25f, 0.5f};
+    int zs = 0;
+    for (int i = 0; i < 4; ++i)
+        if (std::fabs(g_cfg.zoomStep - zsVals[i]) < 0.001f) zs = i;
+    ImGui::SetNextItemWidth(220 * g_scale);
+    if (ImGui::Combo("Zoom steps", &zs, zsItems, 4)) g_cfg.zoomStep = zsVals[zs];
+    Help("Smooth: the camera moves while the key is held (a wheel notch is a 12% step).\n"
+         "Steps: each press (or wheel notch) moves it by that much; holding a key repeats.");
 
     ImGui::SeparatorText("Quick items");
     ImGui::Checkbox("Number keys select items", &g_cfg.quickItems);
@@ -589,6 +616,10 @@ void TabControls() {
 }
 
 void TabSystem() {
+    ImGui::SetNextItemWidth(220 * g_scale);
+    if (ImGui::SliderInt("Master volume", &g_cfg.masterVolume, 0, 100, "%d%%")) audio::SetMasterVolume(g_cfg.masterVolume);
+    Help("Everything the game plays: effects, music and movies (the game's own Options set the mix between them).\n"
+         "It is the game's slider in the Windows volume mixer, so it applies on top of the system volume.");
     static const char* styles[] = {"Journal (game look)", "Dark"};
     ImGui::SetNextItemWidth(220 * g_scale);
     ImGui::Combo("Menu style", &g_cfg.menuTheme, styles, 2);

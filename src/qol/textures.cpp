@@ -532,7 +532,10 @@ HRESULT STDMETHODCALLTYPE UpdateTexture_H(IDirect3DDevice9* d, IDirect3DBaseText
 void OnDevice(IDirect3DDevice9* dev) {
     g_dump = g_cfg.texDump;
     g_replace = g_cfg.texReplace || g_cfg.branding;  // branding draws its textures through the same redirect
-    if (oCreateTexture) return;
+    if (oCreateTexture) {
+        g_dev = dev;  // a later device: hooks are on the shared vtable already
+        return;
+    }
     g_dev = dev;
     InitializeCriticalSection(&g_lock);
     CrcInit();

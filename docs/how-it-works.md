@@ -300,6 +300,28 @@ blur asks whether a neighbour lies on the centre pixel's plane in 3D, which does
 the viewing angle. A "distance stripes" debug view (`[Debug] AOTest=1,2`) showed that the depth
 itself was precise, which ruled out the first suspect.
 
+**A bug that hid half the scene (0.13).** Without MSAA, ptlefix replaces the game's depth buffer
+with the INTZ texture, and a `SetDepthStencilSurface` hook swaps it back in whenever the game
+re-binds its own. That hook checked "not in redraw mode" instead of "no MSAA", so when 0.12 added
+the RESZ resolve (MSAA, but no redraw) it paired the single-sample INTZ texture with the
+multisampled back buffer for the whole frame. Direct3D 9 does not allow that combination;
+drivers either drop the draws or depth-test them against garbage. Under Wine, Harry, rocks and
+flowers simply disappeared while his projected shadow stayed (the shadow pass binds no depth
+buffer at all). A one-frame `[Debug] TraceFrames` log showed it immediately: the render target
+said `ms 4`, the depth surface `ms 0`.
+
+**Making it cheaper (0.13).** Three things cost more than they look. (1) With MSAA the
+composite multiplies the result into a multisampled back buffer, and the blend touches every
+sample of every pixel, occluded or not; the composite now `clip()`s pixels it would not change.
+(2) A wide jungle view is mostly far away, past the distance where AO fades out; both passes now
+leave such pixels after one depth read (a real `if`: the shaders are compiled ahead of time, so
+dynamic branching is fine). (3) The sample count is a setting (6, 8 or 12 samples; one shader
+each, made from the same HLSL with a macro), and the per-sample `sin`/`cos` became a rotation of
+constant directions. One bug turned up on the way: the pass ran "once per frame, at the first depth
+clear", and when the hi-res water renders its reflection into a small texture first, that clear
+came from the reflection pass. ptlefix saw the wrong target, gave up for the frame, and AO
+silently switched off whenever water was on screen. It now waits for the main view.
+
 **MSAA or FXAA?** MSAA renders several coverage samples per pixel along triangle edges: real
 geometric detail, sharp and stable in motion, but it does nothing for the inside of a triangle, so
 alpha-tested cut-outs (leaves, grass, fences: most of this jungle) stay jagged. FXAA works on the
@@ -360,6 +382,31 @@ moving ripples (currents, creature effects) vanish. Each patch has a "classic wa
 game already uses for quicksand and the well; ptlefix flips it for patches that use those
 features. The improved shader is new assembly text: the instruction that pushes the original
 string's address (`68 imm32`) is patched to point at ours, and the game assembles it as usual.
+
+The reflection is rendered from a mirrored camera (0x923C40) into a 64x64 render surface
+(0x923C28), the same size as a character shadow. The shadow-resolution setting raises 64x64
+surfaces, so it raised this one too; telling them apart needs the call stack: `shadows.cpp` reads
+the return address two frames up (MSVC functions keep `EBP` frames, so `[ebp]` is the caller's
+frame and `[ebp+4]` its return address) and leaves the one created from 0x692DDC alone.
+
+### Cutscene letterbox on widescreen
+
+Cutscenes blend the camera's aspect from 4:3 toward 16:9 and letterbox the view by
+`GetAspectRatio() / (16/9)`, i.e. bars sized for a 4:3 monitor. Hor+ (section 6) widens every
+projection to the display, so on a 16:9 monitor a cutscene got a quarter of the screen in bars
+around a picture that had been widened to the full width: stretched sideways by a third. The bars
+must be `display / target` of the height instead; `GetAspectRatio()` has to stay 4/3 (it is also
+the camera aspect restored after the cutscene), so the two `fdiv` instructions that compute the
+bars (0x46E55F, 0x46E925) now divide by our own constant `target * (4/3) / display`.
+
+### An overlay that survives any device state
+
+ImGui's Direct3D 9 backend sets most of what it draws with, but not everything. What it skips
+(colour write mask, sRGB writes, user clip planes, texture-coordinate transforms, instancing
+frequencies, extra render targets, a depth buffer of another size or sample count) is whatever the
+game left behind, and a strict driver then drops every overlay draw while Vulkan or Wine still
+show it. The overlay saves the whole device state in a `D3DSBT_ALL` state block, binds only the
+back buffer, sets those states, draws, and applies the block again.
 
 ## 12. Gameplay: the state machine and bunny hopping
 

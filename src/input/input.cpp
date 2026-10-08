@@ -48,7 +48,8 @@ bool g_wheelHeld[2] = {false, false};
 volatile bool g_blocked = false;
 volatile bool g_pausePulse = false;
 bool g_walkToggled = false;
-// Speed wheel ([Controls] SpeedWheel): the wheel sets a movement speed level, Splinter Cell style
+// Speed control ([Controls] SpeedControl): bindable keys (the wheel by default) set a movement
+// speed level, Splinter Cell style
 volatile float g_speedLevel = 1.0f;
 volatile double g_speedChangedAt = -10.0, g_zoomChangedAt = -10.0;
 
@@ -131,6 +132,10 @@ void __cdecl Keyboard_Poll_Hook() {
     if (steer) state[steer] = 0;
     if (g_cfg.zoomInKey) state[g_cfg.zoomInKey] = 0;  // zoom keys belong to ptlefix too
     if (g_cfg.zoomOutKey) state[g_cfg.zoomOutKey] = 0;
+    if (g_cfg.speedWheel) {  // and the speed keys while speed control is on
+        if (g_cfg.speedUpKey) state[g_cfg.speedUpKey] = 0;
+        if (g_cfg.speedDownKey) state[g_cfg.speedDownKey] = 0;
+    }
 
     // Secondary binds press the slot's game code.
     for (int s = 0; s < bindings::kSlots; ++s) {
@@ -171,24 +176,104 @@ void* __cdecl Pad_GetState_Hook(int player) {
 inline float& F(void* c, int off) { return *reinterpret_cast<float*>(static_cast<char*>(c) + off); }
 inline uint32_t& U(void* c, int off) { return *reinterpret_cast<uint32_t*>(static_cast<char*>(c) + off); }
 
-// Zoom keys ([Controls] ZoomInKey / ZoomOutKey): hold to zoom smoothly; a wheel binding steps
-// once per notch. Scales the follow camera's distance (tuning::g_camDistance, used by mousecam).
+// A key used as a step control: true on the press, then auto-repeat while held (0.4 s, then
+// every 0.12 s). A wheel binding is down for exactly one poll per notch, so each notch is a press.
+struct Stepper {
+    bool prev = false;
+    double next = 0;
+    bool Step(bool down, double now) {
+        bool fire = false;
+        if (down && !prev) {
+            fire = true;
+            next = now + 0.4;
+        } else if (down && now >= next) {
+            fire = true;
+            next = now + 0.12;
+        }
+        prev = down;
+        return fire;
+    }
+};
+
+// Speed control ([Controls] SpeedControl, SpeedUpKey / SpeedDownKey, default the wheel): each
+// press moves the speed level (Splinter Cell style); both keys together go back to full speed.
+void UpdateSpeed(double now) {
+    static Stepper up, down;
+    static bool bothLatch = false;
+    if (!g_cfg.speedWheel) return;
+    const bool u = Down(g_cfg.speedUpKey), d = Down(g_cfg.speedDownKey);
+    if (u && d && !keys::IsWheel(g_cfg.speedUpKey) && !keys::IsWheel(g_cfg.speedDownKey)) {
+        if (!bothLatch) {
+            g_speedLevel = 1.0f;
+            g_speedChangedAt = now;
+        }
+        bothLatch = true;
+        up.Step(true, now), down.Step(true, now);
+        return;
+    }
+    if (bothLatch) {  // until both are released: no stray step from the key let go last
+        bothLatch = u || d;
+        up.Step(u, now), down.Step(d, now);
+        return;
+    }
+    float v = g_speedLevel;
+    if (up.Step(u, now)) v += g_cfg.speedWheelStep;
+    if (down.Step(d, now)) v -= g_cfg.speedWheelStep;
+    v = v < 0.2f ? 0.2f : v > 1.0f ? 1.0f : v;
+    if (v != g_speedLevel) {
+        g_speedLevel = v;
+        g_speedChangedAt = now;
+    }
+}
+
+// Zoom keys ([Controls] ZoomInKey / ZoomOutKey): scale the follow camera's distance
+// (tuning::g_camDistance, used by mousecam). ZoomStep 0 = smooth while held (a wheel binding
+// steps 12% per notch), otherwise each press moves by that much (auto-repeat while held).
+// Both keys together reset the distance to the game's own (1.0x).
 void UpdateZoom() {
     static double last = 0;
+    static Stepper in, out;
+    static bool bothLatch = false;
     const double now = NowSec();
     const float dt = last > 0 ? static_cast<float>(now - last) : 0.0f;
     last = now;
-    float k = 1.0f;
+    UpdateSpeed(now);
+    const bool i = Down(g_cfg.zoomInKey), o = Down(g_cfg.zoomOutKey);
+    float v = tuning::g_camDistance;
+    if (i && o) {
+        if (!bothLatch && v != 1.0f) {
+            tuning::g_camDistance = 1.0f;
+            g_zoomChangedAt = now;
+        }
+        bothLatch = true;
+        in.Step(true, now), out.Step(true, now);
+        return;
+    }
+    if (bothLatch) {
+        bothLatch = i || o;
+        in.Step(i, now), out.Step(o, now);
+        return;
+    }
+    const float step = g_cfg.zoomStep;
     for (int dir = 0; dir < 2; ++dir) {
         const uint8_t key = dir ? g_cfg.zoomOutKey : g_cfg.zoomInKey;
-        if (!key || !Down(key)) continue;
+        const bool down = dir ? o : i;
+        Stepper& st = dir ? out : in;
         const float sgn = dir ? 1.0f : -1.0f;  // in = closer = smaller distance
-        if (keys::IsWheel(key)) k *= dir ? 1.0f / 0.88f : 0.88f;
-        else k *= std::exp(sgn * 1.1f * (dt < 0.1f ? dt : 0.1f));
+        if (step > 0.0f) {
+            if (st.Step(down, now)) {
+                // land on multiples of the step, so 1.0x is always reachable again
+                const float n = std::round(v / step);
+                v = (n + sgn) * step;
+            }
+        } else if (down) {
+            if (keys::IsWheel(key)) v *= dir ? 1.0f / 0.88f : 0.88f;
+            else v *= std::exp(sgn * 1.1f * (dt < 0.1f ? dt : 0.1f));
+        }
     }
-    if (k != 1.0f) {
-        float v = tuning::g_camDistance * k;
-        tuning::g_camDistance = v < 0.5f ? 0.5f : v > 2.5f ? 2.5f : v;
+    v = v < 0.5f ? 0.5f : v > 2.5f ? 2.5f : v;
+    if (v != tuning::g_camDistance) {
+        tuning::g_camDistance = v;
         g_zoomChangedAt = now;
     }
 }
@@ -353,12 +438,6 @@ void AddWheel(int delta) {
     const int d = delta > 0 ? 0 : 1;
     int notches = (delta > 0 ? delta : -delta) / WHEEL_DELTA;
     if (notches < 1) notches = 1;  // high-resolution wheels send fractions of a notch
-    if (g_cfg.speedWheel) {  // the wheel is the speed control: up = faster
-        float v = g_speedLevel + (delta > 0 ? 1.0f : -1.0f) * notches * g_cfg.speedWheelStep;
-        g_speedLevel = v < 0.2f ? 0.2f : v > 1.0f ? 1.0f : v;
-        g_speedChangedAt = NowSec();
-        return;
-    }
     LONG q = g_wheelQueued[d] + notches;
     InterlockedExchange(&g_wheelQueued[d], q > 2 ? 2 : q);
 }

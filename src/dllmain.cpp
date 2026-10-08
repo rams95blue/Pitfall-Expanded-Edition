@@ -9,6 +9,7 @@
 #include <unknwn.h>
 #include <d3d9.h>
 
+#include <cstdio>
 #include <cstring>
 #include <string>
 
@@ -144,11 +145,54 @@ extern "C" __declspec(dllexport) void __cdecl PtlefixDebugAttach(IDirect3DDevice
     overlay::DebugAttach(dev, hwnd, d3d, tab);
 }
 
-BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID) {
+// A crash leaves one line in ptlefix.log: the exception, where it happened (module + offset) and
+// the stack's first return addresses, so a report from a player says where to look.
+LPTOP_LEVEL_EXCEPTION_FILTER g_prevFilter = nullptr;
+void ModuleOf(uintptr_t a, char* out, size_t n) {
+    HMODULE m = nullptr;
+    if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                           reinterpret_cast<LPCSTR>(a), &m) && m) {
+        char path[MAX_PATH];
+        GetModuleFileNameA(m, path, MAX_PATH);
+        const char* base = strrchr(path, '\\');
+        snprintf(out, n, "%s+%X", base ? base + 1 : path, static_cast<unsigned>(a - reinterpret_cast<uintptr_t>(m)));
+    } else {
+        snprintf(out, n, "%08X", static_cast<unsigned>(a));
+    }
+}
+LONG WINAPI CrashFilter(EXCEPTION_POINTERS* ep) {
+    static bool once = false;
+    if (!once && ep && ep->ExceptionRecord) {
+        once = true;
+        char where[160];
+        ModuleOf(reinterpret_cast<uintptr_t>(ep->ExceptionRecord->ExceptionAddress), where, sizeof(where));
+        LOG("CRASH: exception %08lX at %s (eip %08lX esp %08lX)", static_cast<unsigned long>(ep->ExceptionRecord->ExceptionCode), where,
+            static_cast<unsigned long>(ep->ContextRecord->Eip), static_cast<unsigned long>(ep->ContextRecord->Esp));
+        const uintptr_t* sp = reinterpret_cast<const uintptr_t*>(ep->ContextRecord->Esp);
+        int shown = 0;
+        for (int i = 0; i < 256 && shown < 8 && !IsBadReadPtr(sp + i, 4); ++i) {
+            const uintptr_t v = sp[i];
+            if (v < 0x401000 || v > 0x7FFF0000) continue;
+            MEMORY_BASIC_INFORMATION mbi;
+            if (!VirtualQuery(reinterpret_cast<void*>(v), &mbi, sizeof(mbi)) || !(mbi.Protect & (PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE)))
+                continue;
+            char m[160];
+            ModuleOf(v, m, sizeof(m));
+            LOG("CRASH:   stack +%03X %s", i * 4, m);
+            ++shown;
+        }
+    }
+    return g_prevFilter ? g_prevFilter(ep) : EXCEPTION_CONTINUE_SEARCH;
+}
+
+BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID reserved) {
     if (reason == DLL_PROCESS_ATTACH) {
         g_self = inst;
         DisableThreadLibraryCalls(inst);
         Init();
+        g_prevFilter = SetUnhandledExceptionFilter(CrashFilter);
+    } else if (reason == DLL_PROCESS_DETACH) {
+        LOG("process exit%s", reserved ? "" : " (DLL unloaded)");
     }
     return TRUE;
 }

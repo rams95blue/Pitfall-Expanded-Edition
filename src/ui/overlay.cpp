@@ -292,13 +292,92 @@ void InitImGui() {
     LOG("overlay: ImGui %s ready, scale %.2f, menu key %s", IMGUI_VERSION, g_scale, keys::Name(g_cfg.menuKey));
 }
 
+// Draw ImGui's frame into the back buffer from a known state. The DX9 backend sets most of
+// what it needs, but not everything: whatever the game left behind in the states it skips
+// (colour write mask, sRGB write, user clip planes, texture coordinate transforms, instancing,
+// extra render targets, a depth buffer of another size or sample count) can make every overlay
+// draw a no-op on a strict driver while Vulkan or Wine still show it. So the whole device state
+// is saved in a state block, the overlay draws onto the back buffer with no depth buffer and
+// those states reset, and everything is put back for the game.
+IDirect3DStateBlock9* g_sb = nullptr;
+IDirect3DDevice9* g_backendDev = nullptr;  // the device ImGui's DX9 backend was set up with
+
+void RenderOverlay(IDirect3DDevice9* dev) {
+    if (!g_sb) {
+        if (FAILED(dev->CreateStateBlock(D3DSBT_ALL, &g_sb))) g_sb = nullptr;
+    } else {
+        g_sb->Capture();
+    }
+    IDirect3DSurface9 *oldRt[4] = {}, *oldDs = nullptr, *bb = nullptr;
+    for (DWORD i = 0; i < 4; ++i) dev->GetRenderTarget(i, &oldRt[i]);  // (fails harmlessly for unused slots)
+    dev->GetDepthStencilSurface(&oldDs);
+    dev->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &bb);
+    if (bb) dev->SetRenderTarget(0, bb);
+    for (DWORD i = 1; i < 4; ++i)
+        if (oldRt[i]) dev->SetRenderTarget(i, nullptr);
+    dev->SetDepthStencilSurface(nullptr);
+    dev->SetRenderState(D3DRS_COLORWRITEENABLE, 0xF);
+    dev->SetRenderState(D3DRS_SRGBWRITEENABLE, FALSE);
+    dev->SetRenderState(D3DRS_CLIPPLANEENABLE, 0);
+    dev->SetRenderState(D3DRS_MULTISAMPLEMASK, 0xFFFFFFFF);
+    dev->SetRenderState(D3DRS_VERTEXBLEND, D3DVBF_DISABLE);
+    dev->SetRenderState(D3DRS_INDEXEDVERTEXBLENDENABLE, FALSE);
+    dev->SetRenderState(D3DRS_POINTSPRITEENABLE, FALSE);
+    dev->SetRenderState(D3DRS_WRAP0, 0);
+    dev->SetRenderState(D3DRS_TEXTUREFACTOR, 0xFFFFFFFF);
+    dev->SetTextureStageState(0, D3DTSS_TEXCOORDINDEX, 0);
+    dev->SetTextureStageState(0, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTTFF_DISABLE);
+    dev->SetSamplerState(0, D3DSAMP_MIPFILTER, D3DTEXF_NONE);
+    dev->SetSamplerState(0, D3DSAMP_SRGBTEXTURE, 0);
+    dev->SetSamplerState(0, D3DSAMP_MAXMIPLEVEL, 0);
+    dev->SetStreamSourceFreq(0, 1);
+    dev->SetStreamSourceFreq(1, 1);
+
+    const HRESULT begin = dev->BeginScene();
+    // a scene still open (the game presenting from inside BeginScene) is fine: draw into it
+    if (SUCCEEDED(begin) || begin == D3DERR_INVALIDCALL) ImGui_ImplDX9_RenderDrawData(ImGui::GetDrawData());
+    if (SUCCEEDED(begin)) dev->EndScene();
+
+    static int logged = 0;
+    if (logged < 1 || (FAILED(begin) && logged < 4)) {
+        ++logged;
+        D3DSURFACE_DESC bd = {}, dd = {};
+        if (bb) bb->GetDesc(&bd);
+        if (oldDs) oldDs->GetDesc(&dd);
+        LOG("overlay: drawing: back buffer %ux%u fmt %d ms %d, game depth %ux%u ms %d, BeginScene %08lX, %d draw lists",
+            bd.Width, bd.Height, static_cast<int>(bd.Format), static_cast<int>(bd.MultiSampleType), dd.Width, dd.Height,
+            static_cast<int>(dd.MultiSampleType), static_cast<unsigned long>(begin),
+            ImGui::GetDrawData() ? ImGui::GetDrawData()->CmdListsCount : -1);
+    }
+
+    for (DWORD i = 0; i < 4; ++i)
+        if (oldRt[i]) dev->SetRenderTarget(i, oldRt[i]);
+    dev->SetDepthStencilSurface(oldDs);
+    if (g_sb) g_sb->Apply();  // after the render targets: SetRenderTarget resets the viewport
+    for (auto* s : oldRt)
+        if (s) s->Release();
+    if (oldDs) oldDs->Release();
+    if (bb) bb->Release();
+}
+
 HRESULT STDMETHODCALLTYPE Present_Hook(IDirect3DDevice9* dev, const RECT* src, const RECT* dst, HWND wnd, const RGNDATA* dirty) {
     ::chest::OnPresent();
     ::plugins::OnPresent();
     if (dev == g_dev && g_hwnd) {
         if (!g_imguiReady) {
             InitImGui();
+            g_backendDev = dev;
             if (g_cfg.debugOpenMenu) g_open = true;
+        } else if (g_backendDev != dev) {
+            // the game made a new device (some drivers make it recreate instead of Reset): move
+            // ImGui's renderer over, or it keeps drawing into the old one and nothing shows
+            Lock lock;
+            if (g_sb) g_sb->Release();
+            g_sb = nullptr;
+            ImGui_ImplDX9_Shutdown();
+            ImGui_ImplDX9_Init(dev);
+            g_backendDev = dev;
+            LOG("overlay: device changed, menu renderer moved to %p", static_cast<void*>(dev));
         }
         UpdateToggle();
         if ((g_open || g_cfg.showFps || g_cfg.showHarry || NoteActive()) && dev->TestCooperativeLevel() == D3D_OK) {
@@ -318,18 +397,7 @@ HRESULT STDMETHODCALLTYPE Present_Hook(IDirect3DDevice9* dev, const RECT* src, c
                 ImGui::EndFrame();
                 ImGui::Render();
             }
-            IDirect3DSurface9* oldRt = nullptr;
-            IDirect3DSurface9* bb = nullptr;
-            dev->GetRenderTarget(0, &oldRt);
-            dev->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &bb);
-            if (bb && bb != oldRt) dev->SetRenderTarget(0, bb);
-            if (SUCCEEDED(dev->BeginScene())) {
-                ImGui_ImplDX9_RenderDrawData(ImGui::GetDrawData());
-                dev->EndScene();
-            }
-            if (oldRt && bb && bb != oldRt) dev->SetRenderTarget(0, oldRt);
-            if (bb) bb->Release();
-            if (oldRt) oldRt->Release();
+            RenderOverlay(dev);
             if (g_cfg.debugInputLog) DebugInputTick();
         }
         ++g_frame;
@@ -446,6 +514,8 @@ void OnDeviceCreated(IDirect3DDevice9* dev, HWND__* hwnd) {
 
 void BeforeReset() {
     if (g_imguiReady) ImGui_ImplDX9_InvalidateDeviceObjects();
+    if (g_sb) g_sb->Release();
+    g_sb = nullptr;
 }
 
 void AfterReset() {

@@ -70,6 +70,7 @@ bool g_supported = false;     // INTZ available
 bool g_active = false;        // resources for this device/size exist and INTZ is the depth buffer
 UINT g_w = 0, g_h = 0;
 const char* g_status = "not started";
+bool g_msaa = false;          // the back buffer is multisampled
 bool g_mirror = false;        // MSAA: depth is copied by re-drawing opaque geometry into g_depthSurf
 int g_aoDebugMode = 1;   // [Debug] AOTest view value: 1 occlusion, 2 distance stripes
 bool g_resz = false;          // MSAA: depth is copied with the RESZ resolve instead (g_mirror false)
@@ -82,7 +83,8 @@ IDirect3DSurface9* g_curDS = nullptr;
 
 // device-lifetime resources
 IDirect3DVertexShader9* g_vs = nullptr;
-IDirect3DPixelShader9* g_psAO = nullptr;
+IDirect3DPixelShader9* g_psAO = nullptr;   // the one for the current quality (one of g_psAOq)
+IDirect3DPixelShader9* g_psAOq[3] = {};    // 6, 8, 12 samples
 IDirect3DPixelShader9* g_psComp = nullptr;
 IDirect3DPixelShader9* g_psFxaa = nullptr;
 IDirect3DVertexDeclaration9* g_decl = nullptr;
@@ -115,6 +117,8 @@ void ReleaseDefault() {
         Rel(g_autoDS);
     }
     g_mirror = false;
+    g_resz = false;
+    g_msaa = false;
     g_bb = nullptr;
     Rel(g_depthSurf);
     Rel(g_depthTex);
@@ -129,12 +133,15 @@ void ReleaseDefault() {
 bool CreateShared() {
     if (g_vs) return true;
     if (FAILED(g_dev->CreateVertexShader(reinterpret_cast<const DWORD*>(kVS_bin), &g_vs)) ||
-        FAILED(g_dev->CreatePixelShader(reinterpret_cast<const DWORD*>(kAO_bin), &g_psAO)) ||
+        FAILED(g_dev->CreatePixelShader(reinterpret_cast<const DWORD*>(kAO6_bin), &g_psAOq[0])) ||
+        FAILED(g_dev->CreatePixelShader(reinterpret_cast<const DWORD*>(kAO8_bin), &g_psAOq[1])) ||
+        FAILED(g_dev->CreatePixelShader(reinterpret_cast<const DWORD*>(kAO_bin), &g_psAOq[2])) ||
         FAILED(g_dev->CreatePixelShader(reinterpret_cast<const DWORD*>(kComposite_bin), &g_psComp)) ||
         FAILED(g_dev->CreatePixelShader(reinterpret_cast<const DWORD*>(kFXAA_bin), &g_psFxaa))) {
         g_status = "the GPU rejected the shaders (needs shader model 3)";
         return false;
     }
+    g_psAO = g_psAOq[2];
     const D3DVERTEXELEMENT9 el[] = {{0, 0, D3DDECLTYPE_FLOAT2, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_POSITION, 0}, D3DDECL_END()};
     if (FAILED(g_dev->CreateVertexDeclaration(el, &g_decl))) return false;
     if (FAILED(g_dev->CreateVertexBuffer(4 * 8, D3DUSAGE_WRITEONLY, 0, D3DPOOL_MANAGED, &g_vb, nullptr))) return false;
@@ -211,6 +218,7 @@ void CreateDefault() {
     if (SUCCEEDED(g_dev->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &g_bb))) g_bb->Release();
     g_curRT = nullptr;
     if (SUCCEEDED(g_dev->GetRenderTarget(0, &g_curRT)) && g_curRT) g_curRT->Release();
+    g_msaa = msaa;
     g_resz = msaa && g_reszSupported && g_cfg.aoDepthCopy != 2;
     g_mirror = msaa && !g_resz;
     if (msaa) {
@@ -241,11 +249,14 @@ void SetQuad(const D3DVIEWPORT9& vp, float scale) {
     g_dev->SetVertexShaderConstantF(0, c, 2);
 }
 
-bool FxaaOn() { return g_cfg.fxaa == 2 || (g_cfg.fxaa == 1 && !g_mirror); }
+// 1 = auto: only without MSAA (on top of 8x MSAA it costs a full resolve and a pass for little)
+bool FxaaOn() { return g_cfg.fxaa == 2 || (g_cfg.fxaa == 1 && !g_msaa); }
 
 void Run() {
-    g_done = true;
-    if (!g_active || !g_pending || (!g_cfg.ao && !FxaaOn())) return;
+    if (!g_active || !g_pending || (!g_cfg.ao && !FxaaOn())) {
+        g_done = true;
+        return;
+    }
     IDirect3DDevice9* d = g_dev;
     IDirect3DSurface9 *rt = nullptr, *ds = nullptr;
     if (FAILED(d->GetRenderTarget(0, &rt)) || !rt) return;
@@ -253,10 +264,13 @@ void Run() {
     D3DSURFACE_DESC rd;
     rt->GetDesc(&rd);
     if (ds != ((g_mirror || g_resz) ? g_autoDS : g_depthSurf) || rd.Width != g_w || rd.Height != g_h) {
+        // another target (the hi-res water's reflection, a character shadow): not the main view
+        // yet, so keep waiting for it (this used to end the frame's AO whenever water was in view)
         rt->Release();
         if (ds) ds->Release();
         return;
     }
+    g_done = true;
     g_sb->Capture();
 
     if (g_resz && g_cfg.ao) {  // multisampled depth -> g_depthTex (see the header)
@@ -331,7 +345,7 @@ void Run() {
         // pass 1: occlusion at half resolution
         d->SetRenderTarget(0, g_aoSurf);
         SetQuad(vp, 0.5f);
-        d->SetPixelShader(g_psAO);
+        d->SetPixelShader(g_psAOq[g_cfg.aoQuality < 0 ? 0 : g_cfg.aoQuality > 2 ? 2 : g_cfg.aoQuality]);
         d->DrawPrimitive(D3DPT_TRIANGLESTRIP, 0, 2);
 
         // pass 2: blur + multiply into the back buffer
@@ -377,7 +391,9 @@ void Run() {
 // ---------------------------------------------------------------- hooks
 HRESULT STDMETHODCALLTYPE VSC_H(IDirect3DDevice9* d, UINT r, const float* f, UINT n) {
     // the 3D windows upload their projection to c24..c27 (render 0x6A0762)
-    if (r == 24 && n >= 4 && f && !g_done && std::fabs(f[14] + 1.0f) < 1e-3f && std::fabs(f[15]) < 1e-4f && f[11] < 0.0f) {
+    // (only into the back buffer: the hi-res water renders its reflection into a render surface
+    // with a mirrored camera, which must not replace the main view's projection)
+    if (r == 24 && n >= 4 && f && !g_done && (!g_bb || g_curRT == g_bb) && std::fabs(f[14] + 1.0f) < 1e-3f && std::fabs(f[15]) < 1e-4f && f[11] < 0.0f) {
         std::memcpy(g_proj, f, sizeof(g_proj));
         d->GetViewport(&g_projVP);
         g_pending = true;
@@ -483,14 +499,23 @@ void DebugOverride() {
 }
 
 HRESULT STDMETHODCALLTYPE Present_H(IDirect3DDevice9* d, const RECT* a, const RECT* b, HWND w, const RGNDATA* r) {
-    if (g_pending && !g_done) Run();
+    if (g_pending && !g_done && d == g_dev) {
+        // the game has ended its scene by now; drawing outside one is dropped by strict drivers
+        const HRESULT begin = d->BeginScene();
+        Run();
+        if (SUCCEEDED(begin)) d->EndScene();
+    }
     DebugOverride();
     g_pending = g_done = false;
     return oPresent(d, a, b, w, r);
 }
 
 HRESULT STDMETHODCALLTYPE SetDS_H(IDirect3DDevice9* d, IDirect3DSurface9* s) {
-    if (g_active && !g_mirror && s && s == g_autoDS) s = g_depthSurf;  // the game putting its depth buffer back
+    // the game putting its depth buffer back: without MSAA that is now our INTZ texture. With MSAA
+    // (redraw or RESZ) the game keeps its own multisampled one; 0.12 swapped it in the RESZ case
+    // too, which paired a single-sample depth buffer with the multisampled back buffer: draws that
+    // strict drivers drop (characters, the F1 menu) or depth-test wrongly.
+    if (g_active && !g_msaa && s && s == g_autoDS) s = g_depthSurf;
     g_curDS = s;
     return oSetDS(d, s);
 }
@@ -500,7 +525,21 @@ HRESULT STDMETHODCALLTYPE SetDS_H(IDirect3DDevice9* d, IDirect3DSurface9* s) {
 const char* Status() { return g_status; }
 
 void OnDevice(IDirect3DDevice9* dev) {
-    if (oPresent) return;
+    if (oPresent) {
+        // a second device (the hooks are on the shared vtable already): move the resources over
+        if (dev != g_dev) {
+            if (g_dev) {
+                ReleaseDefault();
+                g_psAO = nullptr;
+                Rel(g_vs), Rel(g_psAOq[0]), Rel(g_psAOq[1]), Rel(g_psAOq[2]), Rel(g_psComp), Rel(g_psFxaa), Rel(g_decl), Rel(g_vb);
+            }
+            g_dev = dev;
+            g_pending = g_done = false;
+            LOG("ssao: new device %p", static_cast<void*>(dev));
+            if (g_supported && (g_cfg.ao || g_cfg.fxaa)) CreateDefault();
+        }
+        return;
+    }
     g_dev = dev;
     IDirect3D9* d3d = nullptr;
     D3DDEVICE_CREATION_PARAMETERS cp;

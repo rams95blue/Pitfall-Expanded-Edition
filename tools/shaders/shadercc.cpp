@@ -27,9 +27,12 @@ int main(int argc, char** argv) {
         const char* name;
         const char* src;
         const char* profile;
+        const char* ns;  // sample count for the AO pass
     } items[] = {
         {"kVS_bin", ssao::kVS, "vs_3_0"},
-        {"kAO_bin", ssao::kAO, "ps_3_0"},
+        {"kAO_bin", ssao::kAO, "ps_3_0", "12"},
+        {"kAO8_bin", ssao::kAO, "ps_3_0", "8"},
+        {"kAO6_bin", ssao::kAO, "ps_3_0", "6"},
         {"kComposite_bin", ssao::kComposite, "ps_3_0"},
         {"kFXAA_bin", ssao::kFXAA, "ps_3_0"},
     };
@@ -39,7 +42,8 @@ int main(int argc, char** argv) {
     int fails = 0;
     for (const Item& it : items) {
         ID3DBlob *code = nullptr, *err = nullptr;
-        HRESULT hr = compile(it.src, strlen(it.src), it.name, nullptr, nullptr, "main", it.profile, D3DCOMPILE_OPTIMIZATION_LEVEL3, 0,
+        const D3D_SHADER_MACRO defs[] = {{"NS", it.ns}, {nullptr, nullptr}};
+        HRESULT hr = compile(it.src, strlen(it.src), it.name, it.ns ? defs : nullptr, nullptr, "main", it.profile, D3DCOMPILE_OPTIMIZATION_LEVEL3, 0,
                              &code, &err);
         if (err) printf("%s: %s\n", it.name, static_cast<const char*>(err->GetBufferPointer()));
         if (FAILED(hr) || !code) {

@@ -11,7 +11,7 @@ loads our `dinput8.dll`, which swaps original functions for C++ reimplementation
 time (`PTLE_REIMPL`). The exe keeps working at every step, and QoL features are just
 reimplementations that behave better than the originals.
 
-## For players: Expanded Edition 0.12.0
+## For players: Expanded Edition 0.13.0
 
 Copy `dinput8.dll` and `ptlefix.ini` into the **Game** folder, next to
 `PITFALL The Lost Expedition.exe`, and start that exe directly. The launcher (`Start.exe`,
@@ -28,7 +28,7 @@ which also has a CD check) is no longer needed. Press **F1** in game for the set
 | Modding | **Plugin DLLs** (`Game\mods\plugins`, C SDK in `sdk/`), mod overlay folder, archive repacker, script disassembler/assembler, script API reference |
 | Cheats | All 12 console cheats as toggles (play as Nicole / the Native / 1982 Harry, slow/fast motion, bottomless canteen, hyper punch, Pitfall! and Pitfall II unlocks, ...) |
 | Textures | Texture dumping and replacement packs (DDS/PNG, any resolution) |
-| System | No Kbhook keyboard hook, no global hotkeys, taskbar left alone, **Alt+Tab no longer quits the game**, pause on focus loss, working Alt+F4, optional background audio |
+| System | No Kbhook keyboard hook, no global hotkeys, taskbar left alone, **Alt+Tab no longer quits the game**, pause on focus loss, working Alt+F4, master volume, optional background audio |
 
 Every patch checks the original bytes first. On an unknown exe build, nothing is patched and the
 DLL only acts as a dinput8 passthrough. `ptlefix.log` shows what was applied.
@@ -37,6 +37,24 @@ DLL only acts as a dinput8 passthrough. `ptlefix.log` shows what was applied.
 folder). It has the same settings as the F1 menu plus a Legacy tab with everything the original
 launcher stored (resolution preset, all option bits including the hidden ones, clip distance,
 original keyboard and gamepad tables, gamepad device), and a Play button.
+
+**0.13.0:** **MSAA + ambient occlusion fixed** (the default since 0.12): where the driver supports
+the depth resolve (DXVK, AMD, Wine) the game's multisampled depth buffer was swapped for a
+single-sample one, so parts of the scene, sometimes Harry himself, were drawn wrongly or not at all
+(depth-tested shadows over the model, missing objects, slowdowns, the F1 menu on Direct3D 9).
+**Cutscenes** no longer stretched sideways on widescreen: the letterbox was still sized
+for a 4:3 screen (bars over a quarter of a 16:9 screen) around a picture widened to full width; it now
+matches the display. **F1 menu on Direct3D 9**: the overlay draws from a clean device state (no depth
+buffer, colour writes, clip planes, texture transforms and instancing reset, the game's state saved and
+restored), follows a recreated device, and logs what it drew into. **Ambient occlusion is cheaper**:
+quality setting (6 / 8 / 12 samples, medium by default), pixels past the fade distance are skipped in
+both passes and unoccluded pixels are not blended (with 8x MSAA that blend touched every sample on
+screen), FXAA "Auto" (the new default) no longer runs on top of MSAA, and AO no longer skips frames in
+which the hi-res water renders its reflection. The water reflection keeps its original size (the
+character shadow setting had raised it too). **Speed control keys** are bindable (any key, the wheel by
+default; both keys together = full speed), **zoom steps** (smooth, or 0.1 / 0.25 / 0.5 per press;
+both zoom keys together = back to 1.0x), **master volume** (launcher and F1, System tab). A crash now leaves one line in `ptlefix.log`
+(exception, module + offset, return addresses) to attach to a report.
 
 **0.12.0 (Expanded Edition):** the mod is now **Pitfall: The Lost Expedition - Expanded Edition**:
 in the launcher (under the game's banner), the F1 menu, the file properties, and on the game's own

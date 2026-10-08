@@ -65,6 +65,8 @@ constexpr uintptr_t EGameCamera_InitDefaults    = 0x646C30;  // vslot 1: fov 50,
 constexpr uintptr_t EGameCamera_ApplyPerspective= 0x647280;  // thiscall(bool updateChildren), ret 4
 constexpr uintptr_t ECinematicCam_Letterbox     = 0x46E4D0;  // letterbox bars from aspect / (16/9)
 constexpr uintptr_t ECinematicCam_BlendAspect   = 0x46E7B0;  // lerps camera aspect toward 16/9
+constexpr uintptr_t site_Letterbox_Div1        = 0x46E55F;  // fdiv [k_CinematicAspect] (letterbox bars)
+constexpr uintptr_t site_Letterbox_Div2        = 0x46E925;  // same, in BlendAspect
 constexpr uintptr_t Input_Init                  = 0x6E9F10;  // reloads settings, DirectInput8Create
 constexpr uintptr_t IsKeyDown                   = 0x6E87D0;  // cdecl bool(int dik); DIK 1 (Esc) edge-triggered
 constexpr uintptr_t Keyboard_Poll               = 0x6E8A80;  // cdecl: prev=cur, GetDeviceState(256)

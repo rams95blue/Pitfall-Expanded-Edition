@@ -27,16 +27,29 @@ constexpr uintptr_t kSiteInit = 0x6CA70A;  // call RenderSurface::SetSize in Ren
 using SetSize_t = uint32_t(__thiscall*)(void* self, int w, int h, int fmt);
 const auto SetSize_Orig = reinterpret_cast<SetSize_t>(kSetSize);
 
+constexpr uintptr_t kReflectionCreate = 0x692DDC;  // return address: the water reflection surface (see below)
+
 uint32_t __fastcall SetSize_Hook(void* self, void* /*edx*/, int w, int h, int fmt) {
+    // who asked (two frames up from RenderSurface::Init): the shadows come through 0x57F790, the
+    // hi-res water's reflection (also 64x64, global 0x923C28, rendered from the mirrored camera
+    // at 0x923C40) through 0x691EB0. Raising the reflection made it vanish after the first frames,
+    // so it keeps its size.
+    void* const* fp = static_cast<void* const*>(__builtin_frame_address(0));
+    void* const* initFp = static_cast<void* const*>(fp[0]);
+    void* r1 = initFp ? initFp[1] : nullptr;
+    void* const* upFp = initFp ? static_cast<void* const*>(initFp[0]) : nullptr;
+    void* r2 = upFp ? upFp[1] : nullptr;
+    const bool reflection = reinterpret_cast<uintptr_t>(r2) == kReflectionCreate;
     int nw = w, nh = h;
     const int want = g_cfg.shadowResolution;
-    if (want >= 128 && w == h && w <= 128 && want > w) nw = nh = want;
+    if (!reflection && want >= 128 && w == h && w <= 128 && want > w) nw = nh = want;
     const uint32_t ok = SetSize_Orig(self, nw, nh, fmt);
     if ((ok & 0xFF) == 0 && nw != w) {  // the GPU refused the bigger one: fall back to the original
         LOG("shadows: %dx%d surface failed, using %dx%d", nw, nh, w, h);
         return SetSize_Orig(self, w, h, fmt);
     }
-    LOG("shadows: render surface %p %dx%d fmt %d%s", self, nw, nh, fmt, nw != w ? " (raised)" : "");
+    LOG("shadows: render surface %p %dx%d -> %dx%d fmt %d (from %p < %p)%s", self, w, h, nw, nh, fmt, r1, r2,
+        reflection ? " water reflection, kept" : "");
     return ok;
 }
 

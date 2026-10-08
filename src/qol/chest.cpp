@@ -562,7 +562,10 @@ void OnCompute(anim::Controller* c, const float* root) {
 }
 
 void OnDevice(IDirect3DDevice9* dev) {
-    if (oSSS) return;
+    if (oSSS) {
+        g_dev = dev;  // a later device: hooks are on the shared vtable already
+        return;
+    }
     g_dev = dev;
     InitializeCriticalSection(&g_lock);
     oVSC = reinterpret_cast<SetVSC_t>(patch::VtableSwap(dev, 94, reinterpret_cast<void*>(&VSC_H)));

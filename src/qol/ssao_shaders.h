@@ -1,5 +1,5 @@
-// HLSL for the ambient occlusion pass (ssao.cpp). Compiled at runtime with D3DCompile
-// (d3dcompiler_47.dll, part of Windows 8.1 and later; Wine ships its own).
+// HLSL for the ambient occlusion pass (ssao.cpp). Compiled ahead of time by tools/shaders/build.sh
+// (Microsoft's d3dcompiler_47 under Wine) into ssao_shaders_bin.h.
 #pragma once
 
 namespace ssao {
@@ -35,12 +35,16 @@ VO main(float2 p : POSITION) {
 // Pass 1 (half resolution, A16B16G16R16F target): r = visibility, g = view distance,
 // b/a = the view-space normal's x/y (z is recovered: the normal faces the camera), for the blur.
 // Normal from the depth buffer (the smaller of the left/right and up/down differences, so
-// silhouettes do not smear), then 12 samples on a golden-angle spiral, rotated per pixel by a
-// 4x4 Bayer pattern (removed again by the 4x4 blur in pass 2). Each sample adds the cosine of
-// the angle between the normal and the direction to it (minus a bias), fading with distance.
-// Written without branches or loops: Wine's HLSL compiler (vkd3d-shader) does not support them
-// for shader model 3 yet, and Proton players get that compiler.
+// silhouettes do not smear), then NS samples (6, 8 or 12: the quality setting, one shader each)
+// on a golden-angle spiral, rotated per pixel by a 4x4 Bayer pattern (removed again by the 4x4
+// blur in pass 2). Each sample adds the cosine of the angle between the normal and the direction
+// to it (minus a bias), fading with distance. The spiral directions are constants (folded by the
+// compiler), so a pixel pays for one sin/cos pair, and pixels past the fade distance (most of a
+// wide view) stop right after reading their depth.
 inline const char kAO[] = PTLE_SSAO_COMMON R"(
+#ifndef NS
+#define NS 12
+#endif
 float Bayer2(float2 a) { a = floor(a); return frac(a.x * 0.5 + a.y * a.y * 0.75); }
 float Bayer4(float2 a) { return Bayer2(0.5 * a) * 0.25 + Bayer2(a); }
 
@@ -51,6 +55,7 @@ float4 main(float2 uv : TEXCOORD0, float2 vpos : VPOS) : COLOR0 {
     // centre of the top-left texel of the 2x2 block instead.
     uv = (floor(uv / P1.xy - 0.5) + 0.5) * P1.xy;
     float dc = Dist(uv);
+    [branch] if (dc >= P2.y) return float4(1, dc, 0, 0);  // past the fade: no occlusion, normal = facing
     float3 pc = Pos(uv, dc);
     float2 t = P1.xy;
     float3 pr = Pos(uv + float2(t.x, 0), Dist(uv + float2(t.x, 0)));
@@ -66,18 +71,25 @@ float4 main(float2 uv : TEXCOORD0, float2 vpos : VPOS) : COLOR0 {
     // radius in uv units at this distance (projX/2 per unit at distance 1, times the window size), capped
     float2 rUV = min(R / dc * 0.5 / P0.zw / P4.zw, P2.ww);
     float ang = Bayer4(vpos) * 6.2831853;
+    float2 rot = float2(cos(ang), sin(ang));
     float sum = 0;
-    float2 suv;
+    float2 d0, suv;
     float3 v;
     float vv;
 #define SAMPLE(i)                                                                  \
-    suv = uv + float2(cos(ang + i * 2.3999632), sin(ang + i * 2.3999632)) * ((i + 0.5) / 12.0) * rUV; \
+    d0 = float2(cos(i * 2.3999632), sin(i * 2.3999632)) * ((i + 0.5) / NS);        \
+    suv = uv + float2(d0.x * rot.x - d0.y * rot.y, d0.x * rot.y + d0.y * rot.x) * rUV; \
     v = Pos(suv, Dist(suv)) - pc;                                                  \
     vv = dot(v, v);                                                                \
     sum += max(0, dot(v, n) * rsqrt(vv + 1e-6) - P2.z) * saturate(1 - vv / (R * R));
     SAMPLE(0) SAMPLE(1) SAMPLE(2) SAMPLE(3) SAMPLE(4) SAMPLE(5)
-    SAMPLE(6) SAMPLE(7) SAMPLE(8) SAMPLE(9) SAMPLE(10) SAMPLE(11)
-    float vis = saturate(1 - P1.w * sum * (2.0 / 12.0));
+#if NS > 6
+    SAMPLE(6) SAMPLE(7)
+#endif
+#if NS > 8
+    SAMPLE(8) SAMPLE(9) SAMPLE(10) SAMPLE(11)
+#endif
+    float vis = saturate(1 - P1.w * sum * (2.0 / NS));
     // detail smaller than the sampling can resolve (far away: the radius covers few pixels)
     // only aliases into stripes, so fade the occlusion out below ~14 px of radius
     float rpx = rUV.y / P1.y;
@@ -86,7 +98,8 @@ float4 main(float2 uv : TEXCOORD0, float2 vpos : VPOS) : COLOR0 {
 }
 )";
 
-// Pass 2 (full resolution, multiplied into the back buffer): 4x4 blur of the half-resolution
+// Pass 2 (full resolution, multiplied into the back buffer; pixels it would not change are
+// discarded): 4x4 blur of the half-resolution
 // result (which removes the 4x4 sample-rotation pattern), faded out with distance, scaled by the
 // strength. A tap counts only if it lies on the centre pixel's surface: its 3D position must be
 // close to the centre's tangent plane and its normal similar. Unlike comparing depths, that holds
@@ -99,6 +112,10 @@ float3 Nrm(float2 xy) { return float3(xy, -sqrt(saturate(1 - dot(xy, xy)))); }
 
 float4 main(float2 uv : TEXCOORD0) : COLOR0 {
     float dc = Dist(uv);
+    float dbg = step(0.5, P3.w);  // debug views write the result instead of multiplying it in
+    // nothing to darken past the fade distance: skip the pixel (no taps, no blend write; with
+    // MSAA the multiply-blend would otherwise touch every sample of every pixel on screen)
+    [branch] if (dc >= P2.y && dbg == 0) { clip(-1); return float4(1, 1, 1, 1); }
     float3 pc = Pos(uv, dc);
     float3 nc = Nrm(tex2Dlod(aoTex, float4(uv, 0, 0)).ba);
     float tol = 0.02 * dc + 0.04;
@@ -124,6 +141,7 @@ float4 main(float2 uv : TEXCOORD0) : COLOR0 {
     vis = lerp(1, vis, P3.z);
     // debug (P3.w = 2): the reconstructed view distance as stripes, 1 unit per stripe
     vis = lerp(vis, frac(dc), step(1.5, P3.w));
+    clip(0.996 - vis + dbg);  // unoccluded: leave the pixel alone
     return float4(vis, vis, vis, 1);
 }
 )";

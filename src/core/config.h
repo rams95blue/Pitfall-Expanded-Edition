@@ -27,7 +27,8 @@ struct FixConfig {
     int aoDepthCopy = 0;      // with MSAA: 0 auto (resolve if supported), 1 resolve (RESZ), 2 redraw
     float aoStrength = 1.0f;  // 0..2
     float aoRadius = 1.5f;    // world units (Harry is about 6 tall)
-    int fxaa = 2;             // post-process anti-aliasing: 0 off, 1 only when MSAA is off, 2 always
+    int fxaa = 1;             // post-process anti-aliasing: 0 off, 1 only when MSAA is off, 2 always
+    int aoQuality = 1;        // 0 low (6 samples), 1 medium (8), 2 high (12)
     bool aoDebugView = false; // [Debug] AOView: show the occlusion alone
 
     // [Game] launcher options, -1 = keep whatever the launcher/registry says. Defaults are the
@@ -51,10 +52,13 @@ struct FixConfig {
     int steerTarget = 0;           // 0 = Harry's hands (right stick), 1 = movement (left stick)
     int walkMode = 0;              // 0 toggle, 1 hold
     float walkSpeed = 0.45f;       // stick magnitude while walking
-    bool speedWheel = false;       // mouse wheel sets the movement speed (Splinter Cell style)
-    float speedWheelStep = 0.1f;   // per notch
-    uint8_t zoomInKey = 0x2C;      // Z: camera closer (hold)
-    uint8_t zoomOutKey = 0x2D;     // X: camera farther
+    bool speedWheel = false;       // speed keys set the movement speed (Splinter Cell style)
+    float speedWheelStep = 0.1f;   // per press / wheel notch
+    uint8_t speedUpKey = 0xF6;     // WheelUp
+    uint8_t speedDownKey = 0xF7;   // WheelDown
+    uint8_t zoomInKey = 0x2C;      // Z: camera closer
+    uint8_t zoomOutKey = 0x2D;     // X: camera farther (both together: back to 1.0x)
+    float zoomStep = 0.0f;         // 0 = smooth while held, else distance change per press
     bool quickItems = true;
     uint8_t quickItemKeys[4] = {0x02, 0x03, 0x04, 0x05};  // 1 2 3 4
     bool mouseCamera = true;       // mouse look on the follow camera (ini: MouseLook)
@@ -72,6 +76,7 @@ struct FixConfig {
     // [System]
     bool desktopFriendly = true;
     bool backgroundAudio = false;
+    int masterVolume = 100;       // [Audio] 0..100, this program's volume in the Windows mixer (audio.cpp)
     bool altF4Quits = true;
     bool pauseOnFocusLoss = true;
     bool branding = true;         // "Expanded Edition" on the main menu, painted onto the game's textures

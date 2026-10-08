@@ -10,9 +10,11 @@
 // to ECamera::SetPerspective (0x634AA0, vslot 9), so the world and the 3D menus/HUD were still
 // stretched. Since 0.5 every SetPerspective call is remapped instead (see MapAspect), which makes
 // the world Hor+ and keeps the 3D book / HUD items at their designed proportions, centred.
-// The ECamera / UI default seeds stay 4/3 so nothing is scaled twice. Cutscenes blend the camera aspect toward 16/9 and letterbox by
-// GetAspectRatio()/(16/9); on displays wider than 16:9 that target is raised to the
-// display aspect so bars never go negative.
+// The ECamera / UI default seeds stay 4/3 so nothing is scaled twice. Cutscenes blend the
+// camera aspect toward 16/9 and letterbox by GetAspectRatio()/(16/9); on displays wider than
+// 16:9 that target is raised to the display aspect so bars never go negative, and since 0.13
+// the letterbox divisions use display/target (see SetResolution), so cutscenes are not stretched.
+#include <cstdio>
 #include <cstring>
 
 #include "../core/config.h"
@@ -117,6 +119,22 @@ void SetResolution(unsigned width, unsigned height) {
         patch::WriteValue(addr::k_CinematicAspect, cine);
         LOG("widescreen: cutscene target aspect -> %.4f", cine);
     }
+    // Letterbox: the cutscene code sizes its bars as GetAspectRatio() / cine, i.e. for a 4:3
+    // screen (GetAspectRatio stays 4/3: it is also the camera aspect restored after a cutscene,
+    // which MapAspect then widens). On a wider screen that kept 4:3-sized bars (a quarter of the
+    // height on 16:9) while the picture itself was widened to the full width: cutscenes came out
+    // stretched sideways. Divide by cine * (4/3) / D instead, so the visible band is D / cine
+    // of the height: no bars up to 16:9, and the cutscene's own 16:9 frame on narrower screens.
+    static float letterboxDiv;
+    letterboxDiv = cine * (4.0f / 3.0f) / a;
+    const uint32_t ours = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(&letterboxDiv));
+    char oursHex[24];
+    snprintf(oursHex, sizeof(oursHex), "D8 35 %02X %02X %02X %02X", ours & 0xFF, (ours >> 8) & 0xFF, (ours >> 16) & 0xFF, ours >> 24);
+    int n = 0;
+    for (uintptr_t site : {addr::site_Letterbox_Div1, addr::site_Letterbox_Div2})
+        if (patch::MatchesHex(site, "D8 35 A4 38 87 00") || patch::MatchesHex(site, oursHex))
+            n += patch::Write(site + 2, &ours, 4) ? 1 : 0;
+    LOG("widescreen: cutscene letterbox for %.4f (%d/2 sites)", a, n);
     g_lastWritten = a;
 }
 

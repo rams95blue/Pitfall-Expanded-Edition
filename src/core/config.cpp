@@ -73,6 +73,8 @@ void LoadConfig(const char* ini) {
     c.aoRadius = GetFloat("Graphics", "AORadius", c.aoRadius);
     c.fxaa = GetInt("Graphics", "FXAA", c.fxaa);
     c.aoDepthCopy = GetInt("Graphics", "AODepthCopy", c.aoDepthCopy);
+    c.aoQuality = GetInt("Graphics", "AOQuality", c.aoQuality);
+    if (c.aoQuality < 0 || c.aoQuality > 2) c.aoQuality = 1;
     if (c.fxaa < 0 || c.fxaa > 2) c.fxaa = 1;
     c.aoDebugView = GetBool("Debug", "AOView", c.aoDebugView);
 
@@ -89,11 +91,15 @@ void LoadConfig(const char* ini) {
     c.overrideBindings = GetBool("Controls", "OverrideBindings", c.overrideBindings);
     c.menuKey = GetKey("Controls", "MenuKey", c.menuKey);
     c.walkKey = GetKey("Controls", "WalkKey", c.walkKey);
-    c.speedWheel = GetBool("Controls", "SpeedWheel", c.speedWheel);
+    c.speedWheel = GetBool("Controls", "SpeedControl", GetBool("Controls", "SpeedWheel", c.speedWheel));  // 0.12: SpeedWheel
     c.speedWheelStep = GetFloat("Controls", "SpeedWheelStep", c.speedWheelStep);
     if (!(c.speedWheelStep >= 0.02f && c.speedWheelStep <= 0.5f)) c.speedWheelStep = 0.1f;
     c.zoomInKey = GetKey("Controls", "ZoomInKey", c.zoomInKey);
     c.zoomOutKey = GetKey("Controls", "ZoomOutKey", c.zoomOutKey);
+    c.speedUpKey = GetKey("Controls", "SpeedUpKey", c.speedUpKey);
+    c.speedDownKey = GetKey("Controls", "SpeedDownKey", c.speedDownKey);
+    c.zoomStep = GetFloat("Controls", "ZoomStep", c.zoomStep);
+    if (!(c.zoomStep >= 0.0f && c.zoomStep <= 1.0f)) c.zoomStep = 0.0f;
     c.grabSteer = GetBool("Controls", "MouseSteer", c.grabSteer);
     c.steerKey = GetKey("Controls", "MouseSteerKey", c.steerKey);
     c.steerTarget = GetInt("Controls", "MouseSteerTarget", c.steerTarget);
@@ -126,6 +132,8 @@ void LoadConfig(const char* ini) {
 
     c.desktopFriendly = GetBool("System", "DesktopFriendly", c.desktopFriendly);
     c.backgroundAudio = GetBool("System", "BackgroundAudio", c.backgroundAudio);
+    c.masterVolume = GetInt("Audio", "MasterVolume", c.masterVolume);
+    if (c.masterVolume < 0 || c.masterVolume > 100) c.masterVolume = 100;
     c.altF4Quits = GetBool("System", "AltF4Quits", c.altF4Quits);
     c.pauseOnFocusLoss = GetBool("System", "PauseOnFocusLoss", c.pauseOnFocusLoss);
     c.skipIntros = GetBool("System", "SkipIntroMovies", c.skipIntros);
@@ -202,6 +210,7 @@ bool SaveConfig() {
     ok &= PutFloat("Graphics", "AORadius", c.aoRadius);
     ok &= PutInt("Graphics", "FXAA", c.fxaa);
     ok &= PutInt("Graphics", "AODepthCopy", c.aoDepthCopy);
+    ok &= PutInt("Graphics", "AOQuality", c.aoQuality);
 
     ok &= PutInt("Game", "DetailedShadows", c.shadows);
     ok &= PutInt("Game", "HiResWater", c.hiResWater);
@@ -216,8 +225,11 @@ bool SaveConfig() {
     ok &= PutInt("Controls", "OverrideBindings", c.overrideBindings);
     ok &= PutStr("Controls", "MenuKey", keys::Name(c.menuKey));
     ok &= PutStr("Controls", "WalkKey", keys::Name(c.walkKey));
-    ok &= PutInt("Controls", "SpeedWheel", c.speedWheel);
+    ok &= PutInt("Controls", "SpeedControl", c.speedWheel);
     ok &= PutFloat("Controls", "SpeedWheelStep", c.speedWheelStep);
+    ok &= PutStr("Controls", "SpeedUpKey", keys::Name(c.speedUpKey));
+    ok &= PutStr("Controls", "SpeedDownKey", keys::Name(c.speedDownKey));
+    ok &= PutFloat("Controls", "ZoomStep", c.zoomStep);
     ok &= PutStr("Controls", "ZoomInKey", keys::Name(c.zoomInKey));
     ok &= PutStr("Controls", "ZoomOutKey", keys::Name(c.zoomOutKey));
     ok &= PutInt("Controls", "MouseSteer", c.grabSteer);
@@ -247,6 +259,7 @@ bool SaveConfig() {
 
     ok &= PutInt("System", "DesktopFriendly", c.desktopFriendly);
     ok &= PutInt("System", "BackgroundAudio", c.backgroundAudio);
+    ok &= PutInt("Audio", "MasterVolume", c.masterVolume);
     ok &= PutInt("System", "AltF4Quits", c.altF4Quits);
     ok &= PutInt("System", "PauseOnFocusLoss", c.pauseOnFocusLoss);
     ok &= PutInt("System", "SkipIntroMovies", c.skipIntros);
