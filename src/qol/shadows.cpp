@@ -32,8 +32,8 @@ constexpr uintptr_t kReflectionCreate = 0x692DDC;  // return address: the water 
 uint32_t __fastcall SetSize_Hook(void* self, void* /*edx*/, int w, int h, int fmt) {
     // who asked (two frames up from RenderSurface::Init): the shadows come through 0x57F790, the
     // hi-res water's reflection (also 64x64, global 0x923C28, rendered from the mirrored camera
-    // at 0x923C40) through 0x691EB0. Raising the reflection made it vanish after the first frames,
-    // so it keeps its size.
+    // at 0x923C40, cleared to sky blue) through 0x691EB0 / 0x692B90. Raising it in 0.12 made it vanish:
+    // it is drawn with the back buffer's depth buffer, which no longer fit it.
     void* const* fp = static_cast<void* const*>(__builtin_frame_address(0));
     void* const* initFp = static_cast<void* const*>(fp[0]);
     void* r1 = initFp ? initFp[1] : nullptr;
@@ -41,15 +41,18 @@ uint32_t __fastcall SetSize_Hook(void* self, void* /*edx*/, int w, int h, int fm
     void* r2 = upFp ? upFp[1] : nullptr;
     const bool reflection = reinterpret_cast<uintptr_t>(r2) == kReflectionCreate;
     int nw = w, nh = h;
-    const int want = g_cfg.shadowResolution;
-    if (!reflection && want >= 128 && w == h && w <= 128 && want > w) nw = nh = want;
+    // the reflection has its own setting ([Graphics] WaterReflectionSize, 0 = original): it renders
+    // the whole scene a second time, so it costs more than a shadow, and it needs the matching
+    // depth buffer that ssao.cpp binds for render surfaces (RenderTargetDepthFix)
+    const int want = reflection ? (g_cfg.rtDepthFix ? g_cfg.waterReflectionSize : 0) : g_cfg.shadowResolution;
+    if (want >= 128 && w == h && w <= 128 && want > w) nw = nh = want;
     const uint32_t ok = SetSize_Orig(self, nw, nh, fmt);
     if ((ok & 0xFF) == 0 && nw != w) {  // the GPU refused the bigger one: fall back to the original
         LOG("shadows: %dx%d surface failed, using %dx%d", nw, nh, w, h);
         return SetSize_Orig(self, w, h, fmt);
     }
     LOG("shadows: render surface %p %dx%d -> %dx%d fmt %d (from %p < %p)%s", self, w, h, nw, nh, fmt, r1, r2,
-        reflection ? " water reflection, kept" : "");
+        reflection ? " (water reflection)" : "");
     return ok;
 }
 

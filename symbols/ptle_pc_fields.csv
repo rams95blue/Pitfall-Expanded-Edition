@@ -49,3 +49,17 @@ EGameCamera,0x5D60,nearZ,float,default 1
 EGameCamera,0x5D64,farZ,float,default 300
 RenderSurface,0x24,texture,ERTexture*,released and recreated by SetSize
 RenderSurface,0x2C,surface,IDirect3DSurface9*,level 0 of the texture
+ELevel,0x4,name,char*,"level name, e.g. ""a03"" (GetCurLevel 0x6BC7C0: *(0x91F858)+0x1C)"
+ELevel,0xc,resourceHash,uint32,CRC32 of the upper-cased name (levels.arc entry)
+ELevelManager,0x1c,curLevel,ELevel*,"global at 0x91F860 (pointer in 0x91F858)"
+EIDirLight,0x7c,direction,float[3],"points toward the light; (0,0,1) (from above) in the jungle maps, uploaded to VS c5"
+EUIDDMenuItem,0x6c,parent,EUIDDMenu*,
+EUIDDMenuItem,0x74,flags,uint32,4 active / 0x10 selectable
+EUIDDMenuItem,0xa8,rowName,char*,its row in ui.qdp
+EUIDDMenuItem,0x110,def,void*,its UIDD*IconDef row
+EUIDDMenuItem,0x118,value,int|float,choice index (adjust) or 0..1 (slider)
+EUIDDMenuItem,0x11c,defaultValue,int|float,
+EUIDDMenuItem,0x120,backup,int|float,for Undo Changes
+EUIDDMenuItem,0x180,varName,char[],"""4<row>AdjustableValue"" / ""3<row>SliderValue"" in the save-game variable store"
+EPauseMain,0xc4,curMenu,EUIDDMenu*,
+EPauseMain,0xc8,menuStack,void*,previous menus

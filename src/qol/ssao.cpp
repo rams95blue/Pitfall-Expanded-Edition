@@ -32,12 +32,14 @@
 #include <windows.h>
 
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
 
 #include "../core/config.h"
 #include "../core/log.h"
 #include "../core/patch.h"
+#include "postfx.h"
 #include "ssao_shaders_bin.h"
 
 namespace ssao {
@@ -87,6 +89,8 @@ IDirect3DPixelShader9* g_psAO = nullptr;   // the one for the current quality (o
 IDirect3DPixelShader9* g_psAOq[3] = {};    // 6, 8, 12 samples
 IDirect3DPixelShader9* g_psComp = nullptr;
 IDirect3DPixelShader9* g_psFxaa = nullptr;
+IDirect3DPixelShader9* g_psProbe = nullptr;
+bool g_reszChecked = false;
 IDirect3DVertexDeclaration9* g_decl = nullptr;
 IDirect3DVertexBuffer9* g_vb = nullptr;  // managed
 // default-pool resources (released around Reset)
@@ -98,9 +102,18 @@ IDirect3DSurface9* g_aoSurf = nullptr;
 IDirect3DTexture9* g_colorTex = nullptr;
 IDirect3DSurface9* g_colorSurf = nullptr;
 IDirect3DStateBlock9* g_sb = nullptr;
+// render-target depth fix (see FixDepthFor)
+IDirect3DSurface9* g_rtDepth = nullptr;  // D24S8, single-sample, grown to the largest target seen
+UINT g_rtDepthW = 0, g_rtDepthH = 0;
+IDirect3DSurface9* g_savedDS = nullptr;  // the game's, while ours stands in (not referenced)
+bool g_dsSwapped = false;
+bool g_inRun = false;                    // our own passes: leave them alone
+IDirect3DSurface9* g_bbId = nullptr;     // back buffer identity (not referenced)
 
 // per frame
 float g_proj[16];      // c24..c27 of the last perspective projection uploaded this frame
+float g_view[16];      // c36..c39 (view matrix rows) uploaded with it
+bool g_viewOk = false;
 D3DVIEWPORT9 g_projVP; // the viewport it was drawn with
 bool g_pending = false, g_done = false;
 
@@ -127,6 +140,11 @@ void ReleaseDefault() {
     Rel(g_colorSurf);
     Rel(g_colorTex);
     Rel(g_sb);
+    Rel(g_rtDepth);
+    g_rtDepthW = g_rtDepthH = 0;
+    g_dsSwapped = false;
+    g_bbId = nullptr;
+    postfx::ReleaseDefault();
     g_active = false;
 }
 
@@ -137,7 +155,8 @@ bool CreateShared() {
         FAILED(g_dev->CreatePixelShader(reinterpret_cast<const DWORD*>(kAO8_bin), &g_psAOq[1])) ||
         FAILED(g_dev->CreatePixelShader(reinterpret_cast<const DWORD*>(kAO_bin), &g_psAOq[2])) ||
         FAILED(g_dev->CreatePixelShader(reinterpret_cast<const DWORD*>(kComposite_bin), &g_psComp)) ||
-        FAILED(g_dev->CreatePixelShader(reinterpret_cast<const DWORD*>(kFXAA_bin), &g_psFxaa))) {
+        FAILED(g_dev->CreatePixelShader(reinterpret_cast<const DWORD*>(kFXAA_bin), &g_psFxaa)) ||
+        FAILED(g_dev->CreatePixelShader(reinterpret_cast<const DWORD*>(kProbe_bin), &g_psProbe))) {
         g_status = "the GPU rejected the shaders (needs shader model 3)";
         return false;
     }
@@ -249,11 +268,91 @@ void SetQuad(const D3DVIEWPORT9& vp, float scale) {
     g_dev->SetVertexShaderConstantF(0, c, 2);
 }
 
-// 1 = auto: only without MSAA (on top of 8x MSAA it costs a full resolve and a pass for little)
-bool FxaaOn() { return g_cfg.fxaa == 2 || (g_cfg.fxaa == 1 && !g_msaa); }
+// Once per device: did the RESZ resolve really fill the texture? Wine (and maybe some drivers)
+// accept it and leave the texture empty, which silently turns AO, shafts and DOF off. Draw the
+// largest depth at a few points into a 1x1 target, read it back; zero = fall back to the redraw copy.
+void CheckResolve(IDirect3DDevice9* d) {
+    g_reszChecked = true;
+    IDirect3DTexture9* t = nullptr;
+    IDirect3DSurface9 *rt = nullptr, *sys = nullptr, *oldRt = nullptr;
+    float v = -1;
+    if (g_psProbe && SUCCEEDED(d->CreateTexture(1, 1, 1, D3DUSAGE_RENDERTARGET, D3DFMT_A8R8G8B8, D3DPOOL_DEFAULT, &t, nullptr)) &&
+        SUCCEEDED(t->GetSurfaceLevel(0, &rt)) &&
+        SUCCEEDED(d->CreateOffscreenPlainSurface(1, 1, D3DFMT_A8R8G8B8, D3DPOOL_SYSTEMMEM, &sys, nullptr))) {
+        IDirect3DSurface9* oldDs = nullptr;
+        d->GetRenderTarget(0, &oldRt);
+        d->GetDepthStencilSurface(&oldDs);
+        IDirect3DPixelShader9* oldPs = nullptr;
+        IDirect3DVertexShader9* oldVs = nullptr;
+        IDirect3DVertexDeclaration9* oldDecl = nullptr;
+        d->GetPixelShader(&oldPs);
+        d->GetVertexShader(&oldVs);
+        d->GetVertexDeclaration(&oldDecl);
+        D3DVIEWPORT9 oldVp;
+        d->GetViewport(&oldVp);
+        DWORD z = 0, cw = 0, ab = 0;
+        d->GetRenderState(D3DRS_ZENABLE, &z);
+        d->GetRenderState(D3DRS_COLORWRITEENABLE, &cw);
+        d->GetRenderState(D3DRS_ALPHABLENDENABLE, &ab);
+        d->SetDepthStencilSurface(nullptr);
+        d->SetRenderTarget(0, rt);
+        d->SetRenderState(D3DRS_ZENABLE, FALSE);
+        d->SetRenderState(D3DRS_COLORWRITEENABLE, 0xF);
+        d->SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE);
+        d->SetVertexShader(g_vs);
+        d->SetVertexDeclaration(g_decl);
+        d->SetStreamSource(0, g_vb, 0, 8);
+        const float c[8] = {-1.0f, 1.0f, 0, 0, 1, 1, 0, 0};
+        d->SetVertexShaderConstantF(0, c, 2);
+        d->SetPixelShader(g_psProbe);
+        d->SetTexture(0, g_depthTex);
+        d->SetSamplerState(0, D3DSAMP_MINFILTER, D3DTEXF_POINT);
+        d->SetSamplerState(0, D3DSAMP_MAGFILTER, D3DTEXF_POINT);
+        d->DrawPrimitive(D3DPT_TRIANGLESTRIP, 0, 2);
+        d->SetTexture(0, nullptr);
+        D3DLOCKED_RECT lr;
+        if (SUCCEEDED(d->GetRenderTargetData(rt, sys)) && SUCCEEDED(sys->LockRect(&lr, nullptr, D3DLOCK_READONLY))) {
+            v = static_cast<const uint8_t*>(lr.pBits)[2] / 255.0f;
+            sys->UnlockRect();
+        }
+        d->SetRenderTarget(0, oldRt);
+        d->SetDepthStencilSurface(oldDs);
+        d->SetViewport(&oldVp);
+        d->SetPixelShader(oldPs);
+        d->SetVertexShader(oldVs);
+        d->SetVertexDeclaration(oldDecl);
+        d->SetRenderState(D3DRS_ZENABLE, z);
+        d->SetRenderState(D3DRS_COLORWRITEENABLE, cw);
+        d->SetRenderState(D3DRS_ALPHABLENDENABLE, ab);
+        for (IUnknown* u : {static_cast<IUnknown*>(oldDs), static_cast<IUnknown*>(oldPs), static_cast<IUnknown*>(oldVs),
+                            static_cast<IUnknown*>(oldDecl), static_cast<IUnknown*>(oldRt)})
+            if (u) u->Release();
+    }
+    if (sys) sys->Release();
+    if (rt) rt->Release();
+    if (t) t->Release();
+    if (v == 0.0f) {
+        g_resz = false;
+        g_mirror = true;
+        g_status = "on (with MSAA: depth copy pass; the driver's depth resolve does nothing)";
+        LOG("ssao: the RESZ depth resolve left the texture empty: using the redraw copy instead");
+    } else {
+        LOG("ssao: RESZ depth resolve checked (%s)", v < 0 ? "could not read back" : "works");
+    }
+}
 
+// passes that read the scene depth (MSAA: they need the resolve / the redraw copy)
+bool DepthUsers() { return g_cfg.ao || g_cfg.sunShafts || g_cfg.dof; }
+bool Wanted() { return g_cfg.ao || postfx::AnyOn(); }
+
+void RunBody();
 void Run() {
-    if (!g_active || !g_pending || (!g_cfg.ao && !FxaaOn())) {
+    g_inRun = true;
+    RunBody();
+    g_inRun = false;
+}
+void RunBody() {
+    if (!g_active || !g_pending || !Wanted()) {
         g_done = true;
         return;
     }
@@ -273,7 +372,7 @@ void Run() {
     g_done = true;
     g_sb->Capture();
 
-    if (g_resz && g_cfg.ao) {  // multisampled depth -> g_depthTex (see the header)
+    if (g_resz && DepthUsers()) {  // multisampled depth -> g_depthTex (see the header)
         DWORD ps = 0, fvf = 0;
         d->GetRenderState(D3DRS_POINTSIZE, &ps);
         d->GetFVF(&fvf);
@@ -293,6 +392,7 @@ void Run() {
         d->SetRenderState(D3DRS_POINTSIZE, ps);
         d->SetTexture(0, nullptr);
         d->SetFVF(fvf);
+        if (!g_reszChecked) CheckResolve(d);
     }
 
     const D3DVIEWPORT9& vp = g_projVP;
@@ -366,19 +466,25 @@ void Run() {
         d->SetTexture(1, nullptr);
     }
 
-    if (FxaaOn()) {
-        RECT r = {static_cast<LONG>(vp.X), static_cast<LONG>(vp.Y), static_cast<LONG>(vp.X + vp.Width), static_cast<LONG>(vp.Y + vp.Height)};
+    // anti-aliasing, bloom, shafts, grading... (postfx.cpp), on the finished 3D view
+    if (postfx::AnyOn()) {
         d->SetRenderTarget(0, rt);
-        if (SUCCEEDED(d->StretchRect(rt, &r, g_colorSurf, &r, D3DTEXF_NONE))) {
-            d->SetDepthStencilSurface(nullptr);
-            SetQuad(vp, 1.0f);
-            const float c[4] = {1.0f / g_w, 1.0f / g_h, 0, 0};
-            d->SetPixelShaderConstantF(0, c, 1);
-            d->SetTexture(2, g_colorTex);
-            d->SetPixelShader(g_psFxaa);
-            d->DrawPrimitive(D3DPT_TRIANGLESTRIP, 0, 2);
-            d->SetTexture(2, nullptr);
-        }
+        postfx::Frame f = {};
+        f.dev = d;
+        f.rt = rt;
+        f.vp = reinterpret_cast<const _D3DVIEWPORT9*>(&g_projVP);
+        f.w = g_w;
+        f.h = g_h;
+        f.msaa = g_msaa;
+        // readable depth this frame: our INTZ buffer itself (no MSAA), the RESZ resolve above, or
+        // the redraw copy (only kept while AO or DOF asks for it: it costs a draw per draw)
+        f.depthValid = !g_msaa || g_resz || (g_mirror && (g_cfg.ao || g_cfg.dof));
+        f.depth = f.depthValid ? g_depthTex : nullptr;
+        f.A = g_proj[10];
+        f.B = g_proj[11];
+        f.proj = g_proj;
+        f.view = g_viewOk ? g_view : nullptr;
+        postfx::Apply(f);
     }
 
     d->SetRenderTarget(0, rt);
@@ -397,12 +503,18 @@ HRESULT STDMETHODCALLTYPE VSC_H(IDirect3DDevice9* d, UINT r, const float* f, UIN
         std::memcpy(g_proj, f, sizeof(g_proj));
         d->GetViewport(&g_projVP);
         g_pending = true;
+        g_viewOk = false;
+    }
+    // ... followed by the view matrix (c36..c39, 0x6A08E9): the sun shafts project the sun with it
+    if (r == 36 && n >= 4 && f && g_pending && !g_done && (!g_bb || g_curRT == g_bb)) {
+        std::memcpy(g_view, f, sizeof(g_view));
+        g_viewOk = true;
     }
     return oVSC(d, r, f, n);
 }
 
 // ---- MSAA depth copy: run a draw (or clear) again into the INTZ texture, depth only
-bool Mirroring() { return g_mirror && g_active && g_cfg.ao && !g_done && g_curRT == g_bb && g_curDS == g_autoDS; }
+bool Mirroring() { return g_mirror && g_active && (g_cfg.ao || g_cfg.dof) && !g_done && g_curRT == g_bb && g_curDS == g_autoDS; }
 
 bool DepthWriting(IDirect3DDevice9* d) {
     DWORD z = 0, zw = 0;
@@ -467,9 +579,67 @@ HRESULT STDMETHODCALLTYPE DPUP_H(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, UINT p
     return hr;
 }
 
+// ---- depth buffer for the game's own render targets
+// The game renders into small render surfaces (character shadows, the hi-res water's reflection)
+// with whatever depth buffer is bound: the back buffer's. That is only valid while the depth
+// buffer is at least as big and has the same sample count; with MSAA (multisampled depth, single-
+// sample surface) or a raised surface size (shadows at 1024 on a 960x540 screen) Direct3D 9
+// drops or mis-tests those draws, which is how the water reflection showed for a moment and then
+// vanished. So a matching single-sample depth buffer of our own is bound for such a target and
+// the game's is put back when it returns to the back buffer.
+
+void FixDepthFor(IDirect3DDevice9* d, IDirect3DSurface9* rt) {
+    if (rt == g_bbId || (g_bb && rt == g_bb)) {
+        if (g_dsSwapped) {
+            oSetDS(d, g_savedDS);
+            g_curDS = g_savedDS;
+            g_dsSwapped = false;
+        }
+        return;
+    }
+    IDirect3DSurface9* ds = nullptr;
+    if (FAILED(d->GetDepthStencilSurface(&ds)) || !ds) return;  // no depth buffer: nothing to match
+    D3DSURFACE_DESC rd, dd;
+    rt->GetDesc(&rd);
+    ds->GetDesc(&dd);
+    ds->Release();
+    if (dd.Width >= rd.Width && dd.Height >= rd.Height && dd.MultiSampleType == rd.MultiSampleType) return;
+    if (rd.MultiSampleType != D3DMULTISAMPLE_NONE) return;  // (the game has no multisampled targets of its own)
+    if (!g_rtDepth || g_rtDepthW < rd.Width || g_rtDepthH < rd.Height) {
+        Rel(g_rtDepth);
+        const UINT w = rd.Width > g_rtDepthW ? rd.Width : g_rtDepthW, h = rd.Height > g_rtDepthH ? rd.Height : g_rtDepthH;
+        if (FAILED(d->CreateDepthStencilSurface(w, h, D3DFMT_D24S8, D3DMULTISAMPLE_NONE, 0, FALSE, &g_rtDepth, nullptr))) {
+            g_rtDepth = nullptr;
+            static bool once = false;
+            if (!once) LOG("ssao: could not create a %ux%u depth buffer for render targets", w, h);
+            once = true;
+            return;
+        }
+        g_rtDepthW = w;
+        g_rtDepthH = h;
+        LOG("ssao: depth buffer for the game's render targets: %ux%u (the back buffer's is %ux%u ms %d)", w, h, dd.Width, dd.Height,
+            static_cast<int>(dd.MultiSampleType));
+    }
+    if (!g_dsSwapped) {
+        g_savedDS = g_curDS ? g_curDS : nullptr;
+        if (!g_savedDS) {  // not tracked yet: ask (the game's auto depth buffer outlives this)
+            IDirect3DSurface9* cur = nullptr;
+            if (SUCCEEDED(d->GetDepthStencilSurface(&cur)) && cur) {
+                g_savedDS = cur;
+                cur->Release();
+            }
+        }
+        g_dsSwapped = true;
+    }
+    oSetDS(d, g_rtDepth);
+    g_curDS = g_rtDepth;
+}
+
 HRESULT STDMETHODCALLTYPE SetRT_H(IDirect3DDevice9* d, DWORD i, IDirect3DSurface9* s) {
     if (i == 0) g_curRT = s;
-    return oSetRT(d, i, s);
+    const HRESULT hr = oSetRT(d, i, s);
+    if (i == 0 && s && !g_inRun && g_cfg.rtDepthFix && SUCCEEDED(hr)) FixDepthFor(d, s);
+    return hr;
 }
 
 HRESULT STDMETHODCALLTYPE DIPUP_H(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, UINT mi, UINT nv, UINT pc, const void* idx, D3DFORMAT f,
@@ -507,6 +677,7 @@ HRESULT STDMETHODCALLTYPE Present_H(IDirect3DDevice9* d, const RECT* a, const RE
     }
     DebugOverride();
     g_pending = g_done = false;
+
     return oPresent(d, a, b, w, r);
 }
 
@@ -516,6 +687,7 @@ HRESULT STDMETHODCALLTYPE SetDS_H(IDirect3DDevice9* d, IDirect3DSurface9* s) {
     // too, which paired a single-sample depth buffer with the multisampled back buffer: draws that
     // strict drivers drop (characters, the F1 menu) or depth-test wrongly.
     if (g_active && !g_msaa && s && s == g_autoDS) s = g_depthSurf;
+    if (!g_inRun) g_dsSwapped = false;  // the game chose a depth buffer itself
     g_curDS = s;
     return oSetDS(d, s);
 }
@@ -523,6 +695,7 @@ HRESULT STDMETHODCALLTYPE SetDS_H(IDirect3DDevice9* d, IDirect3DSurface9* s) {
 }  // namespace
 
 const char* Status() { return g_status; }
+void RememberBackBuffer();
 
 void OnDevice(IDirect3DDevice9* dev) {
     if (oPresent) {
@@ -531,16 +704,20 @@ void OnDevice(IDirect3DDevice9* dev) {
             if (g_dev) {
                 ReleaseDefault();
                 g_psAO = nullptr;
-                Rel(g_vs), Rel(g_psAOq[0]), Rel(g_psAOq[1]), Rel(g_psAOq[2]), Rel(g_psComp), Rel(g_psFxaa), Rel(g_decl), Rel(g_vb);
+                Rel(g_vs), Rel(g_psAOq[0]), Rel(g_psAOq[1]), Rel(g_psAOq[2]), Rel(g_psComp), Rel(g_psFxaa), Rel(g_psProbe), Rel(g_decl), Rel(g_vb);
+                g_reszChecked = false;
             }
             g_dev = dev;
+            postfx::OnDevice(dev);
+            RememberBackBuffer();
             g_pending = g_done = false;
             LOG("ssao: new device %p", static_cast<void*>(dev));
-            if (g_supported && (g_cfg.ao || g_cfg.fxaa)) CreateDefault();
+            if (g_supported && Wanted()) CreateDefault();
         }
         return;
     }
     g_dev = dev;
+    postfx::OnDevice(dev);
     IDirect3D9* d3d = nullptr;
     D3DDEVICE_CREATION_PARAMETERS cp;
     D3DDISPLAYMODE mode;
@@ -564,25 +741,35 @@ void OnDevice(IDirect3DDevice9* dev) {
     oDP = reinterpret_cast<DP_t>(patch::VtableSwap(dev, 81, reinterpret_cast<void*>(&DP_H)));
     oDIP = reinterpret_cast<DIP_t>(patch::VtableSwap(dev, 82, reinterpret_cast<void*>(&DIP_H)));
     oDPUP = reinterpret_cast<DPUP_t>(patch::VtableSwap(dev, 83, reinterpret_cast<void*>(&DPUP_H)));
+    RememberBackBuffer();
     if (!g_supported) {
         g_status = "off: the GPU/driver has no readable depth format (INTZ)";
         LOG("ssao: INTZ depth textures not supported, ambient occlusion off");
         return;
     }
-    if (g_cfg.ao || g_cfg.fxaa) CreateDefault();
+    if (Wanted()) CreateDefault();
 }
 
 void BeforeReset() {
     if (g_dev) ReleaseDefault();
 }
 
+void RememberBackBuffer() {
+    IDirect3DSurface9* bb = nullptr;
+    if (g_dev && SUCCEEDED(g_dev->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &bb)) && bb) {
+        g_bbId = bb;
+        bb->Release();
+    }
+}
+
 void AfterReset() {
-    if (g_dev && (g_cfg.ao || g_cfg.fxaa)) CreateDefault();
+    RememberBackBuffer();
+    if (g_dev && Wanted()) CreateDefault();
 }
 
 // menu toggles: create the resources on demand (they are only made when AO or FXAA is on)
 void Refresh() {
-    if (g_dev && !g_active && g_supported && (g_cfg.ao || g_cfg.fxaa)) CreateDefault();
+    if (g_dev && !g_active && g_supported && Wanted()) CreateDefault();
 }
 
 }  // namespace ssao

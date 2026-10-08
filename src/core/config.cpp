@@ -72,10 +72,21 @@ void LoadConfig(const char* ini) {
     c.aoStrength = GetFloat("Graphics", "AOStrength", c.aoStrength);
     c.aoRadius = GetFloat("Graphics", "AORadius", c.aoRadius);
     c.fxaa = GetInt("Graphics", "FXAA", c.fxaa);
+    c.aaType = GetInt("Graphics", "PostAAType", c.aaType);
+    c.bloom = GetBool("Graphics", "Bloom", c.bloom);
+    c.colorGrading = GetBool("Graphics", "ColorGrading", c.colorGrading);
+    c.sunShafts = GetBool("Graphics", "SunShafts", c.sunShafts);
+    c.sharpen = GetBool("Graphics", "Sharpen", c.sharpen);
+    c.sharpenStrength = GetFloat("Graphics", "SharpenStrength", c.sharpenStrength);
+    c.dof = GetBool("Graphics", "DepthOfField", c.dof);
+    c.rtDepthFix = GetBool("Graphics", "RenderTargetDepthFix", c.rtDepthFix);
+    c.waterReflectionSize = GetInt("Graphics", "WaterReflectionSize", c.waterReflectionSize);
     c.aoDepthCopy = GetInt("Graphics", "AODepthCopy", c.aoDepthCopy);
     c.aoQuality = GetInt("Graphics", "AOQuality", c.aoQuality);
     if (c.aoQuality < 0 || c.aoQuality > 2) c.aoQuality = 1;
     if (c.fxaa < 0 || c.fxaa > 2) c.fxaa = 1;
+    if (c.aaType < 0 || c.aaType > 1) c.aaType = 0;
+    if (!(c.sharpenStrength >= 0.0f && c.sharpenStrength <= 1.0f)) c.sharpenStrength = 0.5f;
     c.aoDebugView = GetBool("Debug", "AOView", c.aoDebugView);
 
     c.shadows = GetInt("Game", "DetailedShadows", c.shadows);
@@ -141,6 +152,7 @@ void LoadConfig(const char* ini) {
     c.mods = GetBool("System", "Mods", c.mods);
     c.branding = GetBool("System", "Branding", c.branding);
     c.plugins = GetBool("System", "Plugins", c.plugins);
+    c.bookMenu = GetBool("System", "BookMenu", c.bookMenu);
     c.skipLoadMessage = GetBool("System", "SkipLoadMessage", c.skipLoadMessage);
     c.jiggle = GetBool("Jiggle", "Enabled", c.jiggle);
     c.jiggleStrength = GetFloat("Jiggle", "Strength", c.jiggleStrength);
@@ -209,6 +221,15 @@ bool SaveConfig() {
     ok &= PutFloat("Graphics", "AOStrength", c.aoStrength);
     ok &= PutFloat("Graphics", "AORadius", c.aoRadius);
     ok &= PutInt("Graphics", "FXAA", c.fxaa);
+    ok &= PutInt("Graphics", "PostAAType", c.aaType);
+    ok &= PutInt("Graphics", "Bloom", c.bloom);
+    ok &= PutInt("Graphics", "ColorGrading", c.colorGrading);
+    ok &= PutInt("Graphics", "SunShafts", c.sunShafts);
+    ok &= PutInt("Graphics", "Sharpen", c.sharpen);
+    ok &= PutFloat("Graphics", "SharpenStrength", c.sharpenStrength);
+    ok &= PutInt("Graphics", "DepthOfField", c.dof);
+    ok &= PutInt("Graphics", "RenderTargetDepthFix", c.rtDepthFix);
+    ok &= PutInt("Graphics", "WaterReflectionSize", c.waterReflectionSize);
     ok &= PutInt("Graphics", "AODepthCopy", c.aoDepthCopy);
     ok &= PutInt("Graphics", "AOQuality", c.aoQuality);
 
@@ -267,6 +288,7 @@ bool SaveConfig() {
     ok &= PutInt("System", "Mods", c.mods);
     ok &= PutInt("System", "Branding", c.branding);
     ok &= PutInt("System", "Plugins", c.plugins);
+    ok &= PutInt("System", "BookMenu", c.bookMenu);
     ok &= PutInt("System", "SkipLoadMessage", c.skipLoadMessage);
     ok &= PutInt("Jiggle", "Enabled", c.jiggle);
     ok &= PutFloat("Jiggle", "Strength", c.jiggleStrength);

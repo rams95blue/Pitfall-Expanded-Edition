@@ -269,3 +269,20 @@ skinning matrices to VS constants c44..c55 (3 registers each, transposed):
 EAnimController +0x04 holds world * inverse-bind, not plain world matrices (so their translations all
 sit near the character's feet). Nicole (`nichole_as_harry`) uses Harry's 76-node skeleton, which has
 no chest bones; Mama Monkey has `Bone_Breast`.
+
+## Book menu (UI) and levels
+
+- Menus are data in QuickData `ui.qdp` (891542DA): `UIDDMenuDef` (0x48-byte rows: +38 page
+  dataset, +3C child list `{int type; char* row; int platform}` with the count at `[-4]`, +44 text
+  blurbs), `UIDDTextIconDef` (0x4C: +00/+08 x/y, +0C message, +14/+18 submenu type/row, +20 label
+  `ELocString*`, +2C font size), `UIDDAdjustableIconDef` (0x68: +00 value x, +18 options list,
+  +1C default, +20 "changed" message, +24/+2C label x/y, +44 label, +48 font size),
+  `UIDDSliderIconDef` (0x4C: +18 default, +1C step, +20 message, +24/+2C x/y, +44 label).
+  Child types: 1 menu, 2 text, 3 slider, 4 adjust, 5 icon, 7 dialog, 8 button-remap, 11 audio, 12 text pages.
+- Rows by name: `FindRow` 0x63A8D0, thiscall(project, table {name, rows, rowNames, count, rowSize}, name).
+- Values: save-game variable store, `"4<row>AdjustableValue"` / `"3<row>SliderValue"`;
+  Get/Set Int/Float 0x65FC80 / 0x65FD40 / 0x65FF30 / 0x65FFF0 (ECX = *0x920058, value by pointer).
+- `EPauseMain::Message` 0x52C590 applies item messages (0x69 sfx volume, 0x6A music, 0x88 HUD,
+  0x97 hints, 0x93 look inversion, 0x94 backswing; 0x65 opens a page, 0x14 back, 0x70 undo, 0x7A defaults).
+- `ELocString` = `{ wchar_t* }`; labels can point at any UTF-16 text.
+- Current level: `*(0x91F858) + 0x1C`; level `+4` = name ("a03"), `+0xC` = CRC32 of the upper-cased name.

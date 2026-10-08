@@ -176,4 +176,17 @@ float4 main(float2 uv : TEXCOORD0) : COLOR0 {
 }
 )";
 
+// RESZ check (once per device): the largest depth at a few points of the window, into a 1x1
+// target that is read back. All zero = the driver accepted the resolve but did nothing.
+inline const char kProbe[] = R"(
+sampler2D depthTex : register(s0);
+float4 main(float2 uv : TEXCOORD0) : COLOR0 {
+    float m = 0;
+    [unroll] for (int y = 1; y < 4; ++y)
+        [unroll] for (int x = 1; x < 4; ++x)
+            m = max(m, tex2Dlod(depthTex, float4(x * 0.25, y * 0.25, 0, 0)).r);
+    return float4(m, m, m, 1);
+}
+)";
+
 }  // namespace ssao

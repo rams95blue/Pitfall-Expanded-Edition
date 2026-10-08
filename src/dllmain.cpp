@@ -34,6 +34,7 @@ namespace framerate { void Install(); }
 namespace mods { void Install(); }
 namespace shadows { void Install(); }
 namespace water { void Install(); }
+namespace bookmenu { void Install(); }
 
 namespace {
 
@@ -95,6 +96,7 @@ void Init() {
     framerate::Install();
     shadows::Install();
     water::Install();
+    bookmenu::Install();
 }
 
 HMODULE RealDInput8() {

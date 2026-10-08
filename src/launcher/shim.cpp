@@ -31,6 +31,10 @@ namespace audio {
 void SetMasterVolume(int) {}  // applies when the game runs
 }  // namespace audio
 
+namespace postfx {
+void DrawDebugTab() {}
+}  // namespace postfx
+
 namespace ssao {
 void Refresh() {}
 const char* Status() { return "applies in game"; }

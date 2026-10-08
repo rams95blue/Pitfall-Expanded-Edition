@@ -1321,7 +1321,7 @@ address,name,kind,source_file,provenance,confidence,xbox_addr
 0x00474590,,func,e_sfxmanager.cpp,xbox:callgraph~,high,0x000A3100
 0x0047465F,,func,e_sfxmanager.cpp,file-fill,low,
 0x00474660,,func,e_sfxmanager.cpp,xbox:fuzzy(0.97),high,0x000A3240
-0x004746A0,,func,e_sfxmanager.cpp,file-fill,low,
+0x004746A0,SetSfxVolume,func,e_sfxmanager.cpp,manual (menu RE),medium,
 0x004747C0,,func,e_sfxmanager.cpp,xbox:callgraph,high,0x000A3440
 0x004747DF,,func,e_sfxmanager.cpp,xbox:order(1.00),high,0x000A345F
 0x004747E0,,func,e_sfxmanager.cpp,xbox:strings(1),high,0x000A3460
@@ -3291,7 +3291,7 @@ address,name,kind,source_file,provenance,confidence,xbox_addr
 0x00522B70,,func,musicmanager.cpp,xbox:callgraph~,high,0x00176800
 0x00522BC0,,func,musicmanager.cpp,file-fill,low,
 0x00522CA0,,func,musicmanager.cpp,file-fill,low,
-0x00522D40,,func,musicmanager.cpp,xbox:shape,high,0x00176980
+0x00522D40,SetMusicVolume,func,musicmanager.cpp,manual (menu RE),medium,0x00176980
 0x00522E00,,func,musicmanager.cpp,file-fill,low,
 0x00522ED0,,func,musicmanager.cpp,file-fill,low,
 0x00522F40,,func,musicmanager.cpp,file-fill,low,
@@ -3420,12 +3420,12 @@ address,name,kind,source_file,provenance,confidence,xbox_addr
 0x0052A1F0,EPauseMain::EPauseMain,func,,type registration ctor,high,
 0x0052A410,EPauseMain::~EPauseMain,func,,type registration dtor,medium,
 0x0052A690,EPauseMain::HandleState,func,pausemain.cpp,pc-string,high,0x00180760
-0x0052B360,,func,pausemain.cpp,xbox:strings(5),high,0x00181470
+0x0052B360,EPauseMain::CreateCurrentMenu,func,pausemain.cpp,manual (menu RE),medium,0x00181470
 0x0052BAC0,,func,pausemain.cpp,xbox:strings(1),high,0x00181AB0
 0x0052BB70,,func,pausemain.cpp,xbox:fuzzy(0.94),high,0x00181B20
 0x0052BDE0,,func,pausemain.cpp,xbox:fuzzy(0.97),high,0x00181DE0
 0x0052BE20,,func,pausemain.cpp,xbox:fuzzy(0.94),high,0x00181E30
-0x0052C300,,func,pausemain.cpp,xbox:fuzzy(0.87),high,0x00182300
+0x0052C300,EPauseMain::Back,func,pausemain.cpp,manual (menu RE),medium,0x00182300
 0x0052C4D0,,func,pausemain.cpp,file-fill,low,
 0x0052C590,EPauseMain::Message,func,pausemain.cpp,pc-string,high,0x001827D0
 0x00530BB7,,func,pausemain.cpp,file-fill,low,
@@ -4755,17 +4755,17 @@ address,name,kind,source_file,provenance,confidence,xbox_addr
 0x0059A4B0,EUIBookRecon::Init,func,,pc-string,high,0x00201710
 0x0059A510,ESaveGameMan::WARNING,func,,pc-string,high,
 0x0059A5B0,EUIBookRecon::DoSave,func,,pc-string,high,0x002017B0
-0x0059AF50,,func,,xbox:strings(6),high,0x00201FA9
+0x0059AF50,ApplyOptions,func,,manual (menu RE),medium,0x00201FA9
 0x0059BB90,,func,,xbox:fuzzy(0.91),high,0x00202970
 0x0059BBF0,,func,,xbox:callgraph~,medium,0x002029F0
 0x0059BCD0,,func,,xbox:fuzzy(0.97),high,0x00202AC0
 0x0059BD00,,func,,xbox:fuzzy(0.86),high,0x00022850
 0x0059BF10,EUIDDAudioMenu::EUIDDAudioMenu,func,,type registration ctor,high,0x00202E98
 0x0059BF80,EUIDDAudioMenu::~EUIDDAudioMenu,func,,type registration dtor,medium,
-0x0059C340,,func,,xbox:strings(1),high,0x002031E0
-0x0059C470,,func,,xbox:order(0.79),medium,0x002032C3
+0x0059C340,EUIDDAudioMenu::InitFromTable,func,,manual (menu RE),medium,0x002031E0
+0x0059C470,EUIDDAudioMenu::Update,func,,manual (menu RE),medium,0x002032C3
 0x0059C600,,func,,xbox:order(0.73),medium,0x00203540
-0x0059C750,,func,,xbox:consts,high,0x002036B0
+0x0059C750,EUIDDAudioMenu::Message,func,,manual (menu RE),medium,0x002036B0
 0x0059C7F0,,func,,xbox:order(0.88),high,0x00203770
 0x0059C850,,func,,xbox:fuzzy(0.96),high,0x002037E0
 0x0059C870,EUIDDAudioMenu::vf01,func,,vtable 0x0089B6C8,medium,0x00203870
@@ -4918,19 +4918,19 @@ address,name,kind,source_file,provenance,confidence,xbox_addr
 0x005A659F,,func,,xbox:order(1.00),high,0x0020EF7F
 0x005A65A0,EUIDDMenu::EUIDDMenu,func,uiddmenu.cpp,type registration ctor,high,0x0020F220
 0x005A66A0,EUIDDMenu::~EUIDDMenu,func,uiddmenu.cpp,type registration dtor,medium,0x0020F360
-0x005A6800,,func,uiddmenu.cpp,file-fill,low,
+0x005A6800,EUIDDMenu::Update,func,uiddmenu.cpp,manual (menu RE),medium,
 0x005A69F0,,func,uiddmenu.cpp,xbox:consts,high,0x0020F690
 0x005A6A90,EUIDDMenuIconItem::vf13,func,uiddmenu.cpp,vtable 0x0089C62C,medium,0x0020F760
 0x005A6CA0,,func,uiddmenu.cpp,xbox:fuzzy(0.96),high,0x0020F870
 0x005A6CC0,,func,uiddmenu.cpp,xbox:consts,high,0x0020F8A0
 0x005A6E50,,func,uiddmenu.cpp,file-fill,low,
-0x005A6FA0,,func,uiddmenu.cpp,file-fill,low,
-0x005A7000,,func,uiddmenu.cpp,file-fill,low,
-0x005A7100,,func,uiddmenu.cpp,file-fill,low,
-0x005A73C0,,func,uiddmenu.cpp,xbox:strings(2),high,0x00210140
+0x005A6FA0,EUIDDMenu::Init,func,uiddmenu.cpp,manual (menu RE),medium,
+0x005A7000,EUIDDMenu::InitFromTable,func,uiddmenu.cpp,manual (menu RE),medium,
+0x005A7100,EUIDDMenu::SetupLayout,func,uiddmenu.cpp,manual (menu RE),medium,
+0x005A73C0,EUIDDMenu::BuildItems,func,uiddmenu.cpp,manual (menu RE),medium,0x00210140
 0x005A7BC0,EUIDDMenu::InitTextBlurbs,func,,pc-string,high,0x002103A0
 0x005A7E30,EUIDDMenu::InitTextBlurbs,func,,pc-string,high,0x002105C0
-0x005A8040,,func,,xbox:strings(5),high,0x00210870
+0x005A8040,EUIDDMenu::Message,func,,manual (menu RE),medium,0x00210870
 0x005A8520,,func,,xbox:strings(1),high,0x00210EF0
 0x005A8810,,func,,xbox:strings(1),high,0x002111C0
 0x005A88A0,,func,,xbox:fuzzy(0.95),high,0x00211270
@@ -4946,7 +4946,8 @@ address,name,kind,source_file,provenance,confidence,xbox_addr
 0x005A8E20,EUIDDMenuAdjustItem::EUIDDMenuAdjustItem,func,,type registration ctor,high,
 0x005A8FD0,EUIDDMenuAdjustItem::~EUIDDMenuAdjustItem,func,,type registration dtor,medium,0x00211D20
 0x005A9120,,func,,xbox:order(1.00),high,0x00211E60
-0x005AA230,,func,,xbox:fuzzy(0.89),high,0x00212AB2
+0x005A9830,EUIDDMenuAdjustItem::InitFromTable,func,,manual (menu RE),medium,
+0x005AA230,EUIDDMenuAdjustItem::Update,func,,manual (menu RE),medium,0x00212AB2
 0x005AA4E0,,func,,xbox:order(0.83),medium,0x00212D20
 0x005AD130,EUIDDMenuAdjustItem::Create,func,,type registration,high,0x00215400
 0x005AD1A0,EUIDDMenuAdjustItem::ConstructInPlace,func,,type registration,high,0x002154B0
@@ -4998,7 +4999,8 @@ address,name,kind,source_file,provenance,confidence,xbox_addr
 0x005B3A60,,func,uiddmenuslideritem.cpp,file-fill,low,
 0x005B3C30,,func,uiddmenuslideritem.cpp,xbox:strings(1),high,0x0021C14A
 0x005B43B0,,func,uiddmenuslideritem.cpp,file-fill,low,
-0x005B4440,,func,uiddmenuslideritem.cpp,xbox:fuzzy(0.97),high,0x0021C8B0
+0x005B4440,EUIDDMenuSliderItem::Update,func,uiddmenuslideritem.cpp,manual (menu RE),medium,0x0021C8B0
+0x005B76D0,EUIDDMenuSliderItem::Create,func,,manual (menu RE),medium,
 0x005B7970,,func,uiddmenutextitem.cpp,xbox:consts,high,0x0021F8F0
 0x005B7A9F,,func,uiddmenutextitem.cpp,file-fill,low,
 0x005B7AA0,,func,uiddmenutextitem.cpp,file-fill,low,
@@ -5007,7 +5009,9 @@ address,name,kind,source_file,provenance,confidence,xbox_addr
 0x005B7D00,,func,uiddmenutextitem.cpp,file-fill,low,
 0x005B7FD0,,func,uiddmenutextitem.cpp,file-fill,low,
 0x005B83E0,,func,uiddmenutextitem.cpp,xbox:strings(2),high,0x00220074
+0x005B8DE0,EUIDDMenuTextItem::Update,func,,manual (menu RE),medium,
 0x005B8FB0,,func,uiddstoreitem.cpp,xbox:fuzzy(0.85),high,0x00226500
+0x005B9C00,EUIDDMenuTextItem::Create,func,,manual (menu RE),medium,
 0x005B9EA0,,func,uiddolympicicon.cpp,xbox:consts,high,0x00221D00
 0x005B9FC0,EUIDDOlympicIcon::GetGameType,func,,pc-string,high,0x00221E50
 0x005BA010,,func,,xbox:strings(2),high,0x00221EB0
@@ -6190,7 +6194,8 @@ address,name,kind,source_file,provenance,confidence,xbox_addr
 0x0063A450,,func,,xbox:fuzzy(0.97),high,0x003C7F10
 0x0063A480,,func,,xbox:strings(1),high,0x003C7F50
 0x0063A520,,func,,xbox:fuzzy(0.99),high,0x003C7FE0
-0x0063A8D0,,func,e_rquickdata.cpp,xbox:shape,high,0x003C8320
+0x0063A720,QuickData::FindTable,func,,manual (menu RE),medium,
+0x0063A8D0,QuickData::FindRow,func,e_rquickdata.cpp,manual (menu RE),medium,0x003C8320
 0x0063A960,,func,e_rquickdata.cpp,file-fill,low,
 0x0063AA10,,func,e_rquickdata.cpp,file-fill,low,
 0x0063AB90,,func,e_rquickdata.cpp,file-fill,low,
@@ -6229,6 +6234,7 @@ address,name,kind,source_file,provenance,confidence,xbox_addr
 0x0063E500,EUIMenu::ConstructInPlace,func,,type registration,high,0x003CCD00
 0x0063E540,EUIMenu::Destroy,func,,type registration,high,
 0x0063E5D0,,func,,xbox:fuzzy(0.96),high,0x003CCE80
+0x0063E810,ELocString::Set,func,,manual (menu RE),medium,
 0x0063E850,EUITextIcon::EUITextIcon,func,,type registration ctor,high,
 0x0063EA10,EUITextIcon::~EUITextIcon,func,e_uitexticon.cpp,type registration dtor,medium,0x003CD2B0
 0x0063EAA0,,func,e_uitexticon.cpp,file-fill,low,
@@ -6404,6 +6410,7 @@ address,name,kind,source_file,provenance,confidence,xbox_addr
 0x0064B130,,func,,xbox:callgraph~,low,0x003DE030
 0x0064B1B0,,func,,xbox:callgraph~,low,0x003DE0E0
 0x0064B330,,func,,xbox:code-hash,high,0x003DE320
+0x0064B390,ECamera::SetRenderSurface,func,,manual,medium,
 0x0064B6B0,,func,,xbox:consts,high,0x003DE7D0
 0x0064B920,,func,,xbox:consts,high,0x003DEA60
 0x0064BB90,,func,,xbox:fuzzy(0.97),high,0x003DEC10
@@ -6567,11 +6574,11 @@ address,name,kind,source_file,provenance,confidence,xbox_addr
 0x0065FC10,,func,e_savegameman.cpp,xbox:callgraph~,medium,0x003F8D90
 0x0065FC3F,,func,e_savegameman.cpp,file-fill,low,
 0x0065FC40,,func,e_savegameman.cpp,xbox:callgraph~,medium,0x003F8E00
-0x0065FC80,,func,e_savegameman.cpp,xbox:callgraph~,high,0x003F8E80
+0x0065FC80,ESaveGameMan::GetIntVar,func,e_savegameman.cpp,manual (menu RE),medium,0x003F8E80
 0x0065FCB0,,func,e_savegameman.cpp,file-fill,low,
 0x0065FCE0,,func,e_savegameman.cpp,xbox:callgraph~,medium,0x003F8F30
 0x0065FD10,,func,e_savegameman.cpp,xbox:callgraph~,high,0x003F8FA0
-0x0065FD40,,func,e_savegameman.cpp,xbox:callgraph~,high,0x003F8FE0
+0x0065FD40,ESaveGameMan::SetIntVar,func,e_savegameman.cpp,manual (menu RE),medium,0x003F8FE0
 0x0065FDC0,,func,e_savegameman.cpp,file-fill,low,
 0x0065FDF0,,func,e_savegameman.cpp,file-fill,low,
 0x0065FE1F,,func,e_savegameman.cpp,file-fill,low,
@@ -6580,12 +6587,12 @@ address,name,kind,source_file,provenance,confidence,xbox_addr
 0x0065FE80,,func,e_savegameman.cpp,file-fill,low,
 0x0065FEC0,,func,e_savegameman.cpp,file-fill,low,
 0x0065FEF0,,func,e_savegameman.cpp,xbox:callgraph~,medium,0x003F9350
-0x0065FF30,,func,e_savegameman.cpp,xbox:callgraph~,high,0x003F93D0
+0x0065FF30,ESaveGameMan::GetFloatVar,func,e_savegameman.cpp,manual (menu RE),medium,0x003F93D0
 0x0065FF60,,func,e_savegameman.cpp,file-fill,low,
 0x0065FF90,,func,e_savegameman.cpp,file-fill,low,
 0x0065FFBF,,func,e_savegameman.cpp,file-fill,low,
 0x0065FFC0,,func,e_savegameman.cpp,xbox:fuzzy(0.97),high,0x003F94F0
-0x0065FFF0,,func,e_savegameman.cpp,xbox:fuzzy(0.97),high,0x003F9530
+0x0065FFF0,ESaveGameMan::SetFloatVar,func,e_savegameman.cpp,manual (menu RE),medium,0x003F9530
 0x00660020,,func,e_savegameman.cpp,xbox:strings(1),high,0x003F9570
 0x00660190,,func,e_savegameman.cpp,file-fill,low,
 0x006601B0,,func,e_savegameman.cpp,file-fill,low,
@@ -7146,6 +7153,7 @@ address,name,kind,source_file,provenance,confidence,xbox_addr
 0x00691E10,ESDShader::Destroy,func,,type registration,high,
 0x00691E80,ESDShader::Destroy,func,,type registration,high,
 0x00691EB0,ESDShader::Destroy,func,,type registration,high,
+0x00692B90,WaterReflection_Init,func,,manual,medium,
 0x00693D40,EParticleSnow::Create,func,,type registration,high,
 0x00693EF0,EParticleSnow::Destroy,func,,type registration,high,
 0x00693F90,EParticleSnow::~EParticleSnow,func,,type registration dtor,medium,
@@ -7732,7 +7740,7 @@ address,name,kind,source_file,provenance,confidence,xbox_addr
 0x006CA0B0,EFontData::Destroy,func,,type registration,high,
 0x006CA0C0,,func,,xbox:fuzzy(0.96),high,0x004739D0
 0x006CA1A0,,func,,xbox:shape,high,0x00473B70
-0x006CA6E0,,func,,xbox:fuzzy(0.97),high,0x00473DB0
+0x006CA6E0,RenderSurface::Init,func,,manual,medium,0x00473DB0
 0x006CA900,RenderSurface::SetSize,func,xbox\e_xboxrendersurface.cpp,pc-string,high,0x00474030
 0x006CADF0,,func,xbox\e_xboxmovie.cpp,xbox:code-hash,high,0x004747B0
 0x006CAE30,,func,xbox\e_xboxmovie.cpp,xbox:shape,high,0x004747F0

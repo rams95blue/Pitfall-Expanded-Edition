@@ -34,6 +34,7 @@ const auto Follow_Orig = reinterpret_cast<Follow_t>(addr::EICameraFollow_UpdateS
 inline float& F(void* c, int off) { return *reinterpret_cast<float*>(static_cast<char*>(c) + off); }
 
 int g_logged = 0;
+volatile double g_lastFollow = -100;  // the player's follow camera last ran (postfx: cutscene = it stopped)
 
 // Orbit fields of the follow camera (PC offsets):
 //   +0x140 desired yaw   +0x144 desired distance   +0x148 desired pitch
@@ -60,6 +61,7 @@ double Now() {
 float Clamp(float v, float lo, float hi) { return v < lo ? lo : (v > hi ? hi : v); }
 
 void __fastcall Follow_Hook(void* self, void* /*edx*/, uint32_t arg) {
+    g_lastFollow = Now();
     int dx = 0, dy = 0;
     if (!input::Steering()) input::TakeMouseDelta(&dx, &dy);  // steering: the mouse is Harry's stick
     float& pitch = F(self, 0x150);
@@ -128,6 +130,9 @@ void __fastcall Follow_Hook(void* self, void* /*edx*/, uint32_t arg) {
 }
 
 }  // namespace
+
+// seconds since the follow camera last updated (large in cutscenes, menus and loading screens)
+double SinceFollow() { return Now() - g_lastFollow; }
 
 void Install() {
     if (!patch::MatchesHex(addr::EICameraFollow_UpdateStateFollow, "55 8B EC 81 EC E0 00 00 00")) {

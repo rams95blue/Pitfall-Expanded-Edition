@@ -29,6 +29,15 @@ struct FixConfig {
     float aoRadius = 1.5f;    // world units (Harry is about 6 tall)
     int fxaa = 1;             // post-process anti-aliasing: 0 off, 1 only when MSAA is off, 2 always
     int aoQuality = 1;        // 0 low (6 samples), 1 medium (8), 2 high (12)
+    int aaType = 0;           // post-process anti-aliasing filter: 0 FXAA, 1 SMAA (postfx.cpp)
+    bool bloom = true;        // glow around bright areas (postfx.cpp; strength per map in [PostFX])
+    bool colorGrading = true; // per-map colour grading ([PostFX], [PostFX.<map>])
+    bool sunShafts = true;    // light shafts from the sky around the sun
+    bool sharpen = false;     // contrast-adaptive sharpening
+    float sharpenStrength = 0.5f;
+    bool dof = false;         // depth of field in cutscenes
+    int waterReflectionSize = 512; // hi-res water reflection texture (original 64; shadows.cpp)
+    bool rtDepthFix = true;   // matching depth buffer for the game's render surfaces (ssao.cpp)
     bool aoDebugView = false; // [Debug] AOView: show the occlusion alone
 
     // [Game] launcher options, -1 = keep whatever the launcher/registry says. Defaults are the
@@ -82,6 +91,7 @@ struct FixConfig {
     bool branding = true;         // "Expanded Edition" on the main menu, painted onto the game's textures
     bool mods = true;             // load Game\\mods\\data overlays (tools/arc/modpack.py)
     bool plugins = true;          // load Game\\mods\\plugins\\*.dll (sdk/ptlefix_sdk.h)
+    bool bookMenu = true;     // EXPANDED EDITION page in the game's own Options (bookmenu.cpp)
     int menuTheme = 0;            // 0 = journal (game look), 1 = dark
     bool skipIntros = true;       // skip the four startup logo movies
     bool skipLoadMessage = true;  // no "Load successful" box to confirm after loading a game

@@ -11,7 +11,7 @@ loads our `dinput8.dll`, which swaps original functions for C++ reimplementation
 time (`PTLE_REIMPL`). The exe keeps working at every step, and QoL features are just
 reimplementations that behave better than the originals.
 
-## For players: Expanded Edition 0.13.0
+## For players: Expanded Edition 0.14.0
 
 Copy `dinput8.dll` and `ptlefix.ini` into the **Game** folder, next to
 `PITFALL The Lost Expedition.exe`, and start that exe directly. The launcher (`Start.exe`,
@@ -20,7 +20,7 @@ which also has a CD check) is no longer needed. Press **F1** in game for the set
 | Area | Feature |
 |---|---|
 | Display | Any resolution (desktop res by default; the game knew only 5), Hor+ widescreen, live FOV offset, refresh rate (60 Hz default), borderless window, FPS counter |
-| Graphics | Screen-space ambient occlusion (with or without MSAA), FXAA, MSAA 2/4/8x, anisotropic filtering up to 16x, plus the launcher's options, including 4 it hides (fog, particles, high-quality models, distance clipping) |
+| Graphics | Screen-space ambient occlusion (with or without MSAA), bloom, sun shafts, per-map colour grading, sharpening, depth of field in cutscenes, SMAA / FXAA, MSAA 2/4/8x, higher-resolution water reflections, anisotropic filtering up to 16x, plus the launcher's options, including 4 it hides (fog, particles, high-quality models, distance clipping) |
 | Controls | Mouse look, XInput controllers, rebindable keys **and mouse buttons**, primary + secondary per action, modern preset (WASD / Space / Shift / Ctrl / F / mouse), walk toggle or hold (CapsLock), quick items on 1–4, experimental mouse camera, input monitor |
 | Gameplay | Live editing of the developers' 70 tuning values (run/jump/super-run speed, jump height, falling damage, ...), camera distance |
 | Movement | Optional momentum / bunnyhopping: speed is kept in the air, Source-style air strafing, auto-hop, speed jumps, rolls that keep momentum; hold the middle mouse button to steer Harry with the mouse (ledges, vines, grabs) |
@@ -37,6 +37,18 @@ DLL only acts as a dinput8 passthrough. `ptlefix.log` shows what was applied.
 folder). It has the same settings as the F1 menu plus a Legacy tab with everything the original
 launcher stored (resolution preset, all option bits including the hidden ones, clip distance,
 original keyboard and gamepad tables, gamepad device), and a Play button.
+
+**0.14.0:** The game's own book menu has an **EXPANDED EDITION** page under Options (front end and
+pause menu): shadowing (AO quality), bloom, sun shafts, colour grading, sharpening, cutscene focus,
+FPS counter and master volume, with the book's page flips, Undo Changes and Default Values.
+**Post-processing** on the 3D view (HUD and menus untouched): bloom, sun shafts and
+colour grading (on by default), sharpening and depth of field in cutscenes (off by default),
+**SMAA** as an alternative to FXAA (MSAA stays the default). Grading, bloom and the sun's position
+are **per map**, tuned live in the new F1 > **Post FX** tab (shows the map's name, saves to
+`[PostFX.<map>]`, "Copy parameters" puts the block on the clipboard). **Water reflection** up to
+1024x1024 (512 by default; was 64x64): the game's render surfaces now get a depth buffer that fits
+them, which is also what made the reflection vanish with MSAA or larger surfaces. The MSAA depth resolve
+is now verified once per device, and the redraw copy takes over where it does nothing (Wine).
 
 **0.13.0:** **MSAA + ambient occlusion fixed** (the default since 0.12): where the driver supports
 the depth resolve (DXVK, AMD, Wine) the game's multisampled depth buffer was swapped for a

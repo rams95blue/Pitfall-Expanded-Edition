@@ -387,7 +387,7 @@ The reflection is rendered from a mirrored camera (0x923C40) into a 64x64 render
 (0x923C28), the same size as a character shadow. The shadow-resolution setting raises 64x64
 surfaces, so it raised this one too; telling them apart needs the call stack: `shadows.cpp` reads
 the return address two frames up (MSVC functions keep `EBP` frames, so `[ebp]` is the caller's
-frame and `[ebp+4]` its return address) and leaves the one created from 0x692DDC alone.
+frame and `[ebp+4]` its return address) and gives the one created from 0x692DDC its own size.
 
 ### Cutscene letterbox on widescreen
 
@@ -407,6 +407,77 @@ frequencies, extra render targets, a depth buffer of another size or sample coun
 game left behind, and a strict driver then drops every overlay draw while Vulkan or Wine still
 show it. The overlay saves the whole device state in a `D3DSBT_ALL` state block, binds only the
 back buffer, sets those states, draws, and applies the block again.
+
+### Render surfaces need a depth buffer that fits them
+
+The game draws its render surfaces (character shadows, the water reflection, a 512x256 target)
+with whatever depth buffer is bound, which is the back buffer's. Direct3D 9 only allows that when
+the depth buffer is at least as large as the target and has the same sample count. The original
+64x64 surfaces and no MSAA always qualified. With 8x MSAA (a multisampled depth buffer, single-
+sample surfaces) or a raised surface (1024 on a 960x540 screen) they no longer do, and drivers
+drop or mis-test those draws: the water reflection appeared for a moment and vanished. ssao.cpp's
+`SetRenderTarget` hook now checks the pair and, when it does not fit, binds a single-sample D24S8
+buffer of its own (grown to the largest target seen), then puts the game's back when it returns to
+the back buffer. With that, the reflection can be raised (`WaterReflectionSize`, 512 by default).
+
+### Post-processing: bloom, sun shafts, colour grading
+
+`postfx.cpp` runs at the same moment as the ambient occlusion (the world is drawn, the HUD is
+not yet), so menus and the HUD are never graded. The chain copies the 3D window out of the back
+buffer once, then: optional SMAA (Jimenez et al., MIT; its area/search lookup textures are
+embedded) or FXAA; a soft-threshold bright pass at quarter resolution, blurred, then again at an
+eighth for a wider glow; sun shafts; and one final full-resolution pass that sharpens (after AMD's
+CAS), adds bloom and shafts, grades (exposure, contrast, saturation, white balance, lift / gamma /
+gain), vignettes and, in cutscenes, blends toward a blurred copy by depth.
+
+**Which map is this?** The script native `GetCurLevel` (0x6BC7C0) reads `*(0x91F858) + 0x1C`, the
+current level object; its `+4` is the level's name (`a03`, `a100`...) and `+0xC` the CRC32 of
+that name, which is also its file name in `levels.arc`. Settings live in `[PostFX]` with
+`[PostFX.<map>]` overrides, edited live in F1 > Post FX.
+
+**Where is the sun?** Nowhere the code knows about: the painted sun is part of the sky texture,
+the `EISun` class has no instance in the jungle maps, and the directional light every model
+shader gets (`c5`) points straight down there. So the sun's direction is a per-map setting. The
+world pass uploads the projection (c24..c27) and then the view matrix (c36..c39), and both are
+captured, so the sun direction can be projected to the screen; "put the sun where the camera
+looks" takes the camera's forward vector (minus the view matrix's third row). The shafts mask is
+what is bright **and** far (more than ~40 units) near that point, blurred radially toward it twice
+(16 taps, then 16 more at a sixteenth of the step: 256 effective samples at quarter resolution).
+"Far" rather than "sky": most maps draw their sky as geometry a few dozen units out, and a copy
+of the back buffer taken after the sky window turned out not to be the sky seen through the
+canopy either. Debug views (`[Debug] PostView` = 1 shafts, 2 bloom, 3 mask, 4 the mask's terms in
+r/g/b) were what showed both.
+
+**A depth resolve that does nothing.** With MSAA, AO and the shafts read the depth through the
+RESZ resolve. Under Wine it is accepted and leaves the texture empty, which looks exactly like
+"there is nothing near anything": no occlusion, no far pixels. The first resolve on each device is
+now checked: a 1x1 pass writes the largest depth at nine points, `GetRenderTargetData` reads it
+back, and zero switches to the redraw copy (logged).
+
+**Cutscene or not?** The player's follow camera (`EICameraFollow::UpdateStateFollow`, already
+hooked for mouse look) stops updating during cutscenes, so "it has not run for 0.4 s" is the test.
+
+### Our options inside the game's book
+
+The book menus are data, not code. QuickData `ui.qdp` (resource 891542DA) has a table per
+kind of thing: `UIDDMenuDef` (a page: position, page art, a child list of `{type, row name,
+platform}`, text blurbs), `UIDDTextIconDef` (buttons: label, message, the page they open),
+`UIDDAdjustableIconDef` (left/right choices: label, list of option strings, default, "changed"
+message) and `UIDDSliderIconDef`. Every row is looked up by name through one function,
+`FindRow` (0x63A8D0). Items load and save their value in the save-game variable store under a
+name built from their row (`"4<row>AdjustableValue"`, `"3<row>SliderValue"`), and the book
+(`EPauseMain::Message`, 0x52C590) applies what it knows from the item's message.
+
+So a new page needs no new code in the game: `bookmenu.cpp` detours `FindRow` and answers a few
+extra names with copies of existing rows: `PauseOptions` with an `opt.expanded` button added after
+VIDEO, that button (a copy of CONTROLS pointing at `PauseOptionsExpanded`), the page (a copy of
+the VIDEO page with blank page art and our child list) and its items (copies of the look-inversion
+choice and the music slider with our labels, options and positions). Labels are `ELocString`s,
+which are just a pointer to UTF-16 text, so ours are string literals. Each item's "changed"
+message is replaced with an id the book ignores, so the copies do not invert the look or change
+the music. The four variable accessors (0x65FC80 / 0x65FD40 / 0x65FF30 / 0x65FFF0, the value or
+default passed by pointer) answer `ee.*` names from ptlefix's settings, apply changes at once and
+save the ini. Page flips, the cursor, Back, Undo Changes and Default Values are the game's own.
 
 ## 12. Gameplay: the state machine and bunny hopping
 

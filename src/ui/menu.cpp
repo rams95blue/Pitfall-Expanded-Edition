@@ -20,6 +20,7 @@
 #include "../input/keys.h"
 #include "../input/xpad.h"
 #include "../qol/graphics.h"
+#include "../qol/postfx.h"
 #include "../qol/ssao.h"
 
 namespace audio { void SetMasterVolume(int percent); }
@@ -316,6 +317,17 @@ void TabGraphics() {
     Help("With Detailed shadows on, characters cast a shadow drawn into a small texture (64x64 originally, "
          "hence the soft blob). Higher values make it sharper.");
 
+    static const char* wrItems[] = {"Original (64)", "256", "512", "1024"};
+    static const int wrVals[] = {0, 256, 512, 1024};
+    int wr = 0;
+    for (int i = 0; i < 4; ++i)
+        if (g_cfg.waterReflectionSize == wrVals[i]) wr = i;
+    ImGui::SetNextItemWidth(220 * g_scale);
+    if (ImGui::Combo("Water reflection resolution", &wr, wrItems, 4)) g_cfg.waterReflectionSize = wrVals[wr];
+    RESTART(waterReflectionSize);
+    Help("With hi-res water, the scene is mirrored into a texture that the water surface reflects: 64x64 originally, "
+         "which is why the reflection is a blur. It is drawn a second time, so higher sizes cost some speed.");
+
     if (ImGui::Checkbox("Ambient occlusion (SSAO)", &g_cfg.ao)) ssao::Refresh();
     Help("Contact shadows where surfaces meet: corners, under plants, around Harry. Computed from the depth buffer; "
          "with MSAA on, the depth is resolved into a readable copy (or, where the driver cannot, opaque geometry is "
@@ -333,9 +345,31 @@ void TabGraphics() {
     ImGui::SliderFloat("AO radius", &g_cfg.aoRadius, 0.3f, 5.0f, "%.2f");
     static const char* fxItems[] = {"Off", "Auto (when MSAA is off)", "Always"};
     ImGui::SetNextItemWidth(220 * g_scale);
-    if (ImGui::Combo("FXAA", &g_cfg.fxaa, fxItems, 3)) ssao::Refresh();
-    Help("Post-process anti-aliasing on the 3D view. MSAA gives sharper, steadier edges but does not smooth "
-         "see-through foliage (leaf cut-outs); 'Always' runs FXAA on top of MSAA for those, at the cost of a slight blur.");
+    if (ImGui::Combo("Post-process anti-aliasing", &g_cfg.fxaa, fxItems, 3)) ssao::Refresh();
+    Help("Smooths edges after the frame is drawn. MSAA (above) gives sharper, steadier edges and stays the default; "
+         "it does not smooth see-through foliage (leaf cut-outs), so 'Always' runs this on top of MSAA for those, "
+         "at the cost of a slight blur.");
+    static const char* aaTypes[] = {"FXAA (fast, softer)", "SMAA (sharper)"};
+    ImGui::SetNextItemWidth(220 * g_scale);
+    ImGui::Combo("Filter", &g_cfg.aaType, aaTypes, 2);
+
+    ImGui::SeparatorText("Post-processing");
+    if (ImGui::Checkbox("Bloom", &g_cfg.bloom)) ssao::Refresh();
+    Help("A soft glow around bright areas (sky, water highlights, fire). Strength per map: Post FX tab.");
+    if (ImGui::Checkbox("Colour grading", &g_cfg.colorGrading)) ssao::Refresh();
+    Help("Contrast, saturation, colour balance and vignette, tunable per map in the Post FX tab.");
+    if (ImGui::Checkbox("Sun shafts", &g_cfg.sunShafts)) ssao::Refresh();
+    Help("Light shafts streaming from the sky around the sun (through the canopy, past cliffs). "
+         "The sun's position is set per map in the Post FX tab.");
+    if (ImGui::Checkbox("Sharpening", &g_cfg.sharpen)) ssao::Refresh();
+    Help("Contrast-adaptive sharpening (after AMD's CAS): crisper textures without halos.");
+    if (g_cfg.sharpen) {
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(140 * g_scale);
+        ImGui::SliderFloat("##sharp", &g_cfg.sharpenStrength, 0.0f, 1.0f, "%.2f");
+    }
+    if (ImGui::Checkbox("Depth of field in cutscenes", &g_cfg.dof)) ssao::Refresh();
+    Help("Blurs what is far in front of or behind the subject during cutscenes (focus on the centre of the picture).");
 
     static const char* afItems[] = {"Off", "2x", "4x", "8x", "16x"};
     int af = g_cfg.anisotropy <= 1 ? 0 : g_cfg.anisotropy <= 2 ? 1 : g_cfg.anisotropy <= 4 ? 2 : g_cfg.anisotropy <= 8 ? 3 : 4;
@@ -674,6 +708,7 @@ void TabAbout() {
 void DrawTabs(float footer) {
     std::vector<Tab> tabs = {{"Display", TabDisplay}, {"Graphics", TabGraphics}, {"Controls", TabControls},
                              {"System", TabSystem}};
+    if (g_host == Host::Game) tabs.insert(tabs.begin() + 2, {"Post FX", postfx::DrawDebugTab});
     tabs.insert(tabs.end(), g_extraTabs.begin(), g_extraTabs.end());
     tabs.push_back({"About", TabAbout});
     if (ImGui::BeginTabBar("tabs")) {
