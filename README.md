@@ -11,7 +11,7 @@ loads our `dinput8.dll`, which swaps original functions for C++ reimplementation
 time (`PTLE_REIMPL`). The exe keeps working at every step, and QoL features are just
 reimplementations that behave better than the originals.
 
-## For players: Expanded Edition 0.14.1
+## For players: Expanded Edition 0.14.2
 
 Copy `dinput8.dll` and `ptlefix.ini` into the **Game** folder, next to
 `PITFALL The Lost Expedition.exe`, and start that exe directly. The launcher (`Start.exe`,
@@ -37,6 +37,8 @@ DLL only acts as a dinput8 passthrough. `ptlefix.log` shows what was applied.
 folder). It has the same settings as the F1 menu plus a Legacy tab with everything the original
 launcher stored (resolution preset, all option bits including the hidden ones, clip distance,
 original keyboard and gamepad tables, gamepad device), and a Play button.
+
+**0.14.2:** the map loader is also in F1 > Post FX, next to the look settings it is for.
 
 **0.14.1:** **Test map**: the developers' flat "gym" level (blocks marked in feet), from the book
 (Options > EXPANDED EDITION > PLAY TEST MAP, also from the title screen) and from F1 > Gameplay >

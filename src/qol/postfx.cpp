@@ -38,6 +38,12 @@
 #include "ssao_shaders_bin.h"
 
 namespace mousecam { double SinceFollow(); }
+namespace levels {
+void Request(const char* name);
+void TestMap();
+extern const char* const kKnown[];
+extern const int kKnownCount;
+}  // namespace levels
 namespace menu { float Scale(); void Help(const char*); }
 
 namespace postfx {
@@ -652,6 +658,16 @@ void DrawDebugTab() {
     ImGui::Text("Map: %s", g_map.empty() ? "(not in a level)" : g_map.c_str());
     ImGui::SameLine();
     ImGui::TextDisabled(g_mapOwn ? "  - its own settings [PostFX.%s]" : "  - using the defaults [PostFX]%s", g_mapOwn ? g_map.c_str() : "");
+    {  // jump to another map to tune it (same as Gameplay > Maps)
+        static int pick = 0;
+        ImGui::SetNextItemWidth(110 * sc);
+        ImGui::Combo("##pfxmap", &pick, ::levels::kKnown, ::levels::kKnownCount);
+        ImGui::SameLine();
+        if (ImGui::Button("Load this map")) ::levels::Request(::levels::kKnown[pick]);
+        ImGui::SameLine();
+        if (ImGui::Button("Test map (gym)")) ::levels::TestMap();
+        menu::Help("Loads any map by its internal name, to tune its look here. Progress is not saved on the way.");
+    }
     ImGui::TextDisabled("Effects: bloom %s, grading %s, sun shafts %s, sharpening %s, DOF %s (switch them in Graphics)",
                         g_cfg.bloom ? "on" : "off", g_cfg.colorGrading ? "on" : "off", g_cfg.sunShafts ? "on" : "off",
                         g_cfg.sharpen ? "on" : "off", g_cfg.dof ? "on" : "off");
