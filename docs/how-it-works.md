@@ -479,6 +479,17 @@ the music. The four variable accessors (0x65FC80 / 0x65FD40 / 0x65FF30 / 0x65FFF
 default passed by pointer) answer `ee.*` names from ptlefix's settings, apply changes at once and
 save the ini. Page flips, the cursor, Back, Undo Changes and Default Values are the game's own.
 
+### The developers' test map
+
+`levels.arc` holds 90 resources named by CRC32; guessing names (letter + number, a few words)
+matched 51 of them, and one is `GYM`: a flat grass field with blocks marked in feet, left in by
+the developers to test movement. Loading any map is one call: the script native `LoadLevel` only
+files a request on the game object (`RequestLevel` 0x5ED5D0: +0xA0 = pending, +0xA4 = the level's
+hash, +0xA8 = flag) that the game's update turns into its normal loading screen. In the front end
+there is no game yet, so the book's PLAY TEST MAP sends the book's own NEW GAME message (0x7E)
+and swaps the first map it loads: a new game calls `World::LoadLevel` (0x5EBA90) with A02's hash
+(0x99885996, at 0x5EB9E5), and ptlefix's detour replaces it once.
+
 ## 12. Gameplay: the state machine and bunny hopping
 
 Harry is a state machine: a table at `0x8EAB38` (0x30 bytes per state) holds, per state, the logic,

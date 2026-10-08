@@ -28,6 +28,7 @@
 namespace tuning { void OnGameFrame(); extern float g_camDistance; }
 
 namespace plugins { void OnTick(); }
+namespace levels { void Tick(); }
 
 namespace input {
 namespace {
@@ -96,6 +97,7 @@ bool Down(uint8_t code) {
 void __cdecl Keyboard_Poll_Hook() {
     Keyboard_Poll_Orig();
     plugins::OnTick();
+    levels::Tick();
     auto* state = reinterpret_cast<uint8_t*>(addr::g_KeyState);
     std::memcpy(g_raw, state, 256);
     ReadMouse();

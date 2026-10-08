@@ -30,6 +30,13 @@
 #include "../core/log.h"
 #include "../ui/menu.h"
 
+namespace levels {
+void Request(const char* name);
+void TestMap();
+extern const char* const kKnown[];
+extern const int kKnownCount;
+}  // namespace levels
+
 namespace tuning {
 
 float g_camDistance = 1.0f;  // read by mousecam
@@ -218,6 +225,18 @@ void Row(int i, const char* label, float lo, float hi, const char* help) {
 }
 
 void Tab() {
+    ImGui::SeparatorText("Maps");
+    if (ImGui::Button("Play the test map (gym)")) ::levels::TestMap();
+    menu::Help("The developers' test level: flat grass with blocks marked in feet, for trying movement, jumps,\n"
+               "graphics settings and plugins. Leave it by loading another map or a save.");
+    static int pick = 0;
+    ImGui::SetNextItemWidth(140 * menu::Scale());
+    ImGui::Combo("##map", &pick, ::levels::kKnown, ::levels::kKnownCount);
+    ImGui::SameLine();
+    if (ImGui::Button("Load map")) ::levels::Request(::levels::kKnown[pick]);
+    menu::Help("Jumps to any map by its internal name (a03 = the jungle, gym = the test map...). Progress is not\n"
+               "saved on the way; story scripts may expect items or states you do not have yet.");
+
     ImGui::SeparatorText("Camera");
     ImGui::SetNextItemWidth(260 * menu::Scale());
     ImGui::SliderFloat("Camera distance", &g_camDistance, 0.5f, 2.5f, "%.2fx");

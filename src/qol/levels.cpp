@@ -1,0 +1,113 @@
+// Loading any map by name: the test map ("gym", the developers' flat jump-distance gym that ships in
+// levels.arc) from the book menu and F1, and every other map from F1 (Gameplay > Maps).
+//
+// The script native LoadLevel (6:91, 0x53E0E0) only files a request on the game object 0x917028:
+// RequestLevel (0x5ED5D0, thiscall(levelHash, byte flag), ret 8) sets +0xA0 = 1, +0xA4 = the level's
+// resource hash (CRC32 of the upper-cased name, as in levels.arc) and +0xA8 = flag; the game's
+// update picks it up and runs its normal loading screen. Requests made from the menus are queued
+// and filed from the game thread (input poll).
+#include <windows.h>
+
+#include <cctype>
+#include <cstdint>
+#include <cstring>
+#include <string>
+
+#include "../core/log.h"
+#include "../core/patch.h"
+
+namespace bookmenu { bool FrontEndNewGame(const char* level); }
+
+namespace levels {
+bool InLevel();
+namespace {
+
+uint32_t Crc32Upper(const char* s) {
+    uint32_t c = 0xFFFFFFFFu;
+    for (; *s; ++s) {
+        c ^= static_cast<uint8_t>(std::toupper(static_cast<unsigned char>(*s)));
+        for (int k = 0; k < 8; ++k) c = (c >> 1) ^ (0xEDB88320u & (0u - (c & 1)));
+    }
+    return ~c;
+}
+
+using Request_t = void(__thiscall*)(void*, uint32_t, int);
+const auto RequestLevel_Orig = reinterpret_cast<Request_t>(0x5ED5D0);
+void* const kGame = reinterpret_cast<void*>(0x917028);
+
+volatile LONG g_pending = 0;
+char g_name[32];
+volatile LONG g_redirect = 0;  // front end: the next level the game asks for becomes g_name
+Request_t oRequest;
+
+void __fastcall Request_H(void* self, void*, uint32_t hash, int flag) {
+    if (InterlockedExchange(&g_redirect, 0)) {
+        LOG("levels: new game: %08X -> \"%s\"", static_cast<unsigned>(hash), g_name);
+        hash = Crc32Upper(g_name);
+    }
+    oRequest(self, hash, flag);
+}
+
+// World::LoadLevel (0x5EBA90, world.cpp, thiscall(hash, flag), ret 8): what a new game calls for its
+// first map (A02 = 99885996, from 0x5EB9E5); requests (above) end up here too
+Request_t oWorldLoad;
+void __fastcall WorldLoad_H(void* self, void*, uint32_t hash, int flag) {
+    if (InterlockedExchange(&g_redirect, 0)) {
+        LOG("levels: new game: first map %08X -> \"%s\"", static_cast<unsigned>(hash), g_name);
+        hash = Crc32Upper(g_name);
+    }
+    oWorldLoad(self, hash, flag);
+}
+
+}  // namespace
+
+// Every map name found in levels.arc (51 of its 90 resources; the rest are other resource kinds or
+// names not guessed yet). "gym" is the developers' test level.
+extern const char* const kKnown[] = {"gym",  "a01", "a02", "a03", "a04", "a05", "a14", "a17", "a50", "a53", "a55", "a62", "a63",
+                              "a70",  "a100", "a202", "b01", "b03", "b04", "b05", "b09", "b15", "b52", "b60", "b62", "b63",
+                              "b70",  "c01", "c02", "c06", "c07", "c09", "c53", "m01", "m05", "o01", "o02", "o03", "o04",
+                              "o05",  "s01", "s04", "s06", "s13", "s14", "s19", "s50", "s51", "s57", "s58", "s60"};
+extern const int kKnownCount = sizeof(kKnown) / sizeof(kKnown[0]);
+
+void Request(const char* name) {
+    if (!name || !*name) return;
+    lstrcpynA(g_name, name, sizeof(g_name));
+    InterlockedExchange(&g_pending, 1);
+    LOG("levels: load \"%s\" requested", g_name);
+}
+
+void TestMap() { Request("gym"); }
+
+// from the front end there is no game to load into yet: start a new one (the book's NEW GAME) and
+// swap the first level it asks for
+void RedirectNext(const char* name) {
+    lstrcpynA(g_name, name, sizeof(g_name));
+    InterlockedExchange(&g_redirect, 1);
+    LOG("levels: next level request becomes \"%s\"", g_name);
+}
+
+bool InLevel() {
+    const uintptr_t mgr = *reinterpret_cast<const volatile uintptr_t*>(0x91F858);
+    if (mgr < 0x10000 || IsBadReadPtr(reinterpret_cast<const void*>(mgr + 0x1C), 4)) return false;
+    return *reinterpret_cast<const uintptr_t*>(mgr + 0x1C) != 0;
+}
+
+void Install() {
+    oRequest = reinterpret_cast<Request_t>(patch::Detour(0x5ED5D0, "55 8B EC 51 89 4D FC", reinterpret_cast<void*>(&Request_H)));
+    oWorldLoad = reinterpret_cast<Request_t>(patch::Detour(0x5EBA90, "55 8B EC 83 EC 0C", reinterpret_cast<void*>(&WorldLoad_H)));
+    LOG("levels: level requests %s, world loads %s", oRequest ? "hooked" : "NOT hooked", oWorldLoad ? "hooked" : "NOT hooked");
+}
+
+// game thread (input poll)
+void Tick() {
+    if (!InterlockedExchange(&g_pending, 0)) return;
+    if (!InLevel()) {  // front end: start a new game into it
+        if (!bookmenu::FrontEndNewGame(g_name)) LOG("levels: \"%s\": open the book menu once first (no front end seen yet)", g_name);
+        return;
+    }
+    const uint32_t h = Crc32Upper(g_name);
+    (oRequest ? oRequest : RequestLevel_Orig)(kGame, h, 1);
+    LOG("levels: loading \"%s\" (%08X)", g_name, static_cast<unsigned>(h));
+}
+
+}  // namespace levels

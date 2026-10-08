@@ -35,6 +35,7 @@ namespace mods { void Install(); }
 namespace shadows { void Install(); }
 namespace water { void Install(); }
 namespace bookmenu { void Install(); }
+namespace levels { void Install(); }
 
 namespace {
 
@@ -97,6 +98,7 @@ void Init() {
     shadows::Install();
     water::Install();
     bookmenu::Install();
+    levels::Install();
 }
 
 HMODULE RealDInput8() {

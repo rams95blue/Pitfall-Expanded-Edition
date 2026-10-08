@@ -5410,7 +5410,7 @@ address,name,kind,source_file,provenance,confidence,xbox_addr
 0x005EB710,,func,world.cpp,xbox:strings(4),high,0x002554B0
 0x005EBA5F,,func,world.cpp,file-fill,low,
 0x005EBA60,,func,world.cpp,xbox:fuzzy(0.97),high,0x002557D0
-0x005EBA90,,func,world.cpp,xbox:strings(1),high,0x00255820
+0x005EBA90,World::LoadLevel,func,world.cpp,manual,medium,0x00255820
 0x005EBBB0,,func,world.cpp,xbox:strings(1),high,0x00255980
 0x005EBC00,WORLD_ASYNC_MISC_LEVEL_SETUP::m_pBackgrounds,func,world.cpp,pc-string,high,0x00255A40
 0x005EC1CF,,func,world.cpp,file-fill,low,
@@ -5434,6 +5434,7 @@ address,name,kind,source_file,provenance,confidence,xbox_addr
 0x005ED450,EWorld::CreateHUD,func,world.cpp,pc-string,high,0x002582B0
 0x005ED5B0,,func,world.cpp,xbox:callgraph,high,0x00258440
 0x005ED5C0,,func,world.cpp,xbox:order(1.00),high,0x00258460
+0x005ED5D0,EGame::RequestLevel,func,,manual,medium,
 0x005ED600,,func,,xbox:order(1.00),high,0x00258500
 0x005ED620,,func,,xbox:order(0.72),medium,0x00258530
 0x005ED6B0,,func,,xbox:order(1.00),high,0x002585D0

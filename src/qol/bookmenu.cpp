@@ -34,6 +34,7 @@
 #include "ssao.h"
 
 namespace audio { void SetMasterVolume(int percent); }
+namespace levels { void TestMap(); void RedirectNext(const char*); bool InLevel(); }
 
 namespace bookmenu {
 namespace {
@@ -125,6 +126,9 @@ int DefaultIndex(const Item& it) {
 }
 
 Loc g_menuLabel = {L"EXPANDED EDITION"};
+Loc g_testLabel = {L"PLAY TEST MAP"};
+const char kTestRow[] = "ee.testmap";
+constexpr int kMsgTestMap = 0xF0;  // our button's message (the book's own ids end at 0xA3)
 const char kButton[] = "opt.expanded";
 const char kPage[] = "PauseOptionsExpanded";
 
@@ -192,6 +196,7 @@ void* __fastcall FindRow_H(void* proj, void*, Table* t, const char* name) {
             return Serve(proj, t, name, "PauseOptionsVideo", [](void* proj, Table* t, std::vector<uint8_t>& row) {
                 std::vector<Child> kids;
                 for (const Item& it : Items()) kids.push_back({it.type, it.row, 0});
+                kids.push_back({2, kTestRow, 0});
                 kids.push_back({2, "video.cancel", 0});
                 kids.push_back({2, "video.default", 0});
                 At<void*>(row, 0x3C) = Counted(g_pageChildren, kids.data(), static_cast<uint32_t>(kids.size()), sizeof(Child));
@@ -204,6 +209,19 @@ void* __fastcall FindRow_H(void* proj, void*, Table* t, const char* name) {
         return oFindRow(proj, t, name);
     }
 
+    if (!std::strcmp(tn, "UIDDTextIconDef") && !std::strcmp(name, kTestRow)) {
+        return Serve(proj, t, name, "opt.controls", [](void*, Table*, std::vector<uint8_t>& row) {
+            // right page, above Undo Changes: the cursor moves to the nearest item in the direction
+            // pressed, and the settings' cursor position is their value column
+            At<float>(row, 0x00) = 0.695f;
+            At<float>(row, 0x08) = 0.655f;
+            At<uint32_t>(row, 0x0C) = kMsgTestMap;
+            At<uint32_t>(row, 0x14) = 0;      // opens no page
+            At<const char*>(row, 0x18) = nullptr;
+            At<const Loc*>(row, 0x20) = &g_testLabel;
+            At<float>(row, 0x2C) = 15.0f;
+        });
+    }
     if (!std::strcmp(tn, "UIDDTextIconDef") && !std::strcmp(name, kButton)) {
         return Serve(proj, t, name, "opt.controls", [](void*, Table*, std::vector<uint8_t>& row) {
             const float y = At<float>(row, 0x08);
@@ -224,7 +242,7 @@ void* __fastcall FindRow_H(void* proj, void*, Table* t, const char* name) {
             s_index = i;
             return Serve(proj, t, name, adjust ? "controls.look" : "audio.musicvolume", [](void*, Table* t, std::vector<uint8_t>& row) {
                 Item& it = Items()[s_index];
-                const float y = 0.17f + 0.068f * static_cast<float>(s_index);
+                const float y = 0.17f + 0.06f * static_cast<float>(s_index);
                 At<float>(row, 0x2C) = y;                              // label position (x at +24 kept)
                 At<uint32_t>(row, 0x20) = 0xE0 + static_cast<uint32_t>(s_index);  // "changed" message: one nobody handles
                 At<const Loc*>(row, 0x44) = &it.label;
@@ -244,6 +262,27 @@ void* __fastcall FindRow_H(void* proj, void*, Table* t, const char* name) {
         }
     }
     return oFindRow(proj, t, name);
+}
+
+// ---- the book's message handler (EPauseMain::Message 0x52C590, thiscall(msg, sender, param), ret 0xC):
+// our button's message closes the book (0x13, what the pause menu's own "close" command sends) and
+// files the level request
+using Msg_t = int(__thiscall*)(void*, int, void*, int);
+Msg_t oMsg;
+void* volatile g_book = nullptr;  // the EPauseMain the last message went to
+int __fastcall Msg_H(void* self, void*, int msg, void* sender, int param) {
+    g_book = self;
+    if (msg == kMsgTestMap) {
+        if (levels::InLevel()) {  // pause menu: load it and close the book
+            LOG("bookmenu: PLAY TEST MAP (from a level)");
+            levels::TestMap();
+            return oMsg(self, 0x13, sender, 0);
+        }
+        LOG("bookmenu: PLAY TEST MAP (front end: new game into the test map)");
+        levels::RedirectNext("gym");
+        return oMsg(self, 0x7E, sender, 0);  // NEW GAME
+    }
+    return oMsg(self, msg, sender, param);
 }
 
 // ---- values: "4ee.xxxAdjustableValue" / "3ee.xxxSliderValue"
@@ -285,6 +324,14 @@ void __fastcall SetFloat_H(void* self, void*, const char* name, const float* pv)
 
 }  // namespace
 
+// F1 in the front end (game thread, levels::Tick): the same as the book's button
+bool FrontEndNewGame(const char* level) {
+    if (!oMsg || !g_book) return false;
+    levels::RedirectNext(level);
+    oMsg(g_book, 0x7E, nullptr, 0);
+    return true;
+}
+
 void Install() {
     if (!g_cfg.bookMenu) {
         LOG("bookmenu: off ([System] BookMenu=0)");
@@ -295,7 +342,8 @@ void Install() {
     oSetInt = reinterpret_cast<SetInt_t>(patch::Detour(0x65FD40, "55 8B EC 51 89 4D FC", reinterpret_cast<void*>(&SetInt_H)));
     oGetFloat = reinterpret_cast<GetFloat_t>(patch::Detour(0x65FF30, "55 8B EC 51 89 4D FC", reinterpret_cast<void*>(&GetFloat_H)));
     oSetFloat = reinterpret_cast<SetFloat_t>(patch::Detour(0x65FFF0, "55 8B EC 51 89 4D FC", reinterpret_cast<void*>(&SetFloat_H)));
-    const bool ok = oFindRow && oGetInt && oSetInt && oGetFloat && oSetFloat;
+    oMsg = reinterpret_cast<Msg_t>(patch::Detour(0x52C590, "55 8B EC 81 EC 24 04 00 00", reinterpret_cast<void*>(&Msg_H)));
+    const bool ok = oFindRow && oGetInt && oSetInt && oGetFloat && oSetFloat && oMsg;
     LOG("bookmenu: %s", ok ? "EXPANDED EDITION page in the book's Options" : "NOT installed (unknown code)");
 }
 
