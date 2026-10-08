@@ -11,7 +11,7 @@ loads our `dinput8.dll`, which swaps original functions for C++ reimplementation
 time (`PTLE_REIMPL`). The exe keeps working at every step, and QoL features are just
 reimplementations that behave better than the originals.
 
-## For players: Expanded Edition 0.14.2
+## For players: Expanded Edition 0.15.0
 
 Copy `dinput8.dll` and `ptlefix.ini` into the **Game** folder, next to
 `PITFALL The Lost Expedition.exe`, and start that exe directly. The launcher (`Start.exe`,
@@ -25,7 +25,7 @@ which also has a CD check) is no longer needed. Press **F1** in game for the set
 | Gameplay | Live editing of the developers' 70 tuning values (run/jump/super-run speed, jump height, falling damage, ...), camera distance |
 | Movement | Optional momentum / bunnyhopping: speed is kept in the air, Source-style air strafing, auto-hop, speed jumps, rolls that keep momentum; hold the middle mouse button to steer Harry with the mouse (ledges, vines, grabs) |
 | Engine | Frame-rate limit up to 360, VSync switch, Vulkan renderer (DXVK), draw distance |
-| Modding | **Plugin DLLs** (`Game\mods\plugins`, C SDK in `sdk/`), mod overlay folder, archive repacker, script disassembler/assembler, script API reference |
+| Modding | **Plugin DLLs** (`Game\mods\plugins`, C SDK in `sdk/`), mod overlay folder, archive repacker, script disassembler/assembler, script API reference, in-game object editor (F1 > Objects) |
 | Cheats | All 12 console cheats as toggles (play as Nicole / the Native / 1982 Harry, slow/fast motion, bottomless canteen, hyper punch, Pitfall! and Pitfall II unlocks, ...) |
 | Textures | Texture dumping and replacement packs (DDS/PNG, any resolution) |
 | System | No Kbhook keyboard hook, no global hotkeys, taskbar left alone, **Alt+Tab no longer quits the game**, pause on focus loss, working Alt+F4, master volume, optional background audio |
@@ -37,6 +37,13 @@ DLL only acts as a dinput8 passthrough. `ptlefix.log` shows what was applied.
 folder). It has the same settings as the F1 menu plus a Legacy tab with everything the original
 launcher stored (resolution preset, all option bits including the hidden ones, clip distance,
 original keyboard and gamepad tables, gamepad device), and a Play button.
+
+**0.15.0:** **Object editor** (F1 > Objects), the first step towards editing and building maps:
+every object of the current map with its class, name and distance, labels in the world (also with
+the menu closed; click one to select it), teleport Harry to any object, move characters and
+platforms (exact position, nudges, "bring to Harry"), and copy the whole list as text. Static
+objects (plants, ladders, triggers) can be inspected and visited; moving them needs saving the
+level file, which comes next.
 
 **0.14.2:** the map loader is also in F1 > Post FX, next to the look settings it is for.
 

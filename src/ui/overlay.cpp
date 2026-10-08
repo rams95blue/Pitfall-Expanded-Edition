@@ -29,6 +29,11 @@
 #include "../game/types.h"
 #include "../input/bindings.h"
 #include "../input/input.h"
+
+namespace objedit {
+bool LabelsWanted();
+void DrawClosedLabels();
+}  // namespace objedit
 #include "../input/keys.h"
 #include "../qol/graphics.h"
 #include "menu.h"
@@ -380,7 +385,7 @@ HRESULT STDMETHODCALLTYPE Present_Hook(IDirect3DDevice9* dev, const RECT* src, c
             LOG("overlay: device changed, menu renderer moved to %p", static_cast<void*>(dev));
         }
         UpdateToggle();
-        if ((g_open || g_cfg.showFps || g_cfg.showHarry || NoteActive()) && dev->TestCooperativeLevel() == D3D_OK) {
+        if ((g_open || g_cfg.showFps || g_cfg.showHarry || NoteActive() || objedit::LabelsWanted()) && dev->TestCooperativeLevel() == D3D_OK) {
             if (g_open) menu::UpdateCapture();
             {
                 Lock lock;
@@ -393,6 +398,7 @@ HRESULT STDMETHODCALLTYPE Present_Hook(IDirect3DDevice9* dev, const RECT* src, c
                 }
                 if (g_cfg.showFps) DrawFps();
                 if (g_cfg.showHarry) DrawHarryInfo();
+                if (!g_open && objedit::LabelsWanted()) objedit::DrawClosedLabels();
                 DrawNote();
                 ImGui::EndFrame();
                 ImGui::Render();

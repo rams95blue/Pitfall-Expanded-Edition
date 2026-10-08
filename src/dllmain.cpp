@@ -36,6 +36,7 @@ namespace shadows { void Install(); }
 namespace water { void Install(); }
 namespace bookmenu { void Install(); }
 namespace levels { void Install(); }
+namespace objedit { void Install(); }
 
 namespace {
 
@@ -99,6 +100,7 @@ void Init() {
     water::Install();
     bookmenu::Install();
     levels::Install();
+    objedit::Install();
 }
 
 HMODULE RealDInput8() {

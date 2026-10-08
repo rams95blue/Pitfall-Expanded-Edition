@@ -490,6 +490,26 @@ there is no game yet, so the book's PLAY TEST MAP sends the book's own NEW GAME 
 and swaps the first map it loads: a new game calls `World::LoadLevel` (0x5EBA90) with A02's hash
 (0x99885996, at 0x5EB9E5), and ptlefix's detour replaces it once.
 
+### An object editor, phase 1
+
+A level keeps its instances in a hash map at level+0x59C (buckets at +8, their count at +0xC;
+a node is `+8 next, +0xC key, +0x10 instance`). The key is the CRC32 of the upper-cased instance
+name, the same hash scripts use with `FindInstance` (0x626A20); the names themselves are not kept
+anywhere, but the exporter named objects `<Class><nn>` (GamePlatform03, Ladder01), so the editor
+recovers most names by hashing guesses. The class comes from the vtable: every virtual in the
+symbol table carries its vtable address, and `tools/re/gen_vtables.py` turns those into a sorted
+vtable-to-class table.
+
+Three virtuals are enough to edit a level live. Slot 0x88 is `GetPosition(vec3*)` on every
+instance: the translation row of the matrix for objects that move, the centre of the bounding box
+for static ones. Characters (the RTTI-style `IsA` at 0x6F3930 with EICharacter's type 0x910D30)
+have `SetPosition(vec3*, 0, 1.0f)` at slot 0x180, the call the script native
+`ResetCharacterPosition` makes; platforms (EIGamePlatform, type 0x90F5D0) have
+`MoveTo(vec3*, seconds, unused)` at 0x11C, the one behind `PlatformMoveTo`, which snaps at 0
+seconds. Static objects (area boxes, ladders, plants, triggers) have no setter: their collision
+is part of the level file, which is phase 2. World labels project positions with the view and
+projection matrices the post-processing pass captures anyway.
+
 ## 12. Gameplay: the state machine and bunny hopping
 
 Harry is a state machine: a table at `0x8EAB38` (0x30 bytes per state) holds, per state, the logic,

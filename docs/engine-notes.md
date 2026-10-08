@@ -286,3 +286,19 @@ no chest bones; Mama Monkey has `Bone_Breast`.
   0x97 hints, 0x93 look inversion, 0x94 backswing; 0x65 opens a page, 0x14 back, 0x70 undo, 0x7A defaults).
 - `ELocString` = `{ wchar_t* }`; labels can point at any UTF-16 text.
 - Current level: `*(0x91F858) + 0x1C`; level `+4` = name ("a03"), `+0xC` = CRC32 of the upper-cased name.
+
+## Instances (objedit.cpp)
+
+- Level +0x59C: instance hash map `{?, ?, buckets*, bucketCount, entries}`; node `+8 next, +0xC key, +0x10 instance`.
+  Key = CRC32(upper name). gym: 39 instances, a03: 481.
+- Instance: `+0 vtable, +4 name hash, +0xC level, +0x3C/+0x48 bounding box min/max`.
+- Virtuals: 0x84 GetVelocity(vec*), 0x88 GetPosition(vec3* out) ret 4, 0x8C GetTransform(matrix*).
+  EIHarry position = matrix at +0x4F0 (translation +0x520); EIScorps matrix +0x330; static
+  instances answer the bounding-box centre (0x409320). World is Z-up.
+- `IsA` 0x6F3930: thiscall(type) ret 4 on the instance, returns the instance or null.
+  Types: EICharacter 0x910D30, EIGamePlatform 0x90F5D0.
+- Character slot 0x180: SetPosition(vec3*, int 0, float 1.0) (ResetCharacterPosition 0x53DAA0 also clears *(0x917040));
+  the character ends up about 1.4 above the point.
+- Platform slot 0x11C: MoveTo(vec3* target, float seconds, unused) ret 0xC; +0x1EC current, +0x258 target, +0x264 start.
+  0x48F9A0 / 0x5E2F70: find a platform by name hash.
+- g_pHarry 0x917034 is Harry's EIHarry instance (also in the map, name "Harry").

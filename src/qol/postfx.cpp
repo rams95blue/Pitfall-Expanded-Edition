@@ -74,6 +74,11 @@ IDirect3DStateBlock9* g_sb = nullptr;
 
 // sun on screen (for the debug marker)
 volatile float g_sunX = 0, g_sunY = 0;
+// last main-camera matrices, for WorldToScreen (object editor labels)
+float g_lastView[16], g_lastProj[16];
+D3DVIEWPORT9 g_lastVp = {};
+unsigned g_lastW = 0, g_lastH = 0;
+DWORD g_lastViewTick = 0;
 volatile bool g_sunOn = false;
 float g_camFwd[3] = {1, 0, 0};
 bool g_camFwdValid = false;
@@ -413,6 +418,28 @@ std::string Export() {
     for (const Key& k : Keys(g_params)) s += std::string(k.name) + "=" + Format(k) + "\r\n";
     return s;
 }
+bool WorldToScreen(const float* p, float* x, float* y, float* dist) {
+    if (!g_lastViewTick) return false;
+    float v[3];
+    for (int i = 0; i < 3; ++i)
+        v[i] = g_lastView[i * 4] * p[0] + g_lastView[i * 4 + 1] * p[1] + g_lastView[i * 4 + 2] * p[2] + g_lastView[i * 4 + 3];
+    float c[4];
+    for (int i = 0; i < 4; ++i) c[i] = g_lastProj[i * 4] * v[0] + g_lastProj[i * 4 + 1] * v[1] + g_lastProj[i * 4 + 2] * v[2] + g_lastProj[i * 4 + 3];
+    if (dist) *dist = std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+    if (c[3] <= 1e-3f) return false;
+    const float nx = c[0] / c[3], ny = c[1] / c[3];
+    if (std::fabs(nx) > 1.05f || std::fabs(ny) > 1.05f) return false;
+    *x = g_lastVp.X + (nx * 0.5f + 0.5f) * g_lastVp.Width;
+    *y = g_lastVp.Y + (0.5f - ny * 0.5f) * g_lastVp.Height;
+    return true;
+}
+bool CameraPos(float* out) {
+    if (!g_lastViewTick) return false;
+    // view = [R | t] rows; camera = -R^T t
+    for (int j = 0; j < 3; ++j)
+        out[j] = -(g_lastView[0 * 4 + j] * g_lastView[3] + g_lastView[1 * 4 + j] * g_lastView[7] + g_lastView[2 * 4 + j] * g_lastView[11]);
+    return true;
+}
 bool SunScreen(float* x, float* y) {
     *x = g_sunX;
     *y = g_sunY;
@@ -479,6 +506,11 @@ void Apply(const Frame& f) {
         // camera forward (world) = -(third row of the view rotation)
         g_camFwd[0] = -f.view[8], g_camFwd[1] = -f.view[9], g_camFwd[2] = -f.view[10];
         g_camFwdValid = true;
+        std::memcpy(g_lastView, f.view, sizeof(g_lastView));
+        std::memcpy(g_lastProj, f.proj, sizeof(g_lastProj));
+        g_lastVp = *reinterpret_cast<const D3DVIEWPORT9*>(f.vp);
+        g_lastW = f.w, g_lastH = f.h;
+        g_lastViewTick = GetTickCount();
     }
     g_sunOn = false;
     if (!aa && !post) return;

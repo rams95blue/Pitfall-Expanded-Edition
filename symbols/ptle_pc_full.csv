@@ -123,7 +123,7 @@ address,name,kind,source_file,provenance,confidence,xbox_addr
 0x00409210,,func,areabox.cpp,xbox:callgraph~,medium,0x0001ECA0
 0x00409290,,func,areabox.cpp,xbox:callgraph~,medium,0x0001ED70
 0x00409310,,func,,xbox:order(0.88),high,0x0001EE60
-0x00409320,,func,,xbox:order(0.80),medium,0x0001EE80
+0x00409320,EInstance::GetPosition,func,,vf 0x88: bounding box centre,verified,0x0001EE80
 0x00409360,,func,,xbox:order(0.82),medium,0x0001EEC0
 0x004093B0,EUIDDLevelCardMenu::vf01,func,,vtable 0x0089C170,medium,0x0001F4A0
 0x004093C0,EIAreaBox::vf02,func,,vtable 0x0086A9F8,medium,0x0001F4C0
@@ -5280,7 +5280,7 @@ address,name,kind,source_file,provenance,confidence,xbox_addr
 0x005E2EC0,EIUseable::Destroy,func,,type registration,high,0x0024AB90
 0x005E2ECF,,func,,xbox:order(1.00),high,0x0024AB9F
 0x005E2ED0,,func,,xbox:strings(1),high,0x0024ABA0
-0x005E2F70,,func,utilities.cpp,xbox:order(0.67),medium,0x0024AC30
+0x005E2F70,FindPlatform,func,utilities.cpp,name hash -> EIGamePlatform (IsA 0x90F5D0),verified,0x0024AC30
 0x005E2FA0,,func,utilities.cpp,xbox:order(0.93),high,0x0024AC90
 0x005E2FD0,,func,utilities.cpp,xbox:order(0.93),high,0x0024ACD0
 0x005E3000,,func,utilities.cpp,xbox:order(0.93),high,0x0024AD10
@@ -6001,7 +6001,7 @@ address,name,kind,source_file,provenance,confidence,xbox_addr
 0x00626970,,func,e_rlevel.cpp,xbox:shape,medium,0x003AAC20
 0x006269EF,,func,e_rlevel.cpp,file-fill,low,
 0x006269F0,,func,e_rlevel.cpp,xbox:fuzzy(0.97),high,0x003AACF0
-0x00626A20,,func,e_rlevel.cpp,file-fill,low,
+0x00626A20,ERLevel::FindInstance,func,e_rlevel.cpp,name hash -> instance (level+0x59C hash map),verified,
 0x00626A50,,func,e_rlevel.cpp,file-fill,low,
 0x00626A80,,func,e_rlevel.cpp,file-fill,low,
 0x00626AB0,,func,e_rlevel.cpp,file-fill,low,
@@ -8137,7 +8137,7 @@ address,name,kind,source_file,provenance,confidence,xbox_addr
 0x006F35E0,,func,,xbox:callgraph~,medium,0x0049D3C0
 0x006F3830,,func,e_storable.cpp,xbox:strings(1),high,0x00493630
 0x006F38A0,,func,,xbox:callgraph~,medium,0x00189A70
-0x006F3930,,func,e_rlevel.cpp,xbox:callgraph~,low,0x003AAD40
+0x006F3930,EInstance::IsA,func,e_rlevel.cpp,thiscall(type) ret 4: this if the instance is of that type else null,verified,0x003AAD40
 0x006F3960,EStorable::Destroy,func,,type registration,high,
 0x006F39A0,EStorable::Destroy,func,,type registration,high,
 0x006F39D0,EStorable::Destroy,func,,type registration,high,
