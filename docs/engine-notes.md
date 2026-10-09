@@ -302,3 +302,42 @@ no chest bones; Mama Monkey has `Bone_Breast`.
 - Platform slot 0x11C: MoveTo(vec3* target, float seconds, unused) ret 0xC; +0x1EC current, +0x258 target, +0x264 start.
   0x48F9A0 / 0x5E2F70: find a platform by name hash.
 - g_pHarry 0x917034 is Harry's EIHarry instance (also in the map, name "Harry").
+- Beasts (enemies, NPCs): `IsA` type 0x90D36C (not EICharacter). Matrix +0x330 (translation +0x360),
+  idle animation hash +0x498 (copied into the state table at setup 0x4144xx, so changing it later
+  does nothing), type row via QuickData project +0x54C (`EBeastType`, `EBeastStateInfo`, ...;
+  setup 0x412AD0 thiscall(typeName, ...) ret 0x14 crashes at 0x412ECA when the row is missing).
+  Slot 0x180 on beasts (0x41D3D0) plays an animation, it is not a setter.
+- Animation controller of every character: +0xB4. Channels: tree at controller +0x2C (+8 root;
+  node +0 left, +4 right, +0x18 handle, +0x1C channel); channel +0x78 animation resource (+0xC hash).
+  SetAnim 0x61CAD0 thiscall(handle, animHash) ret 8 (creates the channel if needed), restart
+  0x61D8A0(handle), weight 0x61CEC0(handle, float). Animation resources start with their name
+  ("scorpionanimfallingloop"); hash = CRC32(upper name). EResourceManager 0x91EBF8, AddRef 0x620BB0.
+
+## Level data (resmod.cpp, leveldata.cpp, tools/level)
+
+- Index `index.ind` kept in place by the resource loader (0x66A500, loader +0x34); per-archive
+  section table pointer from 0x66A7C0 (thiscall(name)). Reads: async file class (ReadFile
+  0x6CAE9A / 0x6CAF8A, GetOverlappedResult 0x6CAEF5 / 0x6CB008, FILE_FLAG_OVERLAPPED|NO_BUFFERING,
+  opened 0x6CB977) and sync class (handle +0x314; ReadFile 0x70DB13, SetFilePointer 0x70DBEF seek /
+  0x70DC94 tell). index.ind and the datasets go through the sync class.
+- Dataset: 13-byte header (byte 9 = section count), level name\0, sections `name\0 u32 count
+  {u32 hash, u32 size, u32 extraLen, data, extra}`; order Scripts, Samples, Sounds, Textures,
+  Shaders, ParticleTypes, Animations, Models, Characters, QuickDatas, Levels. The world model has
+  the level's hash (Models/e9809967 for the gym, referenced from the level file).
+- Level file: world tree etc., then `u32 total` + groups (`class\0 u16 version u32 count u32 size
+  records 0x900DBEEF`) to the end of the file (ERLevel::ReadGameInstances 0x625C20). Records:
+  hash first; named classes then `name\0` (CRC32 of it = the hash), some then more strings
+  (EIMole: model name), then the position. EIGamePlatform v5: 114 bytes (pos, scale, quaternion,
+  flags, model hash at +55). EIPlayerStart v1: 48 bytes. EIResetPlane v0: 16 bytes.
+- Characters' resources: Characters entry = CRC32(model name in the record), QuickData = CRC32(qdp
+  file name without extension); QuickData tables like BNPCBeast are shared by name across levels.
+
+## Harry's upgrades (heroics)
+
+- Six slots on EIHarry: owned flag / save-variable hash pairs at +0x1904/+0x1908 ... +0x192C/+0x1930
+  (HarryHasHeroic 0x4EA610). +0x1904 strikecharge, +0x190C sling aim, +0x1914 crouch/roll button
+  moves (+0xBE8), +0x191C **Super Run** (+0xBE4), +0x192C air moves (falling / double jump).
+- The heroic button is control action 0x14 (`HEROIC_SHIFT`, Run on PC: LShift in the modern
+  preset): ReadInputs sets +0xBE4 when Super Run is owned, +0xBE8 in crouch/roll states.
+- Super Run (DoMoveWalkRun 0x4D2380): +0x704 running, gauge +0x1618 (1 = full) drains at +0x700/s,
+  speed `_maxSuperRunSpeed` (0x8EE018, ~50), turning slowed to 0.15.

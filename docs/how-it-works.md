@@ -508,7 +508,40 @@ have `SetPosition(vec3*, 0, 1.0f)` at slot 0x180, the call the script native
 `MoveTo(vec3*, seconds, unused)` at 0x11C, the one behind `PlatformMoveTo`, which snaps at 0
 seconds. Static objects (area boxes, ladders, plants, triggers) have no setter: their collision
 is part of the level file, which is phase 2. World labels project positions with the view and
-projection matrices the post-processing pass captures anyway.
+projection matrices the post-processing pass captures anyway. Enemies and NPCs are not
+EICharacters to `IsA` but beasts (type 0x90D36C); their slot 0x180 is an animation routine, so
+the editor moves them by writing their matrix (+0x330, translation row at +0x360) instead.
+
+### Replacing game data without touching it: the resource overlay
+
+Every resource is found through `index.ind` (per section: hash, offset, size in that section's
+`.arc`). The loader reads the whole index into one buffer and keeps using it in place, and every
+read goes through one of two file classes: an asynchronous one (overlapped, unbuffered) and a
+synchronous one. ptlefix extends each archive virtually: replaced or new resources live past the
+end of the real file, the index the game reads (served from memory) points there, and reads that
+reach past the real end are answered from memory, the overlapped ones completed on the spot. After
+start-up a resource can still be swapped by rewriting its entry in the game's own index buffer, so
+reloading a map reads the new bytes. Loose files in `Game\mods\res\<Section>\` are picked up this
+way, and other features generate resources at start-up from the player's own archives.
+
+A level is loaded from its **dataset** (`Datasets`, same hash as the level): one blob with every
+resource the level needs, section by section (`name, count, {hash, size, extraLen, data, extra}`),
+the level file itself last. The level file ends with the game instances, grouped by class:
+`class name, u16 version, u32 count, u32 size, records, 0x900DBEEF`; each record starts with the
+instance's name hash, and characters follow it with their name. That is enough to:
+
+- **save edits** (phase 2): move a record's position, cut a record, append a copy under a new name;
+- **move characters between levels**: a record plus the resources it needs, found by following
+  references (any u32 equal to a resource hash of the source dataset, any string whose CRC32 is
+  one) through the model, skeleton, animations, textures, sounds and QuickData tables. The test map's
+  cast is built this way at every start (`testscene.cpp`). Two traps: records that name other
+  instances of their level (a penguin's nest, a bush ninja's bushes) crash when copied alone, and a
+  QuickData table that exists in both levels must be the same file;
+- **make new maps** (phase 3): the gym's world (ground, sky, lights) with its instances cleared,
+  in a copy of the gym's dataset under a new name (`u01`..`u08`, reserved in the index at start-up).
+
+Placed `EIGamePlatform` blocks render but don't collide (scaled or not); solid custom geometry
+needs the model/collision formats, the next step.
 
 ## 12. Gameplay: the state machine and bunny hopping
 

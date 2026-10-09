@@ -15,8 +15,13 @@
 //         also clears *(0x917040).
 //   +0x11C on platforms (IsA EIGamePlatform's type 0x90F5D0): MoveTo(vec3*, float seconds, unused),
 //         ret 0xC, as the script native PlatformMoveTo (0x48F9C0).
-// Static instances have no setter (their collision is baked into the level), so they can be
-// inspected and visited but not moved yet.
+//   beasts (enemies and NPCs, IsA 0x90D36C; not EICharacters, and their slot 0x180 plays an
+//         animation): moved by writing their matrix's translation row (+0x360).
+// Static instances have no setter (their collision is baked into the level): they're copied,
+// removed or moved through the map file (mapedit.cpp, "Map file" tab).
+//
+// Sub-tabs: Selected (teleport, move, duplicate, remove, animation player), Add (palette),
+// Map file (save / revert), New maps (u01..u08), Test map (cast, jiggle view).
 //
 // The game's objects are only touched from the game thread (the input poll calls Tick); the
 // menu reads a snapshot and queues actions.
@@ -28,23 +33,36 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <functional>
+#include <map>
 #include <string>
 #include <unordered_map>
 #include <vector>
 
 #include "../../third_party/imgui/imgui.h"
+#include "../core/config.h"
 #include "../core/log.h"
+#include "../core/patch.h"
 #include "../game/vtables_gen.h"
 #include "../ui/menu.h"
+#include "jiggle.h"
+#include "leveldata.h"
+#include "mapedit.h"
 #include "postfx.h"
+#include "resmod.h"
+#include "testscene.h"
 
-namespace levels { bool InLevel(); }
+namespace levels {
+bool InLevel();
+void Request(const char* name);
+}  // namespace levels
 
 namespace objedit {
 namespace {
 
-enum Kind { kStatic = 0, kCharacter = 1, kPlatform = 2, kCamera = 3 };
-const char* const kKindName[] = {"static", "character", "platform", "camera"};
+using Bytes = std::vector<uint8_t>;
+enum Kind { kStatic = 0, kCharacter = 1, kPlatform = 2, kCamera = 3, kBeast = 4 };
+const char* const kKindName[] = {"static", "character", "platform", "camera", "beast"};
 
 struct Obj {
     uint32_t key = 0;
@@ -55,6 +73,7 @@ struct Obj {
     bool hasPos = false;
     int kind = kStatic;
     float dist = 0;  // to Harry
+    float loadPos[3] = {};  // where it was when the map loaded
 };
 
 struct Action {
@@ -81,8 +100,12 @@ float g_edit[3] = {};
 uintptr_t g_editFor = 0;
 char g_filter[48] = "";
 std::unordered_map<uint32_t, std::string> g_names;  // key -> guessed name (game thread)
+uint32_t g_levelHash = 0;
+std::map<uint32_t, mapedit::Vec3> g_loadPos;  // per map (game thread; copied into the snapshot)
+std::map<uint32_t, mapedit::Vec3> g_movedTo;  // editor moves since the map loaded (under g_cs)
+std::vector<std::function<void()>> g_calls;   // queued for the game thread (under g_cs)
 
-const uint32_t kTypeCharacter = 0x910D30, kTypePlatform = 0x90F5D0;
+const uint32_t kTypeCharacter = 0x910D30, kTypePlatform = 0x90F5D0, kTypeBeast = 0x90D36C;
 
 uint32_t Crc32Upper(const char* s) {
     uint32_t c = 0xFFFFFFFFu;
@@ -134,6 +157,13 @@ const char* ClassName(uint32_t vt) {
 std::string GuessName(uint32_t key, const char* cls) {
     auto it = g_names.find(key);
     if (it != g_names.end()) return it->second;
+    static bool castNamed = false;  // the test map's cast ("EE_<name>")
+    if (!castNamed && testscene::Ready()) {
+        castNamed = true;
+        for (const auto& c : testscene::Cast()) g_names[Crc32Upper(c.name.c_str())] = c.name;
+        it = g_names.find(key);
+        if (it != g_names.end()) return it->second;
+    }
     char buf[64];
     auto tryBase = [&](const char* base) -> bool {
         if (Crc32Upper(base) == key) { lstrcpynA(buf, base, sizeof(buf)); return true; }
@@ -208,6 +238,7 @@ void Enumerate(std::vector<Obj>& out) {
             if (c && std::strncmp(c, "EICamera", 8) == 0) o.kind = kCamera;
             else if (IsA(o.inst, kTypeCharacter)) o.kind = kCharacter;
             else if (IsA(o.inst, kTypePlatform)) o.kind = kPlatform;
+            else if (IsA(o.inst, kTypeBeast)) o.kind = kBeast;
             out.push_back(std::move(o));
         }
     }
@@ -257,7 +288,15 @@ void Run(const Action& a, const std::vector<Obj>& now) {
             }
             if (IsA(a.inst, kTypeCharacter)) SetCharacterPos(a.inst, p);
             else if (IsA(a.inst, kTypePlatform)) PlatformMoveTo(a.inst, p, g_moveDur);
+            else if (IsA(a.inst, kTypeBeast)) std::memcpy(reinterpret_cast<void*>(a.inst + 0x360), p, 12);  // matrix +0x330, row 3
             else break;
+            {
+                const uint32_t key = *reinterpret_cast<const uint32_t*>(a.inst + 4);
+                mapedit::Vec3 v{{p[0], p[1], p[2]}};
+                EnterCriticalSection(&g_cs);
+                g_movedTo[key] = v;
+                LeaveCriticalSection(&g_cs);
+            }
             LOG("objedit: %08X -> (%.1f, %.1f, %.1f)", static_cast<unsigned>(a.inst), p[0], p[1], p[2]);
             break;
         }
@@ -308,7 +347,7 @@ void DrawLabels(const std::vector<Obj>& objs, bool interactive) {
         const float md = std::hypot(m.x - k.x, m.y - k.y);
         if (md < bestD) bestD = md, best = o.inst;
         const ImU32 col = sel ? IM_COL32(255, 230, 60, 255)
-                        : o.kind == kCharacter ? IM_COL32(255, 120, 110, 230)
+                        : (o.kind == kCharacter || o.kind == kBeast) ? IM_COL32(255, 120, 110, 230)
                         : o.kind == kPlatform  ? IM_COL32(110, 200, 255, 230)
                         : o.kind == kCamera    ? IM_COL32(170, 170, 170, 200)
                                                : IM_COL32(150, 255, 150, 220);
@@ -330,6 +369,362 @@ void DrawLabels(const std::vector<Obj>& objs, bool interactive) {
         g_sel = best;
 }
 
+// ---------------------------------------------------------------- animation debugger
+// A character's animation controller is at +0xB4 (EAnimController: +0x18 skeleton, +0x2C its
+// channels, a tree: node +0 left, +4 right, +0x18 handle, +0x1C channel; channel +0x78 the
+// animation resource, whose +0xC is its hash). SetAnim (0x61CAD0, thiscall(handle, animHash), ret 8)
+// points a channel at another animation, as the beasts' setup does for every state. "Play" points
+// every channel at the chosen animation, so whatever state the character is in, that's what plays;
+// "Restore" puts the originals back.
+struct AnimList {
+    uint32_t level = 0;
+    std::vector<std::pair<std::string, uint32_t>> anims;  // name, hash
+};
+AnimList g_animList;
+char g_animFilter[48] = "";
+int g_animPick = -1;
+std::map<uintptr_t, std::vector<std::pair<uint32_t, uint32_t>>> g_animSaved;  // inst -> (handle, hash)
+std::string g_animMsg;
+
+void Channels(uintptr_t node, std::vector<std::pair<uint32_t, uintptr_t>>& out, int depth) {
+    if (!node || depth > 64 || !Readable(node, 0x20) || out.size() > 1024) return;
+    Channels(*reinterpret_cast<const uintptr_t*>(node), out, depth + 1);
+    out.push_back({*reinterpret_cast<const uint32_t*>(node + 0x18), *reinterpret_cast<const uintptr_t*>(node + 0x1C)});
+    Channels(*reinterpret_cast<const uintptr_t*>(node + 4), out, depth + 1);
+}
+
+// game thread
+void PlayAnim(uintptr_t inst, uint32_t anim, bool restore) {
+    if (!Readable(inst, 0x100)) return;
+    const uintptr_t ctl = inst + 0xB4;
+    if (!Readable(ctl + 0x2C, 0x10) || !Readable(*reinterpret_cast<const uintptr_t*>(ctl + 0x18), 4)) return;
+    std::vector<std::pair<uint32_t, uintptr_t>> ch;
+    Channels(*reinterpret_cast<const uintptr_t*>(ctl + 0x2C + 8), ch, 0);
+    using SetAnim_t = void(__thiscall*)(void*, uint32_t, uint32_t);
+    const auto SetAnim = reinterpret_cast<SetAnim_t>(0x61CAD0);
+    if (restore) {
+        auto it = g_animSaved.find(inst);
+        if (it == g_animSaved.end()) return;
+        for (auto& hv : it->second) SetAnim(reinterpret_cast<void*>(ctl), hv.first, hv.second);
+        g_animSaved.erase(it);
+        return;
+    }
+    if (!g_animSaved.count(inst)) {
+        auto& v = g_animSaved[inst];
+        for (auto& c : ch) {
+            const uintptr_t res = Readable(c.second + 0x78, 4) ? *reinterpret_cast<const uintptr_t*>(c.second + 0x78) : 0;
+            if (Readable(res + 0xC, 4)) v.push_back({c.first, *reinterpret_cast<const uint32_t*>(res + 0xC)});
+        }
+    }
+    for (auto& c : ch) SetAnim(reinterpret_cast<void*>(ctl), c.first, anim);
+    LOG("objedit: %08X plays animation %08X on %u channels", static_cast<unsigned>(inst), static_cast<unsigned>(anim), static_cast<unsigned>(ch.size()));
+}
+
+void LoadAnimList(uint32_t level) {
+    g_animList = AnimList();
+    g_animList.level = level;
+    Bytes b;
+    leveldata::Dataset ds;
+    if (!resmod::ReadCurrent("Datasets", level, b) || !ds.Parse(b.data(), b.size())) return;
+    if (const leveldata::DsSection* a = ds.Section("Animations"))
+        for (const auto& e : a->entries) {
+            std::string n;
+            for (size_t i = 0; i < e.data.size() && i < 80 && e.data[i]; ++i) n.push_back(static_cast<char>(e.data[i]));
+            g_animList.anims.push_back({n, e.hash});
+        }
+    std::sort(g_animList.anims.begin(), g_animList.anims.end());
+}
+
+void QueueCall(std::function<void()> f) {
+    EnterCriticalSection(&g_cs);
+    g_calls.push_back(std::move(f));
+    LeaveCriticalSection(&g_cs);
+}
+
+void AnimPanel(const Obj& s) {
+    if (g_animList.level != g_levelHash) {
+        if (ImGui::Button("Load this map's animations")) LoadAnimList(g_levelHash);
+        return;
+    }
+    // filter defaults to the character's prefix: animations are named "<model>anim<name>", and the
+    // character's channels already hold some of its own (read here, without calling the game)
+    static uintptr_t filterFor = 0;
+    if (filterFor != s.inst) {
+        filterFor = s.inst;
+        g_animPick = -1;
+        std::string pre;
+        const uintptr_t ctl = s.inst + 0xB4;
+        if (Readable(ctl + 0x2C, 0x10)) {
+            std::vector<std::pair<uint32_t, uintptr_t>> ch;
+            Channels(*reinterpret_cast<const uintptr_t*>(ctl + 0x2C + 8), ch, 0);
+            for (auto& c : ch) {
+                const uintptr_t res = Readable(c.second + 0x78, 4) ? *reinterpret_cast<const uintptr_t*>(c.second + 0x78) : 0;
+                if (!Readable(res + 0xC, 4)) continue;
+                const uint32_t h = *reinterpret_cast<const uint32_t*>(res + 0xC);
+                for (const auto& an : g_animList.anims)
+                    if (an.second == h) {
+                        const size_t k = an.first.find("anim");
+                        if (k != std::string::npos && k > 0) pre = an.first.substr(0, k);
+                        break;
+                    }
+                if (!pre.empty()) break;
+            }
+        }
+        if (pre.empty()) {
+            pre = s.cls.substr(2);
+            for (auto& c : pre) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            if (pre.size() > 5) pre.resize(5);
+        }
+        lstrcpynA(g_animFilter, pre.c_str(), sizeof(g_animFilter));
+    }
+    ImGui::SetNextItemWidth(160);
+    ImGui::InputTextWithHint("##af", "filter", g_animFilter, sizeof(g_animFilter));
+    ImGui::SameLine();
+    std::vector<int> shown;
+    std::string f = g_animFilter;
+    for (auto& c : f) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    for (int i = 0; i < static_cast<int>(g_animList.anims.size()); ++i) {
+        std::string n = g_animList.anims[i].first;
+        for (auto& c : n) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        if (f.empty() || n.find(f) != std::string::npos) shown.push_back(i);
+    }
+    ImGui::SetNextItemWidth(280);
+    const char* cur = g_animPick >= 0 && g_animPick < static_cast<int>(g_animList.anims.size()) ? g_animList.anims[g_animPick].first.c_str() : "(pick)";
+    if (ImGui::BeginCombo("##anim", cur, ImGuiComboFlags_HeightLarge)) {
+        for (int i : shown)
+            if (ImGui::Selectable(g_animList.anims[i].first.c_str(), i == g_animPick)) g_animPick = i;
+        ImGui::EndCombo();
+    }
+    ImGui::SameLine();
+    ImGui::TextDisabled("%d/%d", static_cast<int>(shown.size()), static_cast<int>(g_animList.anims.size()));
+    const uintptr_t inst = s.inst;
+    if (ImGui::Button("Play") && g_animPick >= 0) {
+        const uint32_t h = g_animList.anims[g_animPick].second;
+        QueueCall([inst, h] { PlayAnim(inst, h, false); });
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Restore")) QueueCall([inst] { PlayAnim(inst, 0, true); });
+    ImGui::SameLine();
+    ImGui::TextDisabled("(another skeleton's animation plays wrong or not at all)");
+}
+
+// ---------------------------------------------------------------- jiggle view
+bool g_jiggleView = false;
+void DrawJiggle() {
+    std::vector<jiggle::DebugSpring> sp;
+    int rigs = 0;
+    jiggle::DebugSprings(sp, &rigs);
+    ImDrawList* dl = ImGui::GetBackgroundDrawList();
+    const float sc = ImGui::GetFontSize() / 13.0f;
+    for (const auto& d : sp) {
+        float x0, y0, x1, y1, dd;
+        if (!postfx::WorldToScreen(d.bone, &x0, &y0, &dd) || dd > g_labelRange) continue;
+        if (!postfx::WorldToScreen(d.point, &x1, &y1, &dd)) continue;
+        dl->AddLine(ImVec2(x0, y0), ImVec2(x1, y1), IM_COL32(255, 80, 200, 255), 2 * sc);
+        dl->AddCircleFilled(ImVec2(x1, y1), 2.5f * sc, IM_COL32(255, 80, 200, 255), 8);
+    }
+}
+
+// ---------------------------------------------------------------- map files
+mapedit::Pending g_pend;
+uint32_t g_pendLevel = 0;
+std::string g_mapMsg;
+std::vector<mapedit::Added> g_palette;
+int g_palPick = 0;
+
+void AheadOfHarry(const float* hp, float ahead, float* out) {
+    float cam[3], f[2] = {1, 0};
+    if (postfx::CameraPos(cam)) {
+        const float dx = hp[0] - cam[0], dy = hp[1] - cam[1], l = std::sqrt(dx * dx + dy * dy);
+        if (l > 0.01f) f[0] = dx / l, f[1] = dy / l;
+    }
+    out[0] = hp[0] + f[0] * ahead;
+    out[1] = hp[1] + f[1] * ahead;
+    out[2] = hp[2] + 0.5f;
+}
+
+std::vector<uint32_t> KnownHashes(const std::vector<Obj>& objs) {
+    std::vector<uint32_t> k;
+    for (const Obj& o : objs) k.push_back(o.key);
+    return k;
+}
+
+void MapFilePanel(const std::string& map, const std::vector<Obj>& objs) {
+    std::map<uint32_t, mapedit::Vec3> moved;
+    EnterCriticalSection(&g_cs);
+    moved = g_movedTo;
+    LeaveCriticalSection(&g_cs);
+    ImGui::Text("%s: %s", map.c_str(), mapedit::HasSaved(map) ? "has saved edits (Game\\mods\\res\\Levels)" : "original");
+    ImGui::Text("Not saved yet: %d moved, %d added, %d removed", static_cast<int>(moved.size()), static_cast<int>(g_pend.adds.size()),
+                static_cast<int>(g_pend.deletes.size()));
+    ImGui::TextDisabled("Static objects (plants, ladders...) and Harry aren't saved; characters start where they're placed.");
+    if (ImGui::Button("Save map and reload")) {
+        mapedit::Pending p = g_pend;
+        for (auto& kv : moved)
+            if (kv.first != 0x780BF795) p.moves[kv.first] = kv.second;  // not Harry
+        for (const Obj& o : objs) p.loadPos[o.key] = mapedit::Vec3{{o.loadPos[0], o.loadPos[1], o.loadPos[2]}};
+        if (mapedit::Save(map, g_levelHash, p, KnownHashes(objs), g_mapMsg)) {
+            g_pend = mapedit::Pending();
+            levels::Request(map.c_str());
+        }
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Discard unsaved")) {
+        g_pend = mapedit::Pending();
+        EnterCriticalSection(&g_cs);
+        g_movedTo.clear();
+        LeaveCriticalSection(&g_cs);
+        levels::Request(map.c_str());
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Revert to original")) {
+        if (mapedit::Revert(map, g_levelHash, g_mapMsg)) levels::Request(map.c_str());
+    }
+    if (!g_mapMsg.empty()) ImGui::TextWrapped("%s", g_mapMsg.c_str());
+}
+
+void AddPanel(const float* hp, bool hok) {
+    if (g_palette.empty() || ImGui::Button("Refresh list")) g_palette = mapedit::Palette(g_levelHash);
+    if (g_palette.empty()) {
+        ImGui::TextDisabled("Nothing to add yet (the test map's cast is still being built?)");
+        return;
+    }
+    if (g_palPick >= static_cast<int>(g_palette.size())) g_palPick = 0;
+    ImGui::SetNextItemWidth(320);
+    if (ImGui::BeginCombo("##pal", (g_palette[g_palPick].base + "  (" + g_palette[g_palPick].cls + ")").c_str(), ImGuiComboFlags_HeightLarge)) {
+        for (int i = 0; i < static_cast<int>(g_palette.size()); ++i)
+            if (ImGui::Selectable((g_palette[i].base + "  (" + g_palette[i].cls + ")").c_str(), i == g_palPick)) g_palPick = i;
+        ImGui::EndCombo();
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Add in front of Harry") && hok) {
+        mapedit::Added a = g_palette[g_palPick];
+        AheadOfHarry(hp, 4.0f, a.pos.v);
+        g_pend.adds.push_back(a);
+        g_mapMsg = a.base + " added: Save map to see it";
+    }
+    ImGui::TextDisabled("Characters from the test map's cast work in the test map and in new maps (their data is there).");
+}
+
+void NewMapsPanel() {
+    ImGui::TextWrapped("New maps start as the test map's empty field (its ground, sky and light) with no objects. Add objects "
+                       "(Add tab), move them, save. Up to %d maps: u01..u%02d.", mapedit::SlotCount(), mapedit::SlotCount());
+    for (int i = 0; i < mapedit::SlotCount(); ++i) {
+        ImGui::PushID(i);
+        const std::string n = mapedit::SlotName(i);
+        const bool ex = mapedit::SlotExists(i);
+        ImGui::Text("%s  %s", n.c_str(), ex ? "" : "(empty)");
+        ImGui::SameLine(120);
+        if (!ex) {
+            if (ImGui::Button("Create")) {
+                if (mapedit::CreateMap(i, g_mapMsg)) levels::Request(n.c_str());
+            }
+        } else {
+            if (ImGui::Button("Load")) levels::Request(n.c_str());
+            ImGui::SameLine();
+            if (ImGui::Button("Delete")) mapedit::DeleteMap(i, g_mapMsg);
+        }
+        ImGui::PopID();
+    }
+    if (!g_mapMsg.empty()) ImGui::TextWrapped("%s", g_mapMsg.c_str());
+}
+
+void TestMapPanel() {
+    ImGui::TextWrapped("Test map cast: %s", testscene::Status());
+    if (ImGui::Button("Load the test map")) levels::Request("gym");
+    ImGui::SameLine();
+    if (ImGui::Button("New spots for the cast")) {
+        if (testscene::Reshuffle()) levels::Request("gym");
+    }
+    ImGui::Checkbox("Show jiggle springs (bone -> simulated point)", &g_jiggleView);
+    ImGui::SameLine();
+    if (ImGui::Button("Shake everyone")) jiggle::Kick(4.0f);
+    ImGui::TextDisabled("[TestMap] Cast=0 in ptlefix.ini turns the cast off.");
+}
+
+void SelectedPanel(const Obj* s, const std::vector<Obj>& objs, const float* hp, bool hok) {
+    if (!s) {
+        ImGui::TextDisabled("Pick an object in the list, or click its label in the world.");
+        return;
+    }
+    ImGui::Text("%s  (%s, %s)  hash %08X  @%08X", s->name.c_str(), s->cls.c_str(), kKindName[s->kind], static_cast<unsigned>(s->key),
+                static_cast<unsigned>(s->inst));
+    if (!s->hasPos) {
+        ImGui::TextDisabled("No position.");
+        return;
+    }
+    const bool isHarry = s->cls == "EIHarry";
+    ImGui::Text("Position (%.2f, %.2f, %.2f)", s->pos[0], s->pos[1], s->pos[2]);
+    if (!isHarry && ImGui::Button("Teleport Harry here")) {
+        const float p[3] = {s->pos[0], s->pos[1], s->pos[2] + 0.3f};
+        Queue(Action::Teleport, 0, p);
+    }
+    if (!isHarry && s->kind != kCamera) {
+        ImGui::SameLine();
+        if (ImGui::Button("Duplicate") && hok) {
+            mapedit::Added a;
+            if (mapedit::RecordOf(g_levelHash, s->key, KnownHashes(objs), a)) {
+                AheadOfHarry(hp, 4.0f, a.pos.v);
+                g_pend.adds.push_back(a);
+                g_mapMsg = s->name + " copied: Save map (Map file) to see it";
+            } else {
+                g_mapMsg = "this object's record can't be told apart in the map file";
+            }
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Remove from map")) {
+            g_pend.deletes.push_back(s->key);
+            g_mapMsg = s->name + " will be removed when the map is saved";
+        }
+    }
+    const bool movable = s->kind == kCharacter || s->kind == kPlatform || s->kind == kBeast;
+    if (movable) {
+        if (!isHarry) ImGui::SameLine();
+        if (!isHarry && ImGui::Button("Bring to Harry") && hok) {
+            float p[3];
+            AheadOfHarry(hp, s->kind == kPlatform ? 6.0f : 2.5f, p);
+            p[2] = hp[2] + (s->kind == kPlatform ? 0.0f : 0.3f);
+            Queue(Action::Move, s->inst, p);
+        }
+        if (g_editFor != s->inst) {
+            std::memcpy(g_edit, s->pos, sizeof(g_edit));
+            g_editFor = s->inst;
+        }
+        ImGui::SetNextItemWidth(300);
+        ImGui::DragFloat3("##pos", g_edit, 0.1f, 0, 0, "%.2f");
+        ImGui::SameLine();
+        if (ImGui::Button("Move")) Queue(Action::Move, s->inst, g_edit);
+        ImGui::SameLine();
+        if (ImGui::Button("Reset##edit")) std::memcpy(g_edit, s->pos, sizeof(g_edit));
+        ImGui::SetNextItemWidth(120);
+        ImGui::SliderFloat("Nudge step", &g_step, 0.1f, 10.0f, "%.1f", ImGuiSliderFlags_Logarithmic);
+        static const char* const ax[] = {"X", "Y", "Z"};
+        for (int i = 0; i < 3; ++i) {
+            ImGui::SameLine();
+            ImGui::PushID(i);
+            float d[3] = {0, 0, 0};
+            char l[8];
+            std::snprintf(l, sizeof(l), "-%s", ax[i]);
+            if (ImGui::Button(l)) d[i] = -g_step, Queue(Action::Nudge, s->inst, d);
+            ImGui::SameLine();
+            std::snprintf(l, sizeof(l), "+%s", ax[i]);
+            if (ImGui::Button(l)) d[i] = g_step, Queue(Action::Nudge, s->inst, d);
+            ImGui::PopID();
+        }
+        if (s->kind == kPlatform) {
+            ImGui::SetNextItemWidth(120);
+            ImGui::SliderFloat("Glide time (s)", &g_moveDur, 0.0f, 5.0f, "%.1f");
+        }
+    } else if (s->kind != kCamera) {
+        ImGui::TextDisabled("Static object: it can be removed or copied, not moved live.");
+    }
+    if (s->kind == kCharacter || s->kind == kBeast) {
+        ImGui::SeparatorText("Animation");
+        AnimPanel(*s);
+    }
+    if (!g_mapMsg.empty()) ImGui::TextWrapped("%s", g_mapMsg.c_str());
+}
+
 void Tab() {
     g_wantTick = GetTickCount();
     std::vector<Obj> objs;
@@ -346,26 +741,33 @@ void Tab() {
     if (map.empty()) {
         ImGui::TextWrapped("Load a map first (Gameplay > Maps, or the book's PLAY TEST MAP). The editor lists the objects of the map "
                            "being played.");
+        if (ImGui::CollapsingHeader("New maps")) NewMapsPanel();
         return;
+    }
+    if (g_pendLevel != g_levelHash) {  // another map: unsaved additions/removals belong to the old one
+        g_pend = mapedit::Pending();
+        g_pendLevel = g_levelHash;
+        g_mapMsg.clear();
     }
     ImGui::Text("Map: %s   objects: %d", map.c_str(), static_cast<int>(objs.size()));
     if (hok) {
         ImGui::SameLine();
         ImGui::TextDisabled("  Harry (%.1f, %.1f, %.1f)", hp[0], hp[1], hp[2]);
     }
-    ImGui::Checkbox("Labels in the world", &g_labels);
+    ImGui::Checkbox("Labels", &g_labels);
     ImGui::SameLine();
     ImGui::Checkbox("Keep with the menu closed", &g_labelsClosed);
     ImGui::SameLine();
     ImGui::Checkbox("Hide cameras", &g_hideCams);
-    ImGui::SetNextItemWidth(220);
-    ImGui::SliderFloat("Label range", &g_labelRange, 5, 500, "%.0f units", ImGuiSliderFlags_Logarithmic);
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(140);
+    ImGui::SliderFloat("##range", &g_labelRange, 5, 500, "range %.0f", ImGuiSliderFlags_Logarithmic);
     ImGui::SameLine();
     if (ImGui::Button("Copy list")) ImGui::SetClipboardText(ListText(objs, map).c_str());
-    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Every object (name, class, kind, hash, position) as text, to paste or send.");
     ImGui::SetNextItemWidth(220);
     ImGui::InputTextWithHint("##filter", "filter: name, class or kind", g_filter, sizeof(g_filter));
     if (g_labels) DrawLabels(objs, true);
+    if (g_jiggleView) DrawJiggle();
 
     std::sort(objs.begin(), objs.end(), [](const Obj& a, const Obj& b) { return a.dist < b.dist; });
     auto match = [](const Obj& o) {
@@ -376,8 +778,7 @@ void Tab() {
         for (auto& c : n) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
         return n.find(f) != std::string::npos;
     };
-
-    const float listH = std::max(110.0f, ImGui::GetContentRegionAvail().y - 8.4f * ImGui::GetFrameHeightWithSpacing());
+    const float listH = std::max(100.0f, ImGui::GetContentRegionAvail().y * 0.38f);
     if (ImGui::BeginTable("objs", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_Resizable,
                           ImVec2(0, listH))) {
         ImGui::TableSetupScrollFreeze(0, 1);
@@ -406,90 +807,51 @@ void Tab() {
     const Obj* s = nullptr;
     for (const Obj& o : objs)
         if (o.inst == g_sel) s = &o;
-    ImGui::SeparatorText("Selected");
-    if (!s) {
-        ImGui::TextDisabled("Pick an object in the list, or click its label in the world.");
-        return;
-    }
-    ImGui::Text("%s  (%s, %s)  hash %08X  @%08X", s->name.c_str(), s->cls.c_str(), kKindName[s->kind], static_cast<unsigned>(s->key),
-                static_cast<unsigned>(s->inst));
-    if (!s->hasPos) {
-        ImGui::TextDisabled("No position.");
-        return;
-    }
-    const bool isHarry = s->cls == "EIHarry";
-    ImGui::Text("Position (%.2f, %.2f, %.2f)", s->pos[0], s->pos[1], s->pos[2]);
-    // (a character's setter puts its feet about 1.4 above the point; Z is up)
-    if (!isHarry && ImGui::Button("Teleport Harry here")) {
-        const float p[3] = {s->pos[0], s->pos[1], s->pos[2] + 0.3f};
-        Queue(Action::Teleport, 0, p);
-    }
-    const bool movable = s->kind == kCharacter || s->kind == kPlatform;
-    if (!movable) {
-        ImGui::TextDisabled(s->kind == kCamera ? "Cameras are placed by their volumes and scripts."
-                                               : "Static object: its collision is part of the map file, so it can't move yet.");
-        return;
-    }
-    if (!isHarry) ImGui::SameLine();
-    if (!isHarry && ImGui::Button("Bring to Harry") && hok) {
-        // in front of Harry, away from the camera (platforms are big: further out)
-        float cam[3], f[2] = {1, 0};
-        if (postfx::CameraPos(cam)) {
-            const float dx = hp[0] - cam[0], dy = hp[1] - cam[1], l = std::sqrt(dx * dx + dy * dy);
-            if (l > 0.01f) f[0] = dx / l, f[1] = dy / l;
+    if (ImGui::BeginTabBar("objtabs")) {
+        if (ImGui::BeginTabItem("Selected")) {
+            SelectedPanel(s, objs, hp, hok);
+            ImGui::EndTabItem();
         }
-        const float ahead = s->kind == kPlatform ? 6.0f : 2.5f;
-        const float p[3] = {hp[0] + f[0] * ahead, hp[1] + f[1] * ahead, hp[2] + (s->kind == kPlatform ? 0.0f : 0.3f)};
-        Queue(Action::Move, s->inst, p);
-    }
-    if (g_editFor != s->inst) {
-        std::memcpy(g_edit, s->pos, sizeof(g_edit));
-        g_editFor = s->inst;
-    }
-    ImGui::SetNextItemWidth(300);
-    ImGui::DragFloat3("##pos", g_edit, 0.1f, 0, 0, "%.2f");
-    ImGui::SameLine();
-    if (ImGui::Button("Move")) Queue(Action::Move, s->inst, g_edit);
-    ImGui::SameLine();
-    if (ImGui::Button("Reset##edit")) std::memcpy(g_edit, s->pos, sizeof(g_edit));
-    ImGui::SetNextItemWidth(120);
-    ImGui::SliderFloat("Nudge step", &g_step, 0.1f, 10.0f, "%.1f", ImGuiSliderFlags_Logarithmic);
-    static const char* const ax[] = {"X", "Y", "Z"};
-    for (int i = 0; i < 3; ++i) {
-        ImGui::SameLine();
-        ImGui::PushID(i);
-        float d[3] = {0, 0, 0};
-        char l[8];
-        std::snprintf(l, sizeof(l), "-%s", ax[i]);
-        if (ImGui::Button(l)) d[i] = -g_step, Queue(Action::Nudge, s->inst, d);
-        ImGui::SameLine();
-        std::snprintf(l, sizeof(l), "+%s", ax[i]);
-        if (ImGui::Button(l)) d[i] = g_step, Queue(Action::Nudge, s->inst, d);
-        ImGui::PopID();
-    }
-    if (s->kind == kPlatform) {
-        ImGui::SetNextItemWidth(120);
-        ImGui::SliderFloat("Glide time (s)", &g_moveDur, 0.0f, 5.0f, "%.1f");
-        ImGui::TextDisabled("Platforms glide there and then stay; their scripts may move them again.");
+        if (ImGui::BeginTabItem("Add")) {
+            AddPanel(hp, hok);
+            ImGui::EndTabItem();
+        }
+        if (ImGui::BeginTabItem("Map file")) {
+            MapFilePanel(map, objs);
+            ImGui::EndTabItem();
+        }
+        if (ImGui::BeginTabItem("New maps")) {
+            NewMapsPanel();
+            ImGui::EndTabItem();
+        }
+        if (ImGui::BeginTabItem("Test map")) {
+            TestMapPanel();
+            ImGui::EndTabItem();
+        }
+        ImGui::EndTabBar();
     }
 }
 
 }  // namespace
 
 // overlay: draw labels while the menu is closed
-bool LabelsWanted() { return g_labels && g_labelsClosed && g_haveMap; }
+bool LabelsWanted() { return (g_labels || g_jiggleView) && g_labelsClosed && g_haveMap; }
 void DrawClosedLabels() {
     g_wantTick = GetTickCount();
     std::vector<Obj> objs;
     EnterCriticalSection(&g_cs);
     objs = g_objs;
     LeaveCriticalSection(&g_cs);
-    DrawLabels(objs, false);
+    if (g_labels) DrawLabels(objs, false);
+    if (g_jiggleView) DrawJiggle();
 }
 
 // game thread (input poll)
+bool g_sawOut = false;  // out of a level since the last look (a reload of the same map keeps its address)
+
 void Tick() {
     if (!levels::InLevel()) {
+        g_sawOut = true;
         EnterCriticalSection(&g_cs);
         g_objs.clear();
         g_map.clear();
@@ -500,17 +862,42 @@ void Tick() {
         return;
     }
     std::vector<Action> acts;
+    std::vector<std::function<void()>> calls;
     EnterCriticalSection(&g_cs);
     acts.swap(g_actions);
+    calls.swap(g_calls);
     LeaveCriticalSection(&g_cs);
-    if (GetTickCount() - g_wantTick > 600 && acts.empty()) return;
+    for (auto& c : calls) c();
+    // a (re)loaded map: remember where everything starts (saving finds unnamed records by it)
+    static uintptr_t lastLevel = 0;
+    const uintptr_t lvl = *reinterpret_cast<const uintptr_t*>(*reinterpret_cast<const volatile uintptr_t*>(0x91F858) + 0x1C);
+    const bool fresh = lvl != lastLevel || g_sawOut;
+    if (fresh) {
+        lastLevel = lvl;
+        g_sawOut = false;
+        g_levelHash = Readable(lvl + 0xC, 4) ? *reinterpret_cast<const uint32_t*>(lvl + 0xC) : 0;
+        for (const auto& nm : mapedit::Names(g_levelHash)) g_names[nm.first] = nm.second;  // characters carry their names
+        EnterCriticalSection(&g_cs);
+        g_loadPos.clear();
+        g_movedTo.clear();
+        LeaveCriticalSection(&g_cs);
+    }
+    if (!fresh && GetTickCount() - g_wantTick > 600 && acts.empty()) return;
 
     const std::string map = CurrentMap();
-    if (map != g_map) g_sel = 0, g_editFor = 0;
+    if (map != g_map || fresh) g_sel = 0, g_editFor = 0;
     std::vector<Obj> now;
     Enumerate(now);
     for (const Action& a : acts) Run(a, now);
     if (!acts.empty()) Enumerate(now);
+    if (fresh)
+        for (const Obj& o : now)
+            if (o.hasPos) g_loadPos[o.key] = mapedit::Vec3{{o.pos[0], o.pos[1], o.pos[2]}};
+    for (Obj& o : now) {
+        auto it = g_loadPos.find(o.key);
+        if (it != g_loadPos.end()) std::memcpy(o.loadPos, it->second.v, 12);
+        else std::memcpy(o.loadPos, o.pos, 12);
+    }
 
     float hp[3] = {};
     const uintptr_t harry = *reinterpret_cast<const volatile uintptr_t*>(0x917034);
@@ -530,8 +917,26 @@ void Tick() {
     LeaveCriticalSection(&g_cs);
 }
 
+// diagnostics: beast setup (0x412AD0, thiscall(typeName, ...)) looks the beast's type up in its
+// QuickData; log which beast and type, so a missing row (crash at 0x412ECA) can be traced
+using BeastSetup_t = void(__thiscall*)(void*, const char*, int, int, int, int);
+BeastSetup_t oBeastSetup = nullptr;
+void __fastcall BeastSetup_H(void* self, void*, const char* type, int a, int b, int c, int d) {
+    static int n = 0;
+    if (n < 200) {
+        ++n;
+        const uint32_t vt = *reinterpret_cast<uint32_t*>(self);
+        const char* cls = ClassName(vt);
+        LOG("objedit: beast setup %08X %s type \"%s\"", static_cast<unsigned>(*reinterpret_cast<uint32_t*>(static_cast<uint8_t*>(self) + 4)),
+            cls ? cls : "?", type && !IsBadReadPtr(type, 1) ? type : "(null)");
+    }
+    oBeastSetup(self, type, a, b, c, d);
+}
+
 void Install() {
     InitializeCriticalSection(&g_cs);
+    if (g_cfg.debugDumpKey)
+        oBeastSetup = reinterpret_cast<BeastSetup_t>(patch::Detour(0x412AD0, "55 8B EC 81 EC CC 00 00 00", reinterpret_cast<void*>(&BeastSetup_H)));
     menu::AddTab("Objects", Tab);
 }
 

@@ -13,6 +13,7 @@
 #include "../core/config.h"
 #include "../core/log.h"
 #include "../core/patch.h"
+#include "resmod.h"
 
 namespace mods {
 namespace {
@@ -21,6 +22,7 @@ constexpr uintptr_t kIatCreateFileA = 0x869068;
 using CreateFileA_t = HANDLE(WINAPI*)(LPCSTR, DWORD, DWORD, LPSECURITY_ATTRIBUTES, DWORD, DWORD, HANDLE);
 CreateFileA_t oCreateFileA = nullptr;
 std::string g_gameDir;  // with trailing backslash
+bool g_overlay = false;  // Game\mods\data exists
 
 HANDLE WINAPI CreateFileA_Hook(LPCSTR name, DWORD access, DWORD share, LPSECURITY_ATTRIBUTES sa, DWORD disp, DWORD flags, HANDLE tmpl) {
     if (g_cfg.debugInputLog && name) LOG("mods: open %s", name);
@@ -30,18 +32,21 @@ HANDLE WINAPI CreateFileA_Hook(LPCSTR name, DWORD access, DWORD share, LPSECURIT
         std::string low(p);
         for (char& c : low) c = static_cast<char>(tolower(static_cast<unsigned char>(c))), c = c == '/' ? '\\' : c;
         size_t i = low.find("data\\");
-        if (i != std::string::npos && (i == 0 || low[i - 1] == '\\' || low[i - 1] == '.')) {
+        if (g_overlay && i != std::string::npos && (i == 0 || low[i - 1] == '\\' || low[i - 1] == '.')) {
             std::string alt = g_gameDir + "mods\\" + low.substr(i);
             if (GetFileAttributesA(alt.c_str()) != INVALID_FILE_ATTRIBUTES) {
                 HANDLE h = oCreateFileA(alt.c_str(), access, share, sa, disp, flags, tmpl);
                 if (h != INVALID_HANDLE_VALUE) {
                     LOG("mods: %s -> %s", name, alt.c_str());
+                    resmod::OnOpen(name, h);
                     return h;
                 }
             }
         }
     }
-    return oCreateFileA(name, access, share, sa, disp, flags, tmpl);
+    HANDLE h = oCreateFileA(name, access, share, sa, disp, flags, tmpl);
+    if (h != INVALID_HANDLE_VALUE && name && !(access & GENERIC_WRITE)) resmod::OnOpen(name, h);
+    return h;
 }
 
 }  // namespace
@@ -54,11 +59,12 @@ void Install() {
     if (!g_cfg.mods) return;
     g_gameDir = ConfigPath();
     g_gameDir = g_gameDir.substr(0, g_gameDir.find_last_of("\\/") + 1);
-    if (GetFileAttributesA((g_gameDir + "mods\\data").c_str()) == INVALID_FILE_ATTRIBUTES) return;
+    g_overlay = GetFileAttributesA((g_gameDir + "mods\\data").c_str()) != INVALID_FILE_ATTRIBUTES;
     oCreateFileA = &CreateFileA;
     int n = 0;
     for (uintptr_t site : kSites) n += patch::RedirectIndirectCall(site, kIatCreateFileA, reinterpret_cast<void*>(&CreateFileA_Hook));
-    LOG("mods: overlay active (%smods\\data), %d/%d file-open sites", g_gameDir.c_str(), n, static_cast<int>(sizeof(kSites) / sizeof(kSites[0])));
+    LOG("mods: data overlay %s (%smods\\data), %d/%d file-open sites", g_overlay ? "active" : "absent", g_gameDir.c_str(), n,
+        static_cast<int>(sizeof(kSites) / sizeof(kSites[0])));
 }
 
 }  // namespace mods

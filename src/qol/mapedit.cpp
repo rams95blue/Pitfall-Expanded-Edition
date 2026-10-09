@@ -1,0 +1,481 @@
+// Map files: the editor's phases 2 and 3.
+//
+// Phase 2, saving: the map's level file (resmod: the current one, so earlier saves are kept) is
+// parsed (leveldata::LevelFile), the moved instances' positions are written into their records,
+// deleted records are cut out, added ones (copies of an existing record, renamed, at a new spot)
+// are appended to their class's group, and the result goes to Game\mods\res\Levels\<map>.bin and,
+// live, into the game's index (resmod::Replace, which also updates the copy inside the map's
+// dataset), so reloading the map shows it. Records carry no length: a group is cut where the
+// records of the map's known instances (their hashes, from the running level) start.
+//
+// Phase 3, new maps: u01..u08 are reserved in the archive index at start-up (it can't grow later).
+// A new map is the test map's field (its world model, sky and lighting) with no objects, in a
+// dataset copied from the test map's (so every character of its cast and every object class of the
+// gym can be added); objects are placed with the editor's Add / Duplicate and saved like any map.
+#include "mapedit.h"
+
+#include <windows.h>
+
+#include <algorithm>
+#include <cctype>
+#include <cstdio>
+#include <cstring>
+#include <set>
+
+#include "../core/config.h"
+#include "../core/log.h"
+#include "../core/patch.h"
+#include "leveldata.h"
+#include "resmod.h"
+#include "testscene.h"
+
+namespace mapedit {
+namespace {
+
+const uint32_t kGym = 0xE9809967;
+const int kSlots = 8;
+
+std::string ResDir() {
+    std::string d = ConfigPath();
+    d = d.substr(0, d.find_last_of("\\/") + 1) + "mods\\res\\Levels\\";
+    return d;
+}
+void MakeDirs() {
+    std::string d = ConfigPath();
+    d = d.substr(0, d.find_last_of("\\/") + 1);
+    CreateDirectoryA((d + "mods").c_str(), nullptr);
+    CreateDirectoryA((d + "mods\\res").c_str(), nullptr);
+    CreateDirectoryA((d + "mods\\res\\Levels").c_str(), nullptr);
+}
+bool WriteFileAll(const std::string& path, const Bytes& b) {
+    HANDLE h = CreateFileA(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return false;
+    DWORD put = 0;
+    const BOOL ok = WriteFile(h, b.data(), static_cast<DWORD>(b.size()), &put, nullptr);
+    CloseHandle(h);
+    return ok && put == b.size();
+}
+bool ReadFileAll(const std::string& path, Bytes& b) {
+    HANDLE h = CreateFileA(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return false;
+    b.resize(GetFileSize(h, nullptr));
+    DWORD got = 0;
+    const BOOL ok = b.empty() || ReadFile(h, b.data(), static_cast<DWORD>(b.size()), &got, nullptr);
+    CloseHandle(h);
+    return ok;
+}
+
+uint32_t U32(const uint8_t* p) {
+    uint32_t v;
+    std::memcpy(&v, p, 4);
+    return v;
+}
+
+// a name right after a hash that hashes to it (0 if none)
+size_t NameLen(const uint8_t* p, size_t n, uint32_t hash) {
+    size_t e = 0;
+    while (e < n && e < 64 && p[e] >= 32 && p[e] < 127) ++e;
+    if (e == 0 || e >= n || p[e] != 0) return 0;
+    return leveldata::Crc32Upper(reinterpret_cast<const char*>(p), e) == hash ? e : 0;
+}
+
+// Record starts of a group, from the known instance hashes (and named records). True when every
+// record was found (count matches), so the boundaries are exact.
+bool Split(const leveldata::Group& g, const std::vector<uint32_t>& known, std::vector<size_t>& starts) {
+    std::set<size_t> st;
+    const uint8_t* d = g.data.data();
+    const size_t n = g.data.size();
+    std::set<uint32_t> ks(known.begin(), known.end());
+    for (size_t i = 0; i + 4 <= n; ++i) {
+        const uint32_t v = U32(d + i);
+        if (!ks.count(v)) continue;
+        if (i == 0 || NameLen(d + i + 4, n - i - 4, v) || g.count == 1) st.insert(i);
+    }
+    // unnamed records: a known hash anywhere counts if the group can't be told otherwise
+    if (st.size() < g.count) {
+        for (size_t i = 0; i + 4 <= n; ++i)
+            if (ks.count(U32(d + i))) st.insert(i);
+    }
+    starts.assign(st.begin(), st.end());
+    return starts.size() == g.count;
+}
+
+size_t RecordEnd(const leveldata::Group& g, const std::vector<size_t>& starts, size_t start) {
+    for (size_t s : starts)
+        if (s > start) return s;
+    return g.data.size();
+}
+
+long PositionIn(const uint8_t* rec, size_t n, const float* nearPos) {
+    Bytes b(rec, rec + n);
+    if (NameLen(rec + 4, n - 4, U32(rec))) return leveldata::PositionAfterName(b);
+    if (nearPos) {
+        const long p = leveldata::FindPosition(rec, n, nearPos, 3.0f);
+        if (p >= 0) return p;
+    }
+    return leveldata::PositionAfterName(b);  // unnamed: right after the hash
+}
+
+std::string UniqueName(const std::string& base, const std::set<uint32_t>& taken) {
+    char buf[96];
+    for (int i = 1; i < 1000; ++i) {
+        std::snprintf(buf, sizeof(buf), "%s_%02d", base.c_str(), i);
+        if (!taken.count(leveldata::Crc32Upper(buf))) return buf;
+    }
+    return base + "_x";
+}
+
+// remove the test map's cast (named "EE_...") from a gym level: the cast is added on load
+void StripCast(leveldata::LevelFile& lv) {
+    for (auto& g : lv.groups) {
+        for (;;) {
+            const uint8_t* d = g.data.data();
+            const size_t n = g.data.size();
+            size_t at = static_cast<size_t>(-1), end = n;
+            for (size_t i = 0; i + 8 <= n; ++i) {
+                const size_t nl = NameLen(d + i + 4, n - i - 4, U32(d + i));
+                if (!nl) continue;
+                if (at == static_cast<size_t>(-1)) {
+                    if (testscene::IsCastName(reinterpret_cast<const char*>(d + i + 4))) at = i;
+                } else {
+                    end = i;
+                    break;
+                }
+                i += 3 + nl;
+            }
+            if (at == static_cast<size_t>(-1)) break;
+            g.data.erase(g.data.begin() + static_cast<long>(at), g.data.begin() + static_cast<long>(end));
+            --g.count;
+        }
+    }
+    lv.groups.erase(std::remove_if(lv.groups.begin(), lv.groups.end(), [](const leveldata::Group& g) { return g.count == 0; }),
+                    lv.groups.end());
+}
+
+void PatchWorldName(Bytes& level, const char* from, const char* to) {
+    // the world tree's root node is named after the map ("gym"); same length only
+    if (std::strlen(from) != std::strlen(to)) return;
+    const size_t n = std::strlen(from) + 1;
+    for (size_t i = 1; i + n <= level.size() && i < 0x4000; ++i)
+        if (level[i - 1] == 0xB7 && std::memcmp(&level[i], from, n) == 0) {
+            std::memcpy(&level[i], to, n);
+            return;
+        }
+}
+
+bool Publish(const std::string& map, uint32_t levelHash, const Bytes& level, std::string& msg) {
+    MakeDirs();
+    const std::string path = ResDir() + map + ".bin";
+    if (!WriteFileAll(path, level)) {
+        msg = "couldn't write " + path;
+        return false;
+    }
+    if (levelHash == kGym && testscene::Ready()) {
+        testscene::Rebase(level);  // re-adds the cast and publishes
+    } else if (!resmod::Replace("Levels", levelHash, level)) {
+        msg = "saved to the mods folder, applies after a restart";
+        return true;
+    }
+    msg = "saved (" + std::to_string(level.size()) + " bytes)";
+    LOG("mapedit: %s saved to %s", map.c_str(), path.c_str());
+    return true;
+}
+
+bool CurrentLevel(uint32_t levelHash, leveldata::LevelFile& lv) {
+    Bytes b;
+    if (!resmod::ReadCurrent("Levels", levelHash, b)) return false;
+    return lv.Parse(b.data(), b.size());
+}
+
+}  // namespace
+
+// ---------------------------------------------------------------- phase 2
+bool RecordOf(uint32_t levelHash, uint32_t hash, const std::vector<uint32_t>& known, Added& out) {
+    leveldata::LevelFile lv;
+    if (!CurrentLevel(levelHash, lv)) return false;
+    for (const auto& g : lv.groups) {
+        std::vector<size_t> starts;
+        const bool exact = Split(g, known, starts);
+        for (size_t s : starts) {
+            if (U32(g.data.data() + s) != hash) continue;
+            if (!exact) return false;  // can't tell where it ends
+            const size_t e = RecordEnd(g, starts, s);
+            out.cls = g.cls;
+            out.version = g.version;
+            out.rec.assign(g.data.begin() + static_cast<long>(s), g.data.begin() + static_cast<long>(e));
+            const size_t nl = NameLen(out.rec.data() + 4, out.rec.size() - 4, hash);
+            out.base = nl ? std::string(reinterpret_cast<const char*>(out.rec.data() + 4), nl) : g.cls.substr(2);
+            return true;
+        }
+    }
+    return false;
+}
+
+std::vector<Added> Palette(uint32_t levelHash) {
+    (void)levelHash;
+    std::vector<Added> out;
+    // the gym's own classes (its original file: every record there is known by count or name)
+    Bytes b;
+    leveldata::LevelFile lv;
+    if (resmod::ReadOriginal("Levels", kGym, b) && lv.Parse(b.data(), b.size())) {
+        for (const auto& g : lv.groups) {
+            Added a;
+            a.cls = g.cls;
+            a.version = g.version;
+            size_t len = leveldata::FirstRecordSize(g);
+            if (!len && g.count && g.data.size() % g.count == 0) len = g.data.size() / g.count;  // fixed-size records
+            if (!len || g.cls == "EIEffector" || g.cls == "EIAreaBox") continue;
+            a.rec.assign(g.data.begin(), g.data.begin() + static_cast<long>(len));
+            const size_t nl = NameLen(a.rec.data() + 4, a.rec.size() - 4, U32(a.rec.data()));
+            a.base = nl ? std::string(reinterpret_cast<const char*>(a.rec.data() + 4), nl) : g.cls.substr(2);
+            out.push_back(a);
+        }
+    }
+    for (const auto& c : testscene::Cast()) {
+        Added a;
+        a.cls = c.cls;
+        a.version = c.version;
+        a.rec = c.rec;
+        a.base = c.name.substr(3);  // without "EE_"
+        out.push_back(a);
+    }
+    return out;
+}
+
+bool Save(const std::string& map, uint32_t levelHash, const Pending& p, const std::vector<uint32_t>& known, std::string& msg) {
+    leveldata::LevelFile lv;
+    if (!CurrentLevel(levelHash, lv)) {
+        msg = "this map's level file isn't readable";
+        return false;
+    }
+    std::set<uint32_t> taken(known.begin(), known.end());
+    int moved = 0, removed = 0, added = 0, missed = 0;
+    // moves and deletes, group by group (deletes from the end so offsets stay valid)
+    for (auto& g : lv.groups) {
+        std::vector<size_t> starts;
+        const bool exact = Split(g, known, starts);
+        std::vector<std::pair<size_t, size_t>> cut;
+        for (size_t s : starts) {
+            const uint32_t h = U32(g.data.data() + s);
+            const size_t e = RecordEnd(g, starts, s);
+            auto mv = p.moves.find(h);
+            if (mv != p.moves.end()) {
+                auto lp = p.loadPos.find(h);
+                const long po = PositionIn(g.data.data() + s, e - s, lp != p.loadPos.end() ? lp->second.v : nullptr);
+                if (po >= 0) std::memcpy(g.data.data() + s + po, mv->second.v, 12), ++moved;
+                else ++missed;
+            }
+            if (std::find(p.deletes.begin(), p.deletes.end(), h) != p.deletes.end()) {
+                if (!exact) ++missed;  // the record's end isn't certain: don't cut
+                else cut.push_back({s, e});
+            }
+        }
+        for (auto it = cut.rbegin(); it != cut.rend(); ++it) {
+            g.data.erase(g.data.begin() + static_cast<long>(it->first), g.data.begin() + static_cast<long>(it->second));
+            --g.count;
+            ++removed;
+        }
+    }
+    lv.groups.erase(std::remove_if(lv.groups.begin(), lv.groups.end(), [](const leveldata::Group& g) { return g.count == 0; }),
+                    lv.groups.end());
+    if (levelHash == kGym) StripCast(lv);
+    for (const Added& a : p.adds) {
+        const std::string name = UniqueName(a.base, taken);
+        taken.insert(leveldata::Crc32Upper(name.c_str()));
+        const Bytes rec = leveldata::RenameRecord(a.rec, name.c_str(), a.pos.v);
+        leveldata::Group* g = lv.Find(a.cls.c_str());
+        if (!g) {
+            leveldata::Group ng;
+            ng.cls = a.cls;
+            ng.version = a.version;
+            lv.groups.push_back(ng);
+            g = &lv.groups.back();
+        }
+        g->data.insert(g->data.end(), rec.begin(), rec.end());
+        ++g->count;
+        ++added;
+    }
+    std::sort(lv.groups.begin(), lv.groups.end(), [](const leveldata::Group& a, const leveldata::Group& b) { return a.cls < b.cls; });
+    const Bytes out = lv.Build();
+    if (!Publish(map, levelHash, out, msg)) return false;
+    char buf[128];
+    std::snprintf(buf, sizeof(buf), "%d moved, %d added, %d removed%s. ", moved, added, removed, missed ? " (some records not found)" : "");
+    msg = buf + msg;
+    return true;
+}
+
+bool Revert(const std::string& map, uint32_t levelHash, std::string& msg) {
+    if (map.size() == 3 && map[0] == 'u' && std::isdigit(static_cast<unsigned char>(map[1]))) {
+        msg = "new maps have no original: use Delete map";
+        return false;
+    }
+    DeleteFileA((ResDir() + map + ".bin").c_str());
+    Bytes orig;
+    if (!resmod::ReadOriginal("Levels", levelHash, orig)) {
+        msg = "original not readable";
+        return false;
+    }
+    if (levelHash == kGym && testscene::Ready()) testscene::Rebase(orig);
+    else resmod::Revert("Levels", levelHash);
+    msg = "back to the original; reload the map";
+    return true;
+}
+
+std::vector<std::pair<uint32_t, std::string>> Names(uint32_t levelHash) {
+    std::vector<std::pair<uint32_t, std::string>> out;
+    leveldata::LevelFile lv;
+    if (!levelHash || !CurrentLevel(levelHash, lv)) return out;
+    for (const auto& g : lv.groups) {
+        const uint8_t* d = g.data.data();
+        const size_t n = g.data.size();
+        for (size_t i = 0; i + 6 < n; ++i) {
+            if (d[i + 4] < 32 || d[i + 4] >= 127) continue;
+            const size_t l = NameLen(d + i + 4, n - i - 4, U32(d + i));
+            if (l < 2) continue;
+            out.push_back({U32(d + i), std::string(reinterpret_cast<const char*>(d + i + 4), l)});
+            i += 4 + l;
+        }
+    }
+    return out;
+}
+
+bool HasSaved(const std::string& map) { return GetFileAttributesA((ResDir() + map + ".bin").c_str()) != INVALID_FILE_ATTRIBUTES; }
+
+// ---------------------------------------------------------------- phase 3
+int SlotCount() { return kSlots; }
+std::string SlotName(int i) {
+    char b[8];
+    std::snprintf(b, sizeof(b), "u%02d", i + 1);
+    return b;
+}
+bool SlotExists(int i) { return HasSaved(SlotName(i)); }
+
+namespace {
+Bytes g_placeholder(2048, 0);
+
+bool UserDataset(int i, const Bytes& level, Bytes& out) {
+    Bytes base;
+    if (!testscene::GymDataset(base) && !resmod::ReadOriginal("Datasets", kGym, base)) return false;
+    leveldata::Dataset ds;
+    if (!ds.Parse(base.data(), base.size())) return false;
+    const std::string name = SlotName(i);
+    ds.name = name;
+    if (leveldata::DsSection* lv = ds.Section("Levels")) lv->entries.clear();
+    const uint32_t h = leveldata::Crc32Upper(name.c_str());
+    ds.Put("Levels", h, level);
+    // the world model is looked up by the level's hash too (0x67CEA0): the gym's field under the
+    // slot's name as well
+    if (const leveldata::DsEntry* w = ds.Find("Models", kGym)) {
+        const Bytes data = w->data, extra = w->extra;
+        ds.Put("Models", h, data, extra);
+    }
+    out = ds.Build();
+    return true;
+}
+
+void Provider() {
+    for (int i = 0; i < kSlots; ++i) {
+        const uint32_t h = leveldata::Crc32Upper(SlotName(i).c_str());
+        if (!resmod::Exists("Levels", h)) resmod::Reserve("Levels", h, g_placeholder);
+        if (!resmod::Exists("Datasets", h)) resmod::Reserve("Datasets", h, g_placeholder);
+    }
+}
+}  // namespace
+
+void BuildUserDatasets() {
+    for (int i = 0; i < kSlots; ++i) {
+        Bytes level;
+        if (!ReadFileAll(ResDir() + SlotName(i) + ".bin", level)) continue;
+        Bytes ds;
+        const uint32_t h = leveldata::Crc32Upper(SlotName(i).c_str());
+        if (UserDataset(i, level, ds) && resmod::Replace("Datasets", h, ds))
+            LOG("mapedit: %s ready (%u bytes of level, dataset %u bytes)", SlotName(i).c_str(), static_cast<unsigned>(level.size()),
+                static_cast<unsigned>(ds.size()));
+    }
+}
+
+bool CreateMap(int i, std::string& msg) {
+    Bytes gym;
+    leveldata::LevelFile lv;
+    if (!resmod::ReadOriginal("Levels", kGym, gym) || !lv.Parse(gym.data(), gym.size())) {
+        msg = "the test map isn't readable";
+        return false;
+    }
+    lv.groups.clear();  // the field without any object
+    Bytes level = lv.Build();
+    const std::string name = SlotName(i);
+    PatchWorldName(level, "gym", name.c_str());
+    const uint32_t h = leveldata::Crc32Upper(name.c_str());
+    Bytes ds;
+    if (!UserDataset(i, level, ds)) {
+        msg = "couldn't build the map's dataset";
+        return false;
+    }
+    MakeDirs();
+    if (!WriteFileAll(ResDir() + name + ".bin", level)) {
+        msg = "couldn't write the map file";
+        return false;
+    }
+    if (!resmod::Replace("Datasets", h, ds) || !resmod::Replace("Levels", h, level)) {
+        msg = "slot not reserved (restart the game once)";
+        return false;
+    }
+    msg = name + " created: load it, add objects (F1 > Objects > Add), save";
+    LOG("mapedit: %s created", name.c_str());
+    return true;
+}
+
+bool DeleteMap(int i, std::string& msg) {
+    const std::string name = SlotName(i);
+    DeleteFileA((ResDir() + name + ".bin").c_str());
+    const uint32_t h = leveldata::Crc32Upper(name.c_str());
+    resmod::Replace("Levels", h, g_placeholder);
+    resmod::Replace("Datasets", h, g_placeholder);
+    msg = name + " deleted";
+    return true;
+}
+
+// The game only loads levels it has a description for: the level controller builds them at start-up
+// from the LevelDescription QuickData table (0x508AF0: 0xCC-byte objects, +4 the level hash, kept in
+// a tree at controller +0xC and a table at +0x30 keyed by +0). A load request for any other hash
+// crashes in 0x5090E0. So each slot gets a copy of the gym's description with its own hash.
+namespace {
+using Build_t = void(__thiscall*)(void*);
+Build_t oBuildDescs = nullptr;
+void __fastcall BuildDescs_H(void* self, void*) {
+    oBuildDescs(self);
+    char* ctl = static_cast<char*>(self);
+    using Find_t = void*(__thiscall*)(void*, uint32_t, void**);
+    using Insert_t = void*(__thiscall*)(void*, uint32_t, void*, int);
+    using Alloc_t = void*(__cdecl*)(uint32_t);
+    void* gym = nullptr;
+    reinterpret_cast<Find_t>(0x6F3A50)(ctl + 0xC, kGym, &gym);
+    if (!gym || IsBadReadPtr(gym, 0xCC)) {
+        LOG("mapedit: the gym's level description isn't there; new maps can't load");
+        return;
+    }
+    const uint32_t* g = static_cast<const uint32_t*>(gym);
+    LOG("mapedit: gym description %08X %08X %08X %08X %08X %08X %08X %08X", g[0], g[1], g[2], g[3], g[4], g[5], g[6], g[7]);
+    for (int i = 0; i < kSlots; ++i) {
+        const uint32_t h = leveldata::Crc32Upper(SlotName(i).c_str());
+        void* have = nullptr;
+        reinterpret_cast<Find_t>(0x6F3A50)(ctl + 0xC, h, &have);
+        if (have) continue;
+        uint32_t* d = static_cast<uint32_t*>(reinterpret_cast<Alloc_t>(0x6F9200)(0xCC));
+        if (!d) break;
+        std::memcpy(d, gym, 0xCC);
+        for (int k = 0; k < 0xCC / 4; ++k)  // every copy of the gym's hash (level, dataset) becomes the slot's
+            if (d[k] == kGym) d[k] = h;
+        reinterpret_cast<Insert_t>(0x6F3C00)(ctl + 0xC, h, d, 0);
+    }
+    LOG("mapedit: %d level descriptions added (u01..u%02d)", kSlots, kSlots);
+}
+}  // namespace
+
+void Install() {
+    resmod::AddProvider(&Provider);
+    oBuildDescs = reinterpret_cast<Build_t>(patch::Detour(0x508AF0, "55 8B EC 6A FF 68 58 8D 83 00", reinterpret_cast<void*>(&BuildDescs_H)));
+    if (!oBuildDescs) LOG("mapedit: level descriptions not hooked; new maps can't load");
+}
+
+}  // namespace mapedit

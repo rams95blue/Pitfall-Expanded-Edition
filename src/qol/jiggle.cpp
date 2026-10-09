@@ -25,6 +25,7 @@
 #include "../core/config.h"
 #include "../core/log.h"
 #include "../game/anim.h"
+#include "jiggle.h"
 
 namespace jiggle {
 
@@ -40,14 +41,53 @@ struct BoneDef {
     float maxOffset;  // world units (Harry is ~1.6 units tall)
     float gravity;    // pull down, units/s^2
 };
-// Harry's secondary bones (docs/harry_skeleton.txt) plus generic names other characters share.
+// Harry's secondary bones (docs/harry_skeleton.txt), then every other character's, from a survey of
+// the skeletons in all datasets (tools/level: the Characters resources list their bone names).
+// Chains (tails, ponytails, cloth strips) get one spring per link with a small offset each: the
+// offsets add up down the chain, so the tip trails the most.
 const BoneDef kBones[] = {
+    // Harry (and Nicole / the native athlete wearing his rig)
     {"BackPFlapBone_1", 0.10f, 2.0f}, {"F_HairBone", 0.05f, 0.5f}, {"L_HairBone", 0.05f, 0.5f},
     {"R_HairBone", 0.05f, 0.5f},      {"SlingBone_2", 0.10f, 2.0f}, {"HatBone", 0.02f, 0.0f},
-    {"Bone_Breast", 0.12f, 1.0f},  // Mama Monkey
-    // cutscene / NPC models: Nicole's hair strands, Micay's (and Pusca's) ponytail
-    {"Bone_Hair_01", 0.05f, 0.8f},    {"Bone_Hair_02", 0.04f, 0.8f}, {"Bone_Hair_03", 0.04f, 0.8f},
-    {"Bone_Hair_04", 0.04f, 0.8f},    {"Bip01 Ponytail1", 0.08f, 1.5f}, {"Bip01 Ponytail11", 0.05f, 1.0f},
+    // Mama Monkey
+    {"Bone_Breast", 0.12f, 1.0f}, {"Bone_FaceHair", 0.03f, 0.5f}, {"Bone_Hair_L", 0.04f, 0.6f}, {"Bone_Hair_R", 0.04f, 0.6f},
+    {"Bone_Belly", 0.06f, 1.5f},  // also penguins
+    // cutscene / NPC models: Nicole's hair strands, Micay's, Pusca's and the chief's ponytails
+    {"Bone_Hair_01", 0.05f, 0.8f}, {"Bone_Hair_02", 0.04f, 0.8f}, {"Bone_Hair_03", 0.04f, 0.8f},
+    {"Bone_Hair_04", 0.04f, 0.8f}, {"Bip01 Ponytail1", 0.08f, 1.5f}, {"Bip01 Ponytail11", 0.05f, 1.0f},
+    {"Bip02 Ponytail1", 0.08f, 1.5f}, {"Bip02 Ponytail11", 0.05f, 1.0f}, {"Bone_Hair", 0.04f, 0.5f},
+    {"BONE_HairBack_Left_01", 0.05f, 0.8f}, {"BONE_HairBack_Right_01", 0.05f, 0.8f},   // St. Clair
+    {"BONE_HairFront_Left_01", 0.03f, 0.5f}, {"BONE_HairFront_Right_01", 0.03f, 0.5f},
+    {"F_L_HairBone", 0.04f, 0.5f}, {"F_R_HairBone", 0.04f, 0.5f}, {"R_HairBone2", 0.04f, 0.5f},  // Leech
+    // ears, earrings, ear flaps
+    {"BONE_EarLeft", 0.03f, 0.3f}, {"BONE_EarRight", 0.03f, 0.3f}, {"BONE_EarLeft_01", 0.03f, 0.3f},
+    {"BONE_EarRight_01", 0.03f, 0.3f}, {"BONE_Ear_L", 0.03f, 0.3f}, {"BONE_Ear_R", 0.03f, 0.3f},
+    {"earLeftBone", 0.03f, 0.3f}, {"earRightBone", 0.03f, 0.3f}, {"Bone_Earing_L", 0.03f, 1.5f}, {"Bone_Earing_R", 0.03f, 1.5f},
+    {"Bone_Earflap_01_L", 0.03f, 1.0f}, {"Bone_Earflap_01_R", 0.03f, 1.0f}, {"Bone_Earflap_02_L", 0.02f, 1.0f},
+    {"Bone_Earflap_02_R", 0.02f, 1.0f}, {"BONE_Earflap_Left_01", 0.03f, 1.0f}, {"BONE_Earflap_Right_01", 0.03f, 1.0f},
+    {"BONE_Earflap_Left_02", 0.02f, 1.0f}, {"BONE_Earflap_Right_02", 0.02f, 1.0f}, {"Bone_Cheek", 0.02f, 0.5f},
+    // cloth, skirts, bags, straps, scarves
+    {"BONE_ClothFront_01", 0.04f, 1.5f}, {"BONE_ClothFront_02", 0.03f, 1.5f}, {"BONE_ClothRear_01", 0.04f, 1.5f},
+    {"BONE_ClothRear_02", 0.03f, 1.5f}, {"BONE_Cloth_ChestFront_01", 0.03f, 1.5f}, {"BONE_Cloth_ChestRear_01", 0.03f, 1.5f},
+    {"BONE_Cloth_LoinFront_01", 0.04f, 1.5f}, {"BONE_Cloth_LoinFront_02", 0.03f, 1.5f}, {"BONE_Cloth_LoinRear_01", 0.04f, 1.5f},
+    {"BONE_Cloth_LoinRear_02", 0.03f, 1.5f}, {"Back_Cloth01_BONE", 0.05f, 1.5f}, {"Back_Cloth02_BONE", 0.04f, 1.5f},
+    {"Front_Cloth01_BONE", 0.05f, 1.5f}, {"Front_Cloth02_BONE", 0.04f, 1.5f},
+    {"Bone_SkirtBack_01_L", 0.04f, 1.5f}, {"Bone_SkirtBack_01_Mid", 0.04f, 1.5f}, {"Bone_SkirtBack_01_R", 0.04f, 1.5f},
+    {"Bone_SkirtFront_01_L", 0.04f, 1.5f}, {"Bone_SkirtFront_01_R", 0.04f, 1.5f}, {"Bone_Skirt_01", 0.04f, 1.5f},
+    {"Bone_Skirt_02", 0.03f, 1.5f}, {"Bone_Bag_01", 0.06f, 2.0f}, {"Bone_BagFlap_01", 0.04f, 1.5f},
+    {"Bone_StrapBk", 0.02f, 1.0f}, {"Bone_StrapFrnt", 0.02f, 1.0f}, {"Bone_Scarf_01", 0.05f, 1.5f},
+    {"Bone_Scarf_02", 0.04f, 1.5f}, {"Bone_Scarf_03", 0.03f, 1.5f},
+    {"Tail01_BONE", 0.04f, 1.5f}, {"Tail02_BONE", 0.03f, 1.5f},  // the guards' feather tails
+    // tails (names match case-insensitively): monkeys, howlers, quickclaw, Supai, penguins, porcupines, crocodiles, scorpions, fish, birds
+    {"Bone_Tail_01", 0.03f, 1.0f}, {"Bone_Tail_02", 0.03f, 1.0f}, {"Bone_Tail_03", 0.03f, 1.0f}, {"Bone_Tail_04", 0.03f, 1.0f},
+    {"Bone_Tail_05", 0.03f, 1.0f}, {"Bone_Tail_06", 0.03f, 1.0f}, {"Bone_Tail_07", 0.03f, 1.0f},
+    {"TailBone_1", 0.025f, 0.8f}, {"TailBone_2", 0.025f, 0.8f}, {"TailBone_3", 0.025f, 0.8f}, {"TailBone_4", 0.025f, 0.8f},
+    {"TailBone_5", 0.025f, 0.8f}, {"TailBone_6", 0.025f, 0.8f}, {"TailBone_7", 0.025f, 0.8f}, {"TailBone_8", 0.025f, 0.8f},
+    {"Bone_Tail01", 0.03f, 1.0f}, {"Bone_Tail02", 0.03f, 1.0f}, {"tailBone01", 0.02f, 0.8f}, {"tailBone02", 0.02f, 0.8f},
+    {"tailBone03", 0.02f, 0.8f}, {"tailBone04", 0.02f, 0.8f}, {"tailBone05", 0.02f, 0.8f},
+    {"Tail_01_Bone", 0.05f, 0.5f}, {"Tail_02_Bone", 0.05f, 0.5f}, {"Tail_03_Bone", 0.05f, 0.5f}, {"Tail_04_Bone", 0.05f, 0.5f},
+    {"Tail_05_Bone", 0.05f, 0.5f}, {"Tail_06_Bone", 0.05f, 0.5f}, {"Tail_07_Bone", 0.05f, 0.5f}, {"Tail_08_Bone", 0.05f, 0.5f},
+    {"Bone_Tail", 0.03f, 0.5f},
 };
 
 struct Spring {
@@ -55,6 +95,7 @@ struct Spring {
     const BoneDef* def = nullptr;
     float q[3] = {}, v[3] = {};  // simulated point, velocity (world)
     float off[3] = {};           // current world offset
+    float bone[3] = {};          // animated bone position (world), for the debug view
     bool init = false;
 };
 
@@ -85,6 +126,9 @@ void BuildRig(anim::Controller* c, Rig& r) {
     for (const auto& d : kBones) {
         const int n = anim::FindNode(c, d.name);
         if (n < 0) continue;
+        bool dup = false;
+        for (const Spring& o : r.springs) dup = dup || o.node == n;
+        if (dup) continue;
         Spring s;
         s.node = n;
         s.def = &d;
@@ -153,6 +197,7 @@ void Apply(anim::Controller* c, const float* root) {
         for (size_t k = 0; k < r.springs.size(); ++k) {
             Spring& s = r.springs[k];
             const float* p = &m[s.node].m[12];
+            std::memcpy(s.bone, p, sizeof(s.bone));
             if (!step && s.init) {
                 for (int n : r.subtree[k])
                     for (int a = 0; a < 3; ++a) m[n].m[12 + a] += s.off[a];
@@ -208,6 +253,35 @@ void Apply(anim::Controller* c, const float* root) {
 }
 
 void Forget(anim::Controller* c) { g_rigs.erase(c); }
+
+// debug view (F1 > Objects): every spring's bone and simulated point, and a push to see them swing
+void DebugSprings(std::vector<DebugSpring>& out, int* rigs) {
+    out.clear();
+    int n = 0;
+    for (auto& kv : g_rigs) {
+        if (kv.second.springs.empty()) continue;
+        ++n;
+        for (const Spring& s : kv.second.springs) {
+            if (!s.init) continue;
+            DebugSpring d;
+            std::memcpy(d.bone, s.bone, sizeof(d.bone));
+            std::memcpy(d.point, s.q, sizeof(d.point));
+            d.name = s.def->name;
+            out.push_back(d);
+        }
+    }
+    if (rigs) *rigs = n;
+}
+
+void Kick(float speed) {
+    for (auto& kv : g_rigs)
+        for (Spring& s : kv.second.springs) {
+            const float a = static_cast<float>(std::rand()) / RAND_MAX * 6.2832f;
+            s.v[0] += std::cos(a) * speed;
+            s.v[1] += std::sin(a) * speed;
+            s.v[2] += speed * 0.5f;
+        }
+}
 
 }  // namespace jiggle
 

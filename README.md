@@ -38,6 +38,22 @@ folder). It has the same settings as the F1 menu plus a Legacy tab with everythi
 launcher stored (resolution preset, all option bits including the hidden ones, clip distance,
 original keyboard and gamepad tables, gamepad device), and a Play button.
 
+**0.16.0:** **Map editing.** F1 > Objects can now save: move characters, enemies and platforms,
+copy or remove any object, add objects from a palette, then *Save map and reload* (edits go to
+`Game\mods\res\Levels\<map>.bin`; *Revert to original* undoes them). **New maps**: up to 8
+(`u01`..`u08`) made from the test map's empty field, filled with the same palette (placed platforms
+don't collide yet). The **test map** now has a cast of characters from other levels scattered
+around (monkeys, Micay, the chief, Leech, Bernard; [TestMap] Enemies=1 adds a porcupine, a Pusca
+minion, a renegade native, a mole and a snow bowler), built at start-up from your own game files
+([TestMap] Cast=0 turns it off), an **animation player** (pick
+any of the map's animations for a character) and a **jiggle-bone view**. **Enemies and NPCs have
+jiggle bones** now: tails, ears, ponytails, cloth, bags (the table covers every skeleton in the
+game). **Air dash**: with the shaman's Super Run, pressing it in the air dashes (once per jump) and
+the next hop counts as a combo. Roll-jumps work at any roll speed again. The F1 menu puts itself
+back in front when another program (an FPS counter, a recorder) takes over the game's Present.
+Under the hood: a resource overlay that replaces or adds game data without copying any archive
+(`Game\mods\res\<Section>\<name>.bin` works for any resource).
+
 **0.15.0:** **Object editor** (F1 > Objects), the first step towards editing and building maps:
 every object of the current map with its class, name and distance, labels in the world (also with
 the menu closed; click one to select it), teleport Harry to any object, move characters and

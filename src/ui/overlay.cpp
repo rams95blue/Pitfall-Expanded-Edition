@@ -36,6 +36,7 @@ void DrawClosedLabels();
 }  // namespace objedit
 #include "../input/keys.h"
 #include "../qol/graphics.h"
+#include "../qol/ssao.h"
 #include "menu.h"
 #include "theme.h"
 
@@ -50,6 +51,7 @@ namespace {
 
 using Present_t = HRESULT(STDMETHODCALLTYPE*)(IDirect3DDevice9*, const RECT*, const RECT*, HWND, const RGNDATA*);
 Present_t g_origPresent = nullptr;
+volatile LONG g_presentCalls = 0;  // Present_Hook calls since the watchdog's last look
 
 IDirect3DDevice9* g_dev = nullptr;
 HWND g_hwnd = nullptr;
@@ -366,8 +368,20 @@ void RenderOverlay(IDirect3DDevice9* dev) {
 }
 
 HRESULT STDMETHODCALLTYPE Present_Hook(IDirect3DDevice9* dev, const RECT* src, const RECT* dst, HWND wnd, const RGNDATA* dirty) {
+    InterlockedIncrement(&g_presentCalls);
+    static bool first = true;
+    if (first) {
+        first = false;
+        LOG("overlay: first Present (device %p, created %p, window %p)", static_cast<void*>(dev), static_cast<void*>(g_dev), static_cast<void*>(g_hwnd));
+    }
     ::chest::OnPresent();
     ::plugins::OnPresent();
+    if (dev != g_dev && g_hwnd && dev) {
+        // a wrapper (or a recreated device) presents with another object than the one CreateDevice
+        // returned: draw on the one that presents
+        LOG("overlay: Present on device %p (was %p), following it", static_cast<void*>(dev), static_cast<void*>(g_dev));
+        g_dev = dev;
+    }
     if (dev == g_dev && g_hwnd) {
         if (!g_imguiReady) {
             InitImGui();
@@ -500,8 +514,76 @@ LRESULT CALLBACK WndProc_Hook(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 
 }  // namespace
 
+// Present watchdog. Some programs that draw their own overlay (FPS counters, recorders) hook the
+// device's Present by rewriting its vtable entry some time after the device was made, keeping the
+// original function: ptlefix's hooks (the F1 menu, the end-of-frame effects) then never run. Once a
+// second, check the entry of the device the game really uses (*0x941080) and put our chain back in
+// front, calling whatever is there now (so the other program keeps working).
+std::string ModuleOf(const void* p) {
+    HMODULE m = nullptr;
+    char name[MAX_PATH] = "?";
+    if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, static_cast<LPCSTR>(p), &m) && m)
+        GetModuleFileNameA(m, name, sizeof(name));
+    const char* b = std::strrchr(name, '\\');
+    return b ? b + 1 : name;
+}
+DWORD WINAPI PresentWatchdog(void*) {
+    int fixes = 0, idle = 0;
+    for (;;) {
+        Sleep(1000);
+        IDirect3DDevice9* dev = *reinterpret_cast<IDirect3DDevice9* volatile*>(0x941080);
+        if (!dev || IsBadReadPtr(dev, 4)) continue;
+        void** vt = *reinterpret_cast<void***>(dev);
+        if (IsBadReadPtr(vt + 17, 4)) continue;
+        if (dev != g_dev) {
+            static IDirect3DDevice9* warned = nullptr;
+            if (warned != dev) {
+                warned = dev;
+                LOG("overlay: the game draws with device %p, not the one created (%p)", static_cast<void*>(dev), static_cast<void*>(g_dev));
+            }
+        }
+        void* head = ssao::PresentEntry() ? ssao::PresentEntry() : reinterpret_cast<void*>(&Present_Hook);
+        void* cur = vt[17];
+        const LONG calls = InterlockedExchange(&g_presentCalls, 0);
+        static bool everReached = false;
+        if (calls > 0) everReached = true;
+        if (cur == head) {
+            // our entry is in place. Frames stop during loads, so only a menu hook never reached at
+            // all after a while is worth telling (the DX9 menu problem)
+            static bool told = false;
+            if (!everReached && ++idle == 10 && !told) {
+                told = true;
+                LOG("overlay: 10 s with our Present entry in place (%p in %s) and no frame through the menu hook", cur,
+                    ModuleOf(cur).c_str());
+            }
+            continue;
+        }
+        if (fixes >= 20) continue;
+        ++fixes;
+        LOG("overlay: Present hook replaced by %p (%s); putting the menu back in front", cur, ModuleOf(cur).c_str());
+        if (ssao::PresentEntry()) {
+            ssao::ChainPresent(reinterpret_cast<void*>(&Present_Hook));
+            g_origPresent = reinterpret_cast<Present_t>(cur);
+        } else {
+            g_origPresent = reinterpret_cast<Present_t>(cur);
+        }
+        DWORD old;
+        if (VirtualProtect(vt + 17, 4, PAGE_EXECUTE_READWRITE, &old)) {
+            InterlockedExchangePointer(vt + 17, head);
+            VirtualProtect(vt + 17, 4, old, &old);
+        }
+        if (dev != g_dev) g_dev = dev;
+    }
+    return 0;
+}
+
 void OnDeviceCreated(IDirect3DDevice9* dev, HWND__* hwnd) {
     g_dev = dev;
+    static bool watchdog = false;
+    if (!watchdog) {
+        watchdog = true;
+        CloseHandle(CreateThread(nullptr, 0, PresentWatchdog, nullptr, 0, nullptr));
+    }
     if (!g_origPresent)
         g_origPresent = reinterpret_cast<Present_t>(patch::VtableSwap(dev, 17, reinterpret_cast<void*>(&Present_Hook)));
     static bool lockInit = false;
@@ -515,7 +597,8 @@ void OnDeviceCreated(IDirect3DDevice9* dev, HWND__* hwnd) {
         RAWINPUTDEVICE rid = {0x01, 0x02, 0, hwnd};  // generic desktop / mouse
         RegisterRawInputDevices(&rid, 1, sizeof(rid));
     }
-    LOG("overlay: hooked Present, window %p", static_cast<void*>(hwnd));
+    LOG("overlay: hooked Present, window %p (Present was %p in %s)", static_cast<void*>(hwnd), reinterpret_cast<void*>(g_origPresent),
+        ModuleOf(reinterpret_cast<void*>(g_origPresent)).c_str());
 }
 
 void BeforeReset() {

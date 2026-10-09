@@ -695,6 +695,8 @@ HRESULT STDMETHODCALLTYPE SetDS_H(IDirect3DDevice9* d, IDirect3DSurface9* s) {
 }  // namespace
 
 const char* Status() { return g_status; }
+void* PresentEntry() { return oPresent ? reinterpret_cast<void*>(&Present_H) : nullptr; }
+void ChainPresent(void* next) { oPresent = reinterpret_cast<Present_t>(next); }
 void RememberBackBuffer();
 
 void OnDevice(IDirect3DDevice9* dev) {

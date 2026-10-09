@@ -178,6 +178,8 @@ void LoadConfig(const char* ini) {
     c.bhopRollJump = GetBool("Movement", "RollJump", c.bhopRollJump);
     c.bhopRollJumpBoost = GetFloat("Movement", "RollJumpBoost", c.bhopRollJumpBoost);
     c.bhopRollBoost = GetFloat("Movement", "RollJumpComboBoost", c.bhopRollBoost);
+    c.bhopAirDash = GetBool("Movement", "AirDash", c.bhopAirDash);
+    c.bhopAirDashBoost = GetFloat("Movement", "AirDashBoost", c.bhopAirDashBoost);
     c.chestStrength = GetFloat("Jiggle", "ChestStrength", c.chestStrength);
     c.gluteStrength = GetFloat("Jiggle", "GluteStrength", c.gluteStrength);
     c.thighStrength = GetFloat("Jiggle", "ThighStrength", c.thighStrength);
@@ -312,6 +314,8 @@ bool SaveConfig() {
     ok &= PutFloat("Movement", "LatePressWindow", c.bhopLateWindow);
     ok &= PutFloat("Movement", "DoubleJumpComboBoost", c.bhopDoubleBoost);
     ok &= PutInt("Movement", "RollJump", c.bhopRollJump);
+    ok &= PutInt("Movement", "AirDash", c.bhopAirDash);
+    ok &= PutFloat("Movement", "AirDashBoost", c.bhopAirDashBoost);
     ok &= PutFloat("Movement", "RollJumpBoost", c.bhopRollJumpBoost);
     ok &= PutFloat("Movement", "RollJumpComboBoost", c.bhopRollBoost);
     ok &= PutFloat("Jiggle", "ChestStrength", c.chestStrength);

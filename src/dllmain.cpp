@@ -32,6 +32,9 @@ namespace cheats { void Install(); }
 namespace bhop { void Install(); }
 namespace framerate { void Install(); }
 namespace mods { void Install(); }
+namespace resmod { void Install(); }
+namespace testscene { void Install(); }
+namespace mapedit { void Install(); }
 namespace shadows { void Install(); }
 namespace water { void Install(); }
 namespace bookmenu { void Install(); }
@@ -84,6 +87,9 @@ void Init() {
     g_gameAttached = true;
     const int n = reimpl::InstallAll();
     LOG("reimpl: %d functions replaced", n);
+    resmod::Install();
+    testscene::Install();
+    mapedit::Install();
     mods::Install();  // before anything opens data files
     gfx::Install();
     desktop::Install();

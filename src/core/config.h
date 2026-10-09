@@ -116,6 +116,8 @@ struct FixConfig {
     bool bhopRollJump = true;     // Jump while ball-rolling jumps out with the roll's speed
     float bhopRollJumpBoost = 0.1f;
     float bhopRollBoost = 1.5f;   // hop boost multiplier for the hop after a roll-jump
+    bool bhopAirDash = true;      // the shaman's Super Run, pressed in the air: a dash (once per jump)
+    float bhopAirDashBoost = 0.25f; // dash speed: at least Super Run speed, +this fraction of the current
     bool chestJiggle = true;      // soft-body chest for female models without chest bones
     float chestStrength = 1.0f;
     bool gluteJiggle = true;      // same soft-body spring on the hips/glutes

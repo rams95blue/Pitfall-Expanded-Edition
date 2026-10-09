@@ -106,6 +106,14 @@ void Tick() {
         return;
     }
     const uint32_t h = Crc32Upper(g_name);
+    // the game drops a request for the level it's in (0x5ECC54 compares with +0x60): reloading the
+    // current map (after saving it) goes straight to the world load the request would have made
+    const uint32_t cur = *reinterpret_cast<const volatile uint32_t*>(static_cast<char*>(kGame) + 0x60);
+    if (h == cur && oWorldLoad) {
+        oWorldLoad(kGame, h, 1);
+        LOG("levels: reloading \"%s\" (%08X)", g_name, static_cast<unsigned>(h));
+        return;
+    }
     (oRequest ? oRequest : RequestLevel_Orig)(kGame, h, 1);
     LOG("levels: loading \"%s\" (%08X)", g_name, static_cast<unsigned>(h));
 }
