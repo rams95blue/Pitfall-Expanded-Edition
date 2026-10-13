@@ -39,6 +39,8 @@
 #include "../core/patch.h"
 #include "../ui/menu.h"
 
+namespace dev { void DrawSection(); }
+
 namespace cheats {
 namespace {
 
@@ -138,6 +140,7 @@ void Tab() {
     ImGui::Separator();
     if (ImGui::Checkbox("Keep these on the next time the game starts", &g_keep)) Save();
     menu::Help("Saved to the [Cheats] section of ptlefix.ini. Off: cheats last until you quit, like on the consoles.");
+    dev::DrawSection();
 }
 
 }  // namespace

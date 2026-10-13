@@ -287,7 +287,12 @@ void TabDisplay() {
     ImGui::SetNextItemWidth(220 * g_scale);
     ImGui::SliderFloat("Draw distance", &g_cfg.drawDistance, 1.0f, 4.0f, "%.1fx");
     Help("Pushes the 3D view's far clip plane out (default 1x = the game's). Distant scenery the level\n"
-         "already loads stops being cut off; objects the engine itself culls by distance stay hidden. Applies live.");
+         "already loads stops being cut off. Applies live.");
+    ImGui::SetNextItemWidth(220 * g_scale);
+    ImGui::SliderFloat("Object draw distance", &g_cfg.objectDistance, 1.0f, 4.0f, "%.1fx");
+    Help("How far the engine keeps drawing objects, characters and enemies (its culling distance; at most the draw\n"
+         "distance above). The culling also uses the real widescreen field of view now, so things no longer vanish at\n"
+         "the screen edges at a wide FOV. Applies when the camera next changes (move it a little).");
     ImGui::Checkbox("4:3 HUD and menus", &g_cfg.hud43);
     Help("Draws the HUD, menu text and prompts in a centred 4:3 area instead of stretching them\nto the full width. Applies live.");
     ImGui::Checkbox("Show FPS", &g_cfg.showFps);
@@ -335,6 +340,13 @@ void TabGraphics() {
     char st[160];
     snprintf(st, sizeof(st), "Status: %s", ssao::Status());
     ImGui::TextDisabled("%s", st);
+    static const char* awItems[] = {"Use SMAA instead (fast)", "Keep MSAA (depth copy, slower)"};
+    ImGui::SetNextItemWidth(220 * g_scale);
+    ImGui::Combo("AO with MSAA", &g_cfg.aoWithMsaa, awItems, 2);
+    RESTART(aoWithMsaa);
+    Help("AO reads the depth buffer. With MSAA that needs the driver's depth resolve (AMD, DXVK); without it (NVIDIA,\n"
+         "Intel on native Direct3D 9) the whole scene has to be drawn a second time each frame, which can cost a third of\n"
+         "the frame rate. 'Use SMAA instead' turns MSAA off only in that case while AO is on, and smooths edges with SMAA.");
     static const char* aqItems[] = {"Low (6 samples)", "Medium (8 samples)", "High (12 samples)"};
     ImGui::SetNextItemWidth(220 * g_scale);
     ImGui::Combo("AO quality", &g_cfg.aoQuality, aqItems, 3);
@@ -343,6 +355,10 @@ void TabGraphics() {
     ImGui::SliderFloat("AO strength", &g_cfg.aoStrength, 0.0f, 2.0f, "%.2f");
     ImGui::SetNextItemWidth(220 * g_scale);
     ImGui::SliderFloat("AO radius", &g_cfg.aoRadius, 0.3f, 5.0f, "%.2f");
+    ImGui::SetNextItemWidth(220 * g_scale);
+    ImGui::SliderFloat("AO distance", &g_cfg.aoDistance, 20.0f, 300.0f, "%.0f units");
+    Help("AO fades out by this distance and pixels beyond it skip the occlusion pass entirely (faster in wide views).\n"
+         "Harry is about 6 units tall. Note the bigger cost with MSAA is the depth copy (see 'AO with MSAA').");
     static const char* fxItems[] = {"Off", "Auto (when MSAA is off)", "Always"};
     ImGui::SetNextItemWidth(220 * g_scale);
     if (ImGui::Combo("Post-process anti-aliasing", &g_cfg.fxaa, fxItems, 3)) ssao::Refresh();
@@ -683,6 +699,10 @@ void TabSystem() {
     RESTART(branding);
     ImGui::Checkbox("Write ptlefix.log", &g_cfg.log);
     RESTART(log);
+    ImGui::Checkbox("Diagnostic trace (ptlefix_trace.log)", &g_cfg.debugTrace);
+    Help("Records what the game and the mod do while you play: frame rate, Harry's states and animations, map loads,\n"
+         "cutscenes, controller input, what the graphics effects did, Direct3D hook health. Send it together with\n"
+         "ptlefix.log when reporting a problem. Starts and stops right away; a few MB per hour of play.");
     ImGui::Separator();
     ImGui::TextDisabled("Settings file: %s", ConfigPath());
 }

@@ -88,6 +88,29 @@ SetPerspective_t g_windowPerspective = nullptr;
 void __fastcall WindowPerspective_Hook(void* win, void* /*edx*/, float fov, float aspect, float zn, float zf) {
     g_windowPerspective(win, fov, MapAspect(aspect), zn, zf);
 }
+// The view frustum used for culling (ECamera::UpdateFrustum 0x634D00, rebuilt when SetPerspective
+// marks it dirty at +0x5C70) is computed from the camera state: fov +0x38, aspect +0x3C, near +0x40,
+// far +0x44 * farScale +0x48. The state keeps the game's own 4:3-based aspect (so re-applied
+// cameras don't compound) and the original far plane, so objects were culled to a 4:3 frustum: at
+// the sides of a wide screen, more so at a high field of view (things vanishing at the edges, water
+// patches missing at some angles), and anything past the original far plane even with a longer
+// draw distance. While the frustum is built, the state holds what the projection really uses.
+using Frustum_t = void(__fastcall*)(void*);
+Frustum_t g_frustum = nullptr;
+void __fastcall Frustum_Hook(void* cam) {
+    char* st = *reinterpret_cast<char**>(static_cast<char*>(cam) + 0x220);
+    if (!st) return g_frustum(cam);
+    float& aspect = *reinterpret_cast<float*>(st + 0x3C);
+    float& farZ = *reinterpret_cast<float*>(st + 0x44);
+    const float a = aspect, f = farZ;
+    aspect = MapAspect(a);
+    const float od = g_cfg.objectDistance > 0.1f ? g_cfg.objectDistance : 1.0f;
+    const float dd = g_cfg.drawDistance > 0.1f ? g_cfg.drawDistance : 1.0f;
+    farZ = f * (od < dd ? od : dd);  // never past the projection's own far plane
+    g_frustum(cam);
+    aspect = a;
+    farZ = f;
+}
 }  // namespace
 
 void InstallPerspectiveHook() {
@@ -96,8 +119,9 @@ void InstallPerspectiveHook() {
         patch::Detour(addr::ECamera_SetPerspective, "55 8B EC 83 E4 F0", reinterpret_cast<void*>(&SetPerspective_Hook)));
     g_windowPerspective = reinterpret_cast<SetPerspective_t>(
         patch::Detour(addr::E3DWindow_SetPerspective, "55 8B EC 83 E4 F0", reinterpret_cast<void*>(&WindowPerspective_Hook)));
-    LOG("widescreen: SetPerspective %s, 3D window perspective %s", g_setPerspective ? "hooked" : "NOT hooked",
-        g_windowPerspective ? "hooked" : "NOT hooked");
+    g_frustum = reinterpret_cast<Frustum_t>(patch::Detour(0x634D00, "55 8B EC 81 EC 80 02 00 00", reinterpret_cast<void*>(&Frustum_Hook)));
+    LOG("widescreen: SetPerspective %s, 3D window perspective %s, culling frustum %s", g_setPerspective ? "hooked" : "NOT hooked",
+        g_windowPerspective ? "hooked" : "NOT hooked", g_frustum ? "hooked" : "NOT hooked");
 }
 float FovExtra() { return g_cfg.fovExtra; }
 float CameraAspect() { return 4.0f / 3.0f; }  // remapped centrally by MapAspect

@@ -39,6 +39,8 @@ add_library(ptlefix SHARED
   src/qol/leveldata.cpp
   src/qol/testscene.cpp
   src/qol/mapedit.cpp
+  src/qol/diag.cpp
+  src/qol/dev.cpp
   src/qol/cheats.cpp
   src/qol/tuning.cpp
   src/qol/textures.cpp
@@ -84,7 +86,7 @@ else()
     PROPERTIES COMPILE_OPTIONS "-w")
   target_link_options(ptlefix PRIVATE -static -static-libgcc -static-libstdc++ -Wl,--enable-stdcall-fixup -Wl,--kill-at -s)
 endif()
-target_link_libraries(ptlefix PRIVATE user32 gdi32 dwmapi ole32)
+target_link_libraries(ptlefix PRIVATE user32 gdi32 dwmapi ole32 psapi version)
 
 # Launcher: modern Start.exe replacement sharing the menu code with the overlay.
 add_executable(ptlefix_launcher WIN32

@@ -14,6 +14,7 @@
 #include <string>
 
 #include "../core/log.h"
+#include "diag.h"
 #include "../core/patch.h"
 
 namespace bookmenu { bool FrontEndNewGame(const char* level); }
@@ -62,11 +63,61 @@ void __fastcall WorldLoad_H(void* self, void*, uint32_t hash, int flag) {
 }  // namespace
 
 // Every map name found in levels.arc (51 of its 90 resources; the rest are other resource kinds or
-// names not guessed yet). "gym" is the developers' test level.
-extern const char* const kKnown[] = {"gym",  "a01", "a02", "a03", "a04", "a05", "a14", "a17", "a50", "a53", "a55", "a62", "a63",
-                              "a70",  "a100", "a202", "b01", "b03", "b04", "b05", "b09", "b15", "b52", "b60", "b62", "b63",
-                              "b70",  "c01", "c02", "c06", "c07", "c09", "c53", "m01", "m05", "o01", "o02", "o03", "o04",
-                              "o05",  "s01", "s04", "s06", "s13", "s14", "s19", "s50", "s51", "s57", "s58", "s60"};
+// names not guessed yet), in the order the story reaches them (from the level scripts' exits and
+// the walkthrough's chapters; minigames and the test map last). Titles: the developers' own names
+// from the LevelRegion strings of the level QuickData (levels.qdp).
+extern const char* const kKnown[] = {"a02", "a03", "a100", "a70", "a01", "a50", "a04", "a202", "m05", "a63", "a14", "a05", "a55", "b03", "b01", "b52", "b60", "b05", "b62", "b09", "b15", "s50", "s51", "s57", "s58", "c06", "c07", "c09", "c02", "c01", "c53", "s13", "s14", "s04", "s01", "s19", "s06", "s60", "m01", "b70", "b63", "b04", "a17", "a53", "a62", "o01", "o02", "o03", "o04", "o05", "gym"};
+extern const char* const kTitle[] = {"a02  Ruins of El Dorado (opening)",
+    "a03  Crash Site",
+    "a100  Jungle Valley",
+    "a70  Punchau Shrine",
+    "a01  Chameleon Temple (plane cockpit)",
+    "a50  Native Jungle",
+    "a04  Altar of Huitaca",
+    "a202  The Great Tree",
+    "m05  Bittenbinder's Camp",
+    "a63  Mouth of Inti",
+    "a14  Battered Bridge",
+    "a05  Mama-Oullo Tower",
+    "a55  Jungle Trail",
+    "b03  Flooded Monkey Courtyard",
+    "b01  Monkey Temple",
+    "b52  Twin Villages",
+    "b60  Turtle Battleground",
+    "b05  Native Village",
+    "b62  Butterfly Glade",
+    "b09  Renegade Stronghold",
+    "b15  Renegade Outpost",
+    "s50  Penguin Cave",
+    "s51  Snowy Canyon",
+    "s57  Cavern Lake",
+    "s58  Mountain Sled Run",
+    "c06  Underground River",
+    "c07  Abandoned Cavern",
+    "c09  Crystal Cavern",
+    "c02  Eyes of Doom",
+    "c01  Scorpion Temple",
+    "c53  Mountain Overlook",
+    "s13  Cold Cave",
+    "s14  Spinja Cave",
+    "s04  Viracocha Ruins",
+    "s01  Penguin Temple",
+    "s19  Valley of the Spirits",
+    "s06  Copacanti Lake",
+    "s60  Ekkeko Ice Cavern",
+    "m01  Hidden Temple",
+    "b70  Flooded Cave",
+    "b63  St. Claire's Excavation Camp",
+    "b04  St. Claire's Excavation Camp (inside)",
+    "a17  Fire-bombed Temple",
+    "a53  Gates of El Dorado",
+    "a62  Ancient El Dorado",
+    "o01  Whack-a-Tuco (minigame)",
+    "o02  Raft Bowling (minigame)",
+    "o03  KaBOOM! (minigame)",
+    "o04  Ice Race (minigame)",
+    "o05  Tuco Shoot (minigame)",
+    "gym  Test map (developers)"};
 extern const int kKnownCount = sizeof(kKnown) / sizeof(kKnown[0]);
 
 void Request(const char* name) {
@@ -74,6 +125,7 @@ void Request(const char* name) {
     lstrcpynA(g_name, name, sizeof(g_name));
     InterlockedExchange(&g_pending, 1);
     LOG("levels: load \"%s\" requested", g_name);
+    diag::Event("map \"%s\" requested from the menu", g_name);
 }
 
 void TestMap() { Request("gym"); }

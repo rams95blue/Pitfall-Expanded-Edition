@@ -121,6 +121,76 @@ void* VtableSwap(void* comObject, size_t slot, void* replacement) {
     return old;
 }
 
+namespace {
+struct DevHook {
+    size_t slot;
+    void* fn;
+    void** orig;
+};
+std::vector<DevHook> g_devHooks;
+void** volatile g_hookedVt = nullptr;
+CRITICAL_SECTION* DevLock() {
+    static CRITICAL_SECTION cs;
+    static bool init = false;
+    if (!init) {
+        InitializeCriticalSection(&cs);
+        init = true;
+    }
+    return &cs;
+}
+}  // namespace
+
+void* DeviceHook(void* device, size_t slot, void* replacement, void* orig) {
+    EnterCriticalSection(DevLock());
+    void* old = VtableSwap(device, slot, replacement);
+    if (old) {
+        if (orig) *static_cast<void**>(orig) = old;
+        bool known = false;
+        for (const DevHook& h : g_devHooks) known |= h.slot == slot && h.fn == replacement;
+        if (!known) g_devHooks.push_back({slot, replacement, static_cast<void**>(orig)});
+        g_hookedVt = *reinterpret_cast<void***>(device);
+    }
+    LeaveCriticalSection(DevLock());
+    return old;
+}
+
+int RehookDevice(void* device) {
+    if (!device || IsBadReadPtr(device, 4)) return 0;
+    void** vt = *reinterpret_cast<void***>(device);
+    if (vt == g_hookedVt || !vt || IsBadReadPtr(vt, 120 * sizeof(void*))) return 0;
+    EnterCriticalSection(DevLock());
+    int n = 0;
+    if (vt != g_hookedVt) {
+        // in hook order: a slot hooked twice (A then B) ends as B -> A -> runtime again
+        for (const DevHook& h : g_devHooks) {
+            void* cur = vt[h.slot];
+            if (cur == h.fn) continue;
+            if (h.orig) *h.orig = cur;
+            void* fn = h.fn;
+            if (Write(reinterpret_cast<uintptr_t>(&vt[h.slot]), &fn, sizeof(fn))) ++n;
+        }
+        g_hookedVt = vt;
+    }
+    LeaveCriticalSection(DevLock());
+    return n;
+}
+
+void* HookedVtable() { return g_hookedVt; }
+int DeviceHookCount() { return static_cast<int>(g_devHooks.size()); }
+
+int DeviceHooks(void* device, HookInfo* out, int max) {
+    if (!device || IsBadReadPtr(device, 4)) return 0;
+    void** vt = *reinterpret_cast<void***>(device);
+    EnterCriticalSection(DevLock());
+    int n = 0;
+    for (const DevHook& h : g_devHooks) {
+        if (n >= max) break;
+        out[n++] = {h.slot, h.fn, IsBadReadPtr(&vt[h.slot], 4) ? nullptr : vt[h.slot]};
+    }
+    LeaveCriticalSection(DevLock());
+    return n;
+}
+
 void* Detour(uintptr_t fn, const char* prologueHex, const void* to) {
     if (!MatchesHex(fn, prologueHex)) {
         LOG("patch: detour %08X prologue mismatch", static_cast<unsigned>(fn));

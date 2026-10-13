@@ -8,6 +8,7 @@ struct FixConfig {
     int width = 0;            // 0 = desktop resolution
     int height = 0;
     int windowMode = 0;       // 0 fullscreen, 1 borderless window
+    float objectDistance = 2.0f; // multiplies the culling frustum's far plane (objects, enemies), up to drawDistance
     float drawDistance = 4.0f; // multiplies the 3D camera's far clip plane (1 = original, max 4)
     int renderer = 0;         // 0 = Direct3D 9, 1 = Vulkan (DXVK, dxvk\\d3d9.dll)
     int fpsLimit = 60;        // frame rate cap (original 60)
@@ -24,6 +25,8 @@ struct FixConfig {
     int anisotropy = 16;      // 0/1 off
     int shadowResolution = 1024; // character shadow texture (original 64); 0 = original (shadows.cpp)
     bool ao = true;           // screen-space ambient occlusion (ssao.cpp)
+    float aoDistance = 140.0f;  // AO fades out by this distance (units); pixels past it skip the pass
+    int aoWithMsaa = 0;       // AO + MSAA without a depth resolve: 0 use SMAA instead of MSAA (fast), 1 keep MSAA (depth copy pass)
     int aoDepthCopy = 0;      // with MSAA: 0 auto (resolve if supported), 1 resolve (RESZ), 2 redraw
     float aoStrength = 1.0f;  // 0..2
     float aoRadius = 1.5f;    // world units (Harry is about 6 tall)
@@ -100,6 +103,7 @@ struct FixConfig {
     // momentum movement (bhop.cpp)
     bool bhop = true;
     bool bhopAirStrafe = true;
+    bool bhopAirControl = true;   // the game's air control fades in below run speed (platforming)
     float bhopAirAccel = 10.0f;   // Source sv_airaccelerate-like
     float bhopAirCap = 4.0f;      // units/s gained per strafe direction (Source: 30 of 320)
     float bhopMaxSpeed = 3.0f;    // x run speed
@@ -111,7 +115,7 @@ struct FixConfig {
     float bhopHopBoost = 0.06f;   // speed added per chained hop (fraction)
     bool bhopInstantHop = true;   // hops skip the crouch-before-jump animation
     float bhopAirTurn = 2.5f;     // rad/s the velocity follows the wanted direction at speed
-    float bhopLateWindow = 0.2f;  // a Jump press this close to landing buffers a hop instead of a double jump
+    float bhopLateWindow = 0.0f;  // a Jump press this close to landing buffers a hop instead of a double jump
     float bhopDoubleBoost = 2.5f; // hop boost multiplier right after a double jump
     bool bhopRollJump = true;     // Jump while ball-rolling jumps out with the roll's speed
     float bhopRollJumpBoost = 0.1f;
@@ -137,6 +141,7 @@ struct FixConfig {
     int debugDumpMax = 0;         // stop after this many dumps
     int debugDumpStart = 0;       // skip this many frames first
     bool debugInputLog = false;
+    bool debugTrace = false;      // [Debug] Trace: diagnostic trace to ptlefix_trace.log (diag.cpp)
     bool debugDumpKey = false;    // F11 dumps the current frame   // log mouse message counts + ImGui io state once per second
 };
 

@@ -34,6 +34,7 @@ namespace levels {
 void Request(const char* name);
 void TestMap();
 extern const char* const kKnown[];
+extern const char* const kTitle[];
 extern const int kKnownCount;
 }  // namespace levels
 
@@ -230,8 +231,8 @@ void Tab() {
     menu::Help("The developers' test level: flat grass with blocks marked in feet, for trying movement, jumps,\n"
                "graphics settings and plugins. Leave it by loading another map or a save.");
     static int pick = 0;
-    ImGui::SetNextItemWidth(140 * menu::Scale());
-    ImGui::Combo("##map", &pick, ::levels::kKnown, ::levels::kKnownCount);
+    ImGui::SetNextItemWidth(300 * menu::Scale());
+    ImGui::Combo("##map", &pick, ::levels::kTitle, ::levels::kKnownCount);
     ImGui::SameLine();
     if (ImGui::Button("Load map")) ::levels::Request(::levels::kKnown[pick]);
     menu::Help("Jumps to any map by its internal name (a03 = the jungle, gym = the test map...). Progress is not\n"
@@ -250,9 +251,13 @@ void Tab() {
                "Normal platforming below run speed is unchanged.");
     if (g_cfg.bhop) {
         ImGui::Indent();
-        ImGui::Checkbox("Air strafing", &g_cfg.bhopAirStrafe);
-        menu::Help("Source-style: in the air hold only a sideways direction and turn the camera the same way\n"
-                   "(mouse) to gain speed. Diagonal and forward input keep the game's own air control.");
+        ImGui::Checkbox("Source air movement (air strafing)", &g_cfg.bhopAirStrafe);
+        menu::Help("Source's air acceleration, exactly: in the air your direction keys (any mix, turned by the camera)\n"
+                   "only add speed along themselves up to the strafe cap. Hold a sideways key and turn the camera the\n"
+                   "same way to gain speed. Source's own values: accelerate 10, cap about 2 (30 of 320).");
+        ImGui::Checkbox("Game air control below run speed", &g_cfg.bhopAirControl);
+        menu::Help("Standing and walking jumps keep the game's own air steering (fading out toward run speed), so\n"
+                   "ordinary platforming still reaches its ledges. Off: pure Source in the air at every speed.");
         ImGui::SetNextItemWidth(200 * menu::Scale());
         ImGui::SliderFloat("Air accelerate", &g_cfg.bhopAirAccel, 1.0f, 50.0f, "%.0f");
         ImGui::SetNextItemWidth(200 * menu::Scale());
@@ -268,22 +273,30 @@ void Tab() {
         ImGui::SliderFloat("Speed gained per hop", &g_cfg.bhopHopBoost, 0.0f, 0.25f, "%.2f");
         ImGui::Checkbox("Skip the crouch before hops", &g_cfg.bhopInstantHop);
         ImGui::SetNextItemWidth(200 * menu::Scale());
-        ImGui::SliderFloat("Late press window", &g_cfg.bhopLateWindow, 0.0f, 0.4f, "%.2f s");
-        menu::Help("A Jump press this close to landing is saved for the hop instead of becoming a double jump.\n"
-                   "Presses after a double jump are always saved.");
+        ImGui::SliderFloat("Hop press window", &g_cfg.bhopLateWindow, 0.0f, 0.3f, g_cfg.bhopLateWindow > 0 ? "%.2f s" : "off");
+        menu::Help("Off (default): a Jump press in the air is always the double jump when one is left. Above 0: a press\n"
+                   "this close to the jump's expected end is saved for the hop instead (the end is estimated from the jump\n"
+                   "animation, so landing higher or lower can swallow a double jump). Presses after a double jump are\n"
+                   "always saved for the hop.");
         ImGui::SetNextItemWidth(200 * menu::Scale());
         ImGui::SliderFloat("Double-jump combo", &g_cfg.bhopDoubleBoost, 1.0f, 5.0f, "x%.1f");
         menu::Help("Speed gained by a hop right after a double jump, as a multiple of the normal hop gain.");
         ImGui::Checkbox("Roll-jumps", &g_cfg.bhopRollJump);
-        menu::Help("Jump while ball-rolling (crouch while running) to leap out with the roll's speed.");
+        menu::Help("Jump while ball-rolling is the game's own ball hop (you stay in the roll until you let go of\n"
+                   "Crouch). With this on, letting go of Crouch in the air after a ball hop leaves the roll with its\n"
+                   "speed plus the boost, and the next hop gets the roll combo.");
         ImGui::SetNextItemWidth(200 * menu::Scale());
         ImGui::SliderFloat("Roll-jump boost", &g_cfg.bhopRollJumpBoost, 0.0f, 0.5f, "%.2f");
         ImGui::SetNextItemWidth(200 * menu::Scale());
         ImGui::SliderFloat("Roll-jump combo", &g_cfg.bhopRollBoost, 1.0f, 5.0f, "x%.1f");
         menu::Help("Hop gain multiplier for the first hop after a roll-jump.");
         ImGui::SetNextItemWidth(200 * menu::Scale());
-        ImGui::SliderFloat("Air steering at speed", &g_cfg.bhopAirTurn, 0.0f, 6.0f, "%.1f rad/s");
-        menu::Help("Above run speed the jump follows your direction keys / camera this fast without losing speed.");
+        if (!g_cfg.bhopAirStrafe) {
+            ImGui::SetNextItemWidth(200 * menu::Scale());
+            ImGui::SliderFloat("Air steering at speed", &g_cfg.bhopAirTurn, 0.0f, 6.0f, "%.1f rad/s");
+            menu::Help("Without Source air movement: above run speed the jump follows your direction keys / camera this\n"
+                       "fast without losing speed.");
+        }
         ImGui::SetNextItemWidth(200 * menu::Scale());
         ImGui::SliderFloat("Jump buffer", &g_cfg.bhopJumpBuffer, 0.0f, 0.4f, "%.2f s");
         menu::Help("A Jump press this long before landing still re-jumps on touchdown.");

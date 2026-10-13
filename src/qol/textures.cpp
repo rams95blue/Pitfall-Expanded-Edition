@@ -550,9 +550,9 @@ void OnDevice(IDirect3DDevice9* dev) {
         LOG("textures: nothing to dump or replace, not hooked");
         return;
     }
-    oCreateTexture = reinterpret_cast<CreateTexture_t>(patch::VtableSwap(dev, 23, reinterpret_cast<void*>(&CreateTexture_H)));
-    oUpdateTexture = reinterpret_cast<UpdateTexture_t>(patch::VtableSwap(dev, 31, reinterpret_cast<void*>(&UpdateTexture_H)));
-    if (g_replace) oSetTexture = reinterpret_cast<SetTexture_t>(patch::VtableSwap(dev, 65, reinterpret_cast<void*>(&SetTexture_H)));
+    patch::DeviceHook(dev, 23, reinterpret_cast<void*>(&CreateTexture_H), &oCreateTexture);
+    patch::DeviceHook(dev, 31, reinterpret_cast<void*>(&UpdateTexture_H), &oUpdateTexture);
+    if (g_replace) patch::DeviceHook(dev, 65, reinterpret_cast<void*>(&SetTexture_H), &oSetTexture);
     LOG("textures: hooked (dump %s, replace %s)", g_dump ? "on" : "off", g_replace ? "on" : "off");
 }
 

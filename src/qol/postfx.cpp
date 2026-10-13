@@ -17,6 +17,7 @@
 //
 // The map: GetCurLevel (script native 2:34, 0x6BC7C0) reads *(0x91F858) + 0x1C, the current level
 // object; its +4 is the level's name ("a03" ...).
+#include "graphics.h"
 #include "postfx.h"
 
 #include <d3d9.h>
@@ -42,6 +43,7 @@ namespace levels {
 void Request(const char* name);
 void TestMap();
 extern const char* const kKnown[];
+extern const char* const kTitle[];
 extern const int kKnownCount;
 }  // namespace levels
 namespace menu { float Scale(); void Help(const char*); }
@@ -55,7 +57,7 @@ const char* g_status = "not started";
 // shaders (device lifetime)
 IDirect3DVertexShader9 *g_vs = nullptr, *g_vsEdge = nullptr, *g_vsWeight = nullptr, *g_vsBlend = nullptr;
 IDirect3DPixelShader9 *g_psBright = nullptr, *g_psDown = nullptr, *g_psBlur = nullptr, *g_psMask = nullptr, *g_psRadial = nullptr,
-                      *g_psFinal = nullptr, *g_psFxaa = nullptr, *g_psEdge = nullptr, *g_psWeight = nullptr, *g_psBlend = nullptr;
+                      *g_psFinal = nullptr, *g_psFocus = nullptr, *g_psFxaa = nullptr, *g_psEdge = nullptr, *g_psWeight = nullptr, *g_psBlend = nullptr;
 IDirect3DVertexDeclaration9* g_decl = nullptr;
 IDirect3DVertexBuffer9* g_vb = nullptr;
 IDirect3DTexture9 *g_areaTex = nullptr, *g_searchTex = nullptr;  // managed
@@ -67,7 +69,8 @@ struct Target {
     IDirect3DSurface9* surf = nullptr;
     UINT w = 0, h = 0;
 };
-Target g_scene, g_scene2, g_edges, g_weights, g_q1, g_q2, g_e1, g_e2, g_s1, g_s2, g_d1, g_d2;
+Target g_scene, g_scene2, g_edges, g_weights, g_q1, g_q2, g_e1, g_e2, g_s1, g_s2, g_d1, g_d2, g_focus;
+bool g_focusFresh = true;  // next DOF frame starts the focus from scratch (no glide from an old cutscene)
 UINT g_w = 0, g_h = 0;
 D3DFORMAT g_fmt = D3DFMT_UNKNOWN;
 IDirect3DStateBlock9* g_sb = nullptr;
@@ -120,7 +123,7 @@ bool CreateShared() {
     g_shadersOk = VS(ssao::kVS_bin, &g_vs) && VS(post::kSmaaEdgeVS_bin, &g_vsEdge) && VS(post::kSmaaWeightVS_bin, &g_vsWeight) &&
                   VS(post::kSmaaBlendVS_bin, &g_vsBlend) && PS(post::kBright_bin, &g_psBright) && PS(post::kDown_bin, &g_psDown) &&
                   PS(post::kBlur_bin, &g_psBlur) && PS(post::kShaftMask_bin, &g_psMask) && PS(post::kShaftBlur_bin, &g_psRadial) &&
-                  PS(post::kFinal_bin, &g_psFinal) && PS(ssao::kFXAA_bin, &g_psFxaa) && PS(post::kSmaaEdgePS_bin, &g_psEdge) &&
+                  PS(post::kFinal_bin, &g_psFinal) && PS(post::kFocus_bin, &g_psFocus) && PS(ssao::kFXAA_bin, &g_psFxaa) && PS(post::kSmaaEdgePS_bin, &g_psEdge) &&
                   PS(post::kSmaaWeightPS_bin, &g_psWeight) && PS(post::kSmaaBlendPS_bin, &g_psBlend);
     if (!g_shadersOk) {
         g_status = "off: the GPU rejected the shaders (needs shader model 3)";
@@ -156,7 +159,7 @@ bool CreateShared() {
 
 void ReleaseShared() {
     Rel(g_vs), Rel(g_vsEdge), Rel(g_vsWeight), Rel(g_vsBlend);
-    Rel(g_psBright), Rel(g_psDown), Rel(g_psBlur), Rel(g_psMask), Rel(g_psRadial), Rel(g_psFinal), Rel(g_psFxaa), Rel(g_psEdge),
+    Rel(g_psBright), Rel(g_psDown), Rel(g_psBlur), Rel(g_psMask), Rel(g_psRadial), Rel(g_psFinal), Rel(g_psFocus), Rel(g_psFxaa), Rel(g_psEdge),
         Rel(g_psWeight), Rel(g_psBlend);
     Rel(g_decl), Rel(g_vb), Rel(g_areaTex), Rel(g_searchTex);
     g_shadersTried = g_shadersOk = false;
@@ -173,7 +176,7 @@ bool CreateStateBlock() {
     const float zero[4 * 10] = {};
     d->SetVertexShaderConstantF(0, zero, 3);
     d->SetPixelShaderConstantF(0, zero, 10);
-    for (DWORD s = 0; s < 6; ++s) {
+    for (DWORD s = 0; s < 7; ++s) {
         d->SetTexture(s, nullptr);
         d->SetSamplerState(s, D3DSAMP_ADDRESSU, D3DTADDRESS_CLAMP);
         d->SetSamplerState(s, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP);
@@ -201,7 +204,7 @@ bool EnsureTargets(UINT w, UINT h, D3DFORMAT fmt) {
     if (!MakeTarget(g_scene, w, h, fmt) || !MakeTarget(g_scene2, w, h, fmt) || !MakeTarget(g_edges, w, h, c) ||
         !MakeTarget(g_weights, w, h, c) || !MakeTarget(g_q1, qw, qh, c) || !MakeTarget(g_q2, qw, qh, c) || !MakeTarget(g_e1, ew, eh, c) ||
         !MakeTarget(g_e2, ew, eh, c) || !MakeTarget(g_s1, qw, qh, c) || !MakeTarget(g_s2, qw, qh, c) || !MakeTarget(g_d1, qw, qh, c) ||
-        !MakeTarget(g_d2, qw, qh, c) || !CreateStateBlock()) {
+        !MakeTarget(g_d2, qw, qh, c) || !MakeTarget(g_focus, 1, 1, D3DFMT_A16B16G16R16F) || !CreateStateBlock()) {
         g_status = "off: could not create the render targets";
         LOG("postfx: %s", g_status);
         ReleaseDefault();
@@ -396,8 +399,9 @@ void Grade(const Params& p, bool on, float* c) {  // c3..c6 (16 floats)
 }  // namespace
 
 // ---------------------------------------------------------------- public
-bool AnyOn() { return g_cfg.bloom || g_cfg.colorGrading || g_cfg.sunShafts || g_cfg.sharpen || g_cfg.dof || g_cfg.fxaa; }
-bool AAOn(bool msaa) { return g_cfg.fxaa == 2 || (g_cfg.fxaa == 1 && !msaa); }
+bool AnyOn() { return g_cfg.bloom || g_cfg.colorGrading || g_cfg.sunShafts || g_cfg.sharpen || g_cfg.dof || g_cfg.fxaa || gfx::MsaaDroppedForAo(); }
+bool AAOn(bool msaa) { return g_cfg.fxaa == 2 || (g_cfg.fxaa == 1 && !msaa) || (gfx::MsaaDroppedForAo() && !msaa); }
+int AAType() { return gfx::MsaaDroppedForAo() ? 1 : g_cfg.aaType; }
 const char* Status() { return g_status; }
 Params& Current() { return g_params; }
 const char* MapName() { return g_map.c_str(); }
@@ -445,7 +449,14 @@ bool SunScreen(float* x, float* y) {
     *y = g_sunY;
     return g_sunOn;
 }
-bool InCutscene() { return mousecam::SinceFollow() > 0.4; }
+// A real cutscene: Harry in his "cinematic" state (118). (0.16 used "the follow camera is not
+// driving the view", which is also true of the many scripted path cameras during play, so DOF
+// blurred ordinary gameplay views.)
+bool InCutscene() {
+    const uintptr_t h = *reinterpret_cast<const volatile uintptr_t*>(0x917034);
+    if (h < 0x10000 || IsBadReadPtr(reinterpret_cast<const void*>(h + 0x3DC), 2)) return false;
+    return *reinterpret_cast<const int16_t*>(h + 0x3DC) == 118 && mousecam::SinceFollow() > 0.2;
+}
 void PointSunAtView() {
     if (!g_camFwdValid) return;
     g_params.sunYaw = std::atan2(g_camFwd[1], g_camFwd[0]) * 57.29578f;
@@ -461,8 +472,9 @@ void OnDevice(IDirect3DDevice9* dev) {
 }
 
 void ReleaseDefault() {
-    Target* all[] = {&g_scene, &g_scene2, &g_edges, &g_weights, &g_q1, &g_q2, &g_e1, &g_e2, &g_s1, &g_s2, &g_d1, &g_d2};
+    Target* all[] = {&g_scene, &g_scene2, &g_edges, &g_weights, &g_q1, &g_q2, &g_e1, &g_e2, &g_s1, &g_s2, &g_d1, &g_d2, &g_focus};
     for (Target* t : all) Rel(*t);
+    g_focusFresh = true;
     Rel(g_sb);
     g_w = g_h = 0;
 }
@@ -495,6 +507,13 @@ void DebugOverride() {
     }
 }
 
+char g_summary[96] = "not run";
+DWORD g_summaryTick = 0;
+void Note(const char* what) {
+    lstrcpynA(g_summary, what, sizeof(g_summary));
+    g_summaryTick = GetTickCount();
+}
+
 void Apply(const Frame& f) {
     UpdateMap();
     DebugOverride();
@@ -513,11 +532,11 @@ void Apply(const Frame& f) {
         g_lastViewTick = GetTickCount();
     }
     g_sunOn = false;
-    if (!aa && !post) return;
+    if (!aa && !post) return Note("nothing on");
     g_dev = f.dev;
     D3DSURFACE_DESC rd;
     f.rt->GetDesc(&rd);
-    if (!EnsureTargets(f.w, f.h, rd.Format)) return;
+    if (!EnsureTargets(f.w, f.h, rd.Format)) return Note("FAILED: could not create its targets");
     IDirect3DDevice9* d = g_dev;
     g_vp = *reinterpret_cast<const D3DVIEWPORT9*>(f.vp);
     g_sb->Capture();
@@ -526,7 +545,7 @@ void Apply(const Frame& f) {
                     static_cast<LONG>(g_vp.Y + g_vp.Height)};
     if (FAILED(d->StretchRect(f.rt, &r, g_scene.surf, &r, D3DTEXF_NONE))) {
         g_sb->Apply();
-        return;
+        return Note("FAILED: StretchRect of the scene");
     }
     d->SetDepthStencilSurface(nullptr);
     d->SetVertexShader(g_vs);
@@ -550,7 +569,7 @@ void Apply(const Frame& f) {
     IDirect3DTexture9* src = g_scene.tex;
     if (aa) {
         Target* out = post ? &g_scene2 : nullptr;
-        if (g_cfg.aaType == 1) {
+        if (AAType() == 1) {
             d->SetVertexShader(g_vsEdge);
             Samp(0, g_scene.tex, true);
             Pass(&g_edges, nullptr, 1.0f, g_psEdge, rtm, 1, true);
@@ -573,7 +592,7 @@ void Apply(const Frame& f) {
         if (!post) {
             d->SetRenderTarget(0, f.rt);
             g_sb->Apply();
-            return;
+            return Note(AAType() == 1 ? "smaa" : "fxaa");
         }
         src = g_scene2.tex;
     }
@@ -631,6 +650,28 @@ void Apply(const Frame& f) {
         Pass(&g_d1, nullptr, qs, g_psDown, texel, 1, true);
         Blur(g_d1, g_d2, qs);
         Blur(g_d1, g_d2, qs);
+        // focus distance: nearest subject in the middle, eased over ~0.3 s (alpha blend over last frame's)
+        static DWORD lastDof = 0;
+        if (GetTickCount() - lastDof > 500) g_focusFresh = true;  // a new cutscene: don't glide from the last one
+        lastDof = GetTickCount();
+        const float fc[8] = {f.A, f.B, 1.5f, g_focusFresh ? 1.0f : 0.15f,
+                             (g_vp.X + g_vp.Width * 0.5f) / f.w, (g_vp.Y + g_vp.Height * 0.5f) / f.h,
+                             g_vp.Width * 0.22f / f.w, g_vp.Height * 0.28f / f.h};
+        g_focusFresh = false;
+        d->SetRenderTarget(0, g_focus.surf);
+        const D3DVIEWPORT9 one = {0, 0, 1, 1, 0, 1};
+        d->SetViewport(&one);
+        const float vc[8] = {-1.0f, 1.0f, 0, 0, 1, 1, 0, 0};
+        d->SetVertexShaderConstantF(0, vc, 2);
+        d->SetPixelShaderConstantF(0, fc, 2);
+        Samp(0, f.depth, false);
+        d->SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
+        d->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_SRCALPHA);
+        d->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
+        d->SetPixelShader(g_psFocus);
+        d->DrawPrimitive(D3DPT_TRIANGLESTRIP, 0, 2);
+        d->SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE);
+        Samp(0, nullptr, false);
     }
 
     // ---- final
@@ -650,7 +691,11 @@ void Apply(const Frame& f) {
     Samp(3, g_s1.tex, true);
     Samp(4, g_d1.tex, true);
     Samp(5, dofNow ? f.depth : nullptr, false);
+    Samp(6, dofNow ? g_focus.tex : nullptr, false);
+    d->SetSamplerState(6, D3DSAMP_ADDRESSU, D3DTADDRESS_CLAMP);
+    d->SetSamplerState(6, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP);
     Pass(nullptr, f.rt, 1.0f, g_psFinal, c, 10);
+    Samp(6, nullptr, false);
     if (g_cfg.debugDumpKey) {  // (debug) average of the quarter targets, every few seconds
         static DWORD nextDump = 0;
         if (GetTickCount() >= nextDump) {
@@ -681,6 +726,16 @@ void Apply(const Frame& f) {
     for (DWORD s = 0; s < 6; ++s) d->SetTexture(s, nullptr);
     d->SetRenderTarget(0, f.rt);
     g_sb->Apply();
+    char sum[96];
+    std::snprintf(sum, sizeof(sum), "%s%s%s%s%s%s%s", aa ? (AAType() == 1 ? "smaa " : "fxaa ") : "", g_cfg.bloom ? "bloom " : "",
+                  shafts ? "shafts " : "", dofNow ? "dof " : "", g_cfg.colorGrading ? "grading " : "", g_cfg.sharpen ? "sharpen " : "",
+                  f.depthValid ? "(depth ok)" : "(no depth)");
+    Note(sum);
+}
+
+const char* Summary() {
+    if (GetTickCount() - g_summaryTick > 1500) return "not run in the last second";
+    return g_summary;
 }
 
 // ---------------------------------------------------------------- F1 tab
@@ -692,8 +747,8 @@ void DrawDebugTab() {
     ImGui::TextDisabled(g_mapOwn ? "  - its own settings [PostFX.%s]" : "  - using the defaults [PostFX]%s", g_mapOwn ? g_map.c_str() : "");
     {  // jump to another map to tune it (same as Gameplay > Maps)
         static int pick = 0;
-        ImGui::SetNextItemWidth(110 * sc);
-        ImGui::Combo("##pfxmap", &pick, ::levels::kKnown, ::levels::kKnownCount);
+        ImGui::SetNextItemWidth(280 * sc);
+        ImGui::Combo("##pfxmap", &pick, ::levels::kTitle, ::levels::kKnownCount);
         ImGui::SameLine();
         if (ImGui::Button("Load this map")) ::levels::Request(::levels::kKnown[pick]);
         ImGui::SameLine();

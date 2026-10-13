@@ -20,6 +20,7 @@
 #include "game/addresses.h"
 
 #include "input/input.h"
+#include "qol/diag.h"
 #include "qol/graphics.h"
 
 namespace desktop { void Install(); }
@@ -40,6 +41,7 @@ namespace water { void Install(); }
 namespace bookmenu { void Install(); }
 namespace levels { void Install(); }
 namespace objedit { void Install(); }
+namespace dev { void Install(); }
 
 namespace {
 
@@ -107,6 +109,7 @@ void Init() {
     bookmenu::Install();
     levels::Install();
     objedit::Install();
+    dev::Install();
 }
 
 HMODULE RealDInput8() {
@@ -193,6 +196,8 @@ LONG WINAPI CrashFilter(EXCEPTION_POINTERS* ep) {
             LOG("CRASH:   stack +%03X %s", i * 4, m);
             ++shown;
         }
+        diag::Event("CRASH %08lX at %s", static_cast<unsigned long>(ep->ExceptionRecord->ExceptionCode), where);
+        diag::Flush();
     }
     return g_prevFilter ? g_prevFilter(ep) : EXCEPTION_CONTINUE_SEARCH;
 }

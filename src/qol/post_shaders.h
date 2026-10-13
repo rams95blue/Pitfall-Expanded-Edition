@@ -100,9 +100,33 @@ float4 main(float2 uv : TEXCOORD0) : COLOR0 {
 }
 )";
 
+// Depth-of-field focus (1x1 target, alpha-blended over last frame's value so the focus glides):
+// the nearest surface in a 5x5 grid over the middle of the window (cutscenes frame their subject
+// there), ignoring anything closer than c0.z (a leaf brushing the camera). c0 = A, B, min distance,
+// blend (1 on the first cutscene frame); c1 = window centre (uv), half extent of the grid (uv).
+inline const char kFocus[] = R"(
+sampler2D depthTex : register(s0);
+float4 P0 : register(c0);
+float4 P1 : register(c1);
+float Dist(float2 uv) { return P0.y / (tex2Dlod(depthTex, float4(uv, 0, 0)).r + P0.x); }
+float4 main(float2 uv : TEXCOORD0) : COLOR0 {
+    float best = 1e5;
+    for (int j = 0; j < 5; j++)
+        for (int i = 0; i < 5; i++) {
+            float2 o = float2(i - 2, j - 2) * 0.5;
+            float d = Dist(P1.xy + o * P1.zw);
+            // centre-weighted: corners of the grid count as a little farther
+            d *= 1 + 0.15 * dot(o, o);
+            if (d > P0.z) best = min(best, d);
+        }
+    return float4(best, best, best, P0.w);
+}
+)";
+
 // Final pass (full resolution, written over the 3D window of the back buffer): sharpening,
 // depth of field, bloom, sun shafts, colour grading, vignette.
 //   s0 scene  s1 bloom (1/4)  s2 wide bloom (1/8)  s3 shafts (1/4)  s4 blurred scene (1/4)  s5 depth
+//   s6 DOF focus distance (1x1)
 //   c0 = texel (xy), sharpening (0 = off)                c1 = bloom, wide bloom weight, shafts, DOF mix
 //   c2 = shaft colour (rgb), vignette                    c3 = exposure (multiplier), contrast, saturation
 //   c4 = lift (rgb)   c5 = 1 / gamma (rgb)   c6 = gain x white balance (rgb)
@@ -115,6 +139,7 @@ sampler2D bloomE : register(s2);
 sampler2D shafts : register(s3);
 sampler2D dofTex : register(s4);
 sampler2D depthTex : register(s5);
+sampler2D focusTex : register(s6);
 float4 C0 : register(c0);
 float4 C1 : register(c1);
 float4 C2 : register(c2);
@@ -139,12 +164,15 @@ float4 main(float2 uv : TEXCOORD0) : COLOR0 {
         c = saturate((c + (n + s + w + e) * wt) / (1 + 4 * wt));
     }
     [branch] if (C1.w > 0) {
-        // depth of field (cutscenes): focus on what is in the middle of the window
-        float2 o = C0.xy * 24;
-        float f = (Dist(C9.xy) * 2 + Dist(C9.xy + float2(o.x, 0)) + Dist(C9.xy - float2(o.x, 0)) + Dist(C9.xy + float2(0, o.y)) +
-                   Dist(C9.xy - float2(0, o.y))) / 6;
+        // depth of field (cutscenes): the focus (kFocus) is the nearest subject in the middle of the
+        // picture. Everything within the in-focus band around it stays sharp; behind it the blur
+        // ramps in over twice that band; in front only clearly nearer things soften, and less.
+        float f = tex2Dlod(focusTex, float4(0.5, 0.5, 0, 0)).r;
         float d = Dist(uv);
-        float coc = saturate(abs(d - f) / max(C7.z * f, 0.5));
+        float band = max(C7.z * f, 1.0);
+        float behind = saturate((d - f - band) / (2 * band));
+        float front = saturate((f - 0.5 * band - d) / band) * 0.5;
+        float coc = max(behind, front);
         c = lerp(c, tex2Dlod(dofTex, float4(uv, 0, 0)).rgb, coc * C1.w);
     }
     float3 bloom = (tex2Dlod(bloomQ, float4(uv, 0, 0)).rgb + tex2Dlod(bloomE, float4(uv, 0, 0)).rgb * C1.y) * C1.x;

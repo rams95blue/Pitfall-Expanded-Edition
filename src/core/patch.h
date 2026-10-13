@@ -35,4 +35,23 @@ void* Detour(uintptr_t fn, const char* prologueHex, const void* to);
 // Patch one COM vtable slot; returns the previous pointer (or nullptr on failure).
 void* VtableSwap(void* comObject, size_t slot, void* replacement);
 
+// Hook a slot of the Direct3D device's vtable and remember it. Some D3D9 runtimes give the device a
+// different vtable later (native Windows d3d9 after a mode switch / Reset): every remembered hook is
+// then applied again, in the order they were made, to the new table (see RehookDevice). `orig`
+// receives the previous pointer, now and on every re-hook.
+void* DeviceHook(void* device, size_t slot, void* replacement, void* orig);
+// Re-apply the remembered device hooks if `device` now uses another vtable. Returns how many slots
+// were patched (0: nothing to do). Safe to call from any thread, often.
+int RehookDevice(void* device);
+// The vtable the device hooks were last applied to, and how many hooks are remembered.
+void* HookedVtable();
+int DeviceHookCount();
+// Each remembered hook: slot, our function, and the function currently in the device's table.
+struct HookInfo {
+    size_t slot;
+    void* ours;
+    void* current;
+};
+int DeviceHooks(void* device, HookInfo* out, int max);
+
 }  // namespace patch

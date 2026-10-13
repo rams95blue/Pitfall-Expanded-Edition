@@ -96,6 +96,7 @@ int main(int argc, char** argv) {
         {"kShaftMask_bin", post::kShaftMask, "ps_3_0"},
         {"kShaftBlur_bin", post::kShaftBlur, "ps_3_0"},
         {"kFinal_bin", post::kFinal, "ps_3_0"},
+        {"kFocus_bin", post::kFocus, "ps_3_0"},
         {"kSmaaEdgeVS_bin", vs + post::kSmaaEdgeVS, "vs_3_0"},
         {"kSmaaEdgePS_bin", ps + post::kSmaaEdgePS, "ps_3_0"},
         {"kSmaaWeightVS_bin", vs + post::kSmaaWeightVS, "vs_3_0"},

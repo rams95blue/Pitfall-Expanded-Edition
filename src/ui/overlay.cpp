@@ -530,7 +530,7 @@ std::string ModuleOf(const void* p) {
 DWORD WINAPI PresentWatchdog(void*) {
     int fixes = 0, idle = 0;
     for (;;) {
-        Sleep(1000);
+        Sleep(500);
         IDirect3DDevice9* dev = *reinterpret_cast<IDirect3DDevice9* volatile*>(0x941080);
         if (!dev || IsBadReadPtr(dev, 4)) continue;
         void** vt = *reinterpret_cast<void***>(dev);
@@ -540,6 +540,19 @@ DWORD WINAPI PresentWatchdog(void*) {
             if (warned != dev) {
                 warned = dev;
                 LOG("overlay: the game draws with device %p, not the one created (%p)", static_cast<void*>(dev), static_cast<void*>(g_dev));
+            }
+        }
+        // the device switched to another vtable (native d3d9 does this): every hook of ours is gone
+        // at once (AO, post-processing, the 4:3 HUD, textures...), so put them all back
+        {
+            void* before = patch::HookedVtable();
+            const int n = patch::RehookDevice(dev);
+            if (n > 0) {
+                static int told = 0;
+                if (told++ < 10)
+                    LOG("overlay: the device now uses another vtable (%p in %s, was %p): %d hooks applied again", static_cast<void*>(vt),
+                        ModuleOf(vt).c_str(), before, n);
+                vt = *reinterpret_cast<void***>(dev);
             }
         }
         void* head = ssao::PresentEntry() ? ssao::PresentEntry() : reinterpret_cast<void*>(&Present_Hook);
@@ -585,7 +598,7 @@ void OnDeviceCreated(IDirect3DDevice9* dev, HWND__* hwnd) {
         CloseHandle(CreateThread(nullptr, 0, PresentWatchdog, nullptr, 0, nullptr));
     }
     if (!g_origPresent)
-        g_origPresent = reinterpret_cast<Present_t>(patch::VtableSwap(dev, 17, reinterpret_cast<void*>(&Present_Hook)));
+        patch::DeviceHook(dev, 17, reinterpret_cast<void*>(&Present_Hook), &g_origPresent);
     static bool lockInit = false;
     if (!lockInit) {
         InitializeCriticalSection(&g_lock);

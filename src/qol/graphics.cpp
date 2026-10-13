@@ -142,6 +142,26 @@ void MakeBorderless(HWND hwnd, UINT w, UINT h) {
     SetWindowPos(hwnd, HWND_TOP, x, y, static_cast<int>(w), static_cast<int>(h), SWP_FRAMECHANGED | SWP_SHOWWINDOW);
 }
 
+bool g_msaaDropped = false;
+
+// Does the driver really resolve multisampled depth with RESZ? Native NVIDIA/Intel: not offered.
+// Wine's own d3d9 offers it but leaves the texture empty (ssao.cpp checks that too); DXVK does it.
+bool ReszWorks() {
+    if (!g_d3d) return false;
+    D3DDISPLAYMODE mode;
+    if (FAILED(g_d3d->GetAdapterDisplayMode(g_adapter, &mode))) return false;
+    if (FAILED(g_d3d->CheckDeviceFormat(g_adapter, g_devType, mode.Format, D3DUSAGE_RENDERTARGET, D3DRTYPE_SURFACE,
+                                        static_cast<D3DFORMAT>(MAKEFOURCC('R', 'E', 'S', 'Z'))))) return false;
+    const bool wine = GetProcAddress(GetModuleHandleA("ntdll.dll"), "wine_get_version") != nullptr;
+    if (wine) {
+        char path[MAX_PATH] = "";
+        GetModuleFileNameA(GetModuleHandleA("d3d9.dll"), path, MAX_PATH);
+        CharLowerA(path);
+        if (strstr(path, "system32") || strstr(path, "syswow64")) return false;  // Wine's builtin d3d9
+    }
+    return true;
+}
+
 void ApplyPresentOverrides(D3DPRESENT_PARAMETERS& pp, HWND hwnd) {
     if (g_cfg.windowMode == 1) {
         pp.Windowed = TRUE;
@@ -156,6 +176,16 @@ void ApplyPresentOverrides(D3DPRESENT_PARAMETERS& pp, HWND hwnd) {
     if (g_cfg.msaa >= 0) {
         pp.MultiSampleType = g_cfg.msaa >= 2 ? PickMsaa(pp) : D3DMULTISAMPLE_NONE;
         pp.MultiSampleQuality = 0;
+    }
+    // AO with MSAA needs the multisampled depth in a readable texture. Without a working RESZ
+    // resolve that is a second, depth-only drawing of the whole scene every frame (20-30 fps on a
+    // big view), so by default MSAA gives way to SMAA while AO is on ([Graphics] AOWithMSAA=1 keeps it).
+    g_msaaDropped = false;
+    if (pp.MultiSampleType != D3DMULTISAMPLE_NONE && g_cfg.ao && g_cfg.aoWithMsaa == 0 && !ReszWorks()) {
+        LOG("d3d: AO is on and this driver cannot resolve multisampled depth: MSAA off, SMAA instead (AOWithMSAA=1 keeps MSAA)");
+        pp.MultiSampleType = D3DMULTISAMPLE_NONE;
+        pp.MultiSampleQuality = 0;
+        g_msaaDropped = true;
     }
 }
 
@@ -197,6 +227,7 @@ void RefreshAnisotropy() {
 }
 
 void DebugSetD3D(IDirect3D9* d3d) { g_d3d = d3d; }
+bool MsaaDroppedForAo() { return g_msaaDropped; }
 
 std::vector<Mode> DisplayModes() {
     std::vector<Mode> out;
@@ -222,9 +253,9 @@ void HookDevice(IDirect3DDevice9* dev) {
         LOG("d3d: device caps MaxAnisotropy=%lu -> using %lu", static_cast<unsigned long>(caps.MaxAnisotropy),
             static_cast<unsigned long>(g_maxAniso));
     }
-    if (!g_origReset) g_origReset = reinterpret_cast<Reset_t>(patch::VtableSwap(dev, 16, reinterpret_cast<void*>(&Reset_Hook)));
+    if (!g_origReset) patch::DeviceHook(dev, 16, reinterpret_cast<void*>(&Reset_Hook), &g_origReset);
     if (!g_origSetSamplerState)
-        g_origSetSamplerState = reinterpret_cast<SetSamplerState_t>(patch::VtableSwap(dev, 69, reinterpret_cast<void*>(&SetSamplerState_Hook)));
+        patch::DeviceHook(dev, 69, reinterpret_cast<void*>(&SetSamplerState_Hook), &g_origSetSamplerState);
 }
 
 HRESULT STDMETHODCALLTYPE CreateDevice_Hook(IDirect3D9* self, UINT adapter, D3DDEVTYPE type, HWND focus, DWORD flags,

@@ -568,8 +568,8 @@ void OnDevice(IDirect3DDevice9* dev) {
     }
     g_dev = dev;
     InitializeCriticalSection(&g_lock);
-    oVSC = reinterpret_cast<SetVSC_t>(patch::VtableSwap(dev, 94, reinterpret_cast<void*>(&VSC_H)));
-    oSSS = reinterpret_cast<SSS_t>(patch::VtableSwap(dev, 100, reinterpret_cast<void*>(&SSS_H)));
+    patch::DeviceHook(dev, 94, reinterpret_cast<void*>(&VSC_H), &oVSC);
+    patch::DeviceHook(dev, 100, reinterpret_cast<void*>(&SSS_H), &oSSS);
     LOG("chest: hooked (chest %s, glutes %s, thighs %s, belly %s)", g_cfg.chestJiggle ? "on" : "off",
         g_cfg.gluteJiggle ? "on" : "off", g_cfg.thighJiggle ? "on" : "off", g_cfg.bellyJiggle ? "on" : "off");
 }

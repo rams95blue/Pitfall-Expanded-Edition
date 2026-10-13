@@ -35,9 +35,9 @@ namespace {
 const uint32_t kGym = 0xE9809967;
 const int kSlots = 8;
 
-std::string ResDir() {
+std::string ResDir(const char* section = "Levels") {
     std::string d = ConfigPath();
-    d = d.substr(0, d.find_last_of("\\/") + 1) + "mods\\res\\Levels\\";
+    d = d.substr(0, d.find_last_of("\\/") + 1) + "mods\\res\\" + section + "\\";
     return d;
 }
 void MakeDirs() {
@@ -46,6 +46,44 @@ void MakeDirs() {
     CreateDirectoryA((d + "mods").c_str(), nullptr);
     CreateDirectoryA((d + "mods\\res").c_str(), nullptr);
     CreateDirectoryA((d + "mods\\res\\Levels").c_str(), nullptr);
+    CreateDirectoryA((d + "mods\\res\\Datasets").c_str(), nullptr);
+}
+
+bool WriteFileAll(const std::string& path, const Bytes& b);
+bool IsSlot(const std::string& map) { return map.size() == 3 && map[0] == 'u' && std::isdigit(static_cast<unsigned char>(map[1])); }
+
+// Objects added to a story map come from the test map (its own classes, or the cast built from
+// other levels): their resources (model, skeleton, animations, sounds, QuickData...) are copied
+// into the map's dataset too, or the game would create them without a model or not at all. Only
+// missing resources are added; one the map already has under the same hash is left alone.
+bool MergeResources(const std::string& map, uint32_t levelHash, const std::vector<Added>& adds, const Bytes& level, std::string& note) {
+    if (adds.empty() || levelHash == kGym || IsSlot(map)) return true;
+    Bytes srcB, dstB;
+    if (!testscene::GymDataset(srcB) && !resmod::ReadOriginal("Datasets", kGym, srcB)) return false;
+    if (!resmod::ReadCurrent("Datasets", levelHash, dstB)) return false;
+    leveldata::Dataset src, dst;
+    if (!src.Parse(srcB.data(), srcB.size()) || !dst.Parse(dstB.data(), dstB.size())) return false;
+    size_t added = 0, bytes = 0;
+    for (const Added& a : adds) {
+        for (const auto& r : leveldata::Closure(src, a.rec, kGym)) {
+            if (dst.Find(r.sec->name.c_str(), r.ent->hash)) continue;
+            dst.Put(r.sec->name.c_str(), r.ent->hash, r.ent->data, r.ent->extra);
+            ++added;
+            bytes += r.ent->data.size();
+        }
+    }
+    dst.Put("Levels", levelHash, level);
+    const Bytes out = dst.Build();
+    MakeDirs();
+    WriteFileAll(ResDir("Datasets") + map + ".bin", out);
+    if (!resmod::Replace("Datasets", levelHash, out)) return false;
+    char b[96];
+    std::snprintf(b, sizeof(b), "; %u resources (%u KB) copied into the map's data", static_cast<unsigned>(added),
+                  static_cast<unsigned>(bytes / 1024));
+    note = b;
+    LOG("mapedit: %s: %u resources (%u bytes) merged into its dataset for the added objects", map.c_str(), static_cast<unsigned>(added),
+        static_cast<unsigned>(bytes));
+    return true;
 }
 bool WriteFileAll(const std::string& path, const Bytes& b) {
     HANDLE h = CreateFileA(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
@@ -297,7 +335,11 @@ bool Save(const std::string& map, uint32_t levelHash, const Pending& p, const st
     }
     std::sort(lv.groups.begin(), lv.groups.end(), [](const leveldata::Group& a, const leveldata::Group& b) { return a.cls < b.cls; });
     const Bytes out = lv.Build();
+    std::string note;
+    // story maps: the objects added now need their resources there (earlier saves merged theirs)
+    if (!MergeResources(map, levelHash, p.adds, out, note)) LOG("mapedit: %s: could not merge resources for the added objects", map.c_str());
     if (!Publish(map, levelHash, out, msg)) return false;
+    msg += note;
     char buf[128];
     std::snprintf(buf, sizeof(buf), "%d moved, %d added, %d removed%s. ", moved, added, removed, missed ? " (some records not found)" : "");
     msg = buf + msg;
@@ -305,11 +347,12 @@ bool Save(const std::string& map, uint32_t levelHash, const Pending& p, const st
 }
 
 bool Revert(const std::string& map, uint32_t levelHash, std::string& msg) {
-    if (map.size() == 3 && map[0] == 'u' && std::isdigit(static_cast<unsigned char>(map[1]))) {
+    if (IsSlot(map)) {
         msg = "new maps have no original: use Delete map";
         return false;
     }
     DeleteFileA((ResDir() + map + ".bin").c_str());
+    DeleteFileA((ResDir("Datasets") + map + ".bin").c_str());
     Bytes orig;
     if (!resmod::ReadOriginal("Levels", levelHash, orig)) {
         msg = "original not readable";

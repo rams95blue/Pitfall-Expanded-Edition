@@ -1,0 +1,212 @@
+// Developer tools (F1 > Cheats > Developer): noclip, saved positions, game speed, map reload.
+//
+// Noclip hooks EIHarry::RunStateLogic (0x4B1D20, thiscall, no arguments: sets +0x1A15, calls the
+// current state's logic through the state entry at +0x3CC (+0x10), sets +0x3D9). While flying, the
+// state logic is skipped (no gravity, no falling, no landing, no damage reactions from the state
+// machine) and Harry is put where the camera-relative input moves him, through the same
+// SetPosition virtual (+0x180) the script native ResetCharacterPosition uses. Movement uses the
+// stick the game computed (+0xB80 forward, +0xB84 sideways) on the camera axes (+0x440, +0x44C),
+// Jump goes up, Crouch goes down, Run is three times faster.
+//
+// [Dev] NoclipKey (default V), SavePosKey (F6), LoadPosKey (F7), NoclipSpeed (units/s).
+#include <windows.h>
+
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+
+#include "../../third_party/imgui/imgui.h"
+#include "../core/config.h"
+#include "../core/log.h"
+#include "../core/patch.h"
+#include "../input/bindings.h"
+#include "../input/input.h"
+#include "../ui/menu.h"
+#include "diag.h"
+
+namespace overlay { bool IsOpen(); }
+namespace levels {
+void Request(const char* name);
+bool InLevel();
+}
+
+namespace dev {
+namespace {
+
+using Fn_t = void(__fastcall*)(void*);
+Fn_t oRunState = nullptr;
+constexpr uintptr_t kDt = 0x8FB968, kTimeScale = 0x8F1E98;
+
+bool g_noclip = false;
+float g_speed = 30.0f;
+int g_keyNoclip = 'V', g_keySave = VK_F6, g_keyLoad = VK_F7;
+float g_saved[3] = {};
+bool g_haveSaved = false;
+bool g_was[3] = {};
+
+
+inline float& F(void* h, int o) { return *reinterpret_cast<float*>(static_cast<char*>(h) + o); }
+
+uintptr_t Virt(void* inst, int off) {
+    const uintptr_t vt = *reinterpret_cast<uintptr_t*>(inst);
+    if (IsBadReadPtr(reinterpret_cast<void*>(vt + off), 4)) return 0;
+    const uintptr_t f = *reinterpret_cast<uintptr_t*>(vt + off);
+    return f > 0x401000 && f < 0x800000 ? f : 0;
+}
+bool GetPos(void* h, float* out) {
+    const uintptr_t f = Virt(h, 0x88);
+    if (!f) return false;
+    float v[4] = {};
+    reinterpret_cast<void(__thiscall*)(void*, float*)>(f)(h, v);
+    if (!std::isfinite(v[0]) || !std::isfinite(v[1]) || !std::isfinite(v[2])) return false;
+    std::memcpy(out, v, 12);
+    return true;
+}
+void SetPos(void* h, const float* p) {
+    const uintptr_t f = Virt(h, 0x180);
+    if (!f) return;
+    float v[4] = {p[0], p[1], p[2], 0};
+    reinterpret_cast<void(__thiscall*)(void*, float*, int, float)>(f)(h, v, 0, 1.0f);
+    *reinterpret_cast<volatile uint32_t*>(0x917040) = 0;
+}
+
+bool Focused() {
+    DWORD pid = 0;
+    GetWindowThreadProcessId(GetForegroundWindow(), &pid);
+    return pid == GetCurrentProcessId();
+}
+bool Pressed(int vk, int i) {
+    const bool down = vk && Focused() && (GetAsyncKeyState(vk) & 0x8000) != 0;
+    const bool edge = down && !g_was[i];
+    g_was[i] = down;
+    return edge;
+}
+bool Held(int slot) {
+    const bindings::Bind& b = bindings::g_binds[slot];
+    return input::RawDown(b.primary) || input::RawDown(b.secondary);
+}
+
+void ToggleNoclip(void* h) {
+    g_noclip = !g_noclip;
+    if (!g_noclip && h) {
+        F(h, 0x330) = 0, F(h, 0x334) = 0;  // drop straight down, no leftover speed
+    }
+    LOG("dev: noclip %s", g_noclip ? "on" : "off");
+    diag::Event("noclip %s", g_noclip ? "on" : "off");
+}
+
+void __fastcall RunState_H(void* h) {
+    if (!overlay::IsOpen()) {
+        if (Pressed(g_keyNoclip, 0)) ToggleNoclip(h);
+        if (Pressed(g_keySave, 1) && GetPos(h, g_saved)) {
+            g_haveSaved = true;
+            LOG("dev: position saved (%.1f %.1f %.1f)", g_saved[0], g_saved[1], g_saved[2]);
+        }
+        if (Pressed(g_keyLoad, 2) && g_haveSaved) {
+            SetPos(h, g_saved);
+            F(h, 0x330) = 0, F(h, 0x334) = 0;
+        }
+    }
+    if (!g_noclip) {
+        oRunState(h);
+        return;
+    }
+    float p[3];
+    if (!GetPos(h, p)) {
+        oRunState(h);
+        return;
+    }
+    float dt = *reinterpret_cast<float*>(kDt);
+    if (!(dt > 0 && dt < 0.25f)) dt = 1.0f / 60;
+    const float s0 = F(h, 0xB80), s1 = F(h, 0xB84);
+    float dx = s1 * F(h, 0x440) - s0 * F(h, 0x44C), dy = s1 * F(h, 0x444) - s0 * F(h, 0x450);
+    float dz = (Held(8) ? 1.0f : 0.0f) - (Held(9) ? 1.0f : 0.0f);
+    const float sp = g_speed * (Held(11) ? 3.0f : 1.0f);
+    p[0] += dx * sp * dt;
+    p[1] += dy * sp * dt;
+    p[2] += dz * sp * dt;
+    F(h, 0x330) = 0, F(h, 0x334) = 0, F(h, 0x344) = 0;
+    SetPos(h, p);
+}
+
+void LoadCfg() {
+    const char* ini = ConfigPath();
+    g_keyNoclip = GetPrivateProfileIntA("Dev", "NoclipKey", 'V', ini);
+    g_keySave = GetPrivateProfileIntA("Dev", "SavePosKey", VK_F6, ini);
+    g_keyLoad = GetPrivateProfileIntA("Dev", "LoadPosKey", VK_F7, ini);
+    char b[32];
+    GetPrivateProfileStringA("Dev", "NoclipSpeed", "30", b, sizeof(b), ini);
+    g_speed = static_cast<float>(std::atof(b));
+    if (!(g_speed > 0)) g_speed = 30;
+}
+
+const char* KeyName(int vk) {
+    static char b[32];
+    UINT sc = MapVirtualKeyA(static_cast<UINT>(vk), MAPVK_VK_TO_VSC);
+    if (vk >= VK_F1 && vk <= VK_F24) {
+        std::snprintf(b, sizeof(b), "F%d", vk - VK_F1 + 1);
+        return b;
+    }
+    if (!GetKeyNameTextA(static_cast<LONG>(sc << 16), b, sizeof(b))) std::snprintf(b, sizeof(b), "key %d", vk);
+    return b;
+}
+
+}  // namespace
+
+bool Noclip() { return g_noclip; }
+
+void DrawSection() {
+    ImGui::SeparatorText("Developer");
+    uintptr_t h = *reinterpret_cast<volatile uintptr_t*>(0x917034);
+    const bool inLevel = levels::InLevel() && h;
+    if (ImGui::Checkbox("Noclip (fly through everything)", &g_noclip)) {
+        LOG("dev: noclip %s", g_noclip ? "on" : "off");
+        if (!g_noclip && inLevel) F(reinterpret_cast<void*>(h), 0x330) = 0, F(reinterpret_cast<void*>(h), 0x334) = 0;
+    }
+    char tip[256];
+    std::snprintf(tip, sizeof(tip),
+                  "Key: %s. Move with the movement keys (camera-relative), Jump flies up, Crouch flies down, Run is 3x faster.\n"
+                  "Harry's states (gravity, landing, hits) pause while flying.",
+                  KeyName(g_keyNoclip));
+    menu::Help(tip);
+    ImGui::SetNextItemWidth(200 * menu::Scale());
+    if (ImGui::SliderFloat("Noclip speed", &g_speed, 5.0f, 200.0f, "%.0f units/s", ImGuiSliderFlags_Logarithmic) || ImGui::IsItemDeactivatedAfterEdit()) {
+        char b[32];
+        std::snprintf(b, sizeof(b), "%.1f", g_speed);
+        WritePrivateProfileStringA("Dev", "NoclipSpeed", b, ConfigPath());
+    }
+    ImGui::Text("Saved position: %s", g_haveSaved ? "" : "none");
+    if (g_haveSaved) {
+        ImGui::SameLine();
+        ImGui::Text("%.1f %.1f %.1f", g_saved[0], g_saved[1], g_saved[2]);
+    }
+    std::snprintf(tip, sizeof(tip), "%s saves Harry's position, %s puts him back there (same map).", KeyName(g_keySave), KeyName(g_keyLoad));
+    menu::Help(tip);
+    float ts = *reinterpret_cast<volatile float*>(kTimeScale);
+    ImGui::SetNextItemWidth(200 * menu::Scale());
+    if (ImGui::SliderFloat("Game speed", &ts, 0.1f, 3.0f, "%.2fx")) *reinterpret_cast<volatile float*>(kTimeScale) = ts;
+    ImGui::SameLine();
+    if (ImGui::SmallButton("1x")) *reinterpret_cast<volatile float*>(kTimeScale) = 1.0f;
+    menu::Help("Everything, sound pitch included (the slow/fast motion cheats set the same value). Lasts until a map loads.");
+    if (inLevel && ImGui::Button("Reload this map")) {
+        const uintptr_t mgr = *reinterpret_cast<volatile uintptr_t*>(0x91F858);
+        const uintptr_t lvl = mgr ? *reinterpret_cast<uintptr_t*>(mgr + 0x1C) : 0;
+        const char* nm = lvl ? *reinterpret_cast<const char* const*>(lvl + 4) : nullptr;
+        if (nm && !IsBadReadPtr(nm, 1)) {
+            char b[32];
+            lstrcpynA(b, nm, sizeof(b));
+            levels::Request(b);
+        }
+    }
+    ImGui::Checkbox("Diagnostic trace (ptlefix_trace.log)", &g_cfg.debugTrace);
+    menu::Help("Same as System > Diagnostic trace: a record of what the game and the mod do while you play, for bug reports.");
+}
+
+void Install() {
+    LoadCfg();
+    oRunState = reinterpret_cast<Fn_t>(patch::Detour(0x4B1D20, "55 8B EC 51 89 4D FC", reinterpret_cast<void*>(&RunState_H)));
+    LOG("dev: Harry's state logic %s (noclip key %s)", oRunState ? "hooked" : "NOT hooked", KeyName(g_keyNoclip));
+}
+
+}  // namespace dev

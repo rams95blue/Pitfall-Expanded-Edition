@@ -187,7 +187,7 @@ void __fastcall Cmd4_H(void* self, void*, void* cmd) {
 
 template <typename Fn>
 void Swap(IDirect3DDevice9* dev, int slot, Fn hook, Fn* orig) {
-    *orig = reinterpret_cast<Fn>(patch::VtableSwap(dev, slot, reinterpret_cast<void*>(hook)));
+    patch::DeviceHook(dev, slot, reinterpret_cast<void*>(hook), orig);
 }
 
 }  // namespace

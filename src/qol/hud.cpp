@@ -64,7 +64,7 @@ HRESULT STDMETHODCALLTYPE DIPUP_Hook(IDirect3DDevice9* dev, D3DPRIMITIVETYPE typ
 
 void OnDevice(IDirect3DDevice9* dev) {
     if (g_orig) return;
-    g_orig = reinterpret_cast<DIPUP_t>(patch::VtableSwap(dev, 84, reinterpret_cast<void*>(&DIPUP_Hook)));
+    patch::DeviceHook(dev, 84, reinterpret_cast<void*>(&DIPUP_Hook), &g_orig);
     LOG("hud: 2D layer hook %s (4:3 HUD %s)", g_orig ? "installed" : "FAILED", g_cfg.hud43 ? "on" : "off");
 }
 

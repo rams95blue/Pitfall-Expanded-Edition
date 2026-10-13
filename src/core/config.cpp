@@ -63,6 +63,7 @@ void LoadConfig(const char* ini) {
     c.fpsLimit = GetInt("Display", "FpsLimit", c.fpsLimit);
     c.renderer = GetInt("Display", "Renderer", c.renderer);
     c.drawDistance = GetFloat("Display", "DrawDistance", c.drawDistance);
+    c.objectDistance = GetFloat("Display", "ObjectDistance", c.objectDistance);
     c.vsync = GetBool("Display", "VSync", c.vsync);
 
     c.msaa = GetInt("Graphics", "MSAA", c.msaa);
@@ -82,6 +83,8 @@ void LoadConfig(const char* ini) {
     c.rtDepthFix = GetBool("Graphics", "RenderTargetDepthFix", c.rtDepthFix);
     c.waterReflectionSize = GetInt("Graphics", "WaterReflectionSize", c.waterReflectionSize);
     c.aoDepthCopy = GetInt("Graphics", "AODepthCopy", c.aoDepthCopy);
+    c.aoWithMsaa = GetInt("Graphics", "AOWithMSAA", c.aoWithMsaa);
+    c.aoDistance = GetFloat("Graphics", "AODistance", c.aoDistance);
     c.aoQuality = GetInt("Graphics", "AOQuality", c.aoQuality);
     if (c.aoQuality < 0 || c.aoQuality > 2) c.aoQuality = 1;
     if (c.fxaa < 0 || c.fxaa > 2) c.fxaa = 1;
@@ -162,6 +165,7 @@ void LoadConfig(const char* ini) {
     c.bellyJiggle = GetBool("Jiggle", "Belly", c.bellyJiggle);
     c.bhop = GetBool("Movement", "Momentum", c.bhop);
     c.bhopAirStrafe = GetBool("Movement", "AirStrafe", c.bhopAirStrafe);
+    c.bhopAirControl = GetBool("Movement", "AirControl", c.bhopAirControl);
     c.bhopAirAccel = GetFloat("Movement", "AirAccelerate", c.bhopAirAccel);
     c.bhopAirCap = GetFloat("Movement", "AirStrafeCap", c.bhopAirCap);
     c.bhopMaxSpeed = GetFloat("Movement", "MaxSpeed", c.bhopMaxSpeed);
@@ -173,7 +177,7 @@ void LoadConfig(const char* ini) {
     c.bhopHopBoost = GetFloat("Movement", "HopBoost", c.bhopHopBoost);
     c.bhopInstantHop = GetBool("Movement", "InstantHop", c.bhopInstantHop);
     c.bhopAirTurn = GetFloat("Movement", "AirTurn", c.bhopAirTurn);
-    c.bhopLateWindow = GetFloat("Movement", "LatePressWindow", c.bhopLateWindow);
+    c.bhopLateWindow = GetFloat("Movement", "HopPressWindow", c.bhopLateWindow);
     c.bhopDoubleBoost = GetFloat("Movement", "DoubleJumpComboBoost", c.bhopDoubleBoost);
     c.bhopRollJump = GetBool("Movement", "RollJump", c.bhopRollJump);
     c.bhopRollJumpBoost = GetFloat("Movement", "RollJumpBoost", c.bhopRollJumpBoost);
@@ -194,6 +198,7 @@ void LoadConfig(const char* ini) {
     c.debugDumpMax = GetInt("Debug", "DumpMax", c.debugDumpMax);
     c.debugDumpStart = GetInt("Debug", "DumpStart", c.debugDumpStart);
     c.debugInputLog = GetBool("Debug", "InputLog", c.debugInputLog);
+    c.debugTrace = GetBool("Debug", "Trace", c.debugTrace);
     c.debugDumpKey = GetBool("Debug", "DumpKey", c.debugDumpKey);
 
     bindings::Load(g_path);
@@ -213,6 +218,7 @@ bool SaveConfig() {
     ok &= PutInt("Display", "FpsLimit", c.fpsLimit);
     ok &= PutInt("Display", "Renderer", c.renderer);
     ok &= PutFloat("Display", "DrawDistance", c.drawDistance);
+    ok &= PutFloat("Display", "ObjectDistance", c.objectDistance);
     ok &= PutInt("Display", "VSync", c.vsync);
     ok &= PutInt("Widescreen", "Enabled", c.widescreen);
 
@@ -229,10 +235,13 @@ bool SaveConfig() {
     ok &= PutInt("Graphics", "SunShafts", c.sunShafts);
     ok &= PutInt("Graphics", "Sharpen", c.sharpen);
     ok &= PutFloat("Graphics", "SharpenStrength", c.sharpenStrength);
+    ok &= PutInt("Debug", "Trace", c.debugTrace);
     ok &= PutInt("Graphics", "DepthOfField", c.dof);
     ok &= PutInt("Graphics", "RenderTargetDepthFix", c.rtDepthFix);
     ok &= PutInt("Graphics", "WaterReflectionSize", c.waterReflectionSize);
     ok &= PutInt("Graphics", "AODepthCopy", c.aoDepthCopy);
+    ok &= PutInt("Graphics", "AOWithMSAA", c.aoWithMsaa);
+    ok &= PutFloat("Graphics", "AODistance", c.aoDistance);
     ok &= PutInt("Graphics", "AOQuality", c.aoQuality);
 
     ok &= PutInt("Game", "DetailedShadows", c.shadows);
@@ -300,6 +309,7 @@ bool SaveConfig() {
     ok &= PutInt("Jiggle", "Belly", c.bellyJiggle);
     ok &= PutInt("Movement", "Momentum", c.bhop);
     ok &= PutInt("Movement", "AirStrafe", c.bhopAirStrafe);
+    ok &= PutInt("Movement", "AirControl", c.bhopAirControl);
     ok &= PutFloat("Movement", "AirAccelerate", c.bhopAirAccel);
     ok &= PutFloat("Movement", "AirStrafeCap", c.bhopAirCap);
     ok &= PutFloat("Movement", "MaxSpeed", c.bhopMaxSpeed);
@@ -311,7 +321,7 @@ bool SaveConfig() {
     ok &= PutFloat("Movement", "HopBoost", c.bhopHopBoost);
     ok &= PutInt("Movement", "InstantHop", c.bhopInstantHop);
     ok &= PutFloat("Movement", "AirTurn", c.bhopAirTurn);
-    ok &= PutFloat("Movement", "LatePressWindow", c.bhopLateWindow);
+    ok &= PutFloat("Movement", "HopPressWindow", c.bhopLateWindow);
     ok &= PutFloat("Movement", "DoubleJumpComboBoost", c.bhopDoubleBoost);
     ok &= PutInt("Movement", "RollJump", c.bhopRollJump);
     ok &= PutInt("Movement", "AirDash", c.bhopAirDash);

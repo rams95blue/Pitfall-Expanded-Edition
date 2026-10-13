@@ -91,7 +91,7 @@ struct Track {
     bool fromRoll = false;    // the air phase that just ended was a roll-jump (combo boost)
     bool pendingFromRoll = false;
     float comboShown = 0;     // last boost multiplier (debug)
-    bool rollJumpNow = false; // the roll ended for a roll-jump: jump on walkrun's first frame
+    bool rollJumped = false;  // the ball jumped (the game's own Jump in a roll) during this roll
     bool dashUsed = false;    // air dash spent this air phase
     bool dashWasDown = false;
     bool fromDash = false;    // the air phase that just ended had an air dash (combo boost)
@@ -207,72 +207,86 @@ void __fastcall Air_Hook(void* h) {
         }
         g_t.dashWasDown = down;
     }
+    // roll -> air (crouch let go while the ball was off the ground, or the ball's own jump ended
+    // the roll): the air phase starts with the roll's speed
+    if (g_t.rollHandoff && g_cfg.bhopRollMomentum && g_t.rollSpeed > 1.0f) {
+        g_t.rollHandoff = false;
+        float ns = g_t.rollSpeed * (g_t.rollJumped && g_cfg.bhopRollJump ? 1.0f + g_cfg.bhopRollJumpBoost : 1.0f);
+        const float limit = g_cfg.bhopMaxSpeed * G(g_maxGround);
+        if (ns > limit) ns = limit;
+        F(h, 0x330) = g_t.rollDir[0] * ns;
+        F(h, 0x334) = g_t.rollDir[1] * ns;
+        F(h, 0x344) = ns;
+        if (g_t.rollJumped && g_cfg.bhopRollJump) g_t.fromRoll = true;  // the next hop gets the roll combo
+        if (g_cfg.debugInputLog) LOG("bhop: roll -> air at %.1f", ns);
+    }
+    g_t.rollHandoff = false;
     const float vx = F(h, 0x330), vy = F(h, 0x334);
     const float sp = std::sqrt(vx * vx + vy * vy);
-    // the original wanted velocity and its easing
+    // the original wanted velocity (stick in camera space times the air speed) and its easing
     const float s0 = F(h, 0xB80), s1 = F(h, 0xB84);
     const float tx = maxA * (s1 * F(h, 0x440) - s0 * F(h, 0x44C));
     const float ty = maxA * (s1 * F(h, 0x444) - s0 * F(h, 0x450));
     const float rate = (s == kJumping) ? 20.0f : (F(h, 0x3D0) < 1.0f ? F(h, 0x3D0) * 8.0f : 8.0f);
     const float v1x = Ease(tx, vx, rate, 0.01f), v1y = Ease(ty, vy, rate, 0.01f);
-    // Source-style air acceleration toward the wish direction
-    float v2x = vx, v2y = vy;
     const float wish = std::sqrt(tx * tx + ty * ty);
-    if (g_cfg.bhopAirStrafe && wish > 1e-3f) {
-        const float wx = tx / wish, wy = ty / wish;
-        const float cur = vx * wx + vy * wy;
-        const float add = g_cfg.bhopAirCap - cur;
-        if (add > 0) {
-            float acc = g_cfg.bhopAirAccel * wish * dt;
-            if (acc > add) acc = add;
-            v2x += acc * wx;
-            v2y += acc * wy;
-        }
-    }
-    float n1 = std::sqrt(v1x * v1x + v1y * v1y), n2 = std::sqrt(v2x * v2x + v2y * v2y);
     const float limit = g_cfg.bhopMaxSpeed * G(g_maxGround);
-    if (n2 > limit && n2 > 1e-4f) {
-        v2x *= limit / n2;
-        v2y *= limit / n2;
-        n2 = limit;
-    }
-    // above the normal air speed: momentum (no drag, strafing); at the cap: strafing may push
-    // past it; below: the game's own air control
-    // Pure strafing at running speed (wish direction roughly across the velocity) uses the
-    // Source rules too, otherwise the game's instant air control would just swing the velocity
-    // round and nothing could be gained. Diagonal and forward/back input keep the original control.
-    bool strafing = false;
-    if (g_cfg.bhopAirStrafe && wish > 1e-3f && sp >= 0.9f * maxA) {
-        const float d = (vx * tx + vy * ty) / (sp * wish);
-        strafing = std::fabs(d) < 0.7f;
-    }
     float nx = v1x, ny = v1y;
-    if (sp > maxA * 1.01f || strafing) {
-        nx = v2x, ny = v2y;
-        // air steering at speed: turn the velocity toward the wanted direction without losing speed,
-        // so high-speed hops can be aimed with the movement keys / camera
-        if (!strafing && wish > 1e-3f && g_cfg.bhopAirTurn > 0) {
-            const float n = std::sqrt(nx * nx + ny * ny);
+    bool strafing = false;
+    if (g_cfg.bhopAirStrafe) {
+        // Source's PM_AirAccelerate, exactly: the wish direction (any mix of keys, turned by the
+        // camera) may only add speed along itself up to AirStrafeCap, at AirAccelerate * wishspeed
+        // per second; nothing else changes the velocity in the air (no drag, no steering).
+        float ax = vx, ay = vy;
+        if (wish > 1e-3f) {
+            const float wx = tx / wish, wy = ty / wish;
+            const float capped = wish < g_cfg.bhopAirCap ? wish : g_cfg.bhopAirCap;
+            const float add = capped - (vx * wx + vy * wy);
+            if (add > 0) {
+                float acc = g_cfg.bhopAirAccel * wish * dt;
+                if (acc > add) acc = add;
+                ax += acc * wx;
+                ay += acc * wy;
+            }
+            strafing = true;
+        }
+        // Slower than a run (a standing or walking jump), the game's own air control fades in so
+        // ordinary platforming still reaches its ledges; from a run upward it is pure Source.
+        float w = 0;
+        if (g_cfg.bhopAirControl) {
+            w = (maxA - sp) / (0.35f * maxA);
+            w = w < 0 ? 0 : (w > 1 ? 1 : w);
+        }
+        nx = ax + (v1x - ax) * w;
+        ny = ay + (v1y - ay) * w;
+    } else if (sp > maxA * 1.01f) {
+        // momentum only: no drag above the air speed; the velocity follows the wanted direction
+        nx = vx, ny = vy;
+        if (wish > 1e-3f && g_cfg.bhopAirTurn > 0) {
+            const float n = sp;
             const float a0 = std::atan2(ny, nx), a1 = std::atan2(ty, tx);
             float da = a1 - a0;
             while (da > 3.14159265f) da -= 6.2831853f;
             while (da < -3.14159265f) da += 6.2831853f;
             if (std::fabs(da) < 2.4f) {  // not when pulling back (that brakes)
                 const float step = g_cfg.bhopAirTurn * dt;
-                const float a = a0 + (da > step ? step : (da < -step ? -step : da));
-                nx = n * std::cos(a);
-                ny = n * std::sin(a);
+                const float ang = a0 + (da > step ? step : (da < -step ? -step : da));
+                nx = n * std::cos(ang);
+                ny = n * std::sin(ang);
             }
         }
+    }
+    {
+        const float n2 = std::sqrt(nx * nx + ny * ny);
+        if (n2 > limit && n2 > 1e-4f) nx *= limit / n2, ny *= limit / n2;
     }
     if (g_cfg.debugInputLog) {
         static DWORD next = 0;
         if (GetTickCount() >= next) {
             next = GetTickCount() + 200;
-            LOG("bhop: st %d v %.2f %.2f wish %.2f %.2f strafe %d -> %.2f %.2f", s, vx, vy, tx, ty, strafing ? 1 : 0, nx, ny);
+            LOG("bhop: st %d v %.2f %.2f wish %.2f %.2f source %d -> %.2f %.2f", s, vx, vy, tx, ty, strafing ? 1 : 0, nx, ny);
         }
     }
-    (void)n1;
     RunAirWith(h, nx, ny, capG);
     g_t.landV[0] = F(h, 0x330);
     g_t.landV[1] = F(h, 0x334);
@@ -343,21 +357,8 @@ void __fastcall WalkRun_Hook(void* h) {
                 g_t.landedAt = Now();  // a hop window after a roll as well
             }
         }
-        if (g_t.rollJumpNow) {
-            // the roll-jump's jump: not subject to the hop window (at a low frame rate the walkrun
-            // frame after the roll can come later than the window, and the jump was lost)
-            g_t.rollJumpNow = false;
-            g_t.landedAt = -1;
-            g_t.jumpPressedAt = -1;
-            g_t.pendingFromRoll = false;
-            g_t.fromRoll = true;  // the hop after this jump gets the roll combo
-            g_t.hopIntro = true;
-            SwitchState(h, kJumpIntro);
-            return;
-        }
         if (TryHop(h)) return;
     }
-    g_t.rollJumpNow = false;
     oWalkRun(h);
 }
 
@@ -392,9 +393,13 @@ void SpeedJump(void* h, Fn_t orig, bool first) {
 void AirPress(void* h, bool canDouble) {
     int32_t& pressed = *reinterpret_cast<int32_t*>(static_cast<char*>(h) + 0xBB4);
     if (!On() || !pressed) return;
+    // (0.16 also kept presses within LatePressWindow of the jump's expected end, but that end is
+    // only the jump animation's length: landing higher or lower, or a speed jump, moved it and
+    // double jumps were lost. Now a press is a double jump whenever one is possible, unless
+    // HopPressWindow (default off) is set.)
     const float t = F(h, 0x3D0), len = F(h, 0x3D4);
     const bool descending = len > 0.0f && t > 0.5f * len;
-    const bool nearGround = descending && len - t < g_cfg.bhopLateWindow;
+    const bool nearGround = g_cfg.bhopLateWindow > 0 && descending && len - t < g_cfg.bhopLateWindow;
     if (!canDouble || nearGround) {
         pressed = 0;  // no double jump: remember the press for the landing
         g_t.jumpPressedAt = Now();
@@ -435,29 +440,14 @@ void __fastcall BallRoll_Hook(void* h) {
         if (n > 1e-3f) g_t.rollDir[0] = dx / n, g_t.rollDir[1] = dy / n;
         else g_t.rollDir[0] = g_t.groundDir[0], g_t.rollDir[1] = g_t.groundDir[1];
     }
-    // roll-jump: Jump while rolling ends the roll the normal way (walkrun runs the roll's exit and
-    // removes the Havok ball) and hops on the next frame with the roll's speed + RollJumpBoost.
-    // (Switching straight from the ball to a jump leaves Harry pinned to the ground by the ball.)
-    // (any speed: a slow roll jumps out slowly; 0.11 needed half the run speed, and +0x344 reads 0
-    // in the ball, so rolls begun from a walk could never jump)
-    if (On() && g_cfg.bhopRollJump && !first && g_t.jumpPressedAt > 0 && Now() - g_t.jumpPressedAt < 0.25) {
-        const float limit = g_cfg.bhopMaxSpeed * G(g_maxGround);
-        float ns = g_t.rollSpeed * (1.0f + g_cfg.bhopRollJumpBoost);
-        if (ns > limit) ns = limit;
-        SwitchState(h, kWalkRun);
-        F(h, 0x330) = g_t.rollDir[0] * ns;
-        F(h, 0x334) = g_t.rollDir[1] * ns;
-        F(h, 0x344) = ns;
-        g_t.landV[0] = F(h, 0x330);
-        g_t.landV[1] = F(h, 0x334);
-        g_t.airborne = false;      // no hop boost for the jump out of the roll itself
-        g_t.landedAt = Now();      // hop window open now
-        g_t.jumpPressedAt = Now(); // and the press is in it
-        g_t.rollHandoff = false;
-        g_t.pendingFromRoll = true;
-        g_t.rollJumpNow = true;    // jump on the next walkrun frame whatever the frame time
-        if (g_cfg.debugInputLog) LOG("bhop: roll-jump speed %.1f", ns);
-        return;
+    // Jump while rolling is the game's own: the ball hops and Harry stays in the roll until Crouch is
+    // let go (0x4E1D8F: Jump pressed sets the ball's upward speed). Only remember that it happened:
+    // when the roll then ends in the air, the air phase gets the roll's speed (+RollJumpBoost) and
+    // the hop after it the roll combo (see Air_Hook / WalkRun_Hook).
+    if (first) g_t.rollJumped = false;
+    if (!first && *reinterpret_cast<int32_t*>(static_cast<char*>(h) + 0xBB4)) {
+        g_t.rollJumped = true;
+        if (g_cfg.debugInputLog) LOG("bhop: ball jump at roll speed %.1f", g_t.rollSpeed);
     }
     const float cap = G(g_maxRoll);
     if (On() && g_cfg.bhopRollMomentum && first && F(h, 0x344) > cap) G(g_maxRoll) = F(h, 0x344);

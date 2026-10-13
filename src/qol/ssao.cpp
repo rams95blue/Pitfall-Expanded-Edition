@@ -39,6 +39,8 @@
 #include "../core/config.h"
 #include "../core/log.h"
 #include "../core/patch.h"
+#include "diag.h"
+#include "graphics.h"
 #include "postfx.h"
 #include "ssao_shaders_bin.h"
 
@@ -116,6 +118,8 @@ float g_view[16];      // c36..c39 (view matrix rows) uploaded with it
 bool g_viewOk = false;
 D3DVIEWPORT9 g_projVP; // the viewport it was drawn with
 bool g_pending = false, g_done = false;
+int g_statRuns = 0;          // diagnostics: passes run / depth-copy draws since the last Stats()
+long g_statMirror = 0;
 
 template <class T>
 void Rel(T*& p) {
@@ -247,7 +251,8 @@ void CreateDefault() {
         g_curDS = g_depthSurf;
     }
     g_active = true;
-    g_status = !msaa ? "on" : g_resz ? "on (with MSAA: depth resolve)" : "on (with MSAA: depth copy pass)";
+    g_status = !msaa ? (gfx::MsaaDroppedForAo() ? "on (MSAA swapped for SMAA: this driver cannot resolve MSAA depth)" : "on")
+                     : g_resz ? "on (with MSAA: depth resolve)" : "on (with MSAA: depth copy pass, slower)";
     LOG("ssao: active, %ux%u depth texture (INTZ%s), AO buffer %ux%u", g_w, g_h,
         !msaa ? "" : g_resz ? ", resolved from the MSAA depth buffer (RESZ)" : ", redrawn from the MSAA scene", aw, ah);
 }
@@ -370,6 +375,7 @@ void RunBody() {
         return;
     }
     g_done = true;
+    ++g_statRuns;
     g_sb->Capture();
 
     if (g_resz && DepthUsers()) {  // multisampled depth -> g_depthTex (see the header)
@@ -429,7 +435,7 @@ void RunBody() {
         const float farZ = std::fabs(1.0f + A) > 1e-6f ? B / (1.0f + A) : 1e6f;
         // AO is a close-range effect: fade it out by a fixed distance (not the far plane, which
         // the draw-distance setting moves out to 4x), where it is sub-pixel noise anyway
-        const float fadeEnd = std::fmin(farZ * 0.6f, 140.0f), fadeStart = fadeEnd * 0.4f;
+        const float fadeEnd = std::fmin(farZ * 0.6f, g_cfg.aoDistance > 5.0f ? g_cfg.aoDistance : 140.0f), fadeStart = fadeEnd * 0.4f;
         const float wx = static_cast<float>(vp.Width) / g_w, wy = static_cast<float>(vp.Height) / g_h;
         const float pc[4 * 5] = {
             A, B, 1.0f / px, 1.0f / py,
@@ -554,7 +560,9 @@ HRESULT STDMETHODCALLTYPE Clear_H(IDirect3DDevice9* d, DWORD n, const D3DRECT* r
 
 HRESULT STDMETHODCALLTYPE DP_H(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, UINT sv, UINT pc) {
     const HRESULT hr = oDP(d, t, sv, pc);
+    if (diag::On()) diag::CountDraw();
     if (Mirroring() && DepthWriting(d)) {
+        ++g_statMirror;
         DepthOnly dz(d);
         oDP(d, t, sv, pc);
     }
@@ -563,7 +571,9 @@ HRESULT STDMETHODCALLTYPE DP_H(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, UINT sv,
 
 HRESULT STDMETHODCALLTYPE DIP_H(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, INT bv, UINT mi, UINT nv, UINT si, UINT pc) {
     const HRESULT hr = oDIP(d, t, bv, mi, nv, si, pc);
+    if (diag::On()) diag::CountDraw();
     if (Mirroring() && DepthWriting(d)) {
+        ++g_statMirror;
         DepthOnly dz(d);
         oDIP(d, t, bv, mi, nv, si, pc);
     }
@@ -572,7 +582,9 @@ HRESULT STDMETHODCALLTYPE DIP_H(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, INT bv,
 
 HRESULT STDMETHODCALLTYPE DPUP_H(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, UINT pc, const void* v, UINT stride) {
     const HRESULT hr = oDPUP(d, t, pc, v, stride);
+    if (diag::On()) diag::CountDraw();
     if (stride != 28 && Mirroring() && DepthWriting(d)) {
+        ++g_statMirror;
         DepthOnly dz(d);
         oDPUP(d, t, pc, v, stride);
     }
@@ -646,7 +658,9 @@ HRESULT STDMETHODCALLTYPE DIPUP_H(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, UINT 
                                   const void* v, UINT stride) {
     if (g_pending && !g_done && stride == 28) Run();  // 2D layer: FVF 0x144 (XYZRHW, DIFFUSE, TEX1)
     const HRESULT hr = oDIPUP(d, t, mi, nv, pc, idx, f, v, stride);
+    if (diag::On()) diag::CountDraw();
     if (stride != 28 && Mirroring() && DepthWriting(d)) {
+        ++g_statMirror;
         DepthOnly dz(d);
         oDIPUP(d, t, mi, nv, pc, idx, f, v, stride);
     }
@@ -669,6 +683,8 @@ void DebugOverride() {
 }
 
 HRESULT STDMETHODCALLTYPE Present_H(IDirect3DDevice9* d, const RECT* a, const RECT* b, HWND w, const RGNDATA* r) {
+    if (g_cfg.debugTrace != diag::On()) g_cfg.debugTrace ? diag::Start() : diag::Stop();
+    if (diag::On()) diag::OnPresent(d);
     if (g_pending && !g_done && d == g_dev) {
         // the game has ended its scene by now; drawing outside one is dropped by strict drivers
         const HRESULT begin = d->BeginScene();
@@ -695,6 +711,14 @@ HRESULT STDMETHODCALLTYPE SetDS_H(IDirect3DDevice9* d, IDirect3DSurface9* s) {
 }  // namespace
 
 const char* Status() { return g_status; }
+void Stats(diag::RenderStats& out) {
+    out.runs = g_statRuns;
+    out.mirrorDraws = g_statMirror;
+    out.projX = g_proj[0];
+    out.projY = g_proj[5];
+    g_statRuns = 0;
+    g_statMirror = 0;
+}
 void* PresentEntry() { return oPresent ? reinterpret_cast<void*>(&Present_H) : nullptr; }
 void ChainPresent(void* next) { oPresent = reinterpret_cast<Present_t>(next); }
 void RememberBackBuffer();
@@ -734,15 +758,15 @@ void OnDevice(IDirect3DDevice9* dev) {
         LOG("ssao: INTZ %s, RESZ depth resolve %s", g_supported ? "yes" : "no", g_reszSupported ? "yes" : "no");
     }
     if (d3d) d3d->Release();
-    oVSC = reinterpret_cast<SetVSC_t>(patch::VtableSwap(dev, 94, reinterpret_cast<void*>(&VSC_H)));
-    oClear = reinterpret_cast<Clear_t>(patch::VtableSwap(dev, 43, reinterpret_cast<void*>(&Clear_H)));
-    oDIPUP = reinterpret_cast<DIPUP_t>(patch::VtableSwap(dev, 84, reinterpret_cast<void*>(&DIPUP_H)));
-    oPresent = reinterpret_cast<Present_t>(patch::VtableSwap(dev, 17, reinterpret_cast<void*>(&Present_H)));
-    oSetDS = reinterpret_cast<SetDS_t>(patch::VtableSwap(dev, 39, reinterpret_cast<void*>(&SetDS_H)));
-    oSetRT = reinterpret_cast<SetRT_t>(patch::VtableSwap(dev, 37, reinterpret_cast<void*>(&SetRT_H)));
-    oDP = reinterpret_cast<DP_t>(patch::VtableSwap(dev, 81, reinterpret_cast<void*>(&DP_H)));
-    oDIP = reinterpret_cast<DIP_t>(patch::VtableSwap(dev, 82, reinterpret_cast<void*>(&DIP_H)));
-    oDPUP = reinterpret_cast<DPUP_t>(patch::VtableSwap(dev, 83, reinterpret_cast<void*>(&DPUP_H)));
+    patch::DeviceHook(dev, 94, reinterpret_cast<void*>(&VSC_H), &oVSC);
+    patch::DeviceHook(dev, 43, reinterpret_cast<void*>(&Clear_H), &oClear);
+    patch::DeviceHook(dev, 84, reinterpret_cast<void*>(&DIPUP_H), &oDIPUP);
+    patch::DeviceHook(dev, 17, reinterpret_cast<void*>(&Present_H), &oPresent);
+    patch::DeviceHook(dev, 39, reinterpret_cast<void*>(&SetDS_H), &oSetDS);
+    patch::DeviceHook(dev, 37, reinterpret_cast<void*>(&SetRT_H), &oSetRT);
+    patch::DeviceHook(dev, 81, reinterpret_cast<void*>(&DP_H), &oDP);
+    patch::DeviceHook(dev, 82, reinterpret_cast<void*>(&DIP_H), &oDIP);
+    patch::DeviceHook(dev, 83, reinterpret_cast<void*>(&DPUP_H), &oDPUP);
     RememberBackBuffer();
     if (!g_supported) {
         g_status = "off: the GPU/driver has no readable depth format (INTZ)";

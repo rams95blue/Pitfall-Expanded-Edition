@@ -35,7 +35,7 @@ struct Params {
     float shaftRadius = 0.65f; // how far from the sun (screen) the sky may shine
     // depth of field (cutscenes)
     float dofRange = 0.35f;    // in focus: +- this fraction of the focus distance
-    float dofStrength = 1.0f;
+    float dofStrength = 0.8f;
 };
 
 // What ssao::Run hands over once the 3D view is finished (AO already applied).
