@@ -141,7 +141,7 @@ bool NeedsRestart() {
     const FixConfig& b = g_startCfg;
     return a.width != b.width || a.height != b.height || a.windowMode != b.windowMode ||
            a.refreshRate != b.refreshRate || a.widescreen != b.widescreen || a.msaa != b.msaa ||
-           a.shadows != b.shadows || a.hiResWater != b.hiResWater || a.waterFix != b.waterFix || a.waterShader != b.waterShader || a.fog != b.fog ||
+           a.shadows != b.shadows || a.hiResWater != b.hiResWater || a.waterFix != b.waterFix || a.waterShader != b.waterShader || a.waterGlint != b.waterGlint || a.waterDetail != b.waterDetail || a.fog != b.fog ||
            a.particles != b.particles || a.hqModels != b.hqModels || a.distClip != b.distClip ||
            a.distance != b.distance || a.desktopFriendly != b.desktopFriendly ||
            a.backgroundAudio != b.backgroundAudio;
@@ -441,6 +441,20 @@ void TabGraphics() {
          "creature effects). With this on, any water surface that uses them keeps the original water.");
     ImGui::Checkbox("Improved water shader", &g_cfg.waterShader);
     RESTART(waterShader);
+    if (g_cfg.waterShader) {
+        ImGui::SetNextItemWidth(160 * g_scale);
+        ImGui::SliderFloat("Sun glint on water", &g_cfg.waterGlint, 0.0f, 1.0f, g_cfg.waterGlint > 0 ? "%.2f" : "off");
+        RESTART(waterGlint);
+    }
+    {
+        static const char* wd[] = {"Original", "Double (experimental)"};
+        int i = g_cfg.waterDetail >= 2 ? 1 : 0;
+        ImGui::SetNextItemWidth(220 * g_scale);
+        if (ImGui::Combo("Water wave detail", &i, wd, 2)) g_cfg.waterDetail = i ? 2 : 1;
+        RESTART(waterDetail);
+        Help("Hi-res water simulates waves on a grid sized from each water patch (64 to 512 cells). Double makes the\n"
+             "grid twice as fine (up to 1024): smaller ripples and more triangles, at some GPU cost.");
+    }
     Help("Hi-res water with a sun glint on the waves and a more physical reflection falloff.");
     Help("Known issue: breaks some water effects (electric eels, raft bowling current).");
     TriState("Fog##opt", &g_cfg.fog);

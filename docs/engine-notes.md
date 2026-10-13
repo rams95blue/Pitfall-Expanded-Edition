@@ -341,3 +341,23 @@ no chest bones; Mama Monkey has `Bone_Breast`.
   preset): ReadInputs sets +0xBE4 when Super Run is owned, +0xBE8 in crouch/roll states.
 - Super Run (DoMoveWalkRun 0x4D2380): +0x704 running, gauge +0x1618 (1 = full) drains at +0x700/s,
   speed `_maxSuperRunSpeed` (0x8EE018, ~50), turning slowed to 0.15.
+
+## Found for 0.17
+
+| Address / field | What | Used by |
+|---|---|---|
+| 0x4B1D20 | EIHarry::RunStateLogic (thiscall, no args): +0x1A15 = 1, calls the state entry at +0x3CC (+0x10), +0x3D9 = 1 | dev.cpp (noclip skips it) |
+| Harry +0x3CC | pointer to the current state's table entry (0x8EAB38 + id * 0x30) | |
+| Harry +0xB88 / +0xB8C | raw stick forward / sideways (not camera-turned; +0xB80/+0xB84 are the camera-space ones) | vine climbing |
+| 0x4E16C0 ballroll | Jump pressed (+0xBB4) while on the ground: +0x1554 = 1e6 and the Havok ball gets an upward speed (z clamped by 0x8EE19C); the state stays 99 until Crouch is let go | bhop.cpp (native ball hop kept) |
+| 0x4DA780 vineswing | switches to 73 vineclimb only when the swing amount +0x18A8 is 0, time > 0.1 s and +0xB88 > 0.2 (vine above, vine +0x1AC > 1) or < -0.2 (below 23); Jump (+0xBB4) after 0.5 s dismounts (state 30) | bhop.cpp VineSwing_Hook |
+| 0x634D00 | ECamera::UpdateFrustum (fastcall this): culling frustum from camera state fov +0x38, aspect +0x3C, near +0x40, far +0x44 * farScale +0x48 (state at cam+0x220), rebuilt when +0x5C70 is set | widescreen.cpp Frustum_Hook |
+| 0x51AF90 | EMainGame::QueueDialog (main game vtable +0x1C, thiscall(char** name, bool, bool, float seconds)): looks the name up in the DialogStrings table (16-byte rows: +0 ELocString* text, +4 hash, +8 type) and queues the hint box | tutorials.cpp |
+| 0x5411D0 | script native QueueDialogHint(name): marks the hint seen in the save variables, then QueueDialog(name, 1, 1, -1) | |
+| ui.qdp DialogStrings | 284 rows; texts use `<justify align=center>`, `<br>`, `<prompt cmd=JUMP>` (button icons: JUMP, CROUCH, STRIKE, SNEAK, SWIM, HEROIC_SHIFT, LOOK_AROUND, "prompt left analog stick lr"...), `<img shader=... width=.075 height=.075>` | |
+| 0x923C28 | the hi-res water's reflection render surface: +4/+8 size, +0x2C its D3D resource, +0x30 clear colour (sky blue) | Post FX tab viewer |
+| Level file head | tagged EStorable records: u32 class-name CRC (EStorable F76B628F, EHavokWorld 428B442A), then fields as u32 tag + value, strings as length byte + text, records ended by 0x12ABCDEF; the gym's physics scene is a Havok "RBCollection01" with a PlanarPrimitive floor, read through Havok's own loader (0x7990xx) | map compiler groundwork |
+
+Device vtable: native Direct3D 9 can give the device another vtable after it is created (seen as
+"Present hook replaced" in 0.16's watchdog): every vtable hook is lost at once. `patch::DeviceHook`
+remembers each hook and `patch::RehookDevice` re-applies them in order to the new table.

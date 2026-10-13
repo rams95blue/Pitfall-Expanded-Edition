@@ -35,6 +35,15 @@
 
 namespace audio { void SetMasterVolume(int percent); }
 namespace levels { void TestMap(); void RedirectNext(const char*); bool InLevel(); }
+namespace cheats {
+bool Get(const char* key);
+void Put(const char* key, bool on);
+}
+namespace tutorials { void* ServeRow(const char* name, const void* templ, uint32_t rowSize); }
+namespace dev {
+bool Noclip();
+void SetNoclip(bool on);
+}
 
 namespace bookmenu {
 namespace {
@@ -70,7 +79,7 @@ struct Loc {
 };
 
 struct Item {
-    const char* row;   // "ee.bloom"
+    const char* row;   // "ee.g.bloom"
     int type;          // 4 adjust, 3 slider
     Loc label;
     std::vector<Loc> options;  // adjust
@@ -78,51 +87,135 @@ struct Item {
     void (*set)(int);
     float (*getF)();
     void (*setF)(float);
+    int page = 0;      // index into Pages()
+    int def = 1;       // "Default Values": choice index, or slider position (0..1) * 100
+};
+
+struct Page {
+    const char* menu;    // UIDDMenuDef row
+    const char* button;  // UIDDTextIconDef row on the hub page that opens it
+    Loc label;
 };
 
 void Changed() {
     SaveConfig();
     ssao::Refresh();
 }
+float Clamp01(float v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
+
+const std::vector<Page>& Pages() {
+    static const std::vector<Page> pages = {
+        {"PauseEEGraphics", "ee.btn.graphics", {L"GRAPHICS"}},
+        {"PauseEEDisplay", "ee.btn.display", {L"DISPLAY & SOUND"}},
+        {"PauseEEMovement", "ee.btn.movement", {L"MOVEMENT"}},
+        {"PauseEECheats", "ee.btn.cheats", {L"CHEATS"}},
+    };
+    return pages;
+}
+
+#define ONOFF {{L"Off"}, {L"On"}}
+#define BOOLITEM(row, label, field, page, def)                                         \
+    {row, 4, {label}, ONOFF, [] { return g_cfg.field ? 1 : 0; },                       \
+     [](int v) { g_cfg.field = v != 0, Changed(); }, nullptr, nullptr, page, def}
 
 std::vector<Item>& Items() {
     static std::vector<Item> items = {
-        {"ee.ao", 4, {L"SHADOWING"}, {{L"Off"}, {L"Low"}, {L"Medium"}, {L"High"}},
+        // ---- graphics
+        {"ee.g.ao", 4, {L"SHADOWING"}, {{L"Off"}, {L"Low"}, {L"Medium"}, {L"High"}},
          [] { return g_cfg.ao ? 1 + (g_cfg.aoQuality < 0 ? 0 : g_cfg.aoQuality > 2 ? 2 : g_cfg.aoQuality) : 0; },
          [](int v) {
              g_cfg.ao = v > 0;
              if (v > 0) g_cfg.aoQuality = v - 1;
              Changed();
-         }, nullptr, nullptr},
-        {"ee.bloom", 4, {L"BLOOM"}, {{L"Off"}, {L"On"}}, [] { return g_cfg.bloom ? 1 : 0; },
-         [](int v) { g_cfg.bloom = v != 0, Changed(); }, nullptr, nullptr},
-        {"ee.shafts", 4, {L"SUN SHAFTS"}, {{L"Off"}, {L"On"}}, [] { return g_cfg.sunShafts ? 1 : 0; },
-         [](int v) { g_cfg.sunShafts = v != 0, Changed(); }, nullptr, nullptr},
-        {"ee.grading", 4, {L"COLOR GRADING"}, {{L"Off"}, {L"On"}}, [] { return g_cfg.colorGrading ? 1 : 0; },
-         [](int v) { g_cfg.colorGrading = v != 0, Changed(); }, nullptr, nullptr},
-        {"ee.sharpen", 4, {L"SHARPENING"}, {{L"Off"}, {L"On"}}, [] { return g_cfg.sharpen ? 1 : 0; },
-         [](int v) { g_cfg.sharpen = v != 0, Changed(); }, nullptr, nullptr},
-        {"ee.dof", 4, {L"CUTSCENE FOCUS"}, {{L"Off"}, {L"On"}}, [] { return g_cfg.dof ? 1 : 0; },
-         [](int v) { g_cfg.dof = v != 0, Changed(); }, nullptr, nullptr},
-        {"ee.fps", 4, {L"FPS COUNTER"}, {{L"Off"}, {L"On"}}, [] { return g_cfg.showFps ? 1 : 0; },
-         [](int v) { g_cfg.showFps = v != 0, Changed(); }, nullptr, nullptr},
-        {"ee.volume", 3, {L"MASTER VOLUME"}, {}, nullptr, nullptr, [] { return g_cfg.masterVolume / 100.0f; },
+         }, nullptr, nullptr, 0, 2},
+        {"ee.g.aodist", 3, {L"SHADOW RANGE"}, {}, nullptr, nullptr,
+         [] { return Clamp01((g_cfg.aoDistance - 20.0f) / 280.0f); },
+         [](float v) { g_cfg.aoDistance = 20.0f + Clamp01(v) * 280.0f, Changed(); }, 0, 43},
+        BOOLITEM("ee.g.bloom", L"BLOOM", bloom, 0, 1),
+        BOOLITEM("ee.g.shafts", L"SUN SHAFTS", sunShafts, 0, 1),
+        BOOLITEM("ee.g.grading", L"COLOR GRADING", colorGrading, 0, 1),
+        BOOLITEM("ee.g.sharpen", L"SHARPENING", sharpen, 0, 0),
+        BOOLITEM("ee.g.dof", L"CUTSCENE FOCUS", dof, 0, 0),
+        {"ee.g.aa", 4, {L"EDGE SMOOTHING"}, {{L"Off"}, {L"FXAA"}, {L"SMAA"}},
+         [] { return g_cfg.fxaa == 0 ? 0 : g_cfg.aaType == 1 ? 2 : 1; },
+         [](int v) {
+             g_cfg.fxaa = v == 0 ? 0 : (g_cfg.fxaa == 0 ? 1 : g_cfg.fxaa);
+             if (v > 0) g_cfg.aaType = v == 2 ? 1 : 0;
+             Changed();
+         }, nullptr, nullptr, 0, 1},
+        // ---- display & sound
+        {"ee.d.fov", 3, {L"FIELD OF VIEW"}, {}, nullptr, nullptr, [] { return Clamp01((g_cfg.fovExtra + 10.0f) / 40.0f); },
+         [](float v) { g_cfg.fovExtra = std::round(-10.0f + Clamp01(v) * 40.0f), Changed(); }, 1, 25},
+        {"ee.d.draw", 3, {L"DRAW DISTANCE"}, {}, nullptr, nullptr, [] { return Clamp01((g_cfg.drawDistance - 1.0f) / 3.0f); },
+         [](float v) { g_cfg.drawDistance = 1.0f + Clamp01(v) * 3.0f, Changed(); }, 1, 100},
+        {"ee.d.objects", 3, {L"OBJECT DISTANCE"}, {}, nullptr, nullptr, [] { return Clamp01((g_cfg.objectDistance - 1.0f) / 3.0f); },
+         [](float v) { g_cfg.objectDistance = 1.0f + Clamp01(v) * 3.0f, Changed(); }, 1, 33},
+        BOOLITEM("ee.d.hud43", L"4:3 HUD", hud43, 1, 1),
+        BOOLITEM("ee.d.fps", L"FPS COUNTER", showFps, 1, 0),
+        BOOLITEM("ee.d.harry", L"HARRY STATUS", showHarry, 1, 0),
+        {"ee.d.volume", 3, {L"MASTER VOLUME"}, {}, nullptr, nullptr, [] { return g_cfg.masterVolume / 100.0f; },
          [](float v) {
              const int p = static_cast<int>(std::lround(v * 100.0f));
              g_cfg.masterVolume = p < 0 ? 0 : p > 100 ? 100 : p;
              audio::SetMasterVolume(g_cfg.masterVolume);
              SaveConfig();
-         }},
+         }, 1, 100},
+        // ---- movement
+        BOOLITEM("ee.m.momentum", L"MOMENTUM", bhop, 2, 1),
+        BOOLITEM("ee.m.source", L"AIR STRAFING", bhopAirStrafe, 2, 1),
+        BOOLITEM("ee.m.aircontrol", L"SLOW AIR CONTROL", bhopAirControl, 2, 1),
+        BOOLITEM("ee.m.autohop", L"AUTO-HOP", bhopAutoHop, 2, 1),
+        BOOLITEM("ee.m.instant", L"QUICK HOPS", bhopInstantHop, 2, 1),
+        BOOLITEM("ee.m.rolljump", L"ROLL JUMPS", bhopRollJump, 2, 1),
+        BOOLITEM("ee.m.airdash", L"AIR DASH", bhopAirDash, 2, 1),
+        {"ee.m.top", 3, {L"TOP SPEED"}, {}, nullptr, nullptr, [] { return Clamp01((g_cfg.bhopMaxSpeed - 1.0f) / 5.0f); },
+         [](float v) { g_cfg.bhopMaxSpeed = 1.0f + Clamp01(v) * 5.0f, Changed(); }, 2, 40},
+        // ---- cheats
+        {"ee.c.char", 4, {L"PLAY AS"}, {{L"Harry"}, {L"Nicole"}, {L"Native"}, {L"1982 Harry"}},
+         [] { return cheats::Get("Nicole") ? 1 : cheats::Get("Native") ? 2 : cheats::Get("ClassicHarry") ? 3 : 0; },
+         [](int v) {
+             cheats::Put("Nicole", v == 1);
+             cheats::Put("Native", v == 2);
+             cheats::Put("ClassicHarry", v == 3);
+         }, nullptr, nullptr, 3, 0},
+        {"ee.c.speed", 4, {L"GAME SPEED"}, {{L"Normal"}, {L"Half"}, {L"Third"}, {L"Fast"}},
+         [] { return cheats::Get("Slow2") ? 1 : cheats::Get("Slow3") ? 2 : cheats::Get("Fast") ? 3 : 0; },
+         [](int v) {
+             cheats::Put("Slow2", v == 1);
+             cheats::Put("Slow3", v == 2);
+             cheats::Put("Fast", v == 3);
+         }, nullptr, nullptr, 3, 0},
+        {"ee.c.punch", 4, {L"HYPER PUNCH"}, ONOFF, [] { return cheats::Get("HyperPunch") ? 1 : 0; },
+         [](int v) { cheats::Put("HyperPunch", v != 0); }, nullptr, nullptr, 3, 0},
+        {"ee.c.canteen", 4, {L"ENDLESS CANTEEN"}, ONOFF, [] { return cheats::Get("BottomlessCanteen") ? 1 : 0; },
+         [](int v) { cheats::Put("BottomlessCanteen", v != 0); }, nullptr, nullptr, 3, 0},
+        {"ee.c.gravity", 4, {L"ZERO GRAVITY"}, ONOFF, [] { return cheats::Get("ZeroGravity") ? 1 : 0; },
+         [](int v) { cheats::Put("ZeroGravity", v != 0); }, nullptr, nullptr, 3, 0},
+        {"ee.c.smoke", 4, {L"SMOKE BOMB"}, ONOFF, [] { return cheats::Get("SmokeBomb") ? 1 : 0; },
+         [](int v) { cheats::Put("SmokeBomb", v != 0); }, nullptr, nullptr, 3, 0},
+        {"ee.c.atari", 4, {L"ATARI GAMES"}, {{L"Locked"}, {L"Unlocked"}},
+         [] { return cheats::Get("Pitfall1") && cheats::Get("Pitfall2") ? 1 : 0; },
+         [](int v) {
+             cheats::Put("Pitfall1", v != 0);
+             cheats::Put("Pitfall2", v != 0);
+         }, nullptr, nullptr, 3, 0},
+        {"ee.c.noclip", 4, {L"NOCLIP"}, ONOFF, [] { return dev::Noclip() ? 1 : 0; }, [](int v) { dev::SetNoclip(v != 0); },
+         nullptr, nullptr, 3, 0},
     };
     return items;
 }
+#undef BOOLITEM
+#undef ONOFF
 
-// defaults ("Default Values")
-int DefaultIndex(const Item& it) {
-    const std::string r = it.row;
-    if (r == "ee.ao") return 2;
-    if (r == "ee.sharpen" || r == "ee.dof" || r == "ee.fps") return 0;
-    return 1;
+int DefaultIndex(const Item& it) { return it.def; }
+// position of an item on its page (0-based)
+int Slot(const Item& it) {
+    int n = 0;
+    for (const Item& o : Items()) {
+        if (&o == &it) return n;
+        if (o.page == it.page) ++n;
+    }
+    return n;
 }
 
 Loc g_menuLabel = {L"EXPANDED EDITION"};
@@ -171,8 +264,14 @@ void* Serve(void* proj, Table* t, const char* name, const char* templ, void (*ed
 }
 
 void* __fastcall FindRow_H(void* proj, void*, Table* t, const char* name) {
-    if (!t || !t->name || !name || !g_cfg.bookMenu) return oFindRow(proj, t, name);
+    if (!t || !t->name || !name) return oFindRow(proj, t, name);
     const char* tn = t->name;
+    // tutorial boxes (tutorials.cpp): DialogStrings rows "ee.hint.*", cloned from a game hint
+    if (name[0] == 'e' && !std::strncmp(name, "ee.hint.", 8) && !std::strcmp(tn, "DialogStrings")) {
+        const void* templ = oFindRow(proj, t, "a70 roll hint");
+        if (void* r = tutorials::ServeRow(name, templ, t->rowSize)) return r;
+    }
+    if (!g_cfg.bookMenu) return oFindRow(proj, t, name);
 
     if (!std::strcmp(tn, "UIDDMenuDef")) {
         if (!std::strcmp(name, "PauseOptions")) {
@@ -193,17 +292,34 @@ void* __fastcall FindRow_H(void* proj, void*, Table* t, const char* name) {
             });
         }
         if (!std::strcmp(name, kPage)) {
+            // the hub: one button per settings page, and PLAY TEST MAP
             return Serve(proj, t, name, "PauseOptionsVideo", [](void* proj, Table* t, std::vector<uint8_t>& row) {
                 std::vector<Child> kids;
-                for (const Item& it : Items()) kids.push_back({it.type, it.row, 0});
+                for (const Page& pg : Pages()) kids.push_back({2, pg.button, 0});
                 kids.push_back({2, kTestRow, 0});
-                kids.push_back({2, "video.cancel", 0});
-                kids.push_back({2, "video.default", 0});
                 At<void*>(row, 0x3C) = Counted(g_pageChildren, kids.data(), static_cast<uint32_t>(kids.size()), sizeof(Child));
-                // a blank page (the video page's art has its own heading); PauseTest uses one
                 if (const uint8_t* blank = static_cast<const uint8_t*>(oFindRow(proj, t, "PauseTest")))
                     At<const void*>(row, 0x38) = *reinterpret_cast<const void* const*>(blank + 0x38);
-                At<void*>(row, 0x44) = nullptr;  // no text blurbs
+                At<void*>(row, 0x44) = nullptr;
+            });
+        }
+        for (size_t pi = 0; pi < Pages().size(); ++pi) {
+            if (std::strcmp(name, Pages()[pi].menu)) continue;
+            static size_t s_page;
+            s_page = pi;
+            return Serve(proj, t, name, "PauseOptionsVideo", [](void* proj, Table* t, std::vector<uint8_t>& row) {
+                static std::vector<std::vector<uint8_t>> lists;
+                std::vector<Child> kids;
+                for (const Item& it : Items())
+                    if (it.page == static_cast<int>(s_page)) kids.push_back({it.type, it.row, 0});
+                kids.push_back({2, "video.cancel", 0});
+                kids.push_back({2, "video.default", 0});
+                lists.emplace_back();
+                At<void*>(row, 0x3C) = Counted(lists.back(), kids.data(), static_cast<uint32_t>(kids.size()), sizeof(Child));
+                if (const uint8_t* blank = static_cast<const uint8_t*>(oFindRow(proj, t, "PauseTest")))
+                    At<const void*>(row, 0x38) = *reinterpret_cast<const void* const*>(blank + 0x38);
+                At<void*>(row, 0x44) = nullptr;
+                LOG("bookmenu: page %s (%u items)", Pages()[s_page].menu, static_cast<unsigned>(kids.size()));
             });
         }
         return oFindRow(proj, t, name);
@@ -211,16 +327,26 @@ void* __fastcall FindRow_H(void* proj, void*, Table* t, const char* name) {
 
     if (!std::strcmp(tn, "UIDDTextIconDef") && !std::strcmp(name, kTestRow)) {
         return Serve(proj, t, name, "opt.controls", [](void*, Table*, std::vector<uint8_t>& row) {
-            // right page, above Undo Changes: the cursor moves to the nearest item in the direction
-            // pressed, and the settings' cursor position is their value column
-            At<float>(row, 0x00) = 0.695f;
-            At<float>(row, 0x08) = 0.655f;
+            At<float>(row, 0x08) = 0.30f + 0.09f * static_cast<float>(Pages().size());
             At<uint32_t>(row, 0x0C) = kMsgTestMap;
             At<uint32_t>(row, 0x14) = 0;      // opens no page
             At<const char*>(row, 0x18) = nullptr;
             At<const Loc*>(row, 0x20) = &g_testLabel;
             At<float>(row, 0x2C) = 15.0f;
         });
+    }
+    if (!std::strcmp(tn, "UIDDTextIconDef") && !std::strncmp(name, "ee.btn.", 7)) {
+        for (size_t pi = 0; pi < Pages().size(); ++pi) {
+            if (std::strcmp(name, Pages()[pi].button)) continue;
+            static size_t s_btn;
+            s_btn = pi;
+            return Serve(proj, t, name, "opt.controls", [](void*, Table*, std::vector<uint8_t>& row) {
+                At<float>(row, 0x08) = 0.30f + 0.09f * static_cast<float>(s_btn);
+                At<const char*>(row, 0x18) = Pages()[s_btn].menu;
+                At<const Loc*>(row, 0x20) = &Pages()[s_btn].label;
+                At<float>(row, 0x2C) = 15.0f;
+            });
+        }
     }
     if (!std::strcmp(tn, "UIDDTextIconDef") && !std::strcmp(name, kButton)) {
         return Serve(proj, t, name, "opt.controls", [](void*, Table*, std::vector<uint8_t>& row) {
@@ -242,7 +368,7 @@ void* __fastcall FindRow_H(void* proj, void*, Table* t, const char* name) {
             s_index = i;
             return Serve(proj, t, name, adjust ? "controls.look" : "audio.musicvolume", [](void*, Table* t, std::vector<uint8_t>& row) {
                 Item& it = Items()[s_index];
-                const float y = 0.17f + 0.06f * static_cast<float>(s_index);
+                const float y = 0.205f + 0.055f * static_cast<float>(Slot(it));
                 At<float>(row, 0x2C) = y;                              // label position (x at +24 kept)
                 At<uint32_t>(row, 0x20) = 0xE0 + static_cast<uint32_t>(s_index);  // "changed" message: one nobody handles
                 At<const Loc*>(row, 0x44) = &it.label;
@@ -254,7 +380,7 @@ void* __fastcall FindRow_H(void* proj, void*, Table* t, const char* name) {
                     At<int>(row, 0x1C) = DefaultIndex(it);
                 } else {
                     At<float>(row, 0x24) = 0.167f; // label x as the choices (controls.look)
-                    At<float>(row, 0x18) = 1.0f;  // default: full volume
+                    At<float>(row, 0x18) = static_cast<float>(it.def) / 100.0f;  // default position
                     At<float>(row, 0x1C) = 0.05f; // step
                 }
                 At<float>(row, 0x48) = 16.0f;  // font size (the templates use 16..18; our labels are longer)
@@ -333,10 +459,7 @@ bool FrontEndNewGame(const char* level) {
 }
 
 void Install() {
-    if (!g_cfg.bookMenu) {
-        LOG("bookmenu: off ([System] BookMenu=0)");
-        return;
-    }
+    if (!g_cfg.bookMenu) LOG("bookmenu: off ([System] BookMenu=0); its row hook stays for the tutorial boxes");
     oFindRow = reinterpret_cast<FindRow_t>(patch::Detour(0x63A8D0, "55 8B EC 83 EC 1C", reinterpret_cast<void*>(&FindRow_H)));
     oGetInt = reinterpret_cast<GetInt_t>(patch::Detour(0x65FC80, "55 8B EC 51 89 4D FC", reinterpret_cast<void*>(&GetInt_H)));
     oSetInt = reinterpret_cast<SetInt_t>(patch::Detour(0x65FD40, "55 8B EC 51 89 4D FC", reinterpret_cast<void*>(&SetInt_H)));

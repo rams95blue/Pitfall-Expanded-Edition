@@ -549,6 +549,21 @@ std::vector<uint32_t> KnownHashes(const std::vector<Obj>& objs) {
     return k;
 }
 
+void SaveAndReload(const std::string& map, const std::vector<Obj>& objs) {
+    std::map<uint32_t, mapedit::Vec3> moved;
+    EnterCriticalSection(&g_cs);
+    moved = g_movedTo;
+    LeaveCriticalSection(&g_cs);
+    mapedit::Pending p = g_pend;
+    for (auto& kv : moved)
+        if (kv.first != 0x780BF795) p.moves[kv.first] = kv.second;  // not Harry
+    for (const Obj& o : objs) p.loadPos[o.key] = mapedit::Vec3{{o.loadPos[0], o.loadPos[1], o.loadPos[2]}};
+    if (mapedit::Save(map, g_levelHash, p, KnownHashes(objs), g_mapMsg)) {
+        g_pend = mapedit::Pending();
+        levels::Request(map.c_str());
+    }
+}
+
 void MapFilePanel(const std::string& map, const std::vector<Obj>& objs) {
     std::map<uint32_t, mapedit::Vec3> moved;
     EnterCriticalSection(&g_cs);
@@ -558,16 +573,7 @@ void MapFilePanel(const std::string& map, const std::vector<Obj>& objs) {
     ImGui::Text("Not saved yet: %d moved, %d added, %d removed", static_cast<int>(moved.size()), static_cast<int>(g_pend.adds.size()),
                 static_cast<int>(g_pend.deletes.size()));
     ImGui::TextDisabled("Static objects (plants, ladders...) and Harry aren't saved; characters start where they're placed.");
-    if (ImGui::Button("Save map and reload")) {
-        mapedit::Pending p = g_pend;
-        for (auto& kv : moved)
-            if (kv.first != 0x780BF795) p.moves[kv.first] = kv.second;  // not Harry
-        for (const Obj& o : objs) p.loadPos[o.key] = mapedit::Vec3{{o.loadPos[0], o.loadPos[1], o.loadPos[2]}};
-        if (mapedit::Save(map, g_levelHash, p, KnownHashes(objs), g_mapMsg)) {
-            g_pend = mapedit::Pending();
-            levels::Request(map.c_str());
-        }
-    }
+    if (ImGui::Button("Save map and reload")) SaveAndReload(map, objs);
     ImGui::SameLine();
     if (ImGui::Button("Discard unsaved")) {
         g_pend = mapedit::Pending();
@@ -583,7 +589,8 @@ void MapFilePanel(const std::string& map, const std::vector<Obj>& objs) {
     if (!g_mapMsg.empty()) ImGui::TextWrapped("%s", g_mapMsg.c_str());
 }
 
-void AddPanel(const float* hp, bool hok) {
+bool g_addReload = true;
+void AddPanel(const float* hp, bool hok, const std::string& map, const std::vector<Obj>& objs) {
     if (g_palette.empty() || ImGui::Button("Refresh list")) g_palette = mapedit::Palette(g_levelHash);
     if (g_palette.empty()) {
         ImGui::TextDisabled("Nothing to add yet (the test map's cast is still being built?)");
@@ -602,7 +609,12 @@ void AddPanel(const float* hp, bool hok) {
         AheadOfHarry(hp, 4.0f, a.pos.v);
         g_pend.adds.push_back(a);
         g_mapMsg = a.base + " added: Save map to see it";
+        if (g_addReload) SaveAndReload(map, objs);
     }
+    ImGui::Checkbox("Save and reload right away", &g_addReload);
+    ImGui::SameLine();
+    menu::Help("Objects only appear once the map is saved and loaded again (the game builds them when a map loads).\n"
+               "Untick to place several and save them together (Map file tab).");
     ImGui::TextDisabled("Characters from the test map's cast work in the test map and in new maps (their data is there).");
 }
 
@@ -813,7 +825,7 @@ void Tab() {
             ImGui::EndTabItem();
         }
         if (ImGui::BeginTabItem("Add")) {
-            AddPanel(hp, hok);
+            AddPanel(hp, hok, map, objs);
             ImGui::EndTabItem();
         }
         if (ImGui::BeginTabItem("Map file")) {

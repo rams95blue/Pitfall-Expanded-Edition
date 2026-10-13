@@ -155,6 +155,9 @@ const char* KeyName(int vk) {
 }  // namespace
 
 bool Noclip() { return g_noclip; }
+void SetNoclip(bool on) {
+    if (on != g_noclip) ToggleNoclip(reinterpret_cast<void*>(*reinterpret_cast<volatile uintptr_t*>(0x917034)));
+}
 
 void DrawSection() {
     ImGui::SeparatorText("Developer");

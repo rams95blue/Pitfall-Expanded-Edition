@@ -96,6 +96,8 @@ void LoadConfig(const char* ini) {
     c.hiResWater = GetInt("Game", "HiResWater", c.hiResWater);
     c.waterFix = GetBool("Graphics", "WaterFix", c.waterFix);
     c.waterShader = GetBool("Graphics", "WaterShader", c.waterShader);
+    c.waterGlint = GetFloat("Graphics", "WaterGlint", c.waterGlint);
+    c.waterDetail = GetInt("Graphics", "WaterDetail", c.waterDetail);
     c.fog = GetInt("Game", "Fog", c.fog);
     c.particles = GetInt("Game", "Particles", c.particles);
     c.hqModels = GetInt("Game", "HighQualityModels", c.hqModels);
@@ -183,6 +185,9 @@ void LoadConfig(const char* ini) {
     c.bhopRollJumpBoost = GetFloat("Movement", "RollJumpBoost", c.bhopRollJumpBoost);
     c.bhopRollBoost = GetFloat("Movement", "RollJumpComboBoost", c.bhopRollBoost);
     c.bhopAirDash = GetBool("Movement", "AirDash", c.bhopAirDash);
+    c.vineClimb = GetBool("Movement", "VineClimb", c.vineClimb);
+    c.tutorials = GetBool("Gameplay", "Tutorials", c.tutorials);
+    c.vineClimbButton = GetInt("Movement", "VineClimbButton", c.vineClimbButton);
     c.bhopAirDashBoost = GetFloat("Movement", "AirDashBoost", c.bhopAirDashBoost);
     c.chestStrength = GetFloat("Jiggle", "ChestStrength", c.chestStrength);
     c.gluteStrength = GetFloat("Jiggle", "GluteStrength", c.gluteStrength);
@@ -248,6 +253,8 @@ bool SaveConfig() {
     ok &= PutInt("Game", "HiResWater", c.hiResWater);
     ok &= PutInt("Graphics", "WaterFix", c.waterFix);
     ok &= PutInt("Graphics", "WaterShader", c.waterShader);
+    ok &= PutFloat("Graphics", "WaterGlint", c.waterGlint);
+    ok &= PutInt("Graphics", "WaterDetail", c.waterDetail);
     ok &= PutInt("Game", "Fog", c.fog);
     ok &= PutInt("Game", "Particles", c.particles);
     ok &= PutInt("Game", "HighQualityModels", c.hqModels);
@@ -325,6 +332,9 @@ bool SaveConfig() {
     ok &= PutFloat("Movement", "DoubleJumpComboBoost", c.bhopDoubleBoost);
     ok &= PutInt("Movement", "RollJump", c.bhopRollJump);
     ok &= PutInt("Movement", "AirDash", c.bhopAirDash);
+    ok &= PutInt("Movement", "VineClimb", c.vineClimb);
+    ok &= PutInt("Gameplay", "Tutorials", c.tutorials);
+    ok &= PutInt("Movement", "VineClimbButton", c.vineClimbButton);
     ok &= PutFloat("Movement", "AirDashBoost", c.bhopAirDashBoost);
     ok &= PutFloat("Movement", "RollJumpBoost", c.bhopRollJumpBoost);
     ok &= PutFloat("Movement", "RollJumpComboBoost", c.bhopRollBoost);

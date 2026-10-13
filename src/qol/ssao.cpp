@@ -600,6 +600,25 @@ HRESULT STDMETHODCALLTYPE DPUP_H(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, UINT p
 // vanished. So a matching single-sample depth buffer of our own is bound for such a target and
 // the game's is put back when it returns to the back buffer.
 
+// a single-sample depth buffer at least as big as the target (ours, grown as needed)
+bool EnsureRtDepth(IDirect3DDevice9* d, const D3DSURFACE_DESC& rd, const D3DSURFACE_DESC& dd) {
+    if (g_rtDepth && g_rtDepthW >= rd.Width && g_rtDepthH >= rd.Height) return true;
+    Rel(g_rtDepth);
+    const UINT w = rd.Width > g_rtDepthW ? rd.Width : g_rtDepthW, h = rd.Height > g_rtDepthH ? rd.Height : g_rtDepthH;
+    if (FAILED(d->CreateDepthStencilSurface(w, h, D3DFMT_D24S8, D3DMULTISAMPLE_NONE, 0, FALSE, &g_rtDepth, nullptr))) {
+        g_rtDepth = nullptr;
+        static bool once = false;
+        if (!once) LOG("ssao: could not create a %ux%u depth buffer for render targets", w, h);
+        once = true;
+        return false;
+    }
+    g_rtDepthW = w;
+    g_rtDepthH = h;
+    LOG("ssao: depth buffer for the game's render targets: %ux%u (the back buffer's is %ux%u ms %d)", w, h, dd.Width, dd.Height,
+        static_cast<int>(dd.MultiSampleType));
+    return true;
+}
+
 void FixDepthFor(IDirect3DDevice9* d, IDirect3DSurface9* rt) {
     if (rt == g_bbId || (g_bb && rt == g_bb)) {
         if (g_dsSwapped) {
@@ -617,21 +636,7 @@ void FixDepthFor(IDirect3DDevice9* d, IDirect3DSurface9* rt) {
     ds->Release();
     if (dd.Width >= rd.Width && dd.Height >= rd.Height && dd.MultiSampleType == rd.MultiSampleType) return;
     if (rd.MultiSampleType != D3DMULTISAMPLE_NONE) return;  // (the game has no multisampled targets of its own)
-    if (!g_rtDepth || g_rtDepthW < rd.Width || g_rtDepthH < rd.Height) {
-        Rel(g_rtDepth);
-        const UINT w = rd.Width > g_rtDepthW ? rd.Width : g_rtDepthW, h = rd.Height > g_rtDepthH ? rd.Height : g_rtDepthH;
-        if (FAILED(d->CreateDepthStencilSurface(w, h, D3DFMT_D24S8, D3DMULTISAMPLE_NONE, 0, FALSE, &g_rtDepth, nullptr))) {
-            g_rtDepth = nullptr;
-            static bool once = false;
-            if (!once) LOG("ssao: could not create a %ux%u depth buffer for render targets", w, h);
-            once = true;
-            return;
-        }
-        g_rtDepthW = w;
-        g_rtDepthH = h;
-        LOG("ssao: depth buffer for the game's render targets: %ux%u (the back buffer's is %ux%u ms %d)", w, h, dd.Width, dd.Height,
-            static_cast<int>(dd.MultiSampleType));
-    }
+    if (!EnsureRtDepth(d, rd, dd)) return;
     if (!g_dsSwapped) {
         g_savedDS = g_curDS ? g_curDS : nullptr;
         if (!g_savedDS) {  // not tracked yet: ask (the game's auto depth buffer outlives this)
@@ -704,6 +709,24 @@ HRESULT STDMETHODCALLTYPE SetDS_H(IDirect3DDevice9* d, IDirect3DSurface9* s) {
     // strict drivers drop (characters, the F1 menu) or depth-test wrongly.
     if (g_active && !g_msaa && s && s == g_autoDS) s = g_depthSurf;
     if (!g_inRun) g_dsSwapped = false;  // the game chose a depth buffer itself
+    // ... but while a render surface of the game's is bound (the water reflection, a shadow), a
+    // depth buffer that doesn't fit it (multisampled, or smaller) makes strict drivers drop every
+    // draw into it: the reflection came out empty on native Direct3D 9 with MSAA, although Wine
+    // and DXVK forgive it. (0.16 only fixed this when the game set the target, not when it set the
+    // depth buffer after the target.)
+    if (!g_inRun && g_cfg.rtDepthFix && s && g_curRT && g_curRT != g_bbId && g_curRT != g_bb) {
+        IDirect3DSurface9* cur = nullptr;
+        if (SUCCEEDED(d->GetRenderTarget(0, &cur)) && cur) {
+            D3DSURFACE_DESC rd, dd;
+            if (cur != g_bbId && SUCCEEDED(cur->GetDesc(&rd)) && SUCCEEDED(s->GetDesc(&dd)) && rd.MultiSampleType == D3DMULTISAMPLE_NONE &&
+                (dd.Width < rd.Width || dd.Height < rd.Height || dd.MultiSampleType != rd.MultiSampleType) && EnsureRtDepth(d, rd, dd)) {
+                g_savedDS = s;
+                g_dsSwapped = true;
+                s = g_rtDepth;
+            }
+            cur->Release();
+        }
+    }
     g_curDS = s;
     return oSetDS(d, s);
 }

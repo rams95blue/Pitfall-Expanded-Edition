@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(ptlefix VERSION 0.16.0 LANGUAGES C CXX RC)
+project(ptlefix VERSION 0.17.0 LANGUAGES C CXX RC)
 configure_file(src/res/version.h.in ${CMAKE_BINARY_DIR}/res/version.h @ONLY)
 set(CMAKE_RC_FLAGS "${CMAKE_RC_FLAGS} -I${CMAKE_BINARY_DIR}/res -I${CMAKE_SOURCE_DIR}/src/res")
 
@@ -41,6 +41,7 @@ add_library(ptlefix SHARED
   src/qol/mapedit.cpp
   src/qol/diag.cpp
   src/qol/dev.cpp
+  src/qol/tutorials.cpp
   src/qol/cheats.cpp
   src/qol/tuning.cpp
   src/qol/textures.cpp
@@ -86,7 +87,7 @@ else()
     PROPERTIES COMPILE_OPTIONS "-w")
   target_link_options(ptlefix PRIVATE -static -static-libgcc -static-libstdc++ -Wl,--enable-stdcall-fixup -Wl,--kill-at -s)
 endif()
-target_link_libraries(ptlefix PRIVATE user32 gdi32 dwmapi ole32 psapi version)
+target_link_libraries(ptlefix PRIVATE user32 gdi32 dwmapi ole32 psapi version dxguid)
 
 # Launcher: modern Start.exe replacement sharing the menu code with the overlay.
 add_executable(ptlefix_launcher WIN32

@@ -758,6 +758,30 @@ void DrawDebugTab() {
     ImGui::TextDisabled("Effects: bloom %s, grading %s, sun shafts %s, sharpening %s, DOF %s (switch them in Graphics)",
                         g_cfg.bloom ? "on" : "off", g_cfg.colorGrading ? "on" : "off", g_cfg.sunShafts ? "on" : "off",
                         g_cfg.sharpen ? "on" : "off", g_cfg.dof ? "on" : "off");
+    if (ImGui::CollapsingHeader("Water reflection (what the hi-res water reflects)")) {
+        // the reflection render surface (global 0x923C28; +4/+8 size, +0x2C its texture, +0x30 clear colour)
+        const uintptr_t rs = *reinterpret_cast<const volatile uintptr_t*>(0x923C28);
+        IDirect3DResource9* res = nullptr;
+        if (rs > 0x10000 && !IsBadReadPtr(reinterpret_cast<void*>(rs), 0x34)) res = *reinterpret_cast<IDirect3DResource9* const*>(rs + 0x2C);
+        if (res && !IsBadReadPtr(res, 4)) {
+            const D3DRESOURCETYPE type = res->GetType();
+            IDirect3DTexture9* tex = nullptr;
+            if (type == D3DRTYPE_TEXTURE) {
+                tex = static_cast<IDirect3DTexture9*>(static_cast<IDirect3DBaseTexture9*>(res));
+            } else if (type == D3DRTYPE_SURFACE) {
+                void* c = nullptr;
+                if (SUCCEEDED(static_cast<IDirect3DSurface9*>(res)->GetContainer(IID_IDirect3DTexture9, &c)) && c) {
+                    tex = static_cast<IDirect3DTexture9*>(c);
+                    tex->Release();  // the surface keeps it alive
+                }
+            }
+            ImGui::Text("%dx%d (%s)", *reinterpret_cast<const int*>(rs + 4), *reinterpret_cast<const int*>(rs + 8),
+                        type == D3DRTYPE_TEXTURE ? "texture" : type == D3DRTYPE_SURFACE ? "surface" : "other");
+            if (tex) ImGui::Image(ImTextureRef(static_cast<ImTextureID>(reinterpret_cast<uintptr_t>(tex))), ImVec2(256 * sc, 256 * sc));
+        } else {
+            ImGui::TextDisabled("No reflection surface (hi-res water off, or no water in this map yet).");
+        }
+    }
     if (ImGui::Button("Save for this map") && !g_map.empty()) SaveForMap();
     ImGui::SameLine();
     if (ImGui::Button("Save as default (all maps)")) SaveDefault();

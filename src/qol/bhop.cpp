@@ -45,6 +45,8 @@
 #include "../input/bindings.h"
 #include "../input/input.h"
 
+namespace tutorials { bool Show(const char* id); }
+
 namespace bhop {
 namespace {
 
@@ -137,7 +139,12 @@ bool TrackFrame(void* h) {
     }
     g_t.jumpWasDown = down;
     if (s != g_t.lastState) {
-        if (InAirState(g_t.lastState) && (s == kWalkRun || s == kLanding)) g_t.landedAt = now;
+        if (InAirState(g_t.lastState) && (s == kWalkRun || s == kLanding)) {
+            g_t.landedAt = now;
+            const float vx = g_t.landV[0], vy = g_t.landV[1];
+            if (g_cfg.bhop && std::sqrt(vx * vx + vy * vy) > 0.95f * G(g_maxGround)) tutorials::Show("bhop");
+        }
+        if (s == kBallRoll && g_cfg.bhopRollJump) tutorials::Show("rolljump");
         if (!InAirState(s)) g_t.dashUsed = false;
         g_t.lastState = s;
         entered = true;
@@ -181,6 +188,9 @@ void __fastcall Air_Hook(void* h) {
     const uintptr_t capG = s == kDoubleJump ? g_maxSuperJump : g_maxAir;
     const float maxA = G(capG);
     const float dt = G(g_dt);
+    // tips: the Super Run (heroic slot +0x191C owned) can dash in the air; strafing at speed
+    if (g_cfg.bhopAirDash && *reinterpret_cast<uint8_t*>(static_cast<char*>(h) + 0x191C)) tutorials::Show("airdash");
+    else if (g_cfg.bhopAirStrafe && F(h, 0x344) > maxA * 1.05f) tutorials::Show("strafe");
     // air dash: the Super Run button (+0xBE4, only set when the upgrade is owned), pressed in the air
     {
         const bool down = *reinterpret_cast<int32_t*>(static_cast<char*>(h) + 0xBE4) != 0;
@@ -463,6 +473,22 @@ void __fastcall BallRoll_Hook(void* h) {
     }
 }
 
+// ------------------------------------------------------------------ vines
+// Vine swing (state 57, 0x4DA780) only turns into climbing (73 vineclimb) when the swing has died
+// down (+0x18A8 == 0) and the stick's forward axis (+0xB88, raw, not camera-turned) is past 0.2 up
+// (while there is vine above, +0x1AC of the vine > 1) or down (below 23). While swinging, up and
+// down pump the swing instead, so climbing meant waiting for the vine to stop. Holding the vine
+// climb button ([Movement] VineClimbButton: a controller button bit, default Crouch 0x10; 0 = up/down
+// always climb) stops the swing so up/down climb straight away.
+Fn_t oVineSwing = nullptr;
+void __fastcall VineSwing_Hook(void* h) {
+    if (g_cfg.vineClimb && F(h, 0x3D0) > 1.0f) tutorials::Show("vineclimb");
+    const uint32_t bit = static_cast<uint32_t>(g_cfg.vineClimbButton);
+    const bool mod = bit == 0 || (input::GetMonitor().buttons & bit) != 0;
+    if (g_cfg.vineClimb && mod && std::fabs(F(h, 0xB88)) > 0.2f && F(h, 0x3D0) > 0.1f) F(h, 0x18A8) = 0.0f;
+    oVineSwing(h);
+}
+
 bool HookState(int state, Fn_t hook, Fn_t* orig) {
     const uintptr_t slot = kStateTable + static_cast<uintptr_t>(state) * 0x30 + 0x10;
     *orig = *reinterpret_cast<Fn_t*>(slot);
@@ -490,6 +516,8 @@ void Install() {
     n += HookState(kFalling, Falling_Hook, &oFalling);
     n += HookState(kLanding, Landing_Hook, &oLanding);
     LOG("bhop: air move %s, %d/7 states hooked (%s)", oAir ? "hooked" : "NOT hooked", n, g_cfg.bhop ? "on" : "off");
+    if (*reinterpret_cast<uint32_t*>(kStateTable + 57 * 0x30 + 0x10) == 0x4DA780 && HookState(57, VineSwing_Hook, &oVineSwing))
+        LOG("bhop: vine climbing button hooked (button bit %02X)", static_cast<unsigned>(g_cfg.vineClimbButton));
 }
 
 int Chain() { return g_t.chain; }

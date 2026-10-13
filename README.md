@@ -38,6 +38,27 @@ folder). It has the same settings as the F1 menu plus a Legacy tab with everythi
 launcher stored (resolution preset, all option bits including the hidden ones, clip distance,
 original keyboard and gamepad tables, gamepad device), and a Play button.
 
+**0.17.0:** **Diagnostic trace** (F1 > System, or [Debug] Trace=1): `ptlefix_trace.log` records frame
+rate and frame times, Harry's states and animations, map loads, inputs, cutscenes, what AO and the
+post-processing did each second and whether the Direct3D hooks are in place; send it with
+`ptlefix.log`. **Native Direct3D 9**: the new graphics features vanished when the driver gave the
+device another vtable (all hooks are now re-applied), and the water reflection came out empty with
+MSAA (a mismatched depth buffer that strict drivers refuse). **AO speed**: where the driver can't
+resolve MSAA depth (NVIDIA / Intel), AO used to draw the scene twice; MSAA now gives way to SMAA
+while AO is on (Graphics > AO with MSAA), plus an AO distance. **Culling** uses the real widescreen
+field of view (no more objects or water vanishing at the screen edges at a wide FOV) and an
+**object draw distance** (2x by default). **Cutscene depth of field** focuses on the nearest subject
+in the middle, glides between focus distances and only runs in real cutscenes. **Water**: the white
+streak across some water was the sun glint of the improved shader (fixed; now a setting).
+**Movement**: air strafing is Source's air acceleration exactly (any key mix; the game's own steering
+only for slow jumps); Jump while rolling is the game's own ball hop again (the roll lasts until
+Crouch is let go; let go in the air to fly out with the roll's speed); double jumps are no longer
+swallowed near landing. **Vines**: hold Crouch (bindable) to climb up/down while swinging.
+**Tip boxes** in the game's own hint box for the new controls. **Book menu**: Options > EXPANDED
+EDITION now has Graphics, Display & Sound, Movement and Cheats pages. **Developer** (F1 > Cheats):
+noclip (V), save/restore position (F6/F7), game speed, reload map. **Maps** are listed in story
+order with their real names. Objects added to story maps now bring their models and data along.
+
 **0.16.0:** **Map editing.** F1 > Objects can now save: move characters, enemies and platforms,
 copy or remove any object, add objects from a palette, then *Save map and reload* (edits go to
 `Game\mods\res\Levels\<map>.bin`; *Revert to original* undoes them). **New maps**: up to 8

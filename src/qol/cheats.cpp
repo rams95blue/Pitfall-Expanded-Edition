@@ -32,6 +32,7 @@
 
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 
 #include "../../third_party/imgui/imgui.h"
 #include "../core/config.h"
@@ -144,6 +145,20 @@ void Tab() {
 }
 
 }  // namespace
+
+// for the book menu: on/off by ini key
+bool Get(const char* key) {
+    for (const Cheat& c : kCheats)
+        if (!std::strcmp(c.key, key)) return *Flag(c.flag) != 0;
+    return false;
+}
+void Put(const char* key, bool on) {
+    for (const Cheat& c : kCheats)
+        if (!std::strcmp(c.key, key)) {
+            Set(c, on);
+            if (g_keep) Save();
+        }
+}
 
 void Install() {
     if (patch::RedirectCall(kResetCall, reinterpret_cast<void*>(&Reset_Hook)))

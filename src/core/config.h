@@ -49,6 +49,8 @@ struct FixConfig {
     int hiResWater = 1;       // "Enable hi-res water" (shader model 3); see water.cpp for the fix
     bool waterFix = true;     // patches with flowing water / moving ripples fall back to the original water
     bool waterShader = true;  // improved hi-res water pixel shader (sun glint, Schlick Fresnel)
+    float waterGlint = 0.2f;
+    int waterDetail = 1;          // hi-res water simulation grid multiplier (1 original, 2 double, up to 1024 cells)      // sun glint strength in the improved water shader (0 = none)
     int fog = 1;              // hidden in the launcher (part of the intended look)
     int particles = 1;        // hidden
     int hqModels = 1;         // hidden "High quality models"
@@ -120,6 +122,9 @@ struct FixConfig {
     bool bhopRollJump = true;     // Jump while ball-rolling jumps out with the roll's speed
     float bhopRollJumpBoost = 0.1f;
     float bhopRollBoost = 1.5f;   // hop boost multiplier for the hop after a roll-jump
+    bool tutorials = true;        // tip boxes for the Expanded Edition's controls (tutorials.cpp)
+    bool vineClimb = true;        // the vine climb button stops a swing so up/down climb (bhop.cpp)
+    int vineClimbButton = 0x10;   // controller button bit (0x10 Crouch, 0x20 Run, 0x02 Sneak, 0x01 Look; 0 = no button needed)
     bool bhopAirDash = true;      // the shaman's Super Run, pressed in the air: a dash (once per jump)
     float bhopAirDashBoost = 0.25f; // dash speed: at least Super Run speed, +this fraction of the current
     bool chestJiggle = true;      // soft-body chest for female models without chest bones

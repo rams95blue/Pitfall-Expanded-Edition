@@ -19,11 +19,15 @@
 // (R0 in c22) but have no highlight. The improved ones add a sun glint (Blinn-Phong on the
 // simulated normal, world space, Z up) and Schlick's exponent 5 for the Fresnel term.
 //
-// [Game] HiResWater=1, [Graphics] WaterFix=1, WaterShader=1
+// 0.17: the glint was a bright streak across some water (a fixed sun direction, also in caves): it
+// is now tighter, scaled by how bright the reflection is there, and its strength is a setting.
+//
+// [Game] HiResWater=1, [Graphics] WaterFix=1, WaterShader=1, WaterGlint=0.2 (0 = no glint)
 #include <windows.h>
 
 #include <cstdint>
 #include <cstdio>
+#include <string>
 
 #include "../core/config.h"
 #include "../core/log.h"
@@ -74,7 +78,7 @@ const char kPS1[] =
     "def c8, 1, 4.5, 0, -1\n"
     "def c9, 4.5, 0.2, 1.2, 0\n"
     "def c30, 0.36, 0.48, 0.80, 0\n"   // sun direction (world, Z up)
-    "def c31, 140, 0.45, 5, 0\n"       // glint power, glint strength, Fresnel exponent
+    "def c31, 300, GLINT, 5, 0\n"      // glint power, glint strength ([Graphics] WaterGlint), Fresnel exponent
     "dcl_texcoord0 v2\n"
     "dcl_texcoord1 v3\n"
     "dcl_texcoord2 v4.xyz\n"
@@ -88,6 +92,13 @@ const char kPS1[] =
     "texld_pp r2, v2.zwzw, s2\n"
     "nrm_pp r4.xyz, v5\n"
     "nrm_pp r7.xyz, v6\n"
+    // sun glint first: r4.z is reused for the Fresnel term below (0.11-0.16 computed the glint
+    // after that, with a broken normal: the bright streak across some water)
+    "add r8.xyz, r7, c30\n"            // half vector
+    "nrm r9.xyz, r8\n"
+    "dp3_sat r9.w, r4, r9\n"
+    "pow r9.w, r9.w, c31.x\n"
+    "mul r9.w, r9.w, c31.y\n"
     "dp3_pp r4.w, r7, r4\n"
     "add_pp r5.w, -r4_abs.w, c8.x\n"
     "pow_pp r4.z, r5.w, c31.z\n"
@@ -95,11 +106,6 @@ const char kPS1[] =
     "add_pp r4.w, r4.w, -c22.x\n"
     "mad_pp r5.xyz, r4.w, r4.z, c22.x\n"
     "mov_pp r5.w, c8.x\n"
-    "add r8.xyz, r7, c30\n"            // half vector
-    "nrm r9.xyz, r8\n"
-    "dp3_sat r9.w, r4, r9\n"
-    "pow r9.w, r9.w, c31.x\n"
-    "mul r9.w, r9.w, c31.y\n"
     "mad_pp r6, r0, r5, r0\n"       // (the original's mul by 4.5 just before is dead: overwritten)
     "mad_pp r0, r0, r1, r6\n"
     "mul_pp r0, r0, r1\n"
@@ -113,7 +119,7 @@ const char kPS2[] =
     "def c8, 1, 4.5, 0, -1\n"
     "def c9, 4.5, 0.2, 1.2, 0\n"
     "def c30, 0.36, 0.48, 0.80, 0\n"
-    "def c31, 140, 0.45, 5, 0\n"
+    "def c31, 300, GLINT, 5, 0\n"
     "dcl_texcoord0 v2\n"
     "dcl_texcoord1 v3\n"
     "dcl_texcoord2 v4.xyz\n"
@@ -129,6 +135,14 @@ const char kPS2[] =
     "texld_pp r3, v3.xyxy, s3\n"
     "nrm_pp r4.xyz, v5\n"
     "nrm_pp r7.xyz, v6\n"
+    "add r8.xyz, r7, c30\n"
+    "nrm r9.xyz, r8\n"
+    "dp3_sat r9.w, r4, r9\n"
+    "pow r9.w, r9.w, c31.x\n"
+    "mul r9.w, r9.w, c31.y\n"
+    "max_pp r8.w, r3.x, r3.y\n"
+    "max_pp r8.w, r8.w, r3.z\n"     // reflection brightness: no glint where the reflection is dark
+    "mul r9.w, r9.w, r8.w\n"
     "dp3_pp r4.w, r7, r4\n"
     "add_pp r5.w, -r4_abs.w, c8.x\n"
     "pow_pp r4.z, r5.w, c31.z\n"
@@ -136,11 +150,6 @@ const char kPS2[] =
     "add_pp r4.w, r4.w, -c22.x\n"
     "mad_pp r5.xyz, r4.w, r4.z, c22.x\n"
     "mov_pp r5.w, c8.x\n"
-    "add r8.xyz, r7, c30\n"
-    "nrm r9.xyz, r8\n"
-    "dp3_sat r9.w, r4, r9\n"
-    "pow r9.w, r9.w, c31.x\n"
-    "mul r9.w, r9.w, c31.y\n"
     "mad_pp r6, r0, r5, r0\n"       // (the original's mul by 4.5 just before is dead: overwritten)
     "mad_pp r0, r0, r1, r6\n"
     "mad_pp r1, r0, r2, r2\n"
@@ -149,6 +158,29 @@ const char kPS2[] =
     "add_pp r0.xyz, r0, r9.w\n"
     "mov_pp oC0.xyz, r0\n"
     "mov_pp oC0.w, c8.x\n";
+
+// ---- simulation detail: EIWavePatch hi-res setup (0x6810E0, thiscall(pos*, width, height), ret 0xC)
+// picks the wave simulation's grid per patch from its size: 64 cells up to 64 units, 128, 256, then
+// 512 (+0x150 / +0x154), sets the cell scale (+0x1E4 / +0x1E8 = (n/2 + 1) * size / n) and later sizes
+// the simulation's render surface and textures (and the surface mesh) from it. [Graphics]
+// WaterDetail=2 doubles the grid (up to 1024): finer waves and ripples, more triangles.
+using Setup_t = void(__thiscall*)(void*, const float*, float, float);
+Setup_t oSetup = nullptr;
+void __fastcall Setup_H(void* self, void*, const float* pos, float w, float h) {
+    const bool first = *(static_cast<uint8_t*>(self) + 0x1F8) == 0;
+    oSetup(self, pos, w, h);
+    if (!first || g_cfg.waterDetail <= 1) return;
+    char* p = static_cast<char*>(self);
+    int& nx = *reinterpret_cast<int*>(p + 0x150);
+    int& ny = *reinterpret_cast<int*>(p + 0x154);
+    const int f = g_cfg.waterDetail > 4 ? 4 : g_cfg.waterDetail;
+    nx = nx * f > 1024 ? 1024 : nx * f;
+    ny = ny * f > 1024 ? 1024 : ny * f;
+    *reinterpret_cast<float*>(p + 0x1E4) = (nx / 2.0f + 1.0f) * *reinterpret_cast<float*>(p + 0x1DC) / nx;
+    *reinterpret_cast<float*>(p + 0x1E8) = (ny / 2.0f + 1.0f) * *reinterpret_cast<float*>(p + 0x1E0) / ny;
+    static int n = 0;
+    if (n++ < 20) LOG("water: patch %p (%.0f x %.0f units): simulation grid %dx%d", self, w, h, nx, ny);
+}
 
 void PatchShader(uintptr_t pushSite, uintptr_t original, const char* replacement) {
     char hex[24];
@@ -170,9 +202,19 @@ void Install() {
         oAddRipple = reinterpret_cast<AddRipple_t>(patch::Detour(kAddRipple, "55 8B EC 83 EC 1C", reinterpret_cast<void*>(&AddRipple_H)));
         LOG("water: hi-res water fix %s", oUpdate && oAddRipple ? "hooked" : "NOT hooked (unknown code)");
     }
+    if (g_cfg.waterDetail > 1)
+        oSetup = reinterpret_cast<Setup_t>(patch::Detour(0x6810E0, "55 8B EC 83 EC 14 89 4D FC", reinterpret_cast<void*>(&Setup_H)));
     if (g_cfg.waterShader) {
-        PatchShader(0x680F23, 0x8FF0A8, kPS1);
-        PatchShader(0x680F3E, 0x8FF2D8, kPS2);
+        // the sun glint's strength goes into the shader text ("GLINT")
+        static std::string ps1 = kPS1, ps2 = kPS2;
+        char g[16];
+        std::snprintf(g, sizeof(g), "%.3f", g_cfg.waterGlint < 0 ? 0.0f : g_cfg.waterGlint > 1 ? 1.0f : g_cfg.waterGlint);
+        for (std::string* t : {&ps1, &ps2}) {
+            const size_t at = t->find("GLINT");
+            if (at != std::string::npos) t->replace(at, 5, g);
+        }
+        PatchShader(0x680F23, 0x8FF0A8, ps1.c_str());
+        PatchShader(0x680F3E, 0x8FF2D8, ps2.c_str());
         LOG("water: improved hi-res water shader (sun glint, Schlick Fresnel)");
     }
 }

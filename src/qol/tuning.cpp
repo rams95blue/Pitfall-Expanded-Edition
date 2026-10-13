@@ -38,6 +38,8 @@ extern const char* const kTitle[];
 extern const int kKnownCount;
 }  // namespace levels
 
+namespace tutorials { void ResetSeen(); }
+
 namespace tuning {
 
 float g_camDistance = 1.0f;  // read by mousecam
@@ -305,6 +307,28 @@ void Tab() {
         menu::Help("Extra jump height per run speed of extra speed (0.5: twice run speed = 1.5x height).");
         ImGui::Checkbox("Rolls keep momentum", &g_cfg.bhopRollMomentum);
         ImGui::Unindent();
+    }
+
+    ImGui::SeparatorText("Tips");
+    ImGui::Checkbox("Tip boxes for the new controls", &g_cfg.tutorials);
+    menu::Help("The game's own hint box explains each Expanded Edition control the first time it matters (hopping, air\n"
+               "strafing, roll jumps, the air dash, climbing vines while swinging). Each shows once.");
+    ImGui::SameLine();
+    if (ImGui::SmallButton("Show the tips again")) ::tutorials::ResetSeen();
+
+    ImGui::SeparatorText("Vines");
+    ImGui::Checkbox("Climb vines while swinging", &g_cfg.vineClimb);
+    menu::Help("On a swinging vine, up/down pump the swing; the game only lets you climb once the vine is still.\n"
+               "Holding the button below stops the swing so up/down climb right away.");
+    {
+        static const char* names[] = {"Crouch", "Run", "Sneak", "Look", "No button (up/down always climb)"};
+        static const int bits[] = {0x10, 0x20, 0x02, 0x01, 0};
+        int cur = 0;
+        for (int i = 0; i < 5; ++i)
+            if (g_cfg.vineClimbButton == bits[i]) cur = i;
+        ImGui::SetNextItemWidth(260 * menu::Scale());
+        if (ImGui::Combo("Vine climb button", &cur, names, 5)) g_cfg.vineClimbButton = bits[cur];
+        menu::Help("Any of the game's own actions, so it follows your key / pad bindings (Controls tab).");
     }
 
     ImGui::SeparatorText("Harry");
