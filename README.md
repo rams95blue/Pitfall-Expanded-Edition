@@ -38,6 +38,12 @@ folder). It has the same settings as the F1 menu plus a Legacy tab with everythi
 launcher stored (resolution preset, all option bits including the hidden ones, clip distance,
 original keyboard and gamepad tables, gamepad device), and a Play button.
 
+**0.18.1:** **Objects in compiled maps**: the map compiler turns point entities into the map's
+characters, enemies and objects (scorpions, monkeys, Micay, the chief, Leech, Bernard, natives,
+porcupines, platforms, vines, ladders..., or any named object of a shipped level through
+`template`), bringing their models, animations and sounds into the map; `mapc.py --fgd` writes the
+entity definitions for TrenchBroom / J.A.C.K. / Hammer. Compiled maps get a soft default sun.
+
 **0.18.0:** **Large Address Aware** (F1 / launcher > System, or the book menu's Display & Sound >
 4 GB MEMORY): lets the game use up to 4 GB of memory on 64-bit Windows instead of 2 GB, by setting
 the flag in the game's exe (a `.bak` copy of the original is kept); it works while the game runs and

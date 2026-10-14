@@ -20,8 +20,9 @@ Textures: the editor's texture name picks the game shader (material) of a face:
 Brush entities: worldspawn, func_group and func_detail are world geometry. Point entities are listed
 (see fgd.py for the ones the game understands) but not compiled into the model.
 
-Lighting: vertex colours are baked from the map's "light" entities (and worldspawn "_ambient"
-/ "_sunlight" keys if given), without shadows. The game's world shaders use the vertex colour as
+Lighting: vertex colours are baked from the map's "light" entities, worldspawn "_ambient" and a sun
+("_sunlight" "pitch yaw r g b", or light_environment; a soft default one unless "_nosun" "1"),
+without shadows. The game's world shaders use the vertex colour as
 the light, as the shipped levels do.
 """
 import argparse, math, os, re, struct, sys, zlib
@@ -121,7 +122,9 @@ def lights_of(ents, scale):
             if '_ambient' in p:
                 a = [float(x) for x in p['_ambient'].split()]
                 ambient = tuple(x / 255.0 for x in a[:3])
-    if not out and not sun:
+    world = next((e for e in ents if e.classname == 'worldspawn'), None)
+    if not sun and not (world and world.props.get('_nosun', '0') not in ('0', '')):
+        # a default sky light from above (worldspawn _nosun 1 for indoor maps lit by lights only)
         sun = (norm((0.4, 0.3, 1.0)), (0.75, 0.72, 0.65))
     return ambient, sun, out
 
@@ -239,8 +242,8 @@ def compile_map(ents, scale, tex, name):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('map')
-    ap.add_argument('out', help='Game folder (writes mods\\res\\Models and Levels), or a .bin for the model only')
+    ap.add_argument('map', nargs='?')
+    ap.add_argument('out', nargs='?', help='Game folder (writes mods\\res\\Models and Levels), or a .bin for the model only')
     ap.add_argument('--name', default='gym', help='the level it replaces (gym = the test map)')
     ap.add_argument('--template', help='the level file to build on (default: extracted from the game data)')
     ap.add_argument('--scale', type=float, default=1 / 12.0)
@@ -249,7 +252,13 @@ def main():
     ap.add_argument('--default-shader', default='57ec9648', help='shader of unknown textures (gym_grass)')
     ap.add_argument('--spawn', default='7.31,95.32,0', help='x,y,z in game units where the level puts Harry (the gym script puts his feet at 7.31,95.32,0); the map is moved so that info_player_start lands there')
     ap.add_argument('--obj')
+    ap.add_argument('--fgd', help='write the entity definitions for the editor to this file and stop')
     a = ap.parse_args()
+    if a.fgd:
+        import entities
+        open(a.fgd, 'w').write(entities.fgd())
+        print('->', a.fgd)
+        return
     ents = mapfile.load(a.map)
     # put the player start where the level spawns Harry: move the whole map
     start = next((e for e in ents if e.classname in ('info_player_start', 'info_player_deathmatch')), None)
@@ -278,11 +287,28 @@ def main():
     if a.out.lower().endswith('.bin'):
         open(a.out, 'wb').write(blob)
         return
-    import level
+    import level, entities
     h = crc(a.name)
     tmpl = open(a.template, 'rb').read() if a.template else extract_level(a.out, h)
     lv = level.build_level(tmpl, h, bounds)
-    for sec, data in (('Models', blob), ('Levels', lv)):
+    outputs = [('Models', blob), ('Levels', lv)]
+    world = next((e for e in ents if e.classname == 'worldspawn'), None)
+    keep = world is not None and world.props.get('_keep_gym_objects', '0') not in ('0', '')
+    placed = [e for e in ents if e.props.get('template') or e.classname in entities.PALETTE]
+    if placed or not keep:
+        # the map's own objects replace the gym's: the dataset gets the templates' resources
+        sys.path.insert(0, os.path.join(HERE, '..', 'arc'))
+        import extract
+        from dataset import Dataset
+        ds = Dataset(extract.read_resource(os.path.join(a.out, 'data'), 'Datasets', h))
+        lv, n = entities.build(a.out, lv, ds, placed, a.scale, keep_template_objects=keep)
+        print('%d objects placed%s' % (n, ', the gym\'s kept' if keep else ' (the gym\'s removed: worldspawn _keep_gym_objects 1 keeps them)'))
+        for sname, items in ds.sections:
+            for it in items:
+                if it[0] == h and sname in ('Models', 'Levels'):
+                    it[1] = blob if sname == 'Models' else lv
+        outputs = [('Models', blob), ('Levels', lv), ('Datasets', ds.build())]
+    for sec, data in outputs:
         d = os.path.join(a.out, 'mods', 'res', sec)
         os.makedirs(d, exist_ok=True)
         open(os.path.join(d, a.name + '.bin'), 'wb').write(data)

@@ -110,3 +110,23 @@
 "classname" "info_player_start"
 "origin" "0 0 24"
 }
+{
+"classname" "ptle_scorpion"
+"origin" "400 -300 0"
+}
+{
+"classname" "ptle_howler_monkey"
+"origin" "-400 400 0"
+}
+{
+"classname" "ptle_platform"
+"origin" "0 -500 120"
+}
+{
+"classname" "ptle_vine"
+"origin" "-500 -500 400"
+}
+{
+"classname" "ptle_micay"
+"origin" "200 200 0"
+}

@@ -130,6 +130,16 @@ bool Publish(uint32_t seed) {
 
 void Build() {
     Bytes dsb, lvb;
+    // a map compiled with tools/mapc (Game\mods\res\Models\gym.bin) brings its own objects
+    char model[MAX_PATH];
+    std::snprintf(model, sizeof(model), "%s", ConfigPath());
+    if (char* s = std::strrchr(model, '\\')) std::snprintf(s + 1, sizeof(model) - static_cast<size_t>(s + 1 - model), "mods\\res\\Models\\gym.bin");
+    if (GetFileAttributesA(model) != INVALID_FILE_ATTRIBUTES) {
+        g_status = "compiled map in mods\\res: no cast";
+        g_state = 3;
+        LOG("testscene: a compiled test map is installed (mods\\res\\Models\\gym.bin), no cast added");
+        return;
+    }
     if (!resmod::ReadCurrent("Datasets", kGym, dsb) || !g_ds.Parse(dsb.data(), dsb.size()) || !resmod::ReadCurrent("Levels", kGym, lvb)) {
         g_status = "gym not found in the archives";
         g_state = 3;

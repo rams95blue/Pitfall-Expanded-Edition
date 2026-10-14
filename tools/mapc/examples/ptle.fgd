@@ -1,0 +1,29 @@
+// Pitfall: The Lost Expedition (tools/mapc). Point entities become game instances: the
+// origin is the feet. "template" overrides the class: <level>:<instance name> or
+// <level>:<Class>#<n> (any record of a shipped level, see tools/mapc/README.md).
+
+@SolidClass = worldspawn : "World" [ _ambient(color255) : "Ambient light" : "70 70 80" ]
+@SolidClass = func_detail : "Detail brushes" []
+@SolidClass = func_group : "Group" []
+@PointClass size(-16 -16 0, 16 16 72) color(0 255 0) = info_player_start : "Harry's start (the map is moved so this lands on the test map's spawn)" []
+@PointClass size(-8 -8 -8, 8 8 8) color(255 255 128) = light : "Light (baked into vertex colours)" [ light(integer) : "Radius" : 300 _light(color255) : "Colour" : "255 255 255 300" ]
+@PointClass size(-16 -16 0, 16 16 64) color(200 120 40) = ptle_instance : "A record copied from a shipped level" [ template(string) : "Template (<level>:<name> or <level>:<Class>#<n>)" ]
+
+@PointClass size(-16 -16 0, 16 16 64) color(200 80 40) = ptle_scorpion : "Scorpion" [ template(string) : "Template" : "gym:BasicScorp01" ]
+@PointClass size(-16 -16 0, 16 16 64) color(200 80 40) = ptle_shaman : "Shaman (talks, sells)" [ template(string) : "Template" : "gym:Shaman01" ]
+@PointClass size(-16 -16 0, 16 16 64) color(200 80 40) = ptle_wall_tucotuco : "Tuco-tuco popping out of a wall" [ template(string) : "Template" : "gym:WallTucoTuco01" ]
+@PointClass size(-16 -16 0, 16 16 64) color(200 80 40) = ptle_platform : "Platform (the gym's first)" [ template(string) : "Template" : "gym:EIGamePlatform#0" ]
+@PointClass size(-16 -16 0, 16 16 64) color(200 80 40) = ptle_vine : "Swinging vine" [ template(string) : "Template" : "gym:EIHavokVine#0" ]
+@PointClass size(-16 -16 0, 16 16 64) color(200 80 40) = ptle_ladder : "Ladder" [ template(string) : "Template" : "gym:EILadder#0" ]
+@PointClass size(-16 -16 0, 16 16 64) color(200 80 40) = ptle_howler_monkey : "Howler monkey" [ template(string) : "Template" : "b05:HowlerMonkey01" ]
+@PointClass size(-16 -16 0, 16 16 64) color(200 80 40) = ptle_mega_monkey : "Mega monkey" [ template(string) : "Template" : "a70:MegaMonkeyParent01" ]
+@PointClass size(-16 -16 0, 16 16 64) color(200 80 40) = ptle_mega_monkey_child : "Mega monkey (child)" [ template(string) : "Template" : "a70:MegaMonkeyChild01" ]
+@PointClass size(-16 -16 0, 16 16 64) color(200 80 40) = ptle_micay : "Micay" [ template(string) : "Template" : "b05:micay" ]
+@PointClass size(-16 -16 0, 16 16 64) color(200 80 40) = ptle_chief : "The chief" [ template(string) : "Template" : "b05:chief" ]
+@PointClass size(-16 -16 0, 16 16 64) color(200 80 40) = ptle_leech : "Leech" [ template(string) : "Template" : "m05:Leech" ]
+@PointClass size(-16 -16 0, 16 16 64) color(200 80 40) = ptle_bernard : "Bernard" [ template(string) : "Template" : "m05:Bernard" ]
+@PointClass size(-16 -16 0, 16 16 64) color(200 80 40) = ptle_yoyo_monkey : "Yo-yo monkey" [ template(string) : "Template" : "a04:YoYoMonkey02" ]
+@PointClass size(-16 -16 0, 16 16 64) color(200 80 40) = ptle_porcupine : "Porcupine" [ template(string) : "Template" : "b05:BasicPorcupine01" ]
+@PointClass size(-16 -16 0, 16 16 64) color(200 80 40) = ptle_pusca_minion : "Pusca minion" [ template(string) : "Template" : "a62:PuscaMinion01" ]
+@PointClass size(-16 -16 0, 16 16 64) color(200 80 40) = ptle_renegade_native : "Renegade native" [ template(string) : "Template" : "b09:RenegadeNative01" ]
+@PointClass size(-16 -16 0, 16 16 64) color(200 80 40) = ptle_snow_bowler : "Snow bowler" [ template(string) : "Template" : "s51:SnowBowler01" ]
