@@ -3,6 +3,7 @@
 #include "theme.h"
 
 #include <d3d9.h>
+#include <shellapi.h>
 
 #include <algorithm>
 #include <cmath>
@@ -12,6 +13,7 @@
 
 #include "../../third_party/imgui/imgui.h"
 #include "../core/config.h"
+#include "../core/laa.h"
 #include "../core/log.h"
 #include "../game/addresses.h"
 #include "../game/types.h"
@@ -679,6 +681,65 @@ void TabControls() {
     }
 }
 
+// Large Address Aware: a flag in the game exe, not a setting in the ini (see core/laa.h)
+void LargeAddressAware() {
+    static int flag = -2;
+    if (flag == -2) flag = laa::FileFlag(laa::GameExe());
+    if (flag < 0) {
+        ImGui::BeginDisabled();
+        bool off = false;
+        ImGui::Checkbox("Large Address Aware (4 GB of memory)", &off);
+        ImGui::EndDisabled();
+        Help("The game exe was not found or could not be read.");
+        return;
+    }
+    bool on = flag == 1;
+    if (ImGui::Checkbox("Large Address Aware (4 GB of memory)", &on)) {
+        char err[256] = "";
+        if (laa::Set(laa::GameExe(), on, err, sizeof(err))) {
+            SetStatus(on ? "Large Address Aware is on: the game can use up to 4 GB from its next start."
+                         : "Large Address Aware is off from the game's next start.");
+        } else if (g_host == Host::Launcher && strstr(err, "access denied")) {
+            // a protected install folder: do it in an elevated copy of the launcher
+            char self[MAX_PATH];
+            GetModuleFileNameA(nullptr, self, MAX_PATH);
+            SHELLEXECUTEINFOA se = {};
+            se.cbSize = sizeof(se);
+            se.fMask = SEE_MASK_NOCLOSEPROCESS;
+            se.lpVerb = "runas";
+            se.lpFile = self;
+            se.lpParameters = on ? "--set-laa=1" : "--set-laa=0";
+            se.nShow = SW_HIDE;
+            DWORD code = 1;
+            if (ShellExecuteExA(&se) && se.hProcess) {
+                WaitForSingleObject(se.hProcess, 30000);
+                GetExitCodeProcess(se.hProcess, &code);
+                CloseHandle(se.hProcess);
+            }
+            SetStatus(code == 0 ? "Large Address Aware changed (as administrator)." : "Could not change Large Address Aware (administrator rights refused).");
+        } else {
+            char msg[320];
+            snprintf(msg, sizeof(msg), "Large Address Aware: %s", err);
+            SetStatus(msg);
+            LOG("laa: %s", err);
+        }
+        flag = laa::FileFlag(laa::GameExe());
+    }
+    char tip[700];
+    snprintf(tip, sizeof(tip),
+             "Lets the 32-bit game use up to 4 GB of memory on 64-bit Windows instead of 2 GB: more room for HD texture packs,\n"
+             "big mods and the Expanded Edition's extras, fewer out-of-memory crashes. Sets a flag in the game's exe (the\n"
+             "same as the popular \"4GB patch\"); a copy of the original is kept as \"%s.bak\". Takes effect the next time the\n"
+             "game starts.%s",
+             "PITFALL The Lost Expedition.exe",
+             g_host == Host::Game ? (laa::Active() ? "\n\nRight now: on (this session can use 4 GB)." : "\n\nRight now: off (this session has 2 GB).") : "");
+    Help(tip);
+    if (g_host == Host::Game && on != laa::Active()) {
+        ImGui::SameLine();
+        ImGui::TextDisabled("(next start)");
+    }
+}
+
 void TabSystem() {
     ImGui::SetNextItemWidth(220 * g_scale);
     if (ImGui::SliderInt("Master volume", &g_cfg.masterVolume, 0, 100, "%d%%")) audio::SetMasterVolume(g_cfg.masterVolume);
@@ -711,6 +772,7 @@ void TabSystem() {
     ImGui::Checkbox("\"Expanded Edition\" on the main menu", &g_cfg.branding);
     Help("Written onto the game's own main-menu book and title logo, in the game's own handwriting font.");
     RESTART(branding);
+    LargeAddressAware();
     ImGui::Checkbox("Write ptlefix.log", &g_cfg.log);
     RESTART(log);
     ImGui::Checkbox("Diagnostic trace (ptlefix_trace.log)", &g_cfg.debugTrace);

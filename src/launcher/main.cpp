@@ -22,6 +22,7 @@
 #include "../../third_party/imgui/backends/imgui_impl_win32.h"
 #include "../../third_party/imgui/imgui.h"
 #include "../core/config.h"
+#include "../core/laa.h"
 #include "../input/bindings.h"
 #include "../input/keys.h"
 #include "../ui/menu.h"
@@ -484,6 +485,13 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR, int show) {
     ReleaseDC(nullptr, dc);
 
     FindGame();
+    if (g_gameFound) laa::SetGameExe((g_gameDir + kGameExe).c_str());
+    // elevated re-run from the Large Address Aware checkbox: patch and quit
+    if (strstr(GetCommandLineA(), "--set-laa=")) {
+        char err[256] = "";
+        const bool on = strstr(GetCommandLineA(), "--set-laa=1") != nullptr;
+        return laa::Set(laa::GameExe(), on, err, sizeof(err)) ? 0 : 1;
+    }
     LoadConfig(g_ini.c_str());
     g_legacyExisted = legacy::Load();
     EnumPads();

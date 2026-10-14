@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(ptlefix VERSION 0.17.0 LANGUAGES C CXX RC)
+project(ptlefix VERSION 0.18.0 LANGUAGES C CXX RC)
 configure_file(src/res/version.h.in ${CMAKE_BINARY_DIR}/res/version.h @ONLY)
 set(CMAKE_RC_FLAGS "${CMAKE_RC_FLAGS} -I${CMAKE_BINARY_DIR}/res -I${CMAKE_SOURCE_DIR}/src/res")
 
@@ -16,6 +16,7 @@ add_library(ptlefix SHARED
   src/dinput8.def
   src/res/ptlefix.rc
   src/core/config.cpp
+  src/core/laa.cpp
   src/core/log.cpp
   src/core/patch.cpp
   src/core/reimpl.cpp
@@ -53,6 +54,7 @@ add_library(ptlefix SHARED
   src/qol/branding.cpp
   src/qol/water.cpp
   src/qol/mods.cpp
+  src/qol/movies.cpp
   src/game/anim.cpp
   src/input/keys.cpp
   src/input/bindings.cpp
@@ -87,7 +89,7 @@ else()
     PROPERTIES COMPILE_OPTIONS "-w")
   target_link_options(ptlefix PRIVATE -static -static-libgcc -static-libstdc++ -Wl,--enable-stdcall-fixup -Wl,--kill-at -s)
 endif()
-target_link_libraries(ptlefix PRIVATE user32 gdi32 dwmapi ole32 psapi version dxguid)
+target_link_libraries(ptlefix PRIVATE user32 gdi32 shell32 dwmapi ole32 psapi version dxguid winmm mfuuid)
 
 # Launcher: modern Start.exe replacement sharing the menu code with the overlay.
 add_executable(ptlefix_launcher WIN32
@@ -99,6 +101,7 @@ add_executable(ptlefix_launcher WIN32
   src/ui/theme.cpp
   src/ui/fonts_data.cpp
   src/core/config.cpp
+  src/core/laa.cpp
   src/core/log.cpp
   src/core/patch.cpp
   src/input/keys.cpp

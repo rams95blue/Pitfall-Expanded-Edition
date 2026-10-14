@@ -38,6 +38,21 @@ folder). It has the same settings as the F1 menu plus a Legacy tab with everythi
 launcher stored (resolution preset, all option bits including the hidden ones, clip distance,
 original keyboard and gamepad tables, gamepad device), and a Play button.
 
+**0.18.0:** **Large Address Aware** (F1 / launcher > System, or the book menu's Display & Sound >
+4 GB MEMORY): lets the game use up to 4 GB of memory on 64-bit Windows instead of 2 GB, by setting
+the flag in the game's exe (a `.bak` copy of the original is kept); it works while the game runs and
+applies from the next start, and the launcher asks for administrator rights if the game folder
+needs them. **Movie and music replacements**: put a file in `Game\mods\movies\` (named like the
+movie: `003.mp4`, `004.mp4`...) or `Game\mods\music\` (named like the track: `<hash>.mp3`) and the
+game plays it instead: Bink files at any resolution through the game's own Bink, and `.mp4` (H.264),
+`.wmv`, `.avi`, `.webm`, `.mkv`, `.mp3`, `.m4a`, `.wma`, `.wav`, `.flac` through Windows' Media
+Foundation. `tools/media/movies.py` exports the originals (mp4/flac, or PNG frames + wav for
+upscaling) and encodes replacements. **Map compiler** (`tools/mapc`): build the test map from a
+TrenchBroom / J.A.C.K. `.map` or Hammer `.vmf` brush map (render meshes with baked vertex light,
+working collision, the gym's materials by name; `tools/media/textures.py editor` exports them as
+PNGs for the editor). The model, level, collision, texture and object-graph formats behind it are
+written up in `docs/file-formats.md`.
+
 **0.17.0:** **Diagnostic trace** (F1 > System, or [Debug] Trace=1): `ptlefix_trace.log` records frame
 rate and frame times, Harry's states and animations, map loads, inputs, cutscenes, what AO and the
 post-processing did each second and whether the Direct3D hooks are in place; send it with

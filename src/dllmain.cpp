@@ -14,6 +14,7 @@
 #include <string>
 
 #include "core/config.h"
+#include "core/laa.h"
 #include "core/log.h"
 #include "core/patch.h"
 #include "core/reimpl.h"
@@ -33,6 +34,7 @@ namespace cheats { void Install(); }
 namespace bhop { void Install(); }
 namespace framerate { void Install(); }
 namespace mods { void Install(); }
+namespace movies { void Install(); }
 namespace resmod { void Install(); }
 namespace testscene { void Install(); }
 namespace mapedit { void Install(); }
@@ -87,12 +89,15 @@ void Init() {
     }
     MakeDpiAware();
     g_gameAttached = true;
+    laa::Cleanup(laa::GameExe());  // the copy left by switching Large Address Aware in game
+    LOG("large address aware: %s", laa::Active() ? "yes (up to 4 GB)" : "no (2 GB)");
     const int n = reimpl::InstallAll();
     LOG("reimpl: %d functions replaced", n);
     resmod::Install();
     testscene::Install();
     mapedit::Install();
     mods::Install();  // before anything opens data files
+    movies::Install();
     gfx::Install();
     desktop::Install();
     input::Install();

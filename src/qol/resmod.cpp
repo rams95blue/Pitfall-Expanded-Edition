@@ -272,18 +272,19 @@ bool SetEntry(const char* section, uint32_t hash, const Bytes& data, bool allowN
     return true;
 }
 
-// a replaced level also goes into the copy inside its dataset (the one the game loads)
-void SyncDataset(uint32_t hash, const Bytes* level) {
+// a replaced level also goes into the copy inside its dataset (the one the game loads); so does a
+// replaced world model (same hash as its level: e.g. a map compiled with tools/mapc)
+void SyncDataset(uint32_t hash, const Bytes* level, const char* section = "Levels") {
     Bytes ds;
     if (!ReadEntry(g_cur, "Datasets", hash, ds)) return;
     leveldata::Dataset d;
     if (!d.Parse(ds.data(), ds.size())) return;
     Bytes lv;
     if (!level) {
-        if (!ReadEntry(g_cur, "Levels", hash, lv)) return;
+        if (!ReadEntry(g_cur, section, hash, lv)) return;
         level = &lv;
     }
-    leveldata::DsEntry* e = d.Find("Levels", hash);
+    leveldata::DsEntry* e = d.Find(section, hash);
     if (!e || e->data == *level) return;
     e->data = *level;
     SetEntry("Datasets", hash, d.Build(), false);
@@ -313,6 +314,7 @@ void LoadLoose() {
             LOG("resmod: %s/%s (%08X, %u bytes)%s", s.name.c_str(), fd.cFileName, static_cast<unsigned>(h), static_cast<unsigned>(b.size()),
                 isNew ? " new" : "");
             if (s.name == "Levels") SyncDataset(h, &b);
+            if (s.name == "Models") SyncDataset(h, &b, "Models");
         } while (FindNextFileA(f, &fd));
         FindClose(f);
     }

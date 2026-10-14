@@ -38,6 +38,18 @@ def find_arc(data, stem, prefix=''):
     return None
 
 
+def read_resource(data, section, h, be=False):
+    """one resource's bytes, by section name and hash"""
+    secs = read_index(os.path.join(data, 'index.ind'), be)
+    arc = find_arc(data, ARC.get(section, section.lower()))
+    for hh, off, size in secs[section]:
+        if hh == h:
+            with open(arc, 'rb') as f:
+                f.seek(off)
+                return f.read(size)
+    raise KeyError('%s/%08x not in the archives' % (section, h))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('data'); ap.add_argument('out')

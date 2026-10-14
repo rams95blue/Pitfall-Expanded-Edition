@@ -29,6 +29,7 @@
 #include <vector>
 
 #include "../core/config.h"
+#include "../core/laa.h"
 #include "../core/log.h"
 #include "../core/patch.h"
 #include "ssao.h"
@@ -101,6 +102,11 @@ void Changed() {
     SaveConfig();
     ssao::Refresh();
 }
+int LaaFlag(bool reread) {  // the exe's flag, read once (the getters run every frame)
+    static int flag = -1;
+    if (flag < 0 || reread) flag = laa::FileFlag(laa::GameExe()) == 1 ? 1 : 0;
+    return flag;
+}
 float Clamp01(float v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
 
 const std::vector<Page>& Pages() {
@@ -160,6 +166,14 @@ std::vector<Item>& Items() {
              audio::SetMasterVolume(g_cfg.masterVolume);
              SaveConfig();
          }, 1, 100},
+        // a flag in the game exe, not the ini; "Default Values" leaves it alone (def -1)
+        {"ee.d.laa", 4, {L"4 GB MEMORY"}, {{L"Off"}, {L"On (next start)"}},
+         [] { return LaaFlag(false); },
+         [](int v) {
+             char err[256] = "";
+             if (!laa::Set(laa::GameExe(), v != 0, err, sizeof(err))) LOG("bookmenu: large address aware: %s", err);
+             LaaFlag(true);
+         }, nullptr, nullptr, 1, -1},
         // ---- movement
         BOOLITEM("ee.m.momentum", L"MOMENTUM", bhop, 2, 1),
         BOOLITEM("ee.m.source", L"AIR STRAFING", bhopAirStrafe, 2, 1),
@@ -207,7 +221,7 @@ std::vector<Item>& Items() {
 #undef BOOLITEM
 #undef ONOFF
 
-int DefaultIndex(const Item& it) { return it.def; }
+int DefaultIndex(const Item& it) { return it.def < 0 && it.get ? it.get() : it.def; }  // -1: "Default Values" leaves it
 // position of an item on its page (0-based)
 int Slot(const Item& it) {
     int n = 0;
