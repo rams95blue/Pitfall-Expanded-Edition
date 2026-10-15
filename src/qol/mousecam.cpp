@@ -24,6 +24,7 @@
 #include "../input/xpad.h"
 
 namespace tuning { extern float g_camDistance; }
+namespace dev { bool Noclip(); }
 
 namespace mousecam {
 namespace {
@@ -115,6 +116,23 @@ void __fastcall Follow_Hook(void* self, void* /*edx*/, uint32_t arg) {
     }
     distSet = distBase * tuning::g_camDistance;
     want = distSet;
+    // Noclip: the follow camera's target (+0xB4, copy +0xC0) comes from Harry's movement code, which
+    // does not run while flying, so it stayed where the flight began. Carry it along with Harry.
+    {
+        static bool flying = false;
+        static float off[3];
+        const uintptr_t harry = *reinterpret_cast<volatile uintptr_t*>(0x917034);
+        const bool mine = harry && *reinterpret_cast<uintptr_t*>(static_cast<char*>(self) + 0x64C) == harry;
+        if (mine && dev::Noclip()) {
+            const float* hp = reinterpret_cast<const float*>(harry + 0x870);
+            if (!flying)
+                for (int i = 0; i < 3; ++i) off[i] = F(self, 0xB4 + 4 * i) - hp[i];
+            flying = true;
+            for (int i = 0; i < 3; ++i) F(self, 0xB4 + 4 * i) = F(self, 0xC0 + 4 * i) = hp[i] + off[i];
+        } else if (mine) {
+            flying = false;
+        }
+    }
     const float yawIn = yaw, pitchIn = pitch;
     Follow_Orig(self, arg);
     if (want != distSet) {  // changed inside the update: new base

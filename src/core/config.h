@@ -100,6 +100,8 @@ struct FixConfig {
     int menuTheme = 0;            // 0 = journal (game look), 1 = dark
     bool skipIntros = true;       // skip the four startup logo movies
     bool skipLoadMessage = true;  // no "Load successful" box to confirm after loading a game
+    int skipCutscenes = 0;        // 0 play, 1 skip in-engine cutscenes, 2 also the story movies (cutscenes.cpp)
+    uint8_t skipCutsceneKey = 0x39; // key (DIK) that skips the current cutscene / story movie (Space; 0 = none)
     bool jiggle = true;           // secondary motion on hair / backpack flap / sling
     float jiggleStrength = 1.0f;  // scales the maximum sway
     // momentum movement (bhop.cpp)
@@ -125,6 +127,11 @@ struct FixConfig {
     bool tutorials = true;        // tip boxes for the Expanded Edition's controls (tutorials.cpp)
     bool vineClimb = true;        // the vine climb button stops a swing so up/down climb (bhop.cpp)
     int vineClimbButton = 0x10;   // controller button bit (0x10 Crouch, 0x20 Run, 0x02 Sneak, 0x01 Look; 0 = no button needed)
+    bool ropeKeys = true;         // RopeUpKey / RopeDownKey slide Harry up and down vines (bhop.cpp)
+    uint8_t ropeUpKey = 0x11;     // W (DIK)
+    uint8_t ropeDownKey = 0x1F;   // S
+    bool waterMomentum = true;    // keep the speed Harry hits the water with (bhop.cpp)
+    float waterGlide = 1.5f;      // seconds for the carried speed to halve
     bool bhopAirDash = true;      // the shaman's Super Run, pressed in the air: a dash (once per jump)
     float bhopAirDashBoost = 0.25f; // dash speed: at least Super Run speed, +this fraction of the current
     bool chestJiggle = true;      // soft-body chest for female models without chest bones

@@ -40,6 +40,11 @@
 #include "../core/patch.h"
 #include "diag.h"
 
+namespace cutscenes {
+bool Movies();
+bool KeyDown();
+}  // namespace cutscenes
+
 namespace movies {
 namespace {
 
@@ -524,6 +529,7 @@ struct Player {
 
 std::mutex g_handlesMu;
 std::set<void*> g_fakes;
+std::set<void*> g_story;  // handles of Data\Smo movies (skippable story cutscenes)
 
 FakeBink* Fake(void* h) {
     if (!h) return nullptr;
@@ -570,7 +576,7 @@ std::string FindReplacement(const char* name, bool* isBink) {
 }
 
 // ---------------------------------------------------------------- the hooks (stdcall like Bink)
-void* WINAPI Open_H(const char* name, unsigned flags) {
+void* OpenInner(const char* name, unsigned flags) {
     if (!LoadBink()) return nullptr;
     if (g_cfg.debugTrace) LOG("movies: BinkOpen %s", name ? name : "(null)");
     bool bink = false;
@@ -609,6 +615,35 @@ void* WINAPI Open_H(const char* name, unsigned flags) {
         LOG("movies: playing the original %s", name);
     }
     return g_bink.Open(name, flags);
+}
+
+bool IsStory(const char* name) {
+    if (!name) return false;
+    const std::string n = Lower(name);
+    return n.find("smo") != std::string::npos && n.size() > 4 && n.compare(n.size() - 4, 4, ".smo") == 0;
+}
+void* WINAPI Open_H(const char* name, unsigned flags) {
+    void* h = OpenInner(name, flags);
+    if (h && IsStory(name)) {
+        std::lock_guard<std::mutex> l(g_handlesMu);
+        g_story.insert(h);
+    }
+    return h;
+}
+// a story movie the player wants to skip (SkipCutscenes 2, or the skip key): jump to the last frame,
+// the game's movie loop then ends and closes it
+void MaybeSkip(void* h) {
+    {
+        std::lock_guard<std::mutex> l(g_handlesMu);
+        if (!g_story.count(h)) return;
+    }
+    if (!cutscenes::Movies() && !cutscenes::KeyDown()) return;
+    uint32_t* hb = static_cast<uint32_t*>(h);
+    if (hb[3] < hb[2]) {
+        LOG("movies: story movie skipped at frame %u of %u", hb[3], hb[2]);
+        diag::Event("movie skipped");
+        hb[3] = hb[2];
+    }
 }
 
 void WINAPI SetVideoOnOff_H(void* h, int on) {
@@ -690,9 +725,11 @@ void WINAPI NextFrame_H(void* h) {
             LOG("movies: end of file at frame %u of %u (%.2f s)", f->frameNum, f->frames, p->Clock());
             f->frameNum = f->frames;
         }
+        MaybeSkip(h);
         return;
     }
     if (LoadBink()) g_bink.NextFrame(h);
+    MaybeSkip(h);
 }
 void WINAPI Goto_H(void* h, unsigned frame, int flags) {
     if (FakeBink* f = Fake(h)) {
@@ -729,11 +766,16 @@ void WINAPI Close_H(void* h) {
         {
             std::lock_guard<std::mutex> l(g_handlesMu);
             g_fakes.erase(h);
+            g_story.erase(h);
         }
         f->p->Close();
         delete f->p;
         delete f;
         return;
+    }
+    {
+        std::lock_guard<std::mutex> l(g_handlesMu);
+        g_story.erase(h);
     }
     if (LoadBink()) g_bink.Close(h);
 }

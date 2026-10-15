@@ -46,6 +46,7 @@
 #include "../input/input.h"
 
 namespace tutorials { bool Show(const char* id); }
+namespace overlay { bool IsOpen(); }
 
 namespace bhop {
 namespace {
@@ -480,13 +481,79 @@ void __fastcall BallRoll_Hook(void* h) {
 // down pump the swing instead, so climbing meant waiting for the vine to stop. Holding the vine
 // climb button ([Movement] VineClimbButton: a controller button bit, default Crouch 0x10; 0 = up/down
 // always climb) stops the swing so up/down climb straight away.
+void FeedRope(void* h);
 Fn_t oVineSwing = nullptr;
 void __fastcall VineSwing_Hook(void* h) {
     if (g_cfg.vineClimb && F(h, 0x3D0) > 1.0f) tutorials::Show("vineclimb");
     const uint32_t bit = static_cast<uint32_t>(g_cfg.vineClimbButton);
     const bool mod = bit == 0 || (input::GetMonitor().buttons & bit) != 0;
+    if (g_cfg.vineClimb && mod) FeedRope(h);  // rope keys climb only with the climb button while swinging
     if (g_cfg.vineClimb && mod && std::fabs(F(h, 0xB88)) > 0.2f && F(h, 0x3D0) > 0.1f) F(h, 0x18A8) = 0.0f;
     oVineSwing(h);
+}
+
+// ------------------------------------------------------------------ rope (vine) keys
+// Climbing a vine reads Harry's *hands* axis (+0xB88 = right stick Y, 0x4B0B4A: 0x6624C0(1, 1)),
+// which on a keyboard are the item keys, not the movement keys. [Controls] RopeUpKey / RopeDownKey
+// (default W / S) feed that axis while Harry is on a vine: on a hanging or climbing vine they slide
+// him up and down; while swinging they still pump the swing unless the vine climb button is held
+// (then they stop the swing and climb, like the stick).
+Fn_t oVineClimb = nullptr, oVineToIdle = nullptr, oVineIdle = nullptr;
+float RopeAxis() {
+    if (!g_cfg.ropeKeys || overlay::IsOpen()) return 0.0f;
+    return (input::RawDown(g_cfg.ropeUpKey) ? 1.0f : 0.0f) - (input::RawDown(g_cfg.ropeDownKey) ? 1.0f : 0.0f);
+}
+void FeedRope(void* h) {
+    const float a = RopeAxis();
+    if (a != 0.0f && std::fabs(F(h, 0xB88)) < 0.2f) F(h, 0xB88) = a;
+}
+void __fastcall VineClimb_Hook(void* h) {
+    FeedRope(h);
+    oVineClimb(h);
+}
+void __fastcall VineToIdle_Hook(void* h) {
+    FeedRope(h);
+    oVineToIdle(h);
+}
+void __fastcall VineIdle_Hook(void* h) {
+    FeedRope(h);
+    oVineIdle(h);
+}
+
+// ------------------------------------------------------------------ water momentum
+// Swimming (state 54, move 0x4D7760) keeps a stroke speed +0x8F8 that the speed +0x344 eases to
+// (rate 3); it is cut to a quarter on entry, loses (speed^2 * 0.05 + 5)/s and is capped at 25, and
+// the velocity is speed along the facing. So any dive stopped dead. [Movement] WaterMomentum keeps
+// the horizontal speed Harry hits the water with and lets it fade like a glide (half-life about
+// WaterGlide seconds), steering with the facing as usual; below the swim speed the game's own
+// strokes take over again.
+Fn_t oSwim = nullptr;
+float g_carry = 0.0f;
+void __fastcall Swim_Hook(void* h) {
+    if (!g_cfg.waterMomentum) {
+        g_carry = 0.0f;
+        oSwim(h);
+        return;
+    }
+    const bool first = *reinterpret_cast<uint8_t*>(static_cast<char*>(h) + 0x3D9) == 0;
+    if (first) {
+        const float vx = F(h, 0x330), vy = F(h, 0x334);
+        const float v = std::sqrt(vx * vx + vy * vy);
+        g_carry = std::isfinite(v) && v > 8.0f ? std::min(v, 200.0f) : 0.0f;
+    }
+    if (g_carry > 0.0f) {
+        F(h, 0x8F8) = g_carry;  // stroke target and speed start at the carried speed
+        F(h, 0x344) = std::max(F(h, 0x344), g_carry);
+    }
+    oSwim(h);
+    if (g_carry > 0.0f) {
+        float dt = *reinterpret_cast<float*>(g_dt);
+        if (!(dt > 0 && dt < 0.25f)) dt = 1.0f / 60;
+        const float glide = g_cfg.waterGlide > 0.1f ? g_cfg.waterGlide : 0.1f;
+        g_carry *= std::exp(-0.6931f / glide * dt);
+        g_carry -= 1.5f * dt;
+        if (g_carry <= F(h, 0x8F8) || g_carry < 4.0f) g_carry = 0.0f;  // the strokes are faster now
+    }
 }
 
 bool HookState(int state, Fn_t hook, Fn_t* orig) {
@@ -518,6 +585,13 @@ void Install() {
     LOG("bhop: air move %s, %d/7 states hooked (%s)", oAir ? "hooked" : "NOT hooked", n, g_cfg.bhop ? "on" : "off");
     if (*reinterpret_cast<uint32_t*>(kStateTable + 57 * 0x30 + 0x10) == 0x4DA780 && HookState(57, VineSwing_Hook, &oVineSwing))
         LOG("bhop: vine climbing button hooked (button bit %02X)", static_cast<unsigned>(g_cfg.vineClimbButton));
+    auto at = [](int st) { return *reinterpret_cast<uint32_t*>(kStateTable + st * 0x30 + 0x10); };
+    if (at(73) == 0x4DD630 && at(97) == 0x4DDE60 && at(98) == 0x4DE210) {
+        int r = HookState(73, VineClimb_Hook, &oVineClimb) + HookState(97, VineToIdle_Hook, &oVineToIdle) + HookState(98, VineIdle_Hook, &oVineIdle);
+        LOG("bhop: rope keys %s (%d/3 vine states)", g_cfg.ropeKeys ? "on" : "off", r);
+    }
+    if (at(54) == 0x4D7E30 && HookState(54, Swim_Hook, &oSwim))
+        LOG("bhop: water momentum %s (glide %.1f s)", g_cfg.waterMomentum ? "on" : "off", g_cfg.waterGlide);
 }
 
 int Chain() { return g_t.chain; }

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(ptlefix VERSION 0.18.1 LANGUAGES C CXX RC)
+project(ptlefix VERSION 0.19.0 LANGUAGES C CXX RC)
 configure_file(src/res/version.h.in ${CMAKE_BINARY_DIR}/res/version.h @ONLY)
 set(CMAKE_RC_FLAGS "${CMAKE_RC_FLAGS} -I${CMAKE_BINARY_DIR}/res -I${CMAKE_SOURCE_DIR}/src/res")
 
@@ -27,6 +27,8 @@ add_library(ptlefix SHARED
   src/qol/graphics.cpp
   src/qol/widescreen.cpp
   src/qol/audio.cpp
+  src/qol/soundsafe.cpp
+  src/qol/cutscenes.cpp
   src/qol/mousecam.cpp
   src/qol/d3dtrace.cpp
   src/qol/jiggle.cpp

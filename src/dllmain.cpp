@@ -26,6 +26,8 @@
 
 namespace desktop { void Install(); }
 namespace audio { void Install(); }
+namespace soundsafe { void Install(); }
+namespace cutscenes { void Install(); }
 namespace mousecam { void Install(); }
 namespace anim { void Install(); }
 namespace jiggle { void Install(); }
@@ -102,6 +104,7 @@ void Init() {
     desktop::Install();
     input::Install();
     audio::Install();
+    soundsafe::Install();
     mousecam::Install();
     anim::Install();
     jiggle::Install();
@@ -115,6 +118,7 @@ void Init() {
     levels::Install();
     objedit::Install();
     dev::Install();
+    cutscenes::Install();
 }
 
 HMODULE RealDInput8() {

@@ -348,7 +348,7 @@ no chest bones; Mama Monkey has `Bone_Breast`.
 |---|---|---|
 | 0x4B1D20 | EIHarry::RunStateLogic (thiscall, no args): +0x1A15 = 1, calls the state entry at +0x3CC (+0x10), +0x3D9 = 1 | dev.cpp (noclip skips it) |
 | Harry +0x3CC | pointer to the current state's table entry (0x8EAB38 + id * 0x30) | |
-| Harry +0xB88 / +0xB8C | raw stick forward / sideways (not camera-turned; +0xB80/+0xB84 are the camera-space ones) | vine climbing |
+| Harry +0xB88 / +0xB8C | the *right* stick (Harry's hands; item keys on PC): 0x4B0B4A reads 0x6624C0(axis 1, stick 1) and (0, 1); zeroed while the camera locks control (0x46EF20). +0xB80/+0xB84 are the camera-space left stick | vine climbing, bhop.cpp rope keys |
 | 0x4E16C0 ballroll | Jump pressed (+0xBB4) while on the ground: +0x1554 = 1e6 and the Havok ball gets an upward speed (z clamped by 0x8EE19C); the state stays 99 until Crouch is let go | bhop.cpp (native ball hop kept) |
 | 0x4DA780 vineswing | switches to 73 vineclimb only when the swing amount +0x18A8 is 0, time > 0.1 s and +0xB88 > 0.2 (vine above, vine +0x1AC > 1) or < -0.2 (below 23); Jump (+0xBB4) after 0.5 s dismounts (state 30) | bhop.cpp VineSwing_Hook |
 | 0x634D00 | ECamera::UpdateFrustum (fastcall this): culling frustum from camera state fov +0x38, aspect +0x3C, near +0x40, far +0x44 * farScale +0x48 (state at cam+0x220), rebuilt when +0x5C70 is set | widescreen.cpp Frustum_Hook |
@@ -361,3 +361,18 @@ no chest bones; Mama Monkey has `Bone_Breast`.
 Device vtable: native Direct3D 9 can give the device another vtable after it is created (seen as
 "Present hook replaced" in 0.16's watchdog): every vtable hook is lost at once. `patch::DeviceHook`
 remembers each hook and `patch::RehookDevice` re-applies them in order to the new table.
+
+## Found for 0.19
+
+| Address / field | What | Used by |
+|---|---|---|
+| 0x93BD70 | sound channel table, 48 x 0x18: +0 IDirectSoundBuffer*, +4 IDirectSound3DBuffer*, +8 start tick, +0xC in use, +0x14 sample | soundsafe.cpp |
+| 0x6D0350 | channel free (cdecl idx): Release +4, Stop+Release +0 (re-reading the entry after Stop), zero. 0x6CFE70 allocates (reuses a slot, Release without Stop), 0x6D0300 stops | soundsafe.cpp replaces it |
+| 0x9216D0 | voice manager: play 0x679450 (thiscall, 2 args), stop 0x6799A0 (1), 0x6797A0 (1), streaming update 0x67A2B0 (0). Used by two threads (ptlefix logs both), no lock: the cutscene crash at 0x6D03DF | soundsafe.cpp locks them |
+| 0x678410 | 16 ms timeSetEvent callback of the sound manager: posts a tick message to the queue at 0x923D28 | |
+| 0x46ADB0 | camera director update: while a skippable cinematic runs (+0x5E14) asks the controller (+0x62F4) for SKIP_CINEMATIC (action 0x22) with the "pressed" query 0x662EA0 (thiscall, 1 arg; 0x662AA0 = held), then 0x646FB0 skips | cutscenes.cpp |
+| 0x4B1D60 | EIHarry::SwitchState (thiscall state, run; ret 8): exit of the old state, +0x3DC/+0x3DE, +0x3CC entry, +0x3D0/+0x3D8/+0x3D9 = 0, runs the logic at once when run | dev.cpp (noclip holds idle) |
+| EICharacter vt+0x88 | GetPosition returns the *render* position (+0x4A0), about 4 above the feet (+0x870) that SetPosition (vt+0x180) takes | dev.cpp |
+| follow camera +0x64C | the target object (Harry); the orbit target +0xB4 (copy +0xC0) comes from Harry's movement code | mousecam.cpp (noclip) |
+| 0x4D7760 swim move | stroke speed +0x8F8: x0.25 on entry, -(speed^2*0.05 + 5)/s, cap 25 (0x87F7D0), Swim +0.25/dt; speed +0x344 eases to it at 3/s (8 when 0); velocity = speed along the facing +0x850 plus the water current | bhop.cpp water momentum |
+| 0x46D110 | camera occlusion fade (director +0x62CC on): a ray from the camera to Harry fades what it hits with flag 0x200 / 0x1000 to 0.3 (0x46D980) | |

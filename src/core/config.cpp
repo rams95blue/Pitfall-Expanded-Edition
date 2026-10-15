@@ -118,6 +118,7 @@ void LoadConfig(const char* ini) {
     if (!(c.zoomStep >= 0.0f && c.zoomStep <= 1.0f)) c.zoomStep = 0.0f;
     c.grabSteer = GetBool("Controls", "MouseSteer", c.grabSteer);
     c.steerKey = GetKey("Controls", "MouseSteerKey", c.steerKey);
+    c.skipCutsceneKey = GetKey("Controls", "SkipCutsceneKey", c.skipCutsceneKey);
     c.steerTarget = GetInt("Controls", "MouseSteerTarget", c.steerTarget);
     c.walkMode = GetInt("Controls", "WalkMode", c.walkMode);
     c.walkSpeed = GetFloat("Controls", "WalkSpeed", c.walkSpeed);
@@ -159,6 +160,8 @@ void LoadConfig(const char* ini) {
     c.plugins = GetBool("System", "Plugins", c.plugins);
     c.bookMenu = GetBool("System", "BookMenu", c.bookMenu);
     c.skipLoadMessage = GetBool("System", "SkipLoadMessage", c.skipLoadMessage);
+    c.skipCutscenes = GetInt("System", "SkipCutscenes", c.skipCutscenes);
+    if (c.skipCutscenes < 0 || c.skipCutscenes > 2) c.skipCutscenes = 0;
     c.jiggle = GetBool("Jiggle", "Enabled", c.jiggle);
     c.jiggleStrength = GetFloat("Jiggle", "Strength", c.jiggleStrength);
     c.chestJiggle = GetBool("Jiggle", "Chest", c.chestJiggle);
@@ -188,6 +191,11 @@ void LoadConfig(const char* ini) {
     c.vineClimb = GetBool("Movement", "VineClimb", c.vineClimb);
     c.tutorials = GetBool("Gameplay", "Tutorials", c.tutorials);
     c.vineClimbButton = GetInt("Movement", "VineClimbButton", c.vineClimbButton);
+    c.ropeKeys = GetBool("Movement", "RopeKeys", c.ropeKeys);
+    c.ropeUpKey = GetKey("Controls", "RopeUpKey", c.ropeUpKey);
+    c.ropeDownKey = GetKey("Controls", "RopeDownKey", c.ropeDownKey);
+    c.waterMomentum = GetBool("Movement", "WaterMomentum", c.waterMomentum);
+    c.waterGlide = GetFloat("Movement", "WaterGlide", c.waterGlide);
     c.bhopAirDashBoost = GetFloat("Movement", "AirDashBoost", c.bhopAirDashBoost);
     c.chestStrength = GetFloat("Jiggle", "ChestStrength", c.chestStrength);
     c.gluteStrength = GetFloat("Jiggle", "GluteStrength", c.gluteStrength);
@@ -273,6 +281,7 @@ bool SaveConfig() {
     ok &= PutStr("Controls", "ZoomOutKey", keys::Name(c.zoomOutKey));
     ok &= PutInt("Controls", "MouseSteer", c.grabSteer);
     ok &= PutStr("Controls", "MouseSteerKey", keys::Name(c.steerKey));
+    ok &= PutStr("Controls", "SkipCutsceneKey", keys::Name(c.skipCutsceneKey));
     ok &= PutInt("Controls", "MouseSteerTarget", c.steerTarget);
     ok &= PutInt("Controls", "WalkMode", c.walkMode);
     ok &= PutFloat("Controls", "WalkSpeed", c.walkSpeed);
@@ -308,6 +317,7 @@ bool SaveConfig() {
     ok &= PutInt("System", "Plugins", c.plugins);
     ok &= PutInt("System", "BookMenu", c.bookMenu);
     ok &= PutInt("System", "SkipLoadMessage", c.skipLoadMessage);
+    ok &= PutInt("System", "SkipCutscenes", c.skipCutscenes);
     ok &= PutInt("Jiggle", "Enabled", c.jiggle);
     ok &= PutFloat("Jiggle", "Strength", c.jiggleStrength);
     ok &= PutInt("Jiggle", "Chest", c.chestJiggle);
@@ -335,6 +345,11 @@ bool SaveConfig() {
     ok &= PutInt("Movement", "VineClimb", c.vineClimb);
     ok &= PutInt("Gameplay", "Tutorials", c.tutorials);
     ok &= PutInt("Movement", "VineClimbButton", c.vineClimbButton);
+    ok &= PutInt("Movement", "RopeKeys", c.ropeKeys);
+    ok &= PutStr("Controls", "RopeUpKey", keys::Name(c.ropeUpKey));
+    ok &= PutStr("Controls", "RopeDownKey", keys::Name(c.ropeDownKey));
+    ok &= PutInt("Movement", "WaterMomentum", c.waterMomentum);
+    ok &= PutFloat("Movement", "WaterGlide", c.waterGlide);
     ok &= PutFloat("Movement", "AirDashBoost", c.bhopAirDashBoost);
     ok &= PutFloat("Movement", "RollJumpBoost", c.bhopRollJumpBoost);
     ok &= PutFloat("Movement", "RollJumpComboBoost", c.bhopRollBoost);

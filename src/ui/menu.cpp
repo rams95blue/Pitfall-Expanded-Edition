@@ -762,6 +762,16 @@ void TabSystem() {
     ImGui::Checkbox("Skip the logo movies at startup", &g_cfg.skipIntros);
     Help("Aspyr, Activision, NVIDIA and Edge of Reality logos. The title screen and story movies still play.");
     RESTART(skipIntros);
+    {
+        const char* cut[] = {"Play them", "Skip in-engine cutscenes", "Skip cutscenes and story movies"};
+        ImGui::SetNextItemWidth(260 * g_scale);
+        ImGui::Combo("Cutscenes", &g_cfg.skipCutscenes, cut, 3);
+        Help("Skip uses the game's own cutscene skip (the scene jumps to its end, its script still runs).\n"
+             "Applies live. The skip key below skips the one playing whatever this is set to.");
+        ImGui::Text("Skip cutscene key");
+        ImGui::SameLine(160 * g_scale);
+        KeyButton("skipkey", &g_cfg.skipCutsceneKey, "Skip");
+    }
     ImGui::Checkbox("Skip the \"Load successful\" message", &g_cfg.skipLoadMessage);
     Help("Goes straight into the game after loading a save.");
     RESTART(skipLoadMessage);

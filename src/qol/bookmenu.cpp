@@ -159,6 +159,8 @@ std::vector<Item>& Items() {
         BOOLITEM("ee.d.hud43", L"4:3 HUD", hud43, 1, 1),
         BOOLITEM("ee.d.fps", L"FPS COUNTER", showFps, 1, 0),
         BOOLITEM("ee.d.harry", L"HARRY STATUS", showHarry, 1, 0),
+        {"ee.d.cutscenes", 4, {L"CUTSCENES"}, {{L"Play"}, {L"Skip"}, {L"Skip all"}}, [] { return g_cfg.skipCutscenes; },
+         [](int v) { g_cfg.skipCutscenes = v, Changed(); }, nullptr, nullptr, 1, 0},
         {"ee.d.volume", 3, {L"MASTER VOLUME"}, {}, nullptr, nullptr, [] { return g_cfg.masterVolume / 100.0f; },
          [](float v) {
              const int p = static_cast<int>(std::lround(v * 100.0f));
@@ -182,6 +184,8 @@ std::vector<Item>& Items() {
         BOOLITEM("ee.m.instant", L"QUICK HOPS", bhopInstantHop, 2, 1),
         BOOLITEM("ee.m.rolljump", L"ROLL JUMPS", bhopRollJump, 2, 1),
         BOOLITEM("ee.m.airdash", L"AIR DASH", bhopAirDash, 2, 1),
+        BOOLITEM("ee.m.water", L"WATER MOMENTUM", waterMomentum, 2, 1),
+        BOOLITEM("ee.m.rope", L"ROPE KEYS", ropeKeys, 2, 1),
         {"ee.m.top", 3, {L"TOP SPEED"}, {}, nullptr, nullptr, [] { return Clamp01((g_cfg.bhopMaxSpeed - 1.0f) / 5.0f); },
          [](float v) { g_cfg.bhopMaxSpeed = 1.0f + Clamp01(v) * 5.0f, Changed(); }, 2, 40},
         // ---- cheats

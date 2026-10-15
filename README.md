@@ -38,6 +38,17 @@ folder). It has the same settings as the F1 menu plus a Legacy tab with everythi
 launcher stored (resolution preset, all option bits including the hidden ones, clip distance,
 original keyboard and gamepad tables, gamepad device), and a Play button.
 
+**0.19.0:** **Cutscene skipping** (F1 > System, or the book menu's Display & Sound > CUTSCENES):
+play them, skip the in-engine cutscenes automatically, or also end the story movies; Space
+(`[Controls] SkipCutsceneKey`) skips the one playing whatever the setting. It uses the game's own
+skip, so each scene's script still runs. **Rope keys**: W / S (rebindable) slide Harry up and down
+vines (the game only climbed them with the item keys; while swinging, with the vine climb button
+held). **Water momentum**: Harry keeps the speed he dives in with and glides on before the swim
+strokes take over (F1 > Gameplay > Water). **Noclip fixed**: Harry no longer drifts upwards on his
+own, the camera follows him and turns with the mouse again, and nothing kills him while flying.
+**Cutscene crash fixed**: two of the game's threads could free the same sound at once (seen when
+many sounds stop together in a cutscene); the sound channels are now locked.
+
 **0.18.1:** **Objects in compiled maps**: the map compiler turns point entities into the map's
 characters, enemies and objects (scorpions, monkeys, Micay, the chief, Leech, Bernard, natives,
 porcupines, platforms, vines, ladders..., or any named object of a shipped level through

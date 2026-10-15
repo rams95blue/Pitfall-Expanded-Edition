@@ -6,7 +6,9 @@
 // machine) and Harry is put where the camera-relative input moves him, through the same
 // SetPosition virtual (+0x180) the script native ResetCharacterPosition uses. Movement uses the
 // stick the game computed (+0xB80 forward, +0xB84 sideways) on the camera axes (+0x440, +0x44C),
-// Jump goes up, Crouch goes down, Run is three times faster.
+// Jump goes up, Crouch goes down, Run is three times faster. Harry is held in the idle state
+// (EIHarry::SwitchState 0x4B1D60 is refused while flying), so nothing kills him out of bounds and
+// the follow camera keeps its normal, mouse-controlled orbit.
 //
 // [Dev] NoclipKey (default V), SavePosKey (F6), LoadPosKey (F7), NoclipSpeed (units/s).
 #include <windows.h>
@@ -36,6 +38,10 @@ namespace {
 
 using Fn_t = void(__fastcall*)(void*);
 Fn_t oRunState = nullptr;
+using Switch_t = bool(__fastcall*)(void*, void*, int, int);
+Switch_t oSwitch = nullptr;
+bool g_allowSwitch = false;
+int g_blocked = 0;
 constexpr uintptr_t kDt = 0x8FB968, kTimeScale = 0x8F1E98;
 
 bool g_noclip = false;
@@ -48,17 +54,19 @@ bool g_was[3] = {};
 
 inline float& F(void* h, int o) { return *reinterpret_cast<float*>(static_cast<char*>(h) + o); }
 
+float g_fly[3] = {};
+bool g_flyValid = false;
+
 uintptr_t Virt(void* inst, int off) {
     const uintptr_t vt = *reinterpret_cast<uintptr_t*>(inst);
     if (IsBadReadPtr(reinterpret_cast<void*>(vt + off), 4)) return 0;
     const uintptr_t f = *reinterpret_cast<uintptr_t*>(vt + off);
     return f > 0x401000 && f < 0x800000 ? f : 0;
 }
+// Harry's position as SetPosition takes it: the feet (+0x870). (The GetPosition virtual +0x88 returns
+// the render position, about 4 units higher: feeding that back made noclip climb on its own.)
 bool GetPos(void* h, float* out) {
-    const uintptr_t f = Virt(h, 0x88);
-    if (!f) return false;
-    float v[4] = {};
-    reinterpret_cast<void(__thiscall*)(void*, float*)>(f)(h, v);
+    const float* v = reinterpret_cast<const float*>(static_cast<char*>(h) + 0x870);
     if (!std::isfinite(v[0]) || !std::isfinite(v[1]) || !std::isfinite(v[2])) return false;
     std::memcpy(out, v, 12);
     return true;
@@ -89,6 +97,7 @@ bool Held(int slot) {
 
 void ToggleNoclip(void* h) {
     g_noclip = !g_noclip;
+    g_flyValid = false;
     if (!g_noclip && h) {
         F(h, 0x330) = 0, F(h, 0x334) = 0;  // drop straight down, no leftover speed
     }
@@ -96,7 +105,62 @@ void ToggleNoclip(void* h) {
     diag::Event("noclip %s", g_noclip ? "on" : "off");
 }
 
+int16_t State(void* h) { return *reinterpret_cast<int16_t*>(static_cast<char*>(h) + 0x3DC); }
+
+// While flying, Harry's state machine is frozen in idle: nothing else may switch his state (the
+// out-of-world fall kill, landing, hits). Idle also gives the follow camera its normal mode; in
+// "falling" the camera stops orbiting and hangs back (the death-fall view).
+bool __fastcall Switch_H(void* h, void* edx, int state, int run) {
+    const bool harry = h == reinterpret_cast<void*>(*reinterpret_cast<volatile uintptr_t*>(0x917034));
+    if (g_noclip && !g_allowSwitch && harry && (state == 118 || state == 88 || state == 145)) {
+        ToggleNoclip(h);  // a cutscene / scripted walk takes Harry over: land him first
+        LOG("dev: noclip ended by a scripted state (%d)", state);
+    }
+    if (g_noclip && !g_allowSwitch && harry) {
+        if (g_blocked++ < 5) LOG("dev: noclip blocked state %d", state);
+        return false;
+    }
+    return oSwitch(h, edx, state, run);
+}
+void ToIdle(void* h) {
+    if (!oSwitch || State(h) == 0) return;
+    g_allowSwitch = true;
+    oSwitch(h, nullptr, 0, 0);
+    g_allowSwitch = false;
+}
+
+// Test hook: a file "ptlefix_cmd.txt" next to the ini with "map <name>" or "pos <x> <y> <z>" is run
+// once and deleted (used to script tests; nothing happens without the file).
+void PollCommandFile(void* h) {
+    static DWORD last = 0;
+    const DWORD now = GetTickCount();
+    if (now - last < 500) return;
+    last = now;
+    char path[MAX_PATH];
+    lstrcpynA(path, ConfigPath(), MAX_PATH);
+    char* slash = std::strrchr(path, '\\');
+    if (!slash) return;
+    lstrcpyA(slash + 1, "ptlefix_cmd.txt");
+    FILE* f = std::fopen(path, "r");
+    if (!f) return;
+    char line[128] = "";
+    std::fgets(line, sizeof(line), f);
+    std::fclose(f);
+    DeleteFileA(path);
+    char map[32];
+    float p[3];
+    if (std::sscanf(line, "map %31s", map) == 1) {
+        LOG("dev: command: map %s", map);
+        levels::Request(map);
+    } else if (std::sscanf(line, "pos %f %f %f", &p[0], &p[1], &p[2]) == 3) {
+        LOG("dev: command: pos %.1f %.1f %.1f", p[0], p[1], p[2]);
+        SetPos(h, p);
+        std::memcpy(g_fly, p, sizeof(g_fly));
+    }
+}
+
 void __fastcall RunState_H(void* h) {
+    PollCommandFile(h);
     if (!overlay::IsOpen()) {
         if (Pressed(g_keyNoclip, 0)) ToggleNoclip(h);
         if (Pressed(g_keySave, 1) && GetPos(h, g_saved)) {
@@ -105,6 +169,7 @@ void __fastcall RunState_H(void* h) {
         }
         if (Pressed(g_keyLoad, 2) && g_haveSaved) {
             SetPos(h, g_saved);
+            std::memcpy(g_fly, g_saved, sizeof(g_fly));
             F(h, 0x330) = 0, F(h, 0x334) = 0;
         }
     }
@@ -113,10 +178,15 @@ void __fastcall RunState_H(void* h) {
         return;
     }
     float p[3];
-    if (!GetPos(h, p)) {
-        oRunState(h);
-        return;
+    if (!g_flyValid) {  // the flight keeps its own position (nothing in the game moves Harry meanwhile)
+        if (!GetPos(h, g_fly)) {
+            oRunState(h);
+            return;
+        }
+        g_flyValid = true;
     }
+    std::memcpy(p, g_fly, sizeof(p));
+    ToIdle(h);
     float dt = *reinterpret_cast<float*>(kDt);
     if (!(dt > 0 && dt < 0.25f)) dt = 1.0f / 60;
     const float s0 = F(h, 0xB80), s1 = F(h, 0xB84);
@@ -127,6 +197,7 @@ void __fastcall RunState_H(void* h) {
     p[1] += dy * sp * dt;
     p[2] += dz * sp * dt;
     F(h, 0x330) = 0, F(h, 0x334) = 0, F(h, 0x344) = 0;
+    std::memcpy(g_fly, p, sizeof(p));
     SetPos(h, p);
 }
 
@@ -164,6 +235,7 @@ void DrawSection() {
     uintptr_t h = *reinterpret_cast<volatile uintptr_t*>(0x917034);
     const bool inLevel = levels::InLevel() && h;
     if (ImGui::Checkbox("Noclip (fly through everything)", &g_noclip)) {
+        g_flyValid = false;
         LOG("dev: noclip %s", g_noclip ? "on" : "off");
         if (!g_noclip && inLevel) F(reinterpret_cast<void*>(h), 0x330) = 0, F(reinterpret_cast<void*>(h), 0x334) = 0;
     }
@@ -209,7 +281,9 @@ void DrawSection() {
 void Install() {
     LoadCfg();
     oRunState = reinterpret_cast<Fn_t>(patch::Detour(0x4B1D20, "55 8B EC 51 89 4D FC", reinterpret_cast<void*>(&RunState_H)));
-    LOG("dev: Harry's state logic %s (noclip key %s)", oRunState ? "hooked" : "NOT hooked", KeyName(g_keyNoclip));
+    oSwitch = reinterpret_cast<Switch_t>(patch::Detour(0x4B1D60, "55 8B EC 81 EC CC 00 00 00", reinterpret_cast<void*>(&Switch_H)));
+    LOG("dev: Harry's state logic %s, state switch %s (noclip key %s)", oRunState ? "hooked" : "NOT hooked", oSwitch ? "hooked" : "NOT hooked",
+        KeyName(g_keyNoclip));
 }
 
 }  // namespace dev
