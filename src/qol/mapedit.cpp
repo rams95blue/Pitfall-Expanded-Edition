@@ -382,6 +382,67 @@ std::vector<std::pair<uint32_t, std::string>> Names(uint32_t levelHash) {
     return out;
 }
 
+// ---------------------------------------------------------------- edits of the story maps
+namespace {
+uint32_t CrcUpper(const std::string& s) {
+    uint32_t c = 0xFFFFFFFFu;
+    for (char ch : s) {
+        c ^= static_cast<uint8_t>(std::toupper(static_cast<unsigned char>(ch)));
+        for (int k = 0; k < 8; ++k) c = (c >> 1) ^ (0xEDB88320u & (0u - (c & 1)));
+    }
+    return ~c;
+}
+// a story map's name: a letter, 2-3 digits, maybe a letter (a03, a100, a03b); not u01..u08 (new
+// maps) nor gym (the test map, where the map compiler writes)
+bool IsStoryMap(const std::string& n) {
+    if (n.size() < 3 || n.size() > 5 || !std::islower(static_cast<unsigned char>(n[0])) || n[0] == 'u') return false;
+    size_t i = 1, d = 0;
+    while (i < n.size() && std::isdigit(static_cast<unsigned char>(n[i]))) ++i, ++d;
+    if (d < 2 || d > 3) return false;
+    if (i < n.size() && std::islower(static_cast<unsigned char>(n[i]))) ++i;
+    return i == n.size();
+}
+}  // namespace
+
+std::vector<std::string> EditedMaps() {
+    std::vector<std::string> out;
+    WIN32_FIND_DATAA fd;
+    HANDLE h = FindFirstFileA((ResDir() + "*.bin").c_str(), &fd);
+    if (h == INVALID_HANDLE_VALUE) return out;
+    do {
+        std::string n = fd.cFileName;
+        n = n.substr(0, n.size() - 4);
+        for (char& c : n) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        if (IsStoryMap(n)) out.push_back(n);
+    } while (FindNextFileA(h, &fd));
+    FindClose(h);
+    std::sort(out.begin(), out.end());
+    return out;
+}
+
+int RevertAll(std::string& msg) {
+    int n = 0;
+    std::string one;
+    for (const std::string& m : EditedMaps())
+        if (Revert(m, CrcUpper(m), one)) ++n;
+    char b[96];
+    std::snprintf(b, sizeof(b), "%d map(s) back to the original; reload the map you're in", n);
+    msg = b;
+    LOG("mapedit: %d map edit(s) reverted", n);
+    return n;
+}
+
+void DropTemporary(const char* when) {
+    if (!g_cfg.tempMapEdits) return;
+    int n = 0;
+    for (const std::string& m : EditedMaps()) {
+        DeleteFileA((ResDir() + m + ".bin").c_str());
+        DeleteFileA((ResDir("Datasets") + m + ".bin").c_str());
+        ++n;
+    }
+    if (n) LOG("mapedit: temporary map edits: %d map(s) back to the original (%s)", n, when);
+}
+
 bool HasSaved(const std::string& map) { return GetFileAttributesA((ResDir() + map + ".bin").c_str()) != INVALID_FILE_ATTRIBUTES; }
 
 // ---------------------------------------------------------------- phase 3

@@ -28,6 +28,7 @@ namespace desktop { void Install(); }
 namespace audio { void Install(); }
 namespace soundsafe { void Install(); }
 namespace cutscenes { void Install(); }
+namespace cinema { void Install(); }
 namespace mousecam { void Install(); }
 namespace anim { void Install(); }
 namespace jiggle { void Install(); }
@@ -39,7 +40,10 @@ namespace mods { void Install(); }
 namespace movies { void Install(); }
 namespace resmod { void Install(); }
 namespace testscene { void Install(); }
-namespace mapedit { void Install(); }
+namespace mapedit {
+void Install();
+void DropTemporary(const char* when);
+}  // namespace mapedit
 namespace shadows { void Install(); }
 namespace water { void Install(); }
 namespace bookmenu { void Install(); }
@@ -95,6 +99,7 @@ void Init() {
     LOG("large address aware: %s", laa::Active() ? "yes (up to 4 GB)" : "no (2 GB)");
     const int n = reimpl::InstallAll();
     LOG("reimpl: %d functions replaced", n);
+    mapedit::DropTemporary("start");  // before the overlay is read
     resmod::Install();
     testscene::Install();
     mapedit::Install();
@@ -119,6 +124,7 @@ void Init() {
     objedit::Install();
     dev::Install();
     cutscenes::Install();
+    cinema::Install();
 }
 
 HMODULE RealDInput8() {
@@ -219,6 +225,7 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID reserved) {
         g_prevFilter = SetUnhandledExceptionFilter(CrashFilter);
     } else if (reason == DLL_PROCESS_DETACH) {
         LOG("process exit%s", reserved ? "" : " (DLL unloaded)");
+        if (g_gameAttached) mapedit::DropTemporary("exit");
     }
     return TRUE;
 }

@@ -38,6 +38,18 @@ folder). It has the same settings as the F1 menu plus a Legacy tab with everythi
 launcher stored (resolution preset, all option bits including the hidden ones, clip distance,
 original keyboard and gamepad tables, gamepad device), and a Play button.
 
+**0.20.0:** **Direct3D 9 fixed**: on Windows' own d3d9 every new graphics feature was missing
+(AO, bloom, sun shafts, SMAA, soft-body physics, the 4:3 HUD...) because Windows rewrites the
+device's function table shortly after the game creates it, undoing most of the mod's hooks; they
+are now checked and put back every few frames. **Cutscene watcher** (F1 > Cutscenes): play the
+story movies inside the menu (pause, seek, replacements included) and replay any in-engine cutscene
+of the current map. **HUD in the corners** (on by default): the hearts, items and counters keep their
+4:3 size but sit in the screen's corners; menus stay centred. **Items with the mouse**: hold Left
+Alt (rebindable) and a mouse button works Harry's hands like the item keys (hold to aim, let go to
+throw the dynamite, drink, swing...). **Map edits**: F1 > Objects > Map file lists every story map
+with saved edits and reverts them all at once; "Temporary edits" throws them away when the game
+closes. Colour grading is now off by default.
+
 **0.19.0:** **Cutscene skipping** (F1 > System, or the book menu's Display & Sound > CUTSCENES):
 play them, skip the in-engine cutscenes automatically, or also end the story movies; Space
 (`[Controls] SkipCutsceneKey`) skips the one playing whatever the setting. It uses the game's own

@@ -45,6 +45,7 @@ void* DeviceHook(void* device, size_t slot, void* replacement, void* orig);
 int RehookDevice(void* device);
 // The vtable the device hooks were last applied to, and how many hooks are remembered.
 void* HookedVtable();
+int DebugResetTable(void* device);  // test aid: undo every device hook like native d3d9 does
 int DeviceHookCount();
 // Each remembered hook: slot, our function, and the function currently in the device's table.
 struct HookInfo {

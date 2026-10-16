@@ -19,6 +19,7 @@ struct FixConfig {
     bool showFps = false;
     bool showHarry = false;   // Harry's state / speed / position under the FPS counter
     bool hud43 = true;        // draw the 2D HUD / menu layer in a centred 4:3 area
+    bool hudCorners = true;   // HUD pieces keep their 4:3 size but sit at the screen's corners (hud.cpp)
 
     // [Graphics]
     int msaa = 8;             // -1 = launcher's FSAA (2x), 0 off, 2/4/8 (clamped to what the GPU supports)
@@ -34,7 +35,7 @@ struct FixConfig {
     int aoQuality = 1;        // 0 low (6 samples), 1 medium (8), 2 high (12)
     int aaType = 0;           // post-process anti-aliasing filter: 0 FXAA, 1 SMAA (postfx.cpp)
     bool bloom = true;        // glow around bright areas (postfx.cpp; strength per map in [PostFX])
-    bool colorGrading = true; // per-map colour grading ([PostFX], [PostFX.<map>])
+    bool colorGrading = false; // per-map colour grading ([PostFX], [PostFX.<map>])
     bool sunShafts = true;    // light shafts from the sky around the sun
     bool sharpen = false;     // contrast-adaptive sharpening
     float sharpenStrength = 0.5f;
@@ -74,6 +75,9 @@ struct FixConfig {
     uint8_t zoomOutKey = 0x2D;     // X: camera farther (both together: back to 1.0x)
     float zoomStep = 0.0f;         // 0 = smooth while held, else distance change per press
     bool quickItems = true;
+    bool itemMouse = true;         // hold itemMouseKey: mouse buttons work Harry's hands (use / throw the item)
+    uint8_t itemMouseKey = 0x38;   // LAlt
+    int itemMouseDir[5] = {1, 2, 0, 3, 4};  // per mouse button 1..5: 0 nothing, 1 up, 2 down, 3 left, 4 right
     uint8_t quickItemKeys[4] = {0x02, 0x03, 0x04, 0x05};  // 1 2 3 4
     bool mouseCamera = true;       // mouse look on the follow camera (ini: MouseLook)
     float mouseSens = 1.0f;
@@ -94,6 +98,7 @@ struct FixConfig {
     bool altF4Quits = true;
     bool pauseOnFocusLoss = true;
     bool branding = true;         // "Expanded Edition" on the main menu, painted onto the game's textures
+    bool tempMapEdits = false;    // story map edits (F1 > Objects) are deleted when the game closes
     bool mods = true;             // load Game\\mods\\data overlays (tools/arc/modpack.py)
     bool plugins = true;          // load Game\\mods\\plugins\\*.dll (sdk/ptlefix_sdk.h)
     bool bookMenu = true;     // EXPANDED EDITION page in the game's own Options (bookmenu.cpp)

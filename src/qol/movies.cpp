@@ -19,6 +19,7 @@
 // The Bink imports are reached through jmp thunks (0x80DFB0..0x80DFF8); the import table is filled
 // after ptlefix loads, so the thunks are redirected and the originals looked up in binkw32.dll.
 #include <windows.h>
+#include <d3d9.h>
 #include <mmsystem.h>
 #include <mfapi.h>
 #include <mfidl.h>
@@ -38,6 +39,7 @@
 #include "../core/config.h"
 #include "../core/log.h"
 #include "../core/patch.h"
+#include "cinema.h"
 #include "diag.h"
 
 namespace cutscenes {
@@ -818,6 +820,91 @@ void Install() {
     const bool movies = GetFileAttributesA((g_gameDir + "mods\\movies").c_str()) != INVALID_FILE_ATTRIBUTES;
     const bool music = GetFileAttributesA((g_gameDir + "mods\\music").c_str()) != INVALID_FILE_ATTRIBUTES;
     LOG("movies: Bink hooked (%d/11); replacement folders: movies %s, music %s", n, movies ? "yes" : "no", music ? "yes" : "no");
+}
+
+// ---------------------------------------------------------------- the menu's movie viewer
+// F1 > System > Cutscene watcher plays a story movie inside the menu: the same Bink calls the game
+// makes (through the hooks above, so replacement movies play too), copied into a texture the menu
+// draws. Render thread only.
+namespace {
+void* g_vh = nullptr;
+IDirect3DTexture9* g_vtex = nullptr;
+UINT g_vw = 0, g_vh2 = 0;
+bool g_vpaused = false;
+}  // namespace
+
+void ViewerClose();
+bool ViewerOpen(const char* path) {
+    ViewerClose();
+    if (!LoadBink()) return false;
+    g_vh = Open_H(path, 0);
+    if (!g_vh) return false;
+    {
+        std::lock_guard<std::mutex> l(g_handlesMu);
+        g_story.erase(g_vh);  // not skipped by the cutscene settings
+    }
+    const uint32_t* hb = static_cast<const uint32_t*>(g_vh);
+    LOG("movies: viewer %s (%ux%u, %u frames)", path, hb[0], hb[1], hb[2]);
+    g_vpaused = false;
+    return true;
+}
+void ViewerClose() {
+    if (g_vh) Close_H(g_vh);
+    g_vh = nullptr;
+    if (g_vtex) g_vtex->Release();
+    g_vtex = nullptr;
+    g_vw = g_vh2 = 0;
+}
+bool ViewerPlaying() { return g_vh != nullptr; }
+void ViewerPause(bool on) {
+    if (!g_vh || on == g_vpaused) return;
+    g_vpaused = on;
+    Pause_H(g_vh, on ? 1 : 0);
+}
+bool ViewerPaused() { return g_vpaused; }
+// frame / frames of the open movie
+void ViewerProgress(unsigned* frame, unsigned* frames) {
+    const uint32_t* hb = static_cast<const uint32_t*>(g_vh);
+    *frame = hb ? hb[3] : 0;
+    *frames = hb ? hb[2] : 0;
+}
+void ViewerSeek(unsigned frame) {
+    if (g_vh) Goto_H(g_vh, frame < 1 ? 1 : frame, 0);
+}
+// advances the movie when a new frame is due; the texture (nullptr until the first frame), its size.
+// false once the movie has ended (it is closed then)
+bool ViewerFrame(void* device, void** tex, unsigned* w, unsigned* h) {
+    *tex = nullptr;
+    if (!g_vh) return false;
+    auto* dev = static_cast<IDirect3DDevice9*>(device);
+    uint32_t* hb = static_cast<uint32_t*>(g_vh);
+    if (!g_vtex || g_vw != hb[0] || g_vh2 != hb[1]) {
+        if (g_vtex) g_vtex->Release();
+        g_vtex = nullptr;
+        g_vw = hb[0];
+        g_vh2 = hb[1];
+        if (!dev || FAILED(dev->CreateTexture(g_vw, g_vh2, 1, 0, D3DFMT_X8R8G8B8, D3DPOOL_MANAGED, &g_vtex, nullptr))) {
+            ViewerClose();
+            return false;
+        }
+    }
+    if (!g_vpaused && !Wait_H(g_vh)) {
+        DoFrame_H(g_vh);
+        D3DLOCKED_RECT lr;
+        if (SUCCEEDED(g_vtex->LockRect(0, &lr, nullptr, 0))) {
+            CopyToBuffer_H(g_vh, lr.pBits, lr.Pitch, g_vh2, 0, 0, 0x80000003u);
+            g_vtex->UnlockRect(0);
+        }
+        if (hb[3] >= hb[2]) {
+            ViewerClose();
+            return false;
+        }
+        NextFrame_H(g_vh);
+    }
+    *tex = g_vtex;
+    *w = g_vw;
+    *h = g_vh2;
+    return true;
 }
 
 }  // namespace movies

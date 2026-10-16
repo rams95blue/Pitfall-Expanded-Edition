@@ -22,7 +22,8 @@ struct Tab {
 void Init(Host host, float scale);   // also snapshots g_cfg for the "restart needed" tags
 void Snapshot();                     // re-snapshot after Save in the launcher
 void ForceTab(int index);            // select a tab on the next frame
-void AddTab(const char* name, void (*draw)());  // extra host tabs, drawn before "About"
+void AddTab(const char* name, void (*draw)());
+void RequestClose();  // closes the in-game menu after this frame  // extra host tabs, drawn before "About"
 void AddTabUser(const char* name, void (*draw)(void*), void* user);  // plugin tabs
 void RemoveTabUser(void* user);
 

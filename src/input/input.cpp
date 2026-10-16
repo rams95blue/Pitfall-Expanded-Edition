@@ -141,10 +141,28 @@ void __cdecl Keyboard_Poll_Hook() {
         if (g_cfg.speedDownKey) state[g_cfg.speedDownKey] = 0;
     }
 
+    // Item mouse: while ItemMouseKey is held, mouse buttons work Harry's hands (the item keys /
+    // right stick: use, swing or throw what he holds; held = aim, released = throw) instead of
+    // their own bindings.
+    bool mouseTaken[6] = {};
+    if (g_cfg.itemMouse && g_cfg.itemMouseKey && Down(g_cfg.itemMouseKey)) {
+        static const int dirSlot[5] = {0, 4, 5, 6, 7};  // up, down, left, right item slots
+        state[g_cfg.itemMouseKey] = 0;
+        for (int i = 1; i <= 5; ++i) {
+            const int d = g_cfg.itemMouseDir[i - 1];
+            if (d < 1 || d > 4) continue;
+            mouseTaken[i] = true;
+            state[keys::kMouse1 + i - 1] = 0;
+            const uint8_t code = bindings::GameCode(dirSlot[d]);
+            if (g_mouse[i] && code) state[code] = 0x80;
+        }
+    }
+
     // Secondary binds press the slot's game code.
     for (int s = 0; s < bindings::kSlots; ++s) {
         const auto& b = bindings::g_binds[s];
         const uint8_t code = bindings::GameCode(s);
+        if (b.secondary >= keys::kMouse1 && b.secondary <= keys::kMouse5 && mouseTaken[b.secondary - keys::kMouse1 + 1]) continue;
         if (code && b.secondary && b.secondary != steer && Down(b.secondary)) state[code] = 0x80;
     }
 

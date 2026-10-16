@@ -14,6 +14,7 @@
 // camera aspect toward 16/9 and letterbox by GetAspectRatio()/(16/9); on displays wider than
 // 16:9 that target is raised to the display aspect so bars never go negative, and since 0.13
 // the letterbox divisions use display/target (see SetResolution), so cutscenes are not stretched.
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 
@@ -22,6 +23,8 @@
 #include "../core/patch.h"
 #include "../game/addresses.h"
 #include "../game/widescreen_state.h"
+
+namespace hud { void NoteWindow(bool isHud, float fovDeg, float aspect, float zn, float zf); }
 
 namespace ws {
 namespace {
@@ -86,7 +89,12 @@ void __fastcall SetPerspective_Hook(void* cam, void* /*edx*/, float fov, float a
 // SetPerspective (0x64A3B0, e_3dwindow area, virtual at 0x8A6E6C) that keeps no state.
 SetPerspective_t g_windowPerspective = nullptr;
 void __fastcall WindowPerspective_Hook(void* win, void* /*edx*/, float fov, float aspect, float zn, float zf) {
-    g_windowPerspective(win, fov, MapAspect(aspect), zn, zf);
+    const float a = MapAspect(aspect);
+    // the in-game HUD's window (hearts, items, counters) is set up from 0x5D2DD5; hud.cpp moves its
+    // pieces to the screen corners and needs to recognise its projection when it is uploaded
+    const uintptr_t from = reinterpret_cast<uintptr_t>(__builtin_return_address(0));
+    if (from == 0x5D2DD5 || std::fabs(aspect - 1.0f) > 1e-3f) hud::NoteWindow(from == 0x5D2DD5, fov, a, zn, zf);  // not the square shadow views
+    g_windowPerspective(win, fov, a, zn, zf);
 }
 // The view frustum used for culling (ECamera::UpdateFrustum 0x634D00, rebuilt when SetPerspective
 // marks it dirty at +0x5C70) is computed from the camera state: fov +0x38, aspect +0x3C, near +0x40,

@@ -376,3 +376,14 @@ remembers each hook and `patch::RehookDevice` re-applies them in order to the ne
 | follow camera +0x64C | the target object (Harry); the orbit target +0xB4 (copy +0xC0) comes from Harry's movement code | mousecam.cpp (noclip) |
 | 0x4D7760 swim move | stroke speed +0x8F8: x0.25 on entry, -(speed^2*0.05 + 5)/s, cap 25 (0x87F7D0), Swim +0.25/dt; speed +0x344 eases to it at 3/s (8 when 0); velocity = speed along the facing +0x850 plus the water current | bhop.cpp water momentum |
 | 0x46D110 | camera occlusion fade (director +0x62CC on): a ray from the camera to Harry fades what it hits with flag 0x200 / 0x1000 to 0.3 (0x46D980) | |
+
+## Found for 0.20
+
+| Address / field | What | Used by |
+|---|---|---|
+| native d3d9 device table | Windows 10 d3d9.dll gives the device a per-device copy of its vtable on the heap and refills entries shortly after CreateDevice (seen: 10 of 18 hooks back to d3d9.dll, one hook made later on such a slot chained straight to the runtime). DXVK's table is static in its d3d9.dll and keeps the hooks | patch.cpp RehookDevice (checks every slot's chain, overlay Present + watchdog) |
+| 0x430A10 | EICinematic::Start (thiscall, int 0), what StartCinematic (0x53EFA0) calls; EICinematic type 0x90DA34, +0x27C times played | cinema.cpp watcher |
+| 0x6CB260 | the movie player's Play (vtable 0x8AF198 slot 0, ret 0xC): picks Data/Smo/001b, 001, 001c, 002, 003, 004 by zone hash (0x3B0C800 x3, 0x3297800, 0xD5F800, 0x800) | |
+| 0x93BA78 | CinemaViewerAdd's callback (script native 0:181), never set in retail (a developer cinema viewer) | |
+| HUD 3D window | projection set up from 0x5D2DD5 (fov 45, far 10000); per frame c24..c27 projection, c32..c35 view*projection, each piece's world matrix at c44 (hearts at x -280 .. -195, view distance 545). Menu books use fov 35 windows, character shadows fov 40 aspect 1 | hud.cpp corners |
+| SKIP_CINEMATIC | Space on PC (the game's own binding): the skip query 0x662EA0 already answers it | |

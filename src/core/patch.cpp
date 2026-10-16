@@ -154,22 +154,88 @@ void* DeviceHook(void* device, size_t slot, void* replacement, void* orig) {
     return old;
 }
 
+namespace {
+HMODULE ModuleOf(const void* p) {
+    HMODULE m = nullptr;
+    GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, static_cast<LPCSTR>(p), &m);
+    return m;
+}
+bool IsOurs(const void* p) {
+    for (const DevHook& h : g_devHooks)
+        if (h.fn == p) return true;
+    return false;
+}
+}  // namespace
+
+// Put every remembered hook back where it belongs. Two ways native d3d9 loses them:
+//  - the device gets another vtable (all slots back to the runtime at once), and
+//  - the runtime rewrites entries of the *same* table (Windows 10 d3d9 keeps a per-device copy of the
+//    table on the heap and refills it shortly after CreateDevice): some slots point at d3d9.dll
+//    again, and a hook made afterwards on such a slot chains straight to the runtime, cutting the
+//    earlier hooks of that slot out.
+// Per slot, the chain is rebuilt in hook order (runtime <- first hook <- ... <- last) whenever the
+// table entry or a link is not what it should be. A slot whose entry points into another module
+// (an overlay that hooked over ours and chains to it) is left alone.
 int RehookDevice(void* device) {
     if (!device || IsBadReadPtr(device, 4)) return 0;
     void** vt = *reinterpret_cast<void***>(device);
-    if (vt == g_hookedVt || !vt || IsBadReadPtr(vt, 120 * sizeof(void*))) return 0;
+    if (!vt || IsBadReadPtr(vt, 120 * sizeof(void*))) return 0;
     EnterCriticalSection(DevLock());
     int n = 0;
-    if (vt != g_hookedVt) {
-        // in hook order: a slot hooked twice (A then B) ends as B -> A -> runtime again
-        for (const DevHook& h : g_devHooks) {
-            void* cur = vt[h.slot];
-            if (cur == h.fn) continue;
-            if (h.orig) *h.orig = cur;
-            void* fn = h.fn;
-            if (Write(reinterpret_cast<uintptr_t>(&vt[h.slot]), &fn, sizeof(fn))) ++n;
+    const bool newTable = vt != g_hookedVt;
+    bool done[128] = {};
+    for (size_t i = 0; i < g_devHooks.size(); ++i) {
+        const size_t slot = g_devHooks[i].slot;
+        if (slot >= 128 || done[slot]) continue;
+        done[slot] = true;
+        // this slot's hooks, in the order they were made
+        std::vector<const DevHook*> chain;
+        for (const DevHook& h : g_devHooks)
+            if (h.slot == slot) chain.push_back(&h);
+        void* cur = vt[slot];
+        bool ok = !newTable && cur == chain.back()->fn;
+        for (size_t k = 1; ok && k < chain.size(); ++k)
+            ok = chain[k]->orig && *chain[k]->orig == chain[k - 1]->fn;
+        if (ok && chain[0]->orig && IsOurs(*chain[0]->orig)) ok = false;
+        if (ok) continue;
+        // the runtime's function: the entry itself, or the end of the chain it starts
+        void* base = cur;
+        for (int guard = 0; guard < 16 && IsOurs(base); ++guard) {
+            const DevHook* hk = nullptr;
+            for (const DevHook* c : chain)
+                if (c->fn == base) hk = c;
+            if (!hk || !hk->orig) break;
+            base = *hk->orig;
         }
-        g_hookedVt = vt;
+        if (IsOurs(base)) continue;  // cannot tell where the runtime is: leave it
+        // an entry in a foreign module that is not the runtime we wrapped: someone else's hook
+        if (!newTable && !IsOurs(cur) && chain[0]->orig && *chain[0]->orig && ModuleOf(cur) != ModuleOf(*chain[0]->orig)) continue;
+        void* prev = base;
+        for (const DevHook* c : chain) {
+            if (c->orig) *c->orig = prev;
+            prev = c->fn;
+        }
+        if (cur != prev && Write(reinterpret_cast<uintptr_t>(&vt[slot]), &prev, sizeof(prev))) ++n;
+        else if (cur == prev) ++n;  // only a link was repaired
+    }
+    g_hookedVt = vt;
+    LeaveCriticalSection(DevLock());
+    return n;
+}
+
+// test aid ([Debug] SimulateHookLoss): put the runtime's functions back into every hooked slot,
+// the way native d3d9 rewrites its table, so RehookDevice can be checked under Wine / DXVK
+int DebugResetTable(void* device) {
+    if (!device || IsBadReadPtr(device, 4)) return 0;
+    void** vt = *reinterpret_cast<void***>(device);
+    EnterCriticalSection(DevLock());
+    int n = 0;
+    bool done[128] = {};
+    for (const DevHook& h : g_devHooks) {
+        if (h.slot >= 128 || done[h.slot] || !h.orig) continue;
+        done[h.slot] = true;
+        void* base = *h.orig;  // the slot's first hook wraps the runtime
+        if (base && !IsOurs(base) && Write(reinterpret_cast<uintptr_t>(&vt[h.slot]), &base, sizeof(base))) ++n;
     }
     LeaveCriticalSection(DevLock());
     return n;

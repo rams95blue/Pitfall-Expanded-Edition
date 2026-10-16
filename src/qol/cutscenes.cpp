@@ -18,6 +18,7 @@
 #include "../core/log.h"
 #include "../core/patch.h"
 #include "../input/keys.h"
+#include "cinema.h"
 #include "diag.h"
 
 namespace overlay { bool IsOpen(); }
@@ -37,6 +38,7 @@ double Now() {
 }
 
 double g_lastQuery = -100, g_started = 0, g_doneAt = 0;
+bool g_allowPending = false, g_allowThis = false;  // a cutscene started from the watcher: no auto-skip
 bool g_done = false, g_keyWas = false;
 int g_skipped = 0;
 
@@ -49,6 +51,8 @@ bool Focused() {
 bool __fastcall Query_H(void* ctl, void* edx, int action) {
     const double now = Now();
     if (now - g_lastQuery > 0.5) {  // a new cinematic (queried every frame while one runs)
+        g_allowThis = g_allowPending;
+        g_allowPending = false;
         g_started = now;
         g_done = false;
         const int key = keys::ToVk(g_cfg.skipCutsceneKey);
@@ -65,7 +69,7 @@ bool __fastcall Query_H(void* ctl, void* edx, int action) {
     if (down && !g_keyWas && now - g_started > 0.1) skip = true;
     g_keyWas = down;
     // automatic: give the cinematic a few frames to set itself up first
-    if (g_cfg.skipCutscenes >= 1 && now - g_started > 0.35) skip = true;
+    if (g_cfg.skipCutscenes >= 1 && now - g_started > 0.35 && !g_allowThis) skip = true;
     if (skip) {
         g_done = true;
         g_doneAt = now;
@@ -78,6 +82,7 @@ bool __fastcall Query_H(void* ctl, void* edx, int action) {
 
 }  // namespace
 
+void AllowNext() { g_allowPending = true; }
 bool Movies() { return g_cfg.skipCutscenes >= 2; }
 // the skip key is down (movies.cpp ends a story movie on it)
 bool KeyDown() {

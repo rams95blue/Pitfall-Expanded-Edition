@@ -160,6 +160,8 @@ void Init(Host host, float scale) {
 void Snapshot() { g_startCfg = g_cfg; }
 void ForceTab(int index) { g_forceTab = index; }
 void AddTab(const char* name, void (*draw)()) { g_extraTabs.push_back({name, draw}); }
+volatile bool g_closeRequest = false;
+void RequestClose() { g_closeRequest = true; }
 void AddTabUser(const char* name, void (*draw)(void*), void* user) {
     Tab t{name, nullptr};
     t.drawUser = draw;
@@ -297,6 +299,8 @@ void TabDisplay() {
          "the screen edges at a wide FOV. Applies when the camera next changes (move it a little).");
     ImGui::Checkbox("4:3 HUD and menus", &g_cfg.hud43);
     Help("Draws the HUD, menu text and prompts in a centred 4:3 area instead of stretching them\nto the full width. Applies live.");
+    ImGui::Checkbox("HUD in the corners", &g_cfg.hudCorners);
+    Help("The hearts, items and counters keep their 4:3 size but move to the screen's corners. Menus stay centred.");
     ImGui::Checkbox("Show FPS", &g_cfg.showFps);
     ImGui::Checkbox("Show Harry status", &g_cfg.showHarry);
     Help("Plain text in the bottom-left corner: Harry's state and time in it, horizontal speed (and % of run\n"
@@ -591,6 +595,23 @@ void TabControls() {
     Help("Smooth: the camera moves while the key is held (a wheel notch is a 12% step).\n"
          "Steps: each press (or wheel notch) moves it by that much; holding a key repeats.");
 
+    ImGui::SeparatorText("Items with the mouse");
+    ImGui::Checkbox("Hold a key: mouse buttons use the item", &g_cfg.itemMouse);
+    Help("While the key is held, a mouse button works Harry's hands like an item key: hold it to aim, let go to\n"
+         "throw (dynamite), drink from the canteen, swing the torch... Without the key the buttons do their usual job.");
+    if (g_cfg.itemMouse) {
+        ImGui::SameLine();
+        KeyButton("itemmod", &g_cfg.itemMouseKey, "Item modifier");
+        static const char* dirs[] = {"nothing", "hands up (use / throw)", "hands down", "hands left", "hands right"};
+        static const char* btns[] = {"Left button", "Right button", "Middle button", "Button 4", "Button 5"};
+        for (int i = 0; i < 5; ++i) {
+            ImGui::SetNextItemWidth(220 * g_scale);
+            char id[32];
+            snprintf(id, sizeof(id), "%s##im%d", btns[i], i);
+            ImGui::Combo(id, &g_cfg.itemMouseDir[i], dirs, 5);
+        }
+    }
+
     ImGui::SeparatorText("Quick items");
     ImGui::Checkbox("Number keys select items", &g_cfg.quickItems);
     Help("Each key presses Toggle Item + a direction for you (1 = up, 2 = right, 3 = down, 4 = left).");
@@ -873,6 +894,7 @@ bool DrawGameWindow() {
         }
     }
     ImGui::End();
+    if (g_closeRequest) open = false, g_closeRequest = false;
     if (!open) g_captureTarget = nullptr;
     return open;
 }

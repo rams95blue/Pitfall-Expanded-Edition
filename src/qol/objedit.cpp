@@ -45,6 +45,7 @@
 #include "../core/patch.h"
 #include "../game/vtables_gen.h"
 #include "../ui/menu.h"
+#include "cinema.h"
 #include "jiggle.h"
 #include "leveldata.h"
 #include "mapedit.h"
@@ -74,6 +75,8 @@ struct Obj {
     int kind = kStatic;
     float dist = 0;  // to Harry
     float loadPos[3] = {};  // where it was when the map loaded
+    bool cine = false;      // an in-engine cutscene (EICinematic, type 0x90DA34)
+    int played = 0;         // times it has played (+0x27C)
 };
 
 struct Action {
@@ -105,7 +108,7 @@ std::map<uint32_t, mapedit::Vec3> g_loadPos;  // per map (game thread; copied in
 std::map<uint32_t, mapedit::Vec3> g_movedTo;  // editor moves since the map loaded (under g_cs)
 std::vector<std::function<void()>> g_calls;   // queued for the game thread (under g_cs)
 
-const uint32_t kTypeCharacter = 0x910D30, kTypePlatform = 0x90F5D0, kTypeBeast = 0x90D36C;
+const uint32_t kTypeCharacter = 0x910D30, kTypePlatform = 0x90F5D0, kTypeBeast = 0x90D36C, kTypeCinematic = 0x90DA34;
 
 uint32_t Crc32Upper(const char* s) {
     uint32_t c = 0xFFFFFFFFu;
@@ -239,6 +242,10 @@ void Enumerate(std::vector<Obj>& out) {
             else if (IsA(o.inst, kTypeCharacter)) o.kind = kCharacter;
             else if (IsA(o.inst, kTypePlatform)) o.kind = kPlatform;
             else if (IsA(o.inst, kTypeBeast)) o.kind = kBeast;
+            if (IsA(o.inst, kTypeCinematic)) {
+                o.cine = true;
+                o.played = Readable(o.inst + 0x27C, 4) ? *reinterpret_cast<const int*>(o.inst + 0x27C) : 0;
+            }
             out.push_back(std::move(o));
         }
     }
@@ -587,6 +594,29 @@ void MapFilePanel(const std::string& map, const std::vector<Obj>& objs) {
         if (mapedit::Revert(map, g_levelHash, g_mapMsg)) levels::Request(map.c_str());
     }
     if (!g_mapMsg.empty()) ImGui::TextWrapped("%s", g_mapMsg.c_str());
+
+    ImGui::SeparatorText("All maps");
+    static std::vector<std::string> edited;
+    static int frames = 0;
+    if (frames++ % 60 == 0) edited = mapedit::EditedMaps();
+    if (edited.empty()) {
+        ImGui::TextDisabled("No story map has saved edits.");
+    } else {
+        std::string list;
+        for (const std::string& m : edited) list += (list.empty() ? "" : ", ") + m;
+        ImGui::TextWrapped("Maps with saved edits: %s", list.c_str());
+        if (ImGui::Button("Revert all maps to the original")) {
+            const bool here = std::find(edited.begin(), edited.end(), map) != edited.end();
+            mapedit::RevertAll(g_mapMsg);
+            edited = mapedit::EditedMaps();
+            if (here) levels::Request(map.c_str());
+        }
+        menu::Help("Removes every object added, moved or deleted in the story maps (Game\\mods\\res\\Levels and\n"
+                   "Datasets). New maps (u01..u08) and compiled test maps are kept.");
+    }
+    if (ImGui::Checkbox("Temporary edits: throw them away when the game closes", &g_cfg.tempMapEdits)) SaveConfig();
+    menu::Help("Edits still work while you play; when the game closes (or, after a crash, at the next start) every story\n"
+               "map goes back to the original. Off: edits stay until you revert them.");
 }
 
 bool g_addReload = true;
@@ -950,6 +980,31 @@ void Install() {
     if (g_cfg.debugDumpKey)
         oBeastSetup = reinterpret_cast<BeastSetup_t>(patch::Detour(0x412AD0, "55 8B EC 81 EC CC 00 00 00", reinterpret_cast<void*>(&BeastSetup_H)));
     menu::AddTab("Objects", Tab);
+}
+
+// ---- the cutscene watcher (F1 > System): the map's in-engine cutscenes
+std::vector<Cinematic> Cinematics() {
+    g_wantTick = GetTickCount();
+    std::vector<Cinematic> out;
+    EnterCriticalSection(&g_cs);
+    for (const Obj& o : g_objs)
+        if (o.cine) out.push_back({o.inst, o.name.empty() ? o.cls : o.name, o.played});
+    LeaveCriticalSection(&g_cs);
+    std::sort(out.begin(), out.end(), [](const Cinematic& a, const Cinematic& b) { return a.name < b.name; });
+    return out;
+}
+// starts one as the script native StartCinematic does (EICinematic::Start 0x430A10, thiscall(0)),
+// on the game thread
+void PlayCinematic(uintptr_t inst) {
+    EnterCriticalSection(&g_cs);
+    g_calls.push_back([inst] {
+        bool alive = false;
+        for (const Obj& o : g_objs) alive |= o.inst == inst;
+        if (!alive || !IsA(inst, kTypeCinematic)) return;
+        LOG("objedit: cutscene watcher starts %08X", static_cast<unsigned>(inst));
+        reinterpret_cast<void(__thiscall*)(void*, int)>(0x430A10)(reinterpret_cast<void*>(inst), 0);
+    });
+    LeaveCriticalSection(&g_cs);
 }
 
 }  // namespace objedit

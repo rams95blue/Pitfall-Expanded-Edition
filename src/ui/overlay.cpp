@@ -44,6 +44,8 @@ extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg
 
 namespace chest { void OnPresent(); }
 namespace plugins { void OnPresent(); }
+namespace hud { void EndFrame(); }
+namespace cinema { void OnFrame(); }
 namespace bhop { int Chain(); }
 namespace tuning { extern float g_camDistance; }
 namespace overlay {
@@ -369,6 +371,14 @@ void RenderOverlay(IDirect3DDevice9* dev) {
 
 HRESULT STDMETHODCALLTYPE Present_Hook(IDirect3DDevice9* dev, const RECT* src, const RECT* dst, HWND wnd, const RGNDATA* dirty) {
     InterlockedIncrement(&g_presentCalls);
+    {  // native d3d9 rewrites entries of the device's table after creation: put our hooks back quickly
+        static unsigned k = 0;
+        if ((++k & 15) == 0) {
+            const int n = patch::RehookDevice(dev);
+            static int told = 0;
+            if (n > 0 && told++ < 10) LOG("overlay: %d device hook(s) had been undone by the runtime, applied again", n);
+        }
+    }
     static bool first = true;
     if (first) {
         first = false;
@@ -376,6 +386,8 @@ HRESULT STDMETHODCALLTYPE Present_Hook(IDirect3DDevice9* dev, const RECT* src, c
     }
     ::chest::OnPresent();
     ::plugins::OnPresent();
+    ::hud::EndFrame();
+    ::cinema::OnFrame();
     if (dev != g_dev && g_hwnd && dev) {
         // a wrapper (or a recreated device) presents with another object than the one CreateDevice
         // returned: draw on the one that presents
@@ -542,6 +554,11 @@ DWORD WINAPI PresentWatchdog(void*) {
                 LOG("overlay: the game draws with device %p, not the one created (%p)", static_cast<void*>(dev), static_cast<void*>(g_dev));
             }
         }
+        {  // test aid: [Debug] SimulateHookLoss=1 undoes the hooks once, 3 s in (as native d3d9 does)
+            static int ticks = 0;
+            if (++ticks == 6 && GetPrivateProfileIntA("Debug", "SimulateHookLoss", 0, ConfigPath()))
+                LOG("overlay: test: %d device hook(s) undone", patch::DebugResetTable(dev));
+        }
         // the device switched to another vtable (native d3d9 does this): every hook of ours is gone
         // at once (AO, post-processing, the 4:3 HUD, textures...), so put them all back
         {
@@ -550,7 +567,7 @@ DWORD WINAPI PresentWatchdog(void*) {
             if (n > 0) {
                 static int told = 0;
                 if (told++ < 10)
-                    LOG("overlay: the device now uses another vtable (%p in %s, was %p): %d hooks applied again", static_cast<void*>(vt),
+                    LOG("overlay: device hooks undone (table %p in %s, was %p): %d slot(s) applied again", static_cast<void*>(vt),
                         ModuleOf(vt).c_str(), before, n);
                 vt = *reinterpret_cast<void***>(dev);
             }

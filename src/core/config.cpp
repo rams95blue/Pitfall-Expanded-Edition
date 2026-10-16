@@ -60,6 +60,7 @@ void LoadConfig(const char* ini) {
     c.showFps = GetBool("Display", "ShowFps", c.showFps);
     c.showHarry = GetBool("Display", "ShowHarryInfo", c.showHarry);
     c.hud43 = GetBool("Display", "Hud43", c.hud43);
+    c.hudCorners = GetBool("Display", "HudCorners", c.hudCorners);
     c.fpsLimit = GetInt("Display", "FpsLimit", c.fpsLimit);
     c.renderer = GetInt("Display", "Renderer", c.renderer);
     c.drawDistance = GetFloat("Display", "DrawDistance", c.drawDistance);
@@ -128,6 +129,15 @@ void LoadConfig(const char* ini) {
         snprintf(k, sizeof(k), "QuickItem%d", i + 1);
         c.quickItemKeys[i] = GetKey("Controls", k, c.quickItemKeys[i]);
     }
+    c.itemMouse = GetBool("Controls", "ItemMouse", c.itemMouse);
+    c.itemMouseKey = GetKey("Controls", "ItemMouseKey", c.itemMouseKey);
+    {
+        char b[64];
+        GetPrivateProfileStringA("Controls", "ItemMouseButtons", "", b, sizeof(b), g_path);
+        int v[5];
+        if (sscanf(b, "%d,%d,%d,%d,%d", &v[0], &v[1], &v[2], &v[3], &v[4]) == 5)
+            for (int i = 0; i < 5; ++i) c.itemMouseDir[i] = v[i] >= 0 && v[i] <= 4 ? v[i] : 0;
+    }
     c.mouseCamera = GetBool("Controls", "MouseLook", c.mouseCamera);  // 0.2 "MouseCamera" (right stick) is gone
     c.mouseSens = GetFloat("Controls", "MouseSensitivity", c.mouseSens);
     c.mouseInvertX = GetBool("Controls", "MouseInvertX", c.mouseInvertX);
@@ -156,6 +166,7 @@ void LoadConfig(const char* ini) {
     c.skipIntros = GetBool("System", "SkipIntroMovies", c.skipIntros);
     c.menuTheme = GetInt("System", "MenuStyle", c.menuTheme);
     c.mods = GetBool("System", "Mods", c.mods);
+    c.tempMapEdits = GetBool("System", "TemporaryMapEdits", c.tempMapEdits);
     c.branding = GetBool("System", "Branding", c.branding);
     c.plugins = GetBool("System", "Plugins", c.plugins);
     c.bookMenu = GetBool("System", "BookMenu", c.bookMenu);
@@ -228,6 +239,7 @@ bool SaveConfig() {
     ok &= PutInt("Display", "ShowFps", c.showFps);
     ok &= PutInt("Display", "ShowHarryInfo", c.showHarry);
     ok &= PutInt("Display", "Hud43", c.hud43);
+    ok &= PutInt("Display", "HudCorners", c.hudCorners);
     ok &= PutInt("Display", "FpsLimit", c.fpsLimit);
     ok &= PutInt("Display", "Renderer", c.renderer);
     ok &= PutFloat("Display", "DrawDistance", c.drawDistance);
@@ -291,6 +303,13 @@ bool SaveConfig() {
         snprintf(k, sizeof(k), "QuickItem%d", i + 1);
         ok &= PutStr("Controls", k, keys::Name(c.quickItemKeys[i]));
     }
+    ok &= PutInt("Controls", "ItemMouse", c.itemMouse);
+    ok &= PutStr("Controls", "ItemMouseKey", keys::Name(c.itemMouseKey));
+    {
+        char b[64];
+        snprintf(b, sizeof(b), "%d,%d,%d,%d,%d", c.itemMouseDir[0], c.itemMouseDir[1], c.itemMouseDir[2], c.itemMouseDir[3], c.itemMouseDir[4]);
+        ok &= PutStr("Controls", "ItemMouseButtons", b);
+    }
     ok &= PutInt("Controls", "MouseLook", c.mouseCamera);
     WritePrivateProfileStringA("Controls", "MouseCamera", nullptr, g_path);  // remove the 0.2 key
     ok &= PutFloat("Controls", "MouseSensitivity", c.mouseSens);
@@ -313,6 +332,7 @@ bool SaveConfig() {
     ok &= PutInt("System", "SkipIntroMovies", c.skipIntros);
     ok &= PutInt("System", "MenuStyle", c.menuTheme);
     ok &= PutInt("System", "Mods", c.mods);
+    ok &= PutInt("System", "TemporaryMapEdits", c.tempMapEdits);
     ok &= PutInt("System", "Branding", c.branding);
     ok &= PutInt("System", "Plugins", c.plugins);
     ok &= PutInt("System", "BookMenu", c.bookMenu);

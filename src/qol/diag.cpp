@@ -304,6 +304,15 @@ void OnPresent(IDirect3DDevice9* dev) {
             if (g_lastVt) DumpHooks(dev, "the device's vtable changed");
             g_lastVt = vt;
         }
+        // and once a few seconds in: native d3d9 rewrites table entries shortly after creation,
+        // this shows whether the repair put every hook back
+        static double first = 0;
+        static bool again = false;
+        if (!first) first = now;
+        if (!again && now - first > 8.0) {
+            again = true;
+            DumpHooks(dev, "8 s in");
+        }
     }
 
     // map loads

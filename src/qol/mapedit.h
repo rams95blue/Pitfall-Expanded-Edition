@@ -37,6 +37,12 @@ std::vector<Added> Palette(uint32_t levelHash);
 bool Save(const std::string& map, uint32_t levelHash, const Pending& p, const std::vector<uint32_t>& known, std::string& msg);
 bool Revert(const std::string& map, uint32_t levelHash, std::string& msg);
 bool HasSaved(const std::string& map);
+// story maps with saved edits (Game\mods\res\Levels\<map>.bin), and putting them all back
+std::vector<std::string> EditedMaps();
+int RevertAll(std::string& msg);
+// [System] TemporaryMapEdits: delete the story maps' edits (at start-up, before the overlay is read,
+// and when the game closes)
+void DropTemporary(const char* when);
 // Names the current level file gives its instances ("hash, name hashing to it" records).
 std::vector<std::pair<uint32_t, std::string>> Names(uint32_t levelHash);
 
