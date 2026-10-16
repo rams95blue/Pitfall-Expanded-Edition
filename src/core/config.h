@@ -77,7 +77,7 @@ struct FixConfig {
     bool quickItems = true;
     bool itemMouse = true;         // hold itemMouseKey: mouse buttons work Harry's hands (use / throw the item)
     uint8_t itemMouseKey = 0x38;   // LAlt
-    int itemMouseDir[5] = {1, 2, 0, 3, 4};  // per mouse button 1..5: 0 nothing, 1 up, 2 down, 3 left, 4 right
+    int itemMouseDir[5] = {1, 2, 0, 3, 5};  // per mouse button 1..5: 0 nothing, 1 up, 2 down, 3 left, 4 right, 5 circle
     uint8_t quickItemKeys[4] = {0x02, 0x03, 0x04, 0x05};  // 1 2 3 4
     bool mouseCamera = true;       // mouse look on the follow camera (ini: MouseLook)
     float mouseSens = 1.0f;

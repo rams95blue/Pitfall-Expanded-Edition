@@ -602,13 +602,13 @@ void TabControls() {
     if (g_cfg.itemMouse) {
         ImGui::SameLine();
         KeyButton("itemmod", &g_cfg.itemMouseKey, "Item modifier");
-        static const char* dirs[] = {"nothing", "hands up (use / throw)", "hands down", "hands left", "hands right"};
+        static const char* dirs[] = {"nothing", "hands up (use / throw)", "hands down", "hands left", "hands right", "hands in a circle (spin)"};
         static const char* btns[] = {"Left button", "Right button", "Middle button", "Button 4", "Button 5"};
         for (int i = 0; i < 5; ++i) {
             ImGui::SetNextItemWidth(220 * g_scale);
             char id[32];
             snprintf(id, sizeof(id), "%s##im%d", btns[i], i);
-            ImGui::Combo(id, &g_cfg.itemMouseDir[i], dirs, 5);
+            ImGui::Combo(id, &g_cfg.itemMouseDir[i], dirs, 6);
         }
     }
 

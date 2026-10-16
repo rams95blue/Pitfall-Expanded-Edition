@@ -38,6 +38,12 @@ folder). It has the same settings as the F1 menu plus a Legacy tab with everythi
 launcher stored (resolution preset, all option bits including the hidden ones, clip distance,
 original keyboard and gamepad tables, gamepad device), and a Play button.
 
+**0.20.1:** Fixes for 0.20.0: the HUD-corner code kept its state into the next frame, so the first
+draws of each frame (the water reflection, character shadows) were shifted like HUD pieces; the HUD
+is now moved per widget (a row of hearts with its bar, the item cross) instead of per piece, so bars
+no longer stretch and hint boxes stay whole. Items with the mouse: a button can turn the hands in a
+circle (spins; default Mouse5).
+
 **0.20.0:** **Direct3D 9 fixed**: on Windows' own d3d9 every new graphics feature was missing
 (AO, bloom, sun shafts, SMAA, soft-body physics, the 4:3 HUD...) because Windows rewrites the
 device's function table shortly after the game creates it, undoing most of the mod's hooks; they

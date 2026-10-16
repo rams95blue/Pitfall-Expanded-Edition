@@ -20,6 +20,7 @@
 #include <d3d9.h>
 #include <windows.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <vector>
@@ -50,12 +51,66 @@ bool Same(const Proj& p, const float* c24) {
     return p.ys != 0 && std::fabs(c24[0] - p.xs) < 2e-3f && std::fabs(c24[5] - p.ys) < 2e-3f && std::fabs(c24[10] - p.zz) < 2e-3f;
 }
 
+float SideShift();
+
 // ---- render-thread state of the current frame
 bool g_inHud = false;           // the HUD window's projection is the current one
 float g_vp[16], g_p[16];        // its view*projection (c32..c35) and projection (c24..c27) as uploaded
 bool g_haveVp = false, g_haveP = false;
 float g_dxNow = 0;              // shift currently uploaded
 bool g_bookThis = false, g_bookLast = false;  // a menu book's window this / last frame
+
+// HUD widgets. A widget (the hearts and their bar, a boss's health row, the item cross) is several
+// pieces; moving each piece by where *it* is split rows apart (a long bar's far end stayed while its
+// start moved). So the pieces of a frame are grouped into widgets (same row, no wide gap), and the
+// next frame moves every piece of a widget by the widget's anchor: left if it starts in the left
+// third of the 4:3 area and doesn't reach the right third, right in the mirror case, else stays.
+struct Piece {
+    float x, y;
+};
+struct Widget {
+    float x0, x1, y0, y1, dx;
+};
+std::vector<Piece> g_pieces;    // this frame's (render thread)
+std::vector<Widget> g_widgets;  // from the last frame with a HUD
+bool g_hudThis = false;
+
+void BuildWidgets() {
+    std::vector<Widget> out;
+    const float s = SideShift(), half = 1.0f - s;  // half width of the 4:3 area in NDC
+    std::vector<Piece> p = g_pieces;
+    std::sort(p.begin(), p.end(), [](const Piece& a, const Piece& b) { return a.y < b.y; });
+    size_t i = 0;
+    while (i < p.size()) {  // rows: pieces within 0.035 of the row's first
+        size_t j = i;
+        while (j < p.size() && p[j].y - p[i].y < 0.035f) ++j;
+        std::vector<Piece> row(p.begin() + static_cast<long>(i), p.begin() + static_cast<long>(j));
+        std::sort(row.begin(), row.end(), [](const Piece& a, const Piece& b) { return a.x < b.x; });
+        size_t k = 0;
+        while (k < row.size()) {  // widgets: split where the gap is wider than a third of the 4:3 area
+            Widget w = {row[k].x, row[k].x, row[k].y, row[k].y, 0};
+            size_t m = k + 1;
+            while (m < row.size() && row[m].x - row[m - 1].x < half * 0.4f) {
+                w.x1 = row[m].x;
+                if (row[m].y < w.y0) w.y0 = row[m].y;
+                if (row[m].y > w.y1) w.y1 = row[m].y;
+                ++m;
+            }
+            if (w.x0 < -half / 3.0f && w.x1 < half / 3.0f) w.dx = -s;
+            else if (w.x1 > half / 3.0f && w.x0 > -half / 3.0f) w.dx = s;
+            out.push_back(w);
+            k = m;
+        }
+        i = j;
+    }
+    g_widgets.swap(out);
+}
+
+float WidgetShift(float x, float y, float margin) {
+    for (const Widget& w : g_widgets)
+        if (x >= w.x0 - margin && x <= w.x1 + margin && y >= w.y0 - margin && y <= w.y1 + margin) return w.dx;
+    return 0;
+}
 
 using VSC_t = HRESULT(STDMETHODCALLTYPE*)(IDirect3DDevice9*, UINT, const float*, UINT);
 VSC_t oVSC = nullptr;
@@ -106,16 +161,17 @@ HRESULT STDMETHODCALLTYPE VSC_H(IDirect3DDevice9* d, UINT r, const float* f, UIN
         return hr;
     }
     if (r == 44 && n >= 3 && g_haveVp) {
-        const float s = SideShift();
         float dx = 0;
-        if (s > 0) {
+        if (SideShift() > 0) {
             const float p[4] = {f[3], f[7], f[11], 1.0f};  // the piece's origin
             const float cx = g_vp[0] * p[0] + g_vp[1] * p[1] + g_vp[2] * p[2] + g_vp[3] * p[3];
+            const float cy = g_vp[4] * p[0] + g_vp[5] * p[1] + g_vp[6] * p[2] + g_vp[7] * p[3];
             const float cw = g_vp[12] * p[0] + g_vp[13] * p[1] + g_vp[14] * p[2] + g_vp[15] * p[3];
             if (cw > 1e-4f) {
-                const float x = cx / cw, half = 1.0f - s;  // half width of the 4:3 area in NDC
-                if (x < -half / 3.0f) dx = -s;
-                else if (x > half / 3.0f) dx = s;
+                const Piece pc = {cx / cw, cy / cw};
+                if (g_pieces.size() < 512) g_pieces.push_back(pc);
+                g_hudThis = true;
+                dx = WidgetShift(pc.x, pc.y, 0.01f);
             }
         }
         if (dx != g_dxNow) Upload(d, dx);
@@ -171,12 +227,21 @@ HRESULT STDMETHODCALLTYPE DIPUP_Hook(IDirect3DDevice9* dev, D3DPRIMITIVETYPE typ
         return g_orig(dev, type, minIdx, numVerts, primCount, idx, idxFmt, verts, stride);
     g_buf.assign(src, src + n * stride);
     const float cx = x0 + W * 0.5f, s = w43 / W;
-    // corners: a piece in the left / right third of the screen keeps its distance to that edge
+    // corners: 2D pieces drawn on a HUD widget (its counters) move with it; everything else
+    // (hint boxes, prompts, menus) stays centred
     float shift = 0;
-    if (SideShift() > 0 && !g_bookLast) {
-        const float mid = ((lo + hi) * 0.5f - x0) / W;
-        if (mid < 1.0f / 3.0f) shift = -(W - w43) * 0.5f;
-        else if (mid > 2.0f / 3.0f) shift = (W - w43) * 0.5f;
+    if (SideShift() > 0 && !g_bookLast && !g_widgets.empty()) {
+        float ylo = 1e9f, yhi = -1e9f;
+        for (UINT i = minIdx; i < n; ++i) {
+            const float y = *reinterpret_cast<const float*>(src + i * stride + 4);
+            if (y < ylo) ylo = y;
+            if (y > yhi) yhi = y;
+        }
+        // the batch's centre in the HUD window's NDC (its 4:3 area spans +-(1 - SideShift))
+        const float u = ((lo + hi) * 0.5f - x0) / W * 2.0f - 1.0f;
+        const float yN = 1.0f - ((ylo + yhi) * 0.5f - static_cast<float>(vp.Y)) / H * 2.0f;
+        const float dx = WidgetShift(u * (1.0f - SideShift()), yN, 0.06f);
+        shift = dx * W * 0.5f;
     }
     for (UINT i = minIdx; i < n; ++i) {
         float& x = *reinterpret_cast<float*>(g_buf.data() + i * stride);
@@ -191,6 +256,16 @@ HRESULT STDMETHODCALLTYPE DIPUP_Hook(IDirect3DDevice9* dev, D3DPRIMITIVETYPE typ
 void EndFrame() {
     g_bookLast = g_bookThis;
     g_bookThis = false;
+    // the HUD window is the last 3D pass of a frame: its state must not leak into the next frame's
+    // first passes (water reflection, character shadows and soft-body draws upload c32 / c44 before
+    // their own projection, and were being shifted like HUD pieces)
+    g_inHud = false;
+    g_haveVp = g_haveP = false;
+    g_dxNow = 0;
+    if (g_hudThis) BuildWidgets();
+    else g_widgets.clear();
+    g_pieces.clear();
+    g_hudThis = false;
 }
 
 void OnDevice(IDirect3DDevice9* dev) {

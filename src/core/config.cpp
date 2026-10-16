@@ -136,7 +136,7 @@ void LoadConfig(const char* ini) {
         GetPrivateProfileStringA("Controls", "ItemMouseButtons", "", b, sizeof(b), g_path);
         int v[5];
         if (sscanf(b, "%d,%d,%d,%d,%d", &v[0], &v[1], &v[2], &v[3], &v[4]) == 5)
-            for (int i = 0; i < 5; ++i) c.itemMouseDir[i] = v[i] >= 0 && v[i] <= 4 ? v[i] : 0;
+            for (int i = 0; i < 5; ++i) c.itemMouseDir[i] = v[i] >= 0 && v[i] <= 5 ? v[i] : 0;
     }
     c.mouseCamera = GetBool("Controls", "MouseLook", c.mouseCamera);  // 0.2 "MouseCamera" (right stick) is gone
     c.mouseSens = GetFloat("Controls", "MouseSensitivity", c.mouseSens);

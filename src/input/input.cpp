@@ -148,14 +148,32 @@ void __cdecl Keyboard_Poll_Hook() {
     if (g_cfg.itemMouse && g_cfg.itemMouseKey && Down(g_cfg.itemMouseKey)) {
         static const int dirSlot[5] = {0, 4, 5, 6, 7};  // up, down, left, right item slots
         state[g_cfg.itemMouseKey] = 0;
+        // 5 = circle: the hands go round (up, up-right, right, ...), a step every 45 ms, for the
+        // moves made by turning the stick (the pickaxe spin)
+        static const int ring[8][2] = {{1, 0}, {1, 4}, {4, 0}, {2, 4}, {2, 0}, {2, 3}, {3, 0}, {1, 3}};
+        static double circleStart = -1;
+        bool circling = false;
         for (int i = 1; i <= 5; ++i) {
             const int d = g_cfg.itemMouseDir[i - 1];
-            if (d < 1 || d > 4) continue;
+            if (d < 1 || d > 5) continue;
             mouseTaken[i] = true;
             state[keys::kMouse1 + i - 1] = 0;
+            if (!g_mouse[i]) continue;
+            if (d == 5) {
+                circling = true;
+                if (circleStart < 0) circleStart = NowSec();
+                const int step = static_cast<int>((NowSec() - circleStart) / 0.045) & 7;
+                for (int k = 0; k < 2; ++k)
+                    if (ring[step][k]) {
+                        const uint8_t code = bindings::GameCode(dirSlot[ring[step][k]]);
+                        if (code) state[code] = 0x80;
+                    }
+                continue;
+            }
             const uint8_t code = bindings::GameCode(dirSlot[d]);
-            if (g_mouse[i] && code) state[code] = 0x80;
+            if (code) state[code] = 0x80;
         }
+        if (!circling) circleStart = -1;
     }
 
     // Secondary binds press the slot's game code.
