@@ -46,6 +46,8 @@ namespace chest { void OnPresent(); }
 namespace plugins { void OnPresent(); }
 namespace hud { void EndFrame(); }
 namespace cinema { void OnFrame(); }
+namespace levels { bool InLevel(); }
+namespace screenshot { void OnPresent(IDirect3DDevice9* dev); }
 namespace bhop { int Chain(); }
 namespace tuning { extern float g_camDistance; }
 namespace overlay {
@@ -199,9 +201,11 @@ void DrawHarryInfo() {
 }
 
 // Speed wheel / zoom note: bottom centre, fades out 1.2 s after the last change.
+char g_noteText[128] = "";
+volatile double g_noteAt = -10;
 bool NoteActive() {
     const double now = input::Now();
-    return now - input::SpeedChangedAt() < 1.2 || now - input::ZoomChangedAt() < 1.2;
+    return now - input::SpeedChangedAt() < 1.2 || now - input::ZoomChangedAt() < 1.2 || now - g_noteAt < 2.0;
 }
 
 void DrawNote() {
@@ -209,7 +213,13 @@ void DrawNote() {
     const double ts = input::SpeedChangedAt(), tz = input::ZoomChangedAt();
     char buf[48];
     double t;
-    if (ts >= tz) {
+    char nb[128];
+    const char* text = buf;
+    if (g_noteAt >= ts && g_noteAt >= tz && now - g_noteAt < 2.0) {  // a message (screenshot saved...)
+        lstrcpynA(nb, g_noteText, sizeof(nb));
+        text = nb;
+        t = g_noteAt - 0.8;  // shown 2 s like the others' 1.2
+    } else if (ts >= tz) {
         snprintf(buf, sizeof(buf), "Speed %.0f%%", input::SpeedLevel() * 100.0f);
         t = ts;
     } else {
@@ -222,10 +232,10 @@ void DrawNote() {
     ImDrawList* dl = ImGui::GetForegroundDrawList();
     ImFont* f = theme::Plain();
     const float size = 20.0f * g_scale;
-    const ImVec2 ts2 = f->CalcTextSizeA(size, FLT_MAX, 0, buf);
+    const ImVec2 ts2 = f->CalcTextSizeA(size, FLT_MAX, 0, text);
     const ImVec2 p((ImGui::GetIO().DisplaySize.x - ts2.x) * 0.5f, ImGui::GetIO().DisplaySize.y * 0.82f);
-    dl->AddText(f, size, ImVec2(p.x + 1, p.y + 1), IM_COL32(0, 0, 0, a * 2 / 3), buf);
-    dl->AddText(f, size, p, IM_COL32(255, 255, 255, a), buf);
+    dl->AddText(f, size, ImVec2(p.x + 1, p.y + 1), IM_COL32(0, 0, 0, a * 2 / 3), text);
+    dl->AddText(f, size, p, IM_COL32(255, 255, 255, a), text);
 }
 
 void DrawFps() {
@@ -238,6 +248,48 @@ void DrawFps() {
     const ImVec2 p(8 * g_scale, 6 * g_scale);
     dl->AddText(f, size, ImVec2(p.x + 1, p.y + 1), IM_COL32(0, 0, 0, 160), buf);
     dl->AddText(f, size, p, IM_COL32(255, 255, 255, 255), buf);
+}
+
+// [Display] ShowTimer: a speedrun-style timer at the top centre. The total leaves out loading screens
+// (the game's isLoading byte 0x923735, the one the LiveSplit autosplitter uses); the second line is
+// the time in the current area (zone hash 0x917088). Reset from F1 > Display.
+double g_timerTotal = 0, g_timerZone = 0, g_timerLast = -1;
+uint32_t g_timerZoneHash = 0;
+void TimerTick() {
+    const double now = input::Now();
+    const bool loading = *reinterpret_cast<const volatile uint8_t*>(0x923735) != 0;
+    const uint32_t zone = *reinterpret_cast<const volatile uint32_t*>(0x917088);
+    if (zone != g_timerZoneHash) g_timerZoneHash = zone, g_timerZone = 0;
+    if (g_timerLast >= 0 && !loading && ::levels::InLevel()) {
+        double dt = now - g_timerLast;
+        if (dt > 0.5) dt = 0;  // a stall (breakpoint, window dragged): not counted
+        g_timerTotal += dt;
+        g_timerZone += dt;
+    }
+    g_timerLast = now;
+}
+void FormatTime(char* out, size_t n, double t) {
+    const int ms = static_cast<int>(t * 100) % 100, sec = static_cast<int>(t) % 60, min = static_cast<int>(t / 60) % 60, h = static_cast<int>(t / 3600);
+    if (h) snprintf(out, n, "%d:%02d:%02d.%02d", h, min, sec, ms);
+    else snprintf(out, n, "%d:%02d.%02d", min, sec, ms);
+}
+void DrawTimer() {
+    char a[32], b[32], line[80];
+    FormatTime(a, sizeof(a), g_timerTotal);
+    FormatTime(b, sizeof(b), g_timerZone);
+    ImDrawList* dl = ImGui::GetForegroundDrawList();
+    ImFont* f = theme::Plain();
+    const float big = 24.0f * g_scale, little = 15.0f * g_scale;
+    const float W = ImGui::GetIO().DisplaySize.x;
+    ImVec2 sz = f->CalcTextSizeA(big, FLT_MAX, 0, a);
+    ImVec2 p((W - sz.x) * 0.5f, 6 * g_scale);
+    dl->AddText(f, big, ImVec2(p.x + 1, p.y + 1), IM_COL32(0, 0, 0, 170), a);
+    dl->AddText(f, big, p, IM_COL32(255, 255, 255, 255), a);
+    snprintf(line, sizeof(line), "area %s", b);
+    sz = f->CalcTextSizeA(little, FLT_MAX, 0, line);
+    p = ImVec2((W - sz.x) * 0.5f, 6 * g_scale + big);
+    dl->AddText(f, little, ImVec2(p.x + 1, p.y + 1), IM_COL32(0, 0, 0, 170), line);
+    dl->AddText(f, little, p, IM_COL32(230, 230, 230, 255), line);
 }
 
 // ---------------------------------------------------------------- plumbing
@@ -388,6 +440,7 @@ HRESULT STDMETHODCALLTYPE Present_Hook(IDirect3DDevice9* dev, const RECT* src, c
     ::plugins::OnPresent();
     ::hud::EndFrame();
     ::cinema::OnFrame();
+    ::screenshot::OnPresent(dev);
     if (dev != g_dev && g_hwnd && dev) {
         // a wrapper (or a recreated device) presents with another object than the one CreateDevice
         // returned: draw on the one that presents
@@ -398,6 +451,7 @@ HRESULT STDMETHODCALLTYPE Present_Hook(IDirect3DDevice9* dev, const RECT* src, c
         if (!g_imguiReady) {
             InitImGui();
             g_backendDev = dev;
+            menu::SetTimerReset(&ResetTimer);
             if (g_cfg.debugOpenMenu) g_open = true;
         } else if (g_backendDev != dev) {
             // the game made a new device (some drivers make it recreate instead of Reset): move
@@ -411,7 +465,8 @@ HRESULT STDMETHODCALLTYPE Present_Hook(IDirect3DDevice9* dev, const RECT* src, c
             LOG("overlay: device changed, menu renderer moved to %p", static_cast<void*>(dev));
         }
         UpdateToggle();
-        if ((g_open || g_cfg.showFps || g_cfg.showHarry || NoteActive() || objedit::LabelsWanted()) && dev->TestCooperativeLevel() == D3D_OK) {
+        TimerTick();
+        if ((g_open || g_cfg.showFps || g_cfg.showTimer || g_cfg.showHarry || NoteActive() || objedit::LabelsWanted()) && dev->TestCooperativeLevel() == D3D_OK) {
             if (g_open) menu::UpdateCapture();
             {
                 Lock lock;
@@ -423,6 +478,7 @@ HRESULT STDMETHODCALLTYPE Present_Hook(IDirect3DDevice9* dev, const RECT* src, c
                     g_releaseWait = true;
                 }
                 if (g_cfg.showFps) DrawFps();
+                if (g_cfg.showTimer) DrawTimer();
                 if (g_cfg.showHarry) DrawHarryInfo();
                 if (!g_open && objedit::LabelsWanted()) objedit::DrawClosedLabels();
                 DrawNote();
@@ -642,6 +698,13 @@ void AfterReset() {
 }
 
 bool IsOpen() { return g_open; }
+void ResetTimer() {
+    g_timerTotal = g_timerZone = 0;
+}
+void ShowNote(const char* text) {
+    lstrcpynA(g_noteText, text, sizeof(g_noteText));
+    g_noteAt = input::Now();
+}
 
 void DebugAttach(IDirect3DDevice9* dev, HWND hwnd, IDirect3D9* d3d, int tab) {
     gfx::DebugSetD3D(d3d);

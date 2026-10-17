@@ -159,6 +159,7 @@ std::vector<Item>& Items() {
         BOOLITEM("ee.d.hud43", L"4:3 HUD", hud43, 1, 1),
         BOOLITEM("ee.d.corners", L"HUD IN CORNERS", hudCorners, 1, 1),
         BOOLITEM("ee.d.fps", L"FPS COUNTER", showFps, 1, 0),
+        BOOLITEM("ee.d.timer", L"TIMER", showTimer, 1, 0),
         BOOLITEM("ee.d.harry", L"HARRY STATUS", showHarry, 1, 0),
         {"ee.d.cutscenes", 4, {L"CUTSCENES"}, {{L"Play"}, {L"Skip"}, {L"Skip all"}}, [] { return g_cfg.skipCutscenes; },
          [](int v) { g_cfg.skipCutscenes = v, Changed(); }, nullptr, nullptr, 1, 0},

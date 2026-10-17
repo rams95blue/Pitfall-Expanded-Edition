@@ -58,6 +58,7 @@ void LoadConfig(const char* ini) {
     c.widescreen = GetBool("Widescreen", "Enabled", c.widescreen);
     c.fovExtra = GetFloat("Display", "FovExtra", c.fovExtra);
     c.showFps = GetBool("Display", "ShowFps", c.showFps);
+    c.showTimer = GetBool("Display", "ShowTimer", c.showTimer);
     c.showHarry = GetBool("Display", "ShowHarryInfo", c.showHarry);
     c.hud43 = GetBool("Display", "Hud43", c.hud43);
     c.hudCorners = GetBool("Display", "HudCorners", c.hudCorners);
@@ -120,6 +121,8 @@ void LoadConfig(const char* ini) {
     c.grabSteer = GetBool("Controls", "MouseSteer", c.grabSteer);
     c.steerKey = GetKey("Controls", "MouseSteerKey", c.steerKey);
     c.skipCutsceneKey = GetKey("Controls", "SkipCutsceneKey", c.skipCutsceneKey);
+    c.screenshotKey = GetKey("Controls", "ScreenshotKey", c.screenshotKey);
+    c.hideHudKey = GetKey("Controls", "HideHudKey", c.hideHudKey);
     c.steerTarget = GetInt("Controls", "MouseSteerTarget", c.steerTarget);
     c.walkMode = GetInt("Controls", "WalkMode", c.walkMode);
     c.walkSpeed = GetFloat("Controls", "WalkSpeed", c.walkSpeed);
@@ -237,6 +240,7 @@ bool SaveConfig() {
     ok &= PutInt("Display", "RefreshRate", c.refreshRate);
     ok &= PutFloat("Display", "FovExtra", c.fovExtra);
     ok &= PutInt("Display", "ShowFps", c.showFps);
+    ok &= PutInt("Display", "ShowTimer", c.showTimer);
     ok &= PutInt("Display", "ShowHarryInfo", c.showHarry);
     ok &= PutInt("Display", "Hud43", c.hud43);
     ok &= PutInt("Display", "HudCorners", c.hudCorners);
@@ -294,6 +298,8 @@ bool SaveConfig() {
     ok &= PutInt("Controls", "MouseSteer", c.grabSteer);
     ok &= PutStr("Controls", "MouseSteerKey", keys::Name(c.steerKey));
     ok &= PutStr("Controls", "SkipCutsceneKey", keys::Name(c.skipCutsceneKey));
+    ok &= PutStr("Controls", "ScreenshotKey", keys::Name(c.screenshotKey));
+    ok &= PutStr("Controls", "HideHudKey", keys::Name(c.hideHudKey));
     ok &= PutInt("Controls", "MouseSteerTarget", c.steerTarget);
     ok &= PutInt("Controls", "WalkMode", c.walkMode);
     ok &= PutFloat("Controls", "WalkSpeed", c.walkSpeed);

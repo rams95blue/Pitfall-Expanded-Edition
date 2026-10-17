@@ -38,6 +38,15 @@ folder). It has the same settings as the F1 menu plus a Legacy tab with everythi
 launcher stored (resolution preset, all option bits including the hidden ones, clip distance,
 original keyboard and gamepad tables, gamepad device), and a Play button.
 
+**0.21.0:** **HUD bamboo fixed**: the health bars are skinned (bone-animated) pieces and were left
+behind when the HUD moved to the corners; they now follow the hearts as in the original layout.
+**Launcher icon**: the launcher shows the game's own icon, read at run time from your Start.exe
+(nothing from the game is shipped). **Screenshots** (F12, rebindable): saves the frame as a PNG in
+Game\screenshots\, without the mod's menu or notes. **Hide HUD** (F10, rebindable): hides hearts,
+items, counters and hint boxes for clean pictures. **Speedrun timer** (F1 > Display or the in-game
+options book): in-game time at the top of the screen, paused while loading or in menus, with the time
+spent in the current area under it and a Reset button.
+
 **0.20.1:** Fixes for 0.20.0: the HUD-corner code kept its state into the next frame, so the first
 draws of each frame (the water reflection, character shadows) were shifted like HUD pieces; the HUD
 is now moved per widget (a row of hearts with its bar, the item cross) instead of per piece, so bars

@@ -17,6 +17,7 @@ struct FixConfig {
     bool widescreen = true;   // Hor+ aspect correction
     float fovExtra = 0.0f;    // degrees added to the vertical FOV (live)
     bool showFps = false;
+    bool showTimer = false;   // speedrun-style timer without loads (overlay.cpp)
     bool showHarry = false;   // Harry's state / speed / position under the FPS counter
     bool hud43 = true;        // draw the 2D HUD / menu layer in a centred 4:3 area
     bool hudCorners = true;   // HUD pieces keep their 4:3 size but sit at the screen's corners (hud.cpp)
@@ -106,6 +107,8 @@ struct FixConfig {
     bool skipIntros = true;       // skip the four startup logo movies
     bool skipLoadMessage = true;  // no "Load successful" box to confirm after loading a game
     int skipCutscenes = 0;        // 0 play, 1 skip in-engine cutscenes, 2 also the story movies (cutscenes.cpp)
+    uint8_t screenshotKey = 0x58;  // F12: PNG in Game\\screenshots (screenshot.cpp)
+    uint8_t hideHudKey = 0x44;     // F10: hide / show the HUD
     uint8_t skipCutsceneKey = 0x39; // key (DIK) that skips the current cutscene / story movie (Space; 0 = none)
     bool jiggle = true;           // secondary motion on hair / backpack flap / sling
     float jiggleStrength = 1.0f;  // scales the maximum sway

@@ -108,6 +108,25 @@ void FindGame() {
     }
 }
 
+// ---------------------------------------------------------------- icon from the original Start.exe
+// The original launcher's icon (group 128), read from the player's own Start.exe at run time like
+// the banner below, so the window and taskbar show it without shipping the game's art.
+bool LoadStartIcon(HICON* icoBig, HICON* icoSmall) {
+    char self[MAX_PATH];
+    GetModuleFileNameA(nullptr, self, MAX_PATH);
+    const std::string up = g_gameDir.size() > 5 ? Dir(g_gameDir.substr(0, g_gameDir.size() - 1)) : g_rootDir;
+    for (const std::string& c : {g_rootDir + "Start.exe", g_rootDir + "Start.orig.exe", up + "Start.exe", up + "Start.orig.exe"}) {
+        if (!Exists(c) || _stricmp(c.c_str(), self) == 0) continue;
+        HMODULE m = LoadLibraryExA(c.c_str(), nullptr, LOAD_LIBRARY_AS_DATAFILE);
+        if (!m) continue;
+        *icoBig = static_cast<HICON>(LoadImageA(m, MAKEINTRESOURCEA(128), IMAGE_ICON, GetSystemMetrics(SM_CXICON), GetSystemMetrics(SM_CYICON), 0));
+        *icoSmall = static_cast<HICON>(LoadImageA(m, MAKEINTRESOURCEA(128), IMAGE_ICON, GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), 0));
+        FreeLibrary(m);  // LoadImage copies the icons
+        if (*icoBig) return true;
+    }
+    return false;
+}
+
 // ---------------------------------------------------------------- banner from the original Start.exe
 void LoadBanner() {
     char self[MAX_PATH];
@@ -508,6 +527,13 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR, int show) {
                                              GetSystemMetrics(SM_CYICON), LR_DEFAULTCOLOR));
     wc.hIconSm = static_cast<HICON>(LoadImageA(inst, MAKEINTRESOURCEA(1), IMAGE_ICON, GetSystemMetrics(SM_CXSMICON),
                                                GetSystemMetrics(SM_CYSMICON), LR_DEFAULTCOLOR));
+    {
+        HICON icoBig = nullptr, icoSmall = nullptr;
+        if (LoadStartIcon(&icoBig, &icoSmall)) {
+            wc.hIcon = icoBig;
+            if (icoSmall) wc.hIconSm = icoSmall;
+        }
+    }
     if (!wc.hIcon) wc.hIcon = LoadIcon(nullptr, IDI_APPLICATION);
     RegisterClassExA(&wc);
 

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(ptlefix VERSION 0.20.1 LANGUAGES C CXX RC)
+project(ptlefix VERSION 0.21.0 LANGUAGES C CXX RC)
 configure_file(src/res/version.h.in ${CMAKE_BINARY_DIR}/res/version.h @ONLY)
 set(CMAKE_RC_FLAGS "${CMAKE_RC_FLAGS} -I${CMAKE_BINARY_DIR}/res -I${CMAKE_SOURCE_DIR}/src/res")
 
@@ -30,6 +30,7 @@ add_library(ptlefix SHARED
   src/qol/soundsafe.cpp
   src/qol/cutscenes.cpp
   src/qol/cinema.cpp
+  src/qol/screenshot.cpp
   src/qol/mousecam.cpp
   src/qol/d3dtrace.cpp
   src/qol/jiggle.cpp
@@ -92,7 +93,7 @@ else()
     PROPERTIES COMPILE_OPTIONS "-w")
   target_link_options(ptlefix PRIVATE -static -static-libgcc -static-libstdc++ -Wl,--enable-stdcall-fixup -Wl,--kill-at -s)
 endif()
-target_link_libraries(ptlefix PRIVATE user32 gdi32 shell32 dwmapi ole32 psapi version dxguid winmm mfuuid)
+target_link_libraries(ptlefix PRIVATE user32 gdi32 shell32 dwmapi ole32 psapi version dxguid winmm mfuuid windowscodecs)
 
 # Launcher: modern Start.exe replacement sharing the menu code with the overlay.
 add_executable(ptlefix_launcher WIN32

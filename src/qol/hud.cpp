@@ -30,6 +30,8 @@
 #include "../core/patch.h"
 #include "../game/widescreen_state.h"
 
+namespace screenshot { bool Hidden(); }
+
 namespace hud {
 namespace {
 
@@ -55,6 +57,7 @@ float SideShift();
 
 // ---- render-thread state of the current frame
 bool g_inHud = false;           // the HUD window's projection is the current one
+bool g_bones = false;           // the last world upload was a skinned one (bone palette)
 float g_vp[16], g_p[16];        // its view*projection (c32..c35) and projection (c24..c27) as uploaded
 bool g_haveVp = false, g_haveP = false;
 float g_dxNow = 0;              // shift currently uploaded
@@ -90,7 +93,7 @@ void BuildWidgets() {
         while (k < row.size()) {  // widgets: split where the gap is wider than a third of the 4:3 area
             Widget w = {row[k].x, row[k].x, row[k].y, row[k].y, 0};
             size_t m = k + 1;
-            while (m < row.size() && row[m].x - row[m - 1].x < half * 0.4f) {
+            while (m < row.size() && row[m].x - row[m - 1].x < half * 0.6f) {
                 w.x1 = row[m].x;
                 if (row[m].y < w.y0) w.y0 = row[m].y;
                 if (row[m].y > w.y1) w.y1 = row[m].y;
@@ -152,12 +155,23 @@ HRESULT STDMETHODCALLTYPE VSC_H(IDirect3DDevice9* d, UINT r, const float* f, UIN
         }
         return oVSC(d, r, f, n);
     }
+    // The HUD's bars (the bamboo rods behind the hearts and the other rows) are skinned: their bone
+    // matrices go to c44 (n >= 6) and c50, often just before the window's projection, and their
+    // translations say nothing about where the rod is on screen. They belong to the rows on the
+    // left, so they move with the left widgets.
+    if (r == 44 || r == 50) g_bones = (r == 50) || n >= 6;
     if (!g_inHud) return oVSC(d, r, f, n);
     if (r == 32 && n >= 4) {
         std::memcpy(g_vp, f, sizeof(g_vp));
         g_haveVp = true;
         const HRESULT hr = oVSC(d, r, f, n);
-        if (g_dxNow != 0) Upload(d, g_dxNow);
+        if (g_bones && SideShift() > 0) Upload(d, -SideShift());
+        else if (g_dxNow != 0) Upload(d, g_dxNow);
+        return hr;
+    }
+    if (g_bones && g_haveVp && (r == 44 || r == 50)) {
+        const HRESULT hr = oVSC(d, r, f, n);
+        if (SideShift() > 0 && g_dxNow != -SideShift()) Upload(d, -SideShift());
         return hr;
     }
     if (r == 44 && n >= 3 && g_haveVp) {
@@ -207,6 +221,7 @@ bool From2DLayer(uintptr_t ret) {
 HRESULT STDMETHODCALLTYPE DIPUP_Hook(IDirect3DDevice9* dev, D3DPRIMITIVETYPE type, UINT minIdx, UINT numVerts, UINT primCount,
                                      const void* idx, D3DFORMAT idxFmt, const void* verts, UINT stride) {
     const uintptr_t ret = reinterpret_cast<uintptr_t>(__builtin_return_address(0));
+    if (screenshot::Hidden() && !g_bookLast && From2DLayer(ret)) return D3D_OK;  // HUD hidden (menus still show)
     if (!g_cfg.hud43 || !g_cfg.widescreen || !verts || stride < 16 || !From2DLayer(ret))
         return g_orig(dev, type, minIdx, numVerts, primCount, idx, idxFmt, verts, stride);
     D3DVIEWPORT9 vp;
@@ -252,6 +267,20 @@ HRESULT STDMETHODCALLTYPE DIPUP_Hook(IDirect3DDevice9* dev, D3DPRIMITIVETYPE typ
 
 }  // namespace
 
+// Hidden HUD: the HUD window's draws are skipped
+using DP_t = HRESULT(STDMETHODCALLTYPE*)(IDirect3DDevice9*, D3DPRIMITIVETYPE, UINT, UINT);
+using DIP_t = HRESULT(STDMETHODCALLTYPE*)(IDirect3DDevice9*, D3DPRIMITIVETYPE, INT, UINT, UINT, UINT, UINT);
+DP_t oDP = nullptr;
+DIP_t oDIP = nullptr;
+HRESULT STDMETHODCALLTYPE DP_H(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, UINT a, UINT b) {
+    if (g_inHud && screenshot::Hidden()) return D3D_OK;
+    return oDP(d, t, a, b);
+}
+HRESULT STDMETHODCALLTYPE DIP_H(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, INT a, UINT b, UINT c, UINT e, UINT f) {
+    if (g_inHud && screenshot::Hidden()) return D3D_OK;
+    return oDIP(d, t, a, b, c, e, f);
+}
+
 // once per frame (overlay Present): the menu-book flag of the frame just drawn
 void EndFrame() {
     g_bookLast = g_bookThis;
@@ -272,6 +301,8 @@ void OnDevice(IDirect3DDevice9* dev) {
     if (g_orig) return;
     patch::DeviceHook(dev, 84, reinterpret_cast<void*>(&DIPUP_Hook), &g_orig);
     patch::DeviceHook(dev, 94, reinterpret_cast<void*>(&VSC_H), &oVSC);
+    patch::DeviceHook(dev, 81, reinterpret_cast<void*>(&DP_H), &oDP);
+    patch::DeviceHook(dev, 82, reinterpret_cast<void*>(&DIP_H), &oDIP);
     LOG("hud: 2D layer hook %s (4:3 HUD %s)", g_orig ? "installed" : "FAILED", g_cfg.hud43 ? "on" : "off");
 }
 

@@ -161,6 +161,8 @@ void Snapshot() { g_startCfg = g_cfg; }
 void ForceTab(int index) { g_forceTab = index; }
 void AddTab(const char* name, void (*draw)()) { g_extraTabs.push_back({name, draw}); }
 volatile bool g_closeRequest = false;
+void (*g_resetTimer)() = nullptr;
+void SetTimerReset(void (*fn)()) { g_resetTimer = fn; }
 void RequestClose() { g_closeRequest = true; }
 void AddTabUser(const char* name, void (*draw)(void*), void* user) {
     Tab t{name, nullptr};
@@ -302,6 +304,12 @@ void TabDisplay() {
     ImGui::Checkbox("HUD in the corners", &g_cfg.hudCorners);
     Help("The hearts, items and counters keep their 4:3 size but move to the screen's corners. Menus stay centred.");
     ImGui::Checkbox("Show FPS", &g_cfg.showFps);
+    ImGui::Checkbox("Speedrun timer", &g_cfg.showTimer);
+    Help("Total play time without loading screens (top centre), and the time in the current area under it.");
+    if (g_host == Host::Game && g_cfg.showTimer) {
+        ImGui::SameLine();
+        if (ImGui::SmallButton("Reset##timer") && g_resetTimer) g_resetTimer();
+    }
     ImGui::Checkbox("Show Harry status", &g_cfg.showHarry);
     Help("Plain text in the bottom-left corner: Harry's state and time in it, horizontal speed (and % of run\n"
          "speed, with the peak of the last 2 seconds), position, and the bunny-hop chain. Applies live.");
@@ -793,6 +801,14 @@ void TabSystem() {
         ImGui::SameLine(160 * g_scale);
         KeyButton("skipkey", &g_cfg.skipCutsceneKey, "Skip");
     }
+    ImGui::Text("Screenshot key");
+    ImGui::SameLine(160 * g_scale);
+    KeyButton("shotkey", &g_cfg.screenshotKey, "Screenshot");
+    Help("Saves the picture as a PNG in Game\\screenshots (without this menu, the FPS counter or notes).");
+    ImGui::Text("Hide HUD key");
+    ImGui::SameLine(160 * g_scale);
+    KeyButton("hidehud", &g_cfg.hideHudKey, "Hide HUD");
+    Help("Hides / shows the HUD (hearts, items, prompts and hint boxes) for clean pictures. Menus still show.");
     ImGui::Checkbox("Skip the \"Load successful\" message", &g_cfg.skipLoadMessage);
     Help("Goes straight into the game after loading a save.");
     RESTART(skipLoadMessage);
