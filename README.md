@@ -38,6 +38,10 @@ folder). It has the same settings as the F1 menu plus a Legacy tab with everythi
 launcher stored (resolution preset, all option bits including the hidden ones, clip distance,
 original keyboard and gamepad tables, gamepad device), and a Play button.
 
+**0.23.1:** Bunnyhopping gets Source's ground friction (the article's MoveGround): a jump on the
+landing frame keeps all the speed, every moment longer on the ground costs speed x Friction per
+second (default 4, Source's sv_friction; 0 = the old forgiving window). F1 > Gameplay > Ground friction.
+
 **0.23.0:** **Frame rate**: every frame limit ended near 64 fps because the game waits out the
 frame with whole-millisecond Sleeps at Windows' 15.6 ms timer; it now waits precisely (1 ms timer,
 the last moment spun). **Bunnyhopping, closer to Source**: no top speed (MaxSpeed=0), auto-hop off

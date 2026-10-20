@@ -133,6 +133,7 @@ struct FixConfig {
     float bhopJumpBuffer = 0.15f; // seconds a Jump press before landing still counts
     float bhopSpeedJump = 0.0f;   // extra jump height per run speed above running speed
     bool bhopRollMomentum = true; // ball roll starts at and hands back the current speed
+    float bhopFriction = 4.0f;    // Source sv_friction: speed lost per second on the ground after the landing frame (0 = none)
     float bhopWindow = 0.25f;     // seconds after landing a jump still counts as a hop
     float bhopHopBoost = 0.0f;    // speed added per chained hop (fraction)
     bool bhopInstantHop = true;   // hops skip the crouch-before-jump animation

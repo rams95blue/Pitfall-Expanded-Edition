@@ -278,6 +278,10 @@ void Tab() {
         menu::Help("Off (default): press Jump as you land, like Source (a press shortly before landing counts too).\n"
                    "On: hold Jump and every landing re-jumps.");
         ImGui::SetNextItemWidth(200 * menu::Scale());
+        ImGui::SliderFloat("Ground friction", &g_cfg.bhopFriction, 0.0f, 10.0f, g_cfg.bhopFriction > 0 ? "%.1f" : "off");
+        menu::Help("Source's sv_friction (4; CS:GO 5.2): a jump on the landing frame keeps all your speed, every\n"
+                   "moment longer on the ground costs speed * friction per second. 0: any hop in the window keeps it all.");
+        ImGui::SetNextItemWidth(200 * menu::Scale());
         ImGui::SliderFloat("Hop window", &g_cfg.bhopWindow, 0.05f, 0.6f, "%.2f s");
         menu::Help("How long after landing a jump still counts as a hop (speed fully kept).");
         ImGui::SetNextItemWidth(200 * menu::Scale());

@@ -194,6 +194,7 @@ void LoadConfig(const char* ini) {
     c.bhopAirCap = GetFloat("Movement", "AirStrafeCap", c.bhopAirCap);
     c.bhopMaxSpeed = GetFloat("Movement", "MaxSpeed", c.bhopMaxSpeed);
     c.bhopAutoHop = GetBool("Movement", "AutoHop", c.bhopAutoHop);
+    c.bhopFriction = GetFloat("Movement", "Friction", c.bhopFriction);
     c.bhopJumpBuffer = GetFloat("Movement", "JumpBuffer", c.bhopJumpBuffer);
     c.bhopSpeedJump = GetFloat("Movement", "SpeedJump", c.bhopSpeedJump);
     c.bhopRollMomentum = GetBool("Movement", "RollMomentum", c.bhopRollMomentum);
@@ -367,6 +368,7 @@ bool SaveConfig() {
     ok &= PutFloat("Movement", "AirStrafeCap", c.bhopAirCap);
     ok &= PutFloat("Movement", "MaxSpeed", c.bhopMaxSpeed);
     ok &= PutInt("Movement", "AutoHop", c.bhopAutoHop);
+    ok &= PutFloat("Movement", "Friction", c.bhopFriction);
     ok &= PutFloat("Movement", "JumpBuffer", c.bhopJumpBuffer);
     ok &= PutFloat("Movement", "SpeedJump", c.bhopSpeedJump);
     ok &= PutInt("Movement", "RollMomentum", c.bhopRollMomentum);

@@ -319,11 +319,25 @@ bool TryHop(void* h) {
     const bool buffered = g_t.jumpPressedAt > 0 && now - g_t.jumpPressedAt < g_cfg.bhopJumpBuffer + g_cfg.bhopWindow &&
                           g_t.jumpPressedAt >= g_t.landedAt - g_cfg.bhopJumpBuffer;
     if (!((g_cfg.bhopAutoHop && JumpDown()) || buffered)) return false;
+    const double landed = g_t.landedAt;
     g_t.landedAt = -1;
     g_t.jumpPressedAt = -1;
     float vx = g_t.landV[0], vy = g_t.landV[1];
     float sp = std::sqrt(vx * vx + vy * vy);
     const float maxG = G(g_maxGround), limit = TopSpeed();
+    // Source's ground friction (adrianb.io/2015/02/14/bunnyhop.html): each ground frame takes
+    // speed * friction * dt off, except the landing frame itself, so only a jump on that frame keeps
+    // everything. Per-frame drops over the time on the ground are exp(-friction * t); the ground
+    // acceleration still brings Harry back up to a run, so never below what he has now.
+    if (g_cfg.bhopFriction > 0 && sp > 1e-3f) {
+        const float onGround = static_cast<float>(now - landed) - G(g_dt);
+        if (onGround > 0) {
+            const float cur = std::sqrt(F(h, 0x330) * F(h, 0x330) + F(h, 0x334) * F(h, 0x334));
+            float ns = sp * std::exp(-g_cfg.bhopFriction * onGround);
+            if (ns < cur) ns = cur;
+            if (ns < sp) vx *= ns / sp, vy *= ns / sp, sp = ns;
+        }
+    }
     if (sp > 0.8f * maxG && g_t.airborne) {
         g_t.airborne = false;
         ++g_t.chain;
