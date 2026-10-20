@@ -387,3 +387,14 @@ remembers each hook and `patch::RehookDevice` re-applies them in order to the ne
 | 0x93BA78 | CinemaViewerAdd's callback (script native 0:181), never set in retail (a developer cinema viewer) | |
 | HUD 3D window | projection set up from 0x5D2DD5 (fov 45, far 10000); per frame c24..c27 projection, c32..c35 view*projection, each piece's world matrix at c44 (hearts at x -280 .. -195, view distance 545). Menu books use fov 35 windows, character shadows fov 40 aspect 1 | hud.cpp corners |
 | SKIP_CINEMATIC | Space on PC (the game's own binding): the skip query 0x662EA0 already answers it | |
+
+## Found for 0.22
+
+| What | Notes | Used by |
+|---|---|---|
+| 0x5084A0 | LevelDescription constructor (thiscall, record): from a QuickData "LevelDescription" record (0xD0 bytes, +4 the level hash); the 0xCC object owns a name handle (+0), a container (+0x1C) and an 0x18-byte list (+0x84), freed by 0x5088E0 | mapedit.cpp (byte copies freed those twice: crash 0x50AD2D) |
+| 0x508A60 | level controller destructor: clears the +0x30 table, then deletes every description in the +0xC tree (0x50AC40); called from 0x5EB519 / 0x5EC206 / 0x5EC280 | |
+| 0x621120 / 0x63A720 / 0x6180B0 | QuickData lookup (0x91EC48, hash 0x6FD2A39F) / table by name / release, as BuildDescs 0x508AF0 uses them | mapedit.cpp |
+| EIGamePlatform | record (114 bytes): hash, pos, scale, quaternion, flags, model hash at +55. Its model collides but the class did not draw a new model (nor the gym's own rising stairs) | runway.cpp (drawn by the mod) |
+| HUD skinned rods | the item cross's bamboo is skinned too (bones at x +242 in the HUD's space; the hearts' bars at -10 .. -45) | hud.cpp BoneShift |
+| PNG encoder | Windows' WIC PNG encoder has no 32bppBGR (Wine's has): 24bppBGR / 32bppBGRA | screenshot.cpp |

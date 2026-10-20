@@ -1,4 +1,7 @@
 // Decompiled: gameplay camera defaults.
+#include <windows.h>
+
+#include "../core/config.h"
 #include "../core/reimpl.h"
 #include "addresses.h"
 #include "types.h"
@@ -55,10 +58,26 @@ struct CameraChildNode {
 };
 }  // namespace
 
+// The FOV offset from the menu is left out while a cinematic runs when [Display] CutsceneFov=1
+// (default): cutscenes are framed for the game's own field of view. camfov::Tick re-applies the
+// cameras seen here when a cinematic starts or ends, so the change shows at once.
+namespace {
+EGameCamera* g_cams[4] = {};
+bool g_cineNow = false;
+void Remember(EGameCamera* c) {
+    for (EGameCamera* k : g_cams)
+        if (k == c) return;
+    for (int i = 3; i > 0; --i) g_cams[i] = g_cams[i - 1];
+    g_cams[0] = c;
+}
+}  // namespace
+
 void __fastcall EGameCamera_ApplyPerspectiveImpl(EGameCamera* self, void* /*edx*/, bool updateChildren) {
     void* cam = reinterpret_cast<char*>(self) + 0x10;
     auto setPerspective = reinterpret_cast<SetPerspective_t>((*reinterpret_cast<void***>(cam))[9]);
-    setPerspective(cam, self->fovDeg + self->fovOffset + ws::FovExtra(), self->aspect + self->aspectOffset,
+    Remember(self);
+    const bool original = g_cfg.cutsceneFov && (g_cineNow || self->unk5E14);
+    setPerspective(cam, self->fovDeg + self->fovOffset + (original ? 0.0f : ws::FovExtra()), self->aspect + self->aspectOffset,
                    self->nearZ, self->farZ);
     if (!updateChildren) return;
     auto* node = *reinterpret_cast<CameraChildNode**>(reinterpret_cast<char*>(self) + 0x5CD0);
@@ -71,3 +90,23 @@ void __fastcall EGameCamera_ApplyPerspectiveImpl(EGameCamera* self, void* /*edx*
 }
 PTLE_REIMPL(addr::EGameCamera_ApplyPerspective, EGameCamera_ApplyPerspectiveImpl,
             "55 8B EC 83 EC 14 89 4D EC 8B 45 EC 8B 88 64 5D 00 00");
+
+namespace cutscenes { bool Active(); }
+namespace camfov {
+// game thread (Present): a cinematic started or ended -> re-apply the cameras' projections
+void Tick() {
+    const bool cine = cutscenes::Active();
+    if (cine == g_cineNow) return;
+    g_cineNow = cine;
+    if (!g_cfg.cutsceneFov || ws::FovExtra() == 0.0f) return;
+    for (EGameCamera*& c : g_cams) {
+        if (!c) continue;
+        const uintptr_t vt = IsBadReadPtr(c, 0x5E30) ? 0 : *reinterpret_cast<const uintptr_t*>(c);
+        if (vt < 0x860000 || vt > 0x8C0000) {  // gone (or reused): forget it
+            c = nullptr;
+            continue;
+        }
+        EGameCamera_ApplyPerspectiveImpl(c, nullptr, false);
+    }
+}
+}  // namespace camfov

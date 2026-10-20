@@ -315,7 +315,8 @@ void* __fastcall FindRow_H(void* proj, void*, Table* t, const char* name) {
             // the hub: one button per settings page, and PLAY TEST MAP
             return Serve(proj, t, name, "PauseOptionsVideo", [](void* proj, Table* t, std::vector<uint8_t>& row) {
                 std::vector<Child> kids;
-                for (const Page& pg : Pages()) kids.push_back({2, pg.button, 0});
+                for (const Page& pg : Pages())
+                    if (g_cfg.devFeatures || std::strcmp(pg.menu, "PauseEECheats")) kids.push_back({2, pg.button, 0});
                 kids.push_back({2, kTestRow, 0});
                 At<void*>(row, 0x3C) = Counted(g_pageChildren, kids.data(), static_cast<uint32_t>(kids.size()), sizeof(Child));
                 if (const uint8_t* blank = static_cast<const uint8_t*>(oFindRow(proj, t, "PauseTest")))
@@ -347,7 +348,7 @@ void* __fastcall FindRow_H(void* proj, void*, Table* t, const char* name) {
 
     if (!std::strcmp(tn, "UIDDTextIconDef") && !std::strcmp(name, kTestRow)) {
         return Serve(proj, t, name, "opt.controls", [](void*, Table*, std::vector<uint8_t>& row) {
-            At<float>(row, 0x08) = 0.30f + 0.09f * static_cast<float>(Pages().size());
+            At<float>(row, 0x08) = 0.30f + 0.09f * static_cast<float>(Pages().size() - (g_cfg.devFeatures ? 0 : 1));
             At<uint32_t>(row, 0x0C) = kMsgTestMap;
             At<uint32_t>(row, 0x14) = 0;      // opens no page
             At<const char*>(row, 0x18) = nullptr;

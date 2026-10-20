@@ -17,6 +17,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <string>
 
 #include "../../third_party/imgui/imgui.h"
 #include "../core/config.h"
@@ -28,6 +29,7 @@
 #include "diag.h"
 
 namespace overlay { bool IsOpen(); }
+namespace tutorials { void FeatureTick(); }
 namespace levels {
 void Request(const char* name);
 bool InLevel();
@@ -49,6 +51,20 @@ float g_speed = 30.0f;
 int g_keyNoclip = 'V', g_keySave = VK_F6, g_keyLoad = VK_F7;
 float g_saved[3] = {};
 bool g_haveSaved = false;
+// a trip somewhere (GoTo): Harry is put there once the map is the one wanted
+float g_goPos[3] = {};
+char g_goMap[16] = {};
+bool g_goPending = false;
+std::string LoadedMap() {
+    const uintptr_t mgr = *reinterpret_cast<const volatile uintptr_t*>(0x91F858);
+    if (!mgr || IsBadReadPtr(reinterpret_cast<void*>(mgr + 0x1C), 4)) return "";
+    const uintptr_t lvl = *reinterpret_cast<const uintptr_t*>(mgr + 0x1C);
+    if (!lvl || IsBadReadPtr(reinterpret_cast<void*>(lvl + 4), 4)) return "";
+    const uintptr_t nm = *reinterpret_cast<const uintptr_t*>(lvl + 4);
+    char b[32] = {};
+    if (nm && !IsBadReadPtr(reinterpret_cast<void*>(nm), 1)) lstrcpynA(b, reinterpret_cast<const char*>(nm), sizeof(b));
+    return b;
+}
 bool g_was[3] = {};
 
 
@@ -160,8 +176,16 @@ void PollCommandFile(void* h) {
 }
 
 void __fastcall RunState_H(void* h) {
-    PollCommandFile(h);
-    if (!overlay::IsOpen()) {
+    tutorials::FeatureTick();
+    if (g_cfg.devFeatures) PollCommandFile(h);
+    if (g_goPending && levels::InLevel() && lstrcmpiA(LoadedMap().c_str(), g_goMap) == 0) {
+        g_goPending = false;
+        SetPos(h, g_goPos);
+        std::memcpy(g_fly, g_goPos, sizeof(g_fly));
+        F(h, 0x330) = 0, F(h, 0x334) = 0;
+        LOG("dev: went to %.1f %.1f %.1f in %s", g_goPos[0], g_goPos[1], g_goPos[2], g_goMap);
+    }
+    if (!overlay::IsOpen() && g_cfg.devFeatures) {
         if (Pressed(g_keyNoclip, 0)) ToggleNoclip(h);
         if (Pressed(g_keySave, 1) && GetPos(h, g_saved)) {
             g_haveSaved = true;
@@ -226,11 +250,23 @@ const char* KeyName(int vk) {
 }  // namespace
 
 bool Noclip() { return g_noclip; }
+int NoclipKey() { return g_keyNoclip; }
+int SaveKey() { return g_keySave; }
+int LoadKey() { return g_keyLoad; }
+// put Harry at `pos` (feet) in `map`, loading it first when another map is on
+void GoTo(const char* map, const float* pos) {
+    std::memcpy(g_goPos, pos, sizeof(g_goPos));
+    lstrcpynA(g_goMap, map, sizeof(g_goMap));
+    g_goPending = true;
+    if (!levels::InLevel() || lstrcmpiA(LoadedMap().c_str(), map) != 0) levels::Request(map);
+}
 void SetNoclip(bool on) {
+    if (!g_cfg.devFeatures) on = false;
     if (on != g_noclip) ToggleNoclip(reinterpret_cast<void*>(*reinterpret_cast<volatile uintptr_t*>(0x917034)));
 }
 
 void DrawSection() {
+    if (!g_cfg.devFeatures) return;
     ImGui::SeparatorText("Developer");
     uintptr_t h = *reinterpret_cast<volatile uintptr_t*>(0x917034);
     const bool inLevel = levels::InLevel() && h;

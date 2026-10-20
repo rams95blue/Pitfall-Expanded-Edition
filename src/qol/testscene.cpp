@@ -26,6 +26,7 @@
 #include "../core/log.h"
 #include "leveldata.h"
 #include "resmod.h"
+#include "runway.h"
 #include "testscene.h"
 
 namespace mapedit { void BuildUserDatasets(); }
@@ -65,6 +66,7 @@ std::string g_status = "waiting for the archives";
 leveldata::Dataset g_ds;    // gym + the cast's resources
 Bytes g_baseLevel;          // gym level file before the cast
 std::vector<Placed> g_placed;
+Bytes g_runway;             // the bhop runway's platform record (runway.cpp), empty if not made
 uint32_t g_seed = 0;
 const uint32_t kGym = 0xE9809967;
 
@@ -112,6 +114,12 @@ Bytes Compose(uint32_t seed) {
         g->data.insert(g->data.end(), p.rec.begin(), p.rec.end());
         ++g->count;
     }
+    if (!g_runway.empty())
+        if (leveldata::Group* g = lv.Find("EIGamePlatform"))
+            if (leveldata::FindRecord(*g, leveldata::Crc32Upper(runway::kRecordName)) < 0) {
+                g->data.insert(g->data.end(), g_runway.begin(), g_runway.end());
+                ++g->count;
+            }
     return lv.Build();
 }
 
@@ -216,10 +224,24 @@ void Build() {
         LOG("testscene: %s from %s (%s), %u resources, +%u bytes", m.instance, m.level, from->cls.c_str(), static_cast<unsigned>(need.size()),
             static_cast<unsigned>(add));
     }
+    // the bhop runway: our own model on a copy of the gym's first platform
+    {
+        leveldata::LevelFile lv;
+        const leveldata::Group* g = lv.Parse(g_baseLevel.data(), g_baseLevel.size()) ? lv.Find("EIGamePlatform") : nullptr;
+        const size_t sz = g && g->count && g->data.size() % g->count == 0 ? g->data.size() / g->count : 0;  // unnamed, same-size records
+        if (sz && sz <= g->data.size()) g_runway = runway::Record(Bytes(g->data.begin(), g->data.begin() + static_cast<long>(sz)));
+        if (!g_runway.empty()) {
+            g_ds.Put("Models", runway::ModelHash(), runway::Model());
+            runway::SetPresent(true);
+            LOG("testscene: bhop runway added (%u-byte platform record)", static_cast<unsigned>(sz));
+        } else {
+            LOG("testscene: the gym's platform record isn't as expected: no bhop runway");
+        }
+    }
     char buf[128];
     std::snprintf(buf, sizeof(buf), "%d characters in the test map (%d skipped), +%u KB", added, skipped, static_cast<unsigned>(bytes / 1024));
     g_status = buf;
-    if (!added || !Publish(g_seed)) {
+    if ((!added && g_runway.empty()) || !Publish(g_seed)) {
         g_state = 3;
         return;
     }

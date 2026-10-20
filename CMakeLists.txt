@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(ptlefix VERSION 0.21.0 LANGUAGES C CXX RC)
+project(ptlefix VERSION 0.22.0 LANGUAGES C CXX RC)
 configure_file(src/res/version.h.in ${CMAKE_BINARY_DIR}/res/version.h @ONLY)
 set(CMAKE_RC_FLAGS "${CMAKE_RC_FLAGS} -I${CMAKE_BINARY_DIR}/res -I${CMAKE_SOURCE_DIR}/src/res")
 
@@ -43,6 +43,7 @@ add_library(ptlefix SHARED
   src/qol/resmod.cpp
   src/qol/leveldata.cpp
   src/qol/testscene.cpp
+  src/qol/runway.cpp
   src/qol/mapedit.cpp
   src/qol/diag.cpp
   src/qol/dev.cpp

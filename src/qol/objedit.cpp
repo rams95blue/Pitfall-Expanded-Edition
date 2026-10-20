@@ -51,12 +51,14 @@
 #include "mapedit.h"
 #include "postfx.h"
 #include "resmod.h"
+#include "runway.h"
 #include "testscene.h"
 
 namespace levels {
 bool InLevel();
 void Request(const char* name);
 }  // namespace levels
+namespace dev { void GoTo(const char* map, const float* pos); }
 
 namespace objedit {
 namespace {
@@ -515,6 +517,69 @@ void AnimPanel(const Obj& s) {
     ImGui::TextDisabled("(another skeleton's animation plays wrong or not at all)");
 }
 
+// ---------------------------------------------------------------- animation test (test map)
+// Every cast member plays its own animations one after another (a new one every few seconds), so
+// the jiggle springs, chest and cloth can be judged on real motion rather than idles.
+bool g_animTest = false, g_animTestWas = false;
+std::map<uintptr_t, int> g_animTestNext;  // inst -> index into its list
+DWORD g_animTestAt = 0;
+std::string AnimPrefix(uintptr_t inst) {
+    const uintptr_t ctl = inst + 0xB4;
+    if (!Readable(ctl + 0x2C, 0x10)) return "";
+    std::vector<std::pair<uint32_t, uintptr_t>> ch;
+    Channels(*reinterpret_cast<const uintptr_t*>(ctl + 0x2C + 8), ch, 0);
+    for (auto& c : ch) {
+        const uintptr_t res = Readable(c.second + 0x78, 4) ? *reinterpret_cast<const uintptr_t*>(c.second + 0x78) : 0;
+        if (!Readable(res + 0xC, 4)) continue;
+        // a channel may already play another character's animation (the test's own): use the
+        // saved originals when there are some
+        uint32_t h = *reinterpret_cast<const uint32_t*>(res + 0xC);
+        auto sv = g_animSaved.find(inst);
+        if (sv != g_animSaved.end() && !sv->second.empty()) h = sv->second.front().second;
+        for (const auto& an : g_animList.anims)
+            if (an.second == h) {
+                const size_t k = an.first.find("anim");
+                if (k != std::string::npos && k > 0) return an.first.substr(0, k + 4);
+            }
+    }
+    return "";
+}
+// game thread
+void AnimTestTick(const std::vector<Obj>& objs) {
+    if (!g_animTest) {
+        if (g_animTestWas) {  // put everyone back
+            std::vector<uintptr_t> keys;
+            for (auto& kv : g_animSaved) keys.push_back(kv.first);
+            for (uintptr_t k : keys)
+                for (const Obj& o : objs)
+                    if (o.inst == k) PlayAnim(k, 0, true);
+            g_animTestNext.clear();
+            g_animTestWas = false;
+        }
+        return;
+    }
+    if (GetTickCount() - g_animTestAt < 3500) return;
+    g_animTestAt = GetTickCount();
+    if (g_animList.level != g_levelHash) LoadAnimList(g_levelHash);
+    g_animTestWas = true;
+    int played = 0;
+    for (const Obj& o : objs) {
+        if (!testscene::IsCastName(o.name.c_str()) || (o.kind != kCharacter && o.kind != kBeast)) continue;
+        const std::string pre = AnimPrefix(o.inst);
+        if (pre.empty()) continue;
+        std::vector<uint32_t> mine;
+        for (const auto& an : g_animList.anims)
+            if (an.first.compare(0, pre.size(), pre) == 0) mine.push_back(an.second);
+        if (mine.empty()) continue;
+        int& i = g_animTestNext[o.inst];
+        PlayAnim(o.inst, mine[static_cast<size_t>(i) % mine.size()], false);
+        ++i;
+        ++played;
+    }
+    static int logged = -1;
+    if (played != logged) LOG("objedit: animation test: %d characters cycling their animations", played), logged = played;
+}
+
 // ---------------------------------------------------------------- jiggle view
 bool g_jiggleView = false;
 void DrawJiggle() {
@@ -678,9 +743,17 @@ void TestMapPanel() {
     if (ImGui::Button("New spots for the cast")) {
         if (testscene::Reshuffle()) levels::Request("gym");
     }
+    if (ImGui::Button("Bhop runway")) {  // runway.cpp: a long flat strip south of the gym
+        float p[3];
+        runway::Start(p);
+        dev::GoTo("gym", p);
+        menu::RequestClose();
+    }
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("A 3000-unit flat strip next to the test map for practising chained hops.");
     ImGui::Checkbox("Show jiggle springs (bone -> simulated point)", &g_jiggleView);
     ImGui::SameLine();
     if (ImGui::Button("Shake everyone")) jiggle::Kick(4.0f);
+    ImGui::Checkbox("Animation test (the cast cycles through its own animations)", &g_animTest);
     ImGui::TextDisabled("[TestMap] Cast=0 in ptlefix.ini turns the cast off.");
 }
 
@@ -768,6 +841,11 @@ void SelectedPanel(const Obj* s, const std::vector<Obj>& objs, const float* hp, 
 }
 
 void Tab() {
+    if (!g_cfg.devFeatures) {
+        ImGui::TextWrapped("The object editor is locked. Turn on \"Debug and cheat features\" in the launcher (System) to use it.");
+        if (ImGui::CollapsingHeader("Test map", ImGuiTreeNodeFlags_DefaultOpen)) TestMapPanel();
+        return;
+    }
     g_wantTick = GetTickCount();
     std::vector<Obj> objs;
     std::string map;
@@ -924,7 +1002,7 @@ void Tick() {
         g_movedTo.clear();
         LeaveCriticalSection(&g_cs);
     }
-    if (!fresh && GetTickCount() - g_wantTick > 600 && acts.empty()) return;
+    if (!fresh && GetTickCount() - g_wantTick > 600 && acts.empty() && !g_animTest && !g_animTestWas) return;
 
     const std::string map = CurrentMap();
     if (map != g_map || fresh) g_sel = 0, g_editFor = 0;
@@ -957,6 +1035,7 @@ void Tick() {
     g_harryOk = hok;
     g_harry = harry;
     LeaveCriticalSection(&g_cs);
+    AnimTestTick(g_objs);  // only this thread writes g_objs
 }
 
 // diagnostics: beast setup (0x412AD0, thiscall(typeName, ...)) looks the beast's type up in its

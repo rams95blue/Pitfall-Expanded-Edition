@@ -47,16 +47,35 @@ DWORD WINAPI Encode(void* p) {
     ok = ok && SUCCEEDED(f->CreateStream(&s)) && SUCCEEDED(s->InitializeFromFilename(wpath.c_str(), GENERIC_WRITE));
     ok = ok && SUCCEEDED(f->CreateEncoder(GUID_ContainerFormatPng, nullptr, &enc)) && SUCCEEDED(enc->Initialize(s, WICBitmapEncoderNoCache));
     ok = ok && SUCCEEDED(enc->CreateNewFrame(&fr, nullptr)) && SUCCEEDED(fr->Initialize(nullptr)) && SUCCEEDED(fr->SetSize(j->w, j->h));
-    WICPixelFormatGUID fmt = GUID_WICPixelFormat32bppBGR;
+    // Windows' PNG encoder has no 32bpp-without-alpha format (Wine's does): it answers 24bppBGR or
+    // 32bppBGRA instead, so the pixels are repacked for whichever it chose.
+    WICPixelFormatGUID fmt = GUID_WICPixelFormat24bppBGR;
     ok = ok && SUCCEEDED(fr->SetPixelFormat(&fmt));
-    if (ok && fmt != GUID_WICPixelFormat32bppBGR) ok = false;
-    ok = ok && SUCCEEDED(fr->WritePixels(j->h, j->w * 4, static_cast<UINT>(j->px.size()), j->px.data()));
+    UINT stride = 0;
+    if (ok && fmt == GUID_WICPixelFormat24bppBGR) {
+        stride = (j->w * 3 + 3) & ~3u;
+        std::vector<uint8_t> out(static_cast<size_t>(stride) * j->h);
+        for (UINT y = 0; y < j->h; ++y) {
+            const uint8_t* s4 = &j->px[static_cast<size_t>(y) * j->w * 4];
+            uint8_t* d3 = &out[static_cast<size_t>(y) * stride];
+            for (UINT x = 0; x < j->w; ++x) { d3[x * 3] = s4[x * 4]; d3[x * 3 + 1] = s4[x * 4 + 1]; d3[x * 3 + 2] = s4[x * 4 + 2]; }
+        }
+        j->px.swap(out);
+    } else if (ok && (fmt == GUID_WICPixelFormat32bppBGRA || fmt == GUID_WICPixelFormat32bppBGR)) {
+        stride = j->w * 4;
+        for (size_t i = 3; i < j->px.size(); i += 4) j->px[i] = 0xFF;
+    } else if (ok) {
+        LOG("screenshot: the PNG encoder offered an unexpected pixel format");
+        ok = false;
+    }
+    ok = ok && SUCCEEDED(fr->WritePixels(j->h, stride, static_cast<UINT>(j->px.size()), j->px.data()));
     ok = ok && SUCCEEDED(fr->Commit()) && SUCCEEDED(enc->Commit());
     if (fr) fr->Release();
     if (enc) enc->Release();
     if (s) s->Release();
     if (f) f->Release();
     if (SUCCEEDED(co)) CoUninitialize();
+    if (!ok) DeleteFileW(wpath.c_str());  // no empty files left behind
     LOG("screenshot: %s %s", j->path.c_str(), ok ? "saved" : "could not be written");
     delete j;
     return 0;

@@ -3,6 +3,10 @@
 
 // Everything ptlefix reads from / writes to ptlefix.ini. The in-game menu edits this
 // struct directly and calls SaveConfig().
+// Cheats and developer tools are locked unless the launcher's "Debug and cheat features" is on.
+// While the mod is in development they default to unlocked; release builds set this to false.
+constexpr bool kDevFeaturesDefault = true;
+
 struct FixConfig {
     // [Display]
     int width = 0;            // 0 = desktop resolution
@@ -16,6 +20,7 @@ struct FixConfig {
     int refreshRate = 60;     // fullscreen refresh; 0 = driver default
     bool widescreen = true;   // Hor+ aspect correction
     float fovExtra = 0.0f;    // degrees added to the vertical FOV (live)
+    bool cutsceneFov = true;  // cinematics keep the game's own FOV (no FovExtra)
     bool showFps = false;
     bool showTimer = false;   // speedrun-style timer without loads (overlay.cpp)
     bool showHarry = false;   // Harry's state / speed / position under the FPS counter
@@ -33,7 +38,7 @@ struct FixConfig {
     float aoStrength = 1.0f;  // 0..2
     float aoRadius = 1.5f;    // world units (Harry is about 6 tall)
     int fxaa = 1;             // post-process anti-aliasing: 0 off, 1 only when MSAA is off, 2 always
-    int aoQuality = 1;        // 0 low (6 samples), 1 medium (8), 2 high (12)
+    int aoQuality = 2;       // 0 low (6 samples), 1 medium (8), 2 high (12)
     int aaType = 0;           // post-process anti-aliasing filter: 0 FXAA, 1 SMAA (postfx.cpp)
     bool bloom = true;        // glow around bright areas (postfx.cpp; strength per map in [PostFX])
     bool colorGrading = false; // per-map colour grading ([PostFX], [PostFX.<map>])
@@ -68,7 +73,7 @@ struct FixConfig {
     int steerTarget = 0;           // 0 = Harry's hands (right stick), 1 = movement (left stick)
     int walkMode = 0;              // 0 toggle, 1 hold
     float walkSpeed = 0.45f;       // stick magnitude while walking
-    bool speedWheel = false;       // speed keys set the movement speed (Splinter Cell style)
+    bool speedWheel = true;      // speed keys set the movement speed (Splinter Cell style)
     float speedWheelStep = 0.1f;   // per press / wheel notch
     uint8_t speedUpKey = 0xF6;     // WheelUp
     uint8_t speedDownKey = 0xF7;   // WheelDown
@@ -99,6 +104,7 @@ struct FixConfig {
     bool altF4Quits = true;
     bool pauseOnFocusLoss = true;
     bool branding = true;         // "Expanded Edition" on the main menu, painted onto the game's textures
+    bool devFeatures = kDevFeaturesDefault;  // cheats and developer tools (noclip, object editor...) (launcher: System)
     bool tempMapEdits = false;    // story map edits (F1 > Objects) are deleted when the game closes
     bool mods = true;             // load Game\\mods\\data overlays (tools/arc/modpack.py)
     bool plugins = true;          // load Game\\mods\\plugins\\*.dll (sdk/ptlefix_sdk.h)

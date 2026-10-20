@@ -38,6 +38,7 @@
 
 #include "../core/config.h"
 #include "../core/log.h"
+#include "runway.h"
 #include "../core/patch.h"
 #include "diag.h"
 #include "graphics.h"
@@ -357,7 +358,7 @@ void Run() {
     g_inRun = false;
 }
 void RunBody() {
-    if (!g_active || !g_pending || !Wanted()) {
+    if (!g_active || !g_pending || (!Wanted() && !runway::Visible())) {
         g_done = true;
         return;
     }
@@ -377,6 +378,13 @@ void RunBody() {
     g_done = true;
     ++g_statRuns;
     g_sb->Capture();
+    if (runway::Visible()) runway::Draw(d, g_viewOk ? g_view : nullptr, g_proj);  // the test map's bhop runway
+    if (!Wanted()) {
+        g_sb->Apply();
+        rt->Release();
+        if (ds) ds->Release();
+        return;
+    }
 
     if (g_resz && DepthUsers()) {  // multisampled depth -> g_depthTex (see the header)
         DWORD ps = 0, fvf = 0;

@@ -542,7 +542,12 @@ bool DeleteMap(int i, std::string& msg) {
 // The game only loads levels it has a description for: the level controller builds them at start-up
 // from the LevelDescription QuickData table (0x508AF0: 0xCC-byte objects, +4 the level hash, kept in
 // a tree at controller +0xC and a table at +0x30 keyed by +0). A load request for any other hash
-// crashes in 0x5090E0. So each slot gets a copy of the gym's description with its own hash.
+// crashes in 0x5090E0. So each slot gets a description built like the gym's, with its own hash.
+//
+// A description owns things (a name handle at +0, a container at +0x1C, an 0x18-byte list at +0x84),
+// so it must be built by the game's constructor 0x5084A0 from a QuickData record (0xD0 bytes, +4 the
+// level hash), never copied byte for byte: copies shared the gym's objects and the game freed them
+// once per copy when it tore the list down (crash at 0x50AD2D, 0.21.0 and older).
 namespace {
 using Build_t = void(__thiscall*)(void*);
 Build_t oBuildDescs = nullptr;
@@ -552,27 +557,40 @@ void __fastcall BuildDescs_H(void* self, void*) {
     using Find_t = void*(__thiscall*)(void*, uint32_t, void**);
     using Insert_t = void*(__thiscall*)(void*, uint32_t, void*, int);
     using Alloc_t = void*(__cdecl*)(uint32_t);
-    void* gym = nullptr;
-    reinterpret_cast<Find_t>(0x6F3A50)(ctl + 0xC, kGym, &gym);
-    if (!gym || IsBadReadPtr(gym, 0xCC)) {
-        LOG("mapedit: the gym's level description isn't there; new maps can't load");
-        return;
+    using Quick_t = void*(__thiscall*)(void*, uint32_t, int, int);
+    using Table_t = void*(__thiscall*)(void*, const char*);
+    using Release_t = void(__thiscall*)(void*);
+    using Ctor_t = void*(__thiscall*)(void*, const void*);
+    void* qd = reinterpret_cast<Quick_t>(0x621120)(reinterpret_cast<void*>(0x91EC48), 0x6FD2A39F, 0, 0);
+    const char* tbl = qd ? static_cast<const char*>(reinterpret_cast<Table_t>(0x63A720)(qd, "LevelDescription")) : nullptr;
+    const uint8_t* gymRec = nullptr;
+    if (tbl && !IsBadReadPtr(tbl, 0x10)) {
+        const uint8_t* rec = *reinterpret_cast<const uint8_t* const*>(tbl + 4);
+        const uint32_t n = *reinterpret_cast<const uint32_t*>(tbl + 0xC);
+        for (uint32_t i = 0; rec && i < n && i < 512; ++i, rec += 0xD0)
+            if (*reinterpret_cast<const uint32_t*>(rec + 4) == kGym) { gymRec = rec; break; }
     }
-    const uint32_t* g = static_cast<const uint32_t*>(gym);
-    LOG("mapedit: gym description %08X %08X %08X %08X %08X %08X %08X %08X", g[0], g[1], g[2], g[3], g[4], g[5], g[6], g[7]);
-    for (int i = 0; i < kSlots; ++i) {
-        const uint32_t h = leveldata::Crc32Upper(SlotName(i).c_str());
-        void* have = nullptr;
-        reinterpret_cast<Find_t>(0x6F3A50)(ctl + 0xC, h, &have);
-        if (have) continue;
-        uint32_t* d = static_cast<uint32_t*>(reinterpret_cast<Alloc_t>(0x6F9200)(0xCC));
-        if (!d) break;
-        std::memcpy(d, gym, 0xCC);
-        for (int k = 0; k < 0xCC / 4; ++k)  // every copy of the gym's hash (level, dataset) becomes the slot's
-            if (d[k] == kGym) d[k] = h;
-        reinterpret_cast<Insert_t>(0x6F3C00)(ctl + 0xC, h, d, 0);
+    int added = 0;
+    if (gymRec) {
+        for (int i = 0; i < kSlots; ++i) {
+            const uint32_t h = leveldata::Crc32Upper(SlotName(i).c_str());
+            void* have = nullptr;
+            reinterpret_cast<Find_t>(0x6F3A50)(ctl + 0xC, h, &have);
+            if (have) continue;
+            uint32_t rec[0xD0 / 4];
+            std::memcpy(rec, gymRec, sizeof(rec));
+            for (uint32_t& v : rec)  // every copy of the gym's hash (level, dataset) becomes the slot's
+                if (v == kGym) v = h;
+            void* d = reinterpret_cast<Alloc_t>(0x6F9200)(0xCC);
+            if (!d) break;
+            reinterpret_cast<Ctor_t>(0x5084A0)(d, rec);
+            reinterpret_cast<Insert_t>(0x6F3C00)(ctl + 0xC, h, d, 0);
+            ++added;
+        }
     }
-    LOG("mapedit: %d level descriptions added (u01..u%02d)", kSlots, kSlots);
+    if (qd) reinterpret_cast<Release_t>(0x6180B0)(qd);
+    if (!gymRec) LOG("mapedit: the gym's level description record isn't there; new maps can't load");
+    else LOG("mapedit: %d level descriptions added (u01..u%02d)", added, kSlots);
 }
 }  // namespace
 

@@ -108,7 +108,7 @@ struct Rig {
 };
 
 std::map<anim::Controller*, Rig> g_rigs;
-float g_strength = 1.0f, g_stiffness = 120.0f, g_damping = 9.0f;
+float g_strength = 1.0f, g_stiffness = 55.0f, g_damping = 5.0f;
 
 double Now() {
     static LARGE_INTEGER f = {};
@@ -152,9 +152,9 @@ void Install() {
     g_testNode = buf;
     GetPrivateProfileStringA("Debug", "AnimTestOffset", "1.0", buf, sizeof(buf), ConfigPath());
     g_testOffset = static_cast<float>(atof(buf));
-    GetPrivateProfileStringA("Jiggle", "Stiffness", "120", buf, sizeof(buf), ConfigPath());
+    GetPrivateProfileStringA("Jiggle", "Stiffness", "55", buf, sizeof(buf), ConfigPath());
     g_stiffness = static_cast<float>(atof(buf));
-    GetPrivateProfileStringA("Jiggle", "Damping", "9", buf, sizeof(buf), ConfigPath());
+    GetPrivateProfileStringA("Jiggle", "Damping", "5", buf, sizeof(buf), ConfigPath());
     g_damping = static_cast<float>(atof(buf));
     g_strength = g_cfg.jiggleStrength;
     if (!g_testNode.empty()) LOG("jiggle: test mode, node '%s' offset %.2f", g_testNode.c_str(), g_testOffset);
@@ -223,12 +223,20 @@ void Apply(anim::Controller* c, const float* root) {
             float d[3] = {s.q[0] - p[0], s.q[1] - p[1], s.q[2] - p[2]};
             const float len = std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
             const float lim = s.def->maxOffset * maxScale;
-            if (len > lim && len > 1e-6f) {  // keep the simulated point within reach
-                const float f = lim / len;
-                for (int a = 0; a < 3; ++a) {
-                    d[a] *= f;
-                    s.q[a] = p[a] + d[a];
+            // soft limit: the shown lag eases into the bone's reach (lim * tanh(len / lim)) instead of
+            // stopping dead at it, which made the motion read stiff; the simulated point may go up to
+            // twice as far, and loses the speed that would carry it further out
+            if (lim > 1e-6f && len > 1e-6f) {
+                if (len > 2.0f * lim) {
+                    const float f = 2.0f * lim / len;
+                    float vr = 0;
+                    for (int a = 0; a < 3; ++a) d[a] *= f, s.q[a] = p[a] + d[a], vr += s.v[a] * d[a];
+                    if (vr > 0)
+                        for (int a = 0; a < 3; ++a) s.v[a] -= vr * d[a] / (4.0f * lim * lim);
                 }
+                const float l2 = std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+                const float show = lim * std::tanh(l2 / lim) / l2;
+                for (int a = 0; a < 3; ++a) d[a] *= show;
             }
             std::memcpy(s.off, d, sizeof(d));
             for (int n : r.subtree[k])

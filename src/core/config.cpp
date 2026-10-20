@@ -57,6 +57,7 @@ void LoadConfig(const char* ini) {
     c.refreshRate = GetInt("Display", "RefreshRate", c.refreshRate);
     c.widescreen = GetBool("Widescreen", "Enabled", c.widescreen);
     c.fovExtra = GetFloat("Display", "FovExtra", c.fovExtra);
+    c.cutsceneFov = GetBool("Display", "CutsceneFov", c.cutsceneFov);
     c.showFps = GetBool("Display", "ShowFps", c.showFps);
     c.showTimer = GetBool("Display", "ShowTimer", c.showTimer);
     c.showHarry = GetBool("Display", "ShowHarryInfo", c.showHarry);
@@ -170,6 +171,7 @@ void LoadConfig(const char* ini) {
     c.menuTheme = GetInt("System", "MenuStyle", c.menuTheme);
     c.mods = GetBool("System", "Mods", c.mods);
     c.tempMapEdits = GetBool("System", "TemporaryMapEdits", c.tempMapEdits);
+    c.devFeatures = GetBool("System", "DebugFeatures", c.devFeatures);
     c.branding = GetBool("System", "Branding", c.branding);
     c.plugins = GetBool("System", "Plugins", c.plugins);
     c.bookMenu = GetBool("System", "BookMenu", c.bookMenu);
@@ -239,6 +241,7 @@ bool SaveConfig() {
     ok &= PutInt("Display", "WindowMode", c.windowMode);
     ok &= PutInt("Display", "RefreshRate", c.refreshRate);
     ok &= PutFloat("Display", "FovExtra", c.fovExtra);
+    ok &= PutInt("Display", "CutsceneFov", c.cutsceneFov);
     ok &= PutInt("Display", "ShowFps", c.showFps);
     ok &= PutInt("Display", "ShowTimer", c.showTimer);
     ok &= PutInt("Display", "ShowHarryInfo", c.showHarry);
@@ -339,6 +342,7 @@ bool SaveConfig() {
     ok &= PutInt("System", "MenuStyle", c.menuTheme);
     ok &= PutInt("System", "Mods", c.mods);
     ok &= PutInt("System", "TemporaryMapEdits", c.tempMapEdits);
+    ok &= PutInt("System", "DebugFeatures", c.devFeatures);
     ok &= PutInt("System", "Branding", c.branding);
     ok &= PutInt("System", "Plugins", c.plugins);
     ok &= PutInt("System", "BookMenu", c.bookMenu);

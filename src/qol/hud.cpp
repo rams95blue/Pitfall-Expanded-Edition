@@ -139,6 +139,18 @@ void Upload(IDirect3DDevice9* d, float dx) {
     g_dxNow = dx;
 }
 
+// skinned piece: right corner when its root projects into the right third of the 4:3 area, else left
+float g_boneP[3] = {0, 0, 0};
+float BoneShift() {
+    const float s = SideShift();
+    if (!g_haveVp) return -s;
+    const float* v = g_vp;
+    const float cx = v[0] * g_boneP[0] + v[1] * g_boneP[1] + v[2] * g_boneP[2] + v[3];
+    const float cw = v[12] * g_boneP[0] + v[13] * g_boneP[1] + v[14] * g_boneP[2] + v[15];
+    if (!(cw > 1e-4f)) return -s;
+    return cx / cw > (1.0f - s) / 3.0f ? s : -s;
+}
+
 HRESULT STDMETHODCALLTYPE VSC_H(IDirect3DDevice9* d, UINT r, const float* f, UINT n) {
     if (!f) return oVSC(d, r, f, n);
     if (r == 24 && n >= 4) {
@@ -155,23 +167,31 @@ HRESULT STDMETHODCALLTYPE VSC_H(IDirect3DDevice9* d, UINT r, const float* f, UIN
         }
         return oVSC(d, r, f, n);
     }
-    // The HUD's bars (the bamboo rods behind the hearts and the other rows) are skinned: their bone
-    // matrices go to c44 (n >= 6) and c50, often just before the window's projection, and their
-    // translations say nothing about where the rod is on screen. They belong to the rows on the
-    // left, so they move with the left widgets.
-    if (r == 44 || r == 50) g_bones = (r == 50) || n >= 6;
+    // The HUD's bars (the bamboo rods behind the hearts and the other rows, the item cross's rods) are
+    // skinned: their bone matrices go to c44 (n >= 6) and c50, often just before the window's
+    // projection. A bone's translation is near the rod's root: the hearts' bars sit left of the
+    // centre (x -10..-45 in the HUD's space), the item cross far right (+240), so the root's side of
+    // the screen picks the corner (0.21.0 sent all of them left: the cross stayed mid-screen).
+    if (r == 44 || r == 50) {
+        g_bones = (r == 50) || n >= 6;
+        if (g_bones) {
+            g_boneP[0] = f[3];
+            g_boneP[1] = f[7];
+            g_boneP[2] = f[11];
+        }
+    }
     if (!g_inHud) return oVSC(d, r, f, n);
     if (r == 32 && n >= 4) {
         std::memcpy(g_vp, f, sizeof(g_vp));
         g_haveVp = true;
         const HRESULT hr = oVSC(d, r, f, n);
-        if (g_bones && SideShift() > 0) Upload(d, -SideShift());
+        if (g_bones && SideShift() > 0) Upload(d, BoneShift());
         else if (g_dxNow != 0) Upload(d, g_dxNow);
         return hr;
     }
     if (g_bones && g_haveVp && (r == 44 || r == 50)) {
         const HRESULT hr = oVSC(d, r, f, n);
-        if (SideShift() > 0 && g_dxNow != -SideShift()) Upload(d, -SideShift());
+        if (SideShift() > 0 && g_dxNow != BoneShift()) Upload(d, BoneShift());
         return hr;
     }
     if (r == 44 && n >= 3 && g_haveVp) {

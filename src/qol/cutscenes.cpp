@@ -83,6 +83,8 @@ bool __fastcall Query_H(void* ctl, void* edx, int action) {
 }  // namespace
 
 void AllowNext() { g_allowPending = true; }
+// a cinematic is running (the director asks for the skip action every frame while one does)
+bool Active() { return Now() - g_lastQuery < 0.25; }
 bool Movies() { return g_cfg.skipCutscenes >= 2; }
 // the skip key is down (movies.cpp ends a story movie on it)
 bool KeyDown() {

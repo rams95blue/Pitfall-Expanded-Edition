@@ -289,6 +289,7 @@ void TabDisplay() {
     RESTART(widescreen);
     ImGui::SetNextItemWidth(220 * g_scale);
     ImGui::SliderFloat("Field of view offset", &g_cfg.fovExtra, -10.0f, 30.0f, "%+.0f deg");
+    ImGui::Checkbox("Cutscenes use the original field of view", &g_cfg.cutsceneFov);
     Help("Added to the game's 50 degree vertical FOV (gameplay and cutscene cameras). Applies live.");
     ImGui::SetNextItemWidth(220 * g_scale);
     ImGui::SliderFloat("Draw distance", &g_cfg.drawDistance, 1.0f, 4.0f, "%.1fx");
@@ -784,6 +785,13 @@ void TabSystem() {
     RESTART(desktopFriendly);
     ImGui::Checkbox("Keep audio playing when the window loses focus", &g_cfg.backgroundAudio);
     RESTART(backgroundAudio);
+    if (g_host == Host::Launcher) {
+        ImGui::Checkbox("Debug and cheat features", &g_cfg.devFeatures);
+        Help("Unlocks the Cheats tab, noclip and the other developer keys, the object editor and the command file.\n"
+             "They can break a save game (objects moved, flags set), so they are off unless turned on here.");
+    } else if (!g_cfg.devFeatures) {
+        ImGui::TextDisabled("Cheats and developer tools are locked (launcher > System > Debug and cheat features).");
+    }
     ImGui::Checkbox("Alt+F4 quits", &g_cfg.altF4Quits);
     Help("Uses the game's own quit path. Progress is only kept at the game's save points.");
     ImGui::Checkbox("Pause when the window loses focus", &g_cfg.pauseOnFocusLoss);

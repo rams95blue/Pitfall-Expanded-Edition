@@ -110,14 +110,20 @@ void __fastcall Frustum_Hook(void* cam) {
     if (!st) return g_frustum(cam);
     float& aspect = *reinterpret_cast<float*>(st + 0x3C);
     float& farZ = *reinterpret_cast<float*>(st + 0x44);
-    const float a = aspect, f = farZ;
+    float& fov = *reinterpret_cast<float*>(st + 0x38);
+    const float a = aspect, f = farZ, fv = fov;
     aspect = MapAspect(a);
+    // The culling cone always uses the widest field of view the setting allows (the game's 50
+    // degrees + 30) plus a margin, whatever the current one is: objects and characters right
+    // beside the camera at the screen's edges were culled away at a high FovExtra (0.21.0 reports).
+    if (fov > 1.0f && fov < 170.0f) fov = std::fmax(fov, 50.0f + 30.0f) + 8.0f;
     const float od = g_cfg.objectDistance > 0.1f ? g_cfg.objectDistance : 1.0f;
     const float dd = g_cfg.drawDistance > 0.1f ? g_cfg.drawDistance : 1.0f;
     farZ = f * (od < dd ? od : dd);  // never past the projection's own far plane
     g_frustum(cam);
     aspect = a;
     farZ = f;
+    fov = fv;
 }
 }  // namespace
 

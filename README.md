@@ -38,6 +38,20 @@ folder). It has the same settings as the F1 menu plus a Legacy tab with everythi
 launcher stored (resolution preset, all option bits including the hidden ones, clip distance,
 original keyboard and gamepad tables, gamepad device), and a Play button.
 
+**0.22.0:** **Crash fixed**: the custom-map slots (u01..u08) were copies of the gym's level description
+that shared its data, so the game freed it twice when it rebuilt its level list (crash at
+0x50AD2D after a cutscene); they are now built by the game's own constructor. **Screenshots** save on
+Windows (its PNG encoder wanted another pixel format: the files were empty). **Item cross** in the
+right corner with its bamboo. **Field of view**: culling always uses the widest field of view, so
+nothing near Harry vanishes at a high offset; **cutscenes keep the original field of view** (F1 >
+Display, on by default). **Feature tips**: turning on a feature with its own keys (developer keys,
+speed control, items with the mouse, rope keys, timer...) shows them in the game's hint box. **Debug
+and cheat features** (Cheats, noclip and position keys, object editor, command file) can be locked
+from the launcher's System tab (unlocked by default while in development). **Test map**: a 3000-unit
+**bhop runway** (F1 > Objects > Test map > Bhop runway) and an **animation test** that makes the cast
+cycle through its animations. **Jiggle** springs are softer and ease into their reach instead of
+stopping dead. Defaults: AO quality high, speed control keys on.
+
 **0.21.0:** **HUD bamboo fixed**: the health bars are skinned (bone-animated) pieces and were left
 behind when the HUD moved to the corners; they now follow the hearts as in the original layout.
 **Launcher icon**: the launcher shows the game's own icon, read at run time from your Start.exe

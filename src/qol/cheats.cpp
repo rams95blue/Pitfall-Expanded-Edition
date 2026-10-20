@@ -106,7 +106,7 @@ bool g_keep = false;
 void LoadSaved() {
     const char* ini = ConfigPath();
     g_keep = GetPrivateProfileIntA("Cheats", "Keep", 0, ini) != 0;
-    if (!g_keep) return;
+    if (!g_keep || !g_cfg.devFeatures) return;
     for (const Cheat& c : kCheats)
         if (GetPrivateProfileIntA("Cheats", c.key, 0, ini)) Set(c, true);
 }
@@ -124,6 +124,10 @@ void __cdecl Reset_Hook() {
 }
 
 void Tab() {
+    if (!g_cfg.devFeatures) {
+        ImGui::TextWrapped("Cheats are locked. Turn on \"Debug and cheat features\" in the launcher (System) to use them.");
+        return;
+    }
     ImGui::TextWrapped(
         "The console cheat codes are still in the PC game, but no key was ever bound to enter them. "
         "They are switched on here instead. Changes apply immediately unless noted.");
@@ -153,6 +157,7 @@ bool Get(const char* key) {
     return false;
 }
 void Put(const char* key, bool on) {
+    if (!g_cfg.devFeatures) return;
     for (const Cheat& c : kCheats)
         if (!std::strcmp(c.key, key)) {
             Set(c, on);
