@@ -49,6 +49,15 @@ const Member kCast[] = {
     {"m05", "Bernard", false},        {"a04", "YoYoMonkey02", false},       {"b05", "BasicPorcupine01", true},
     {"a62", "PuscaMinion01", true},   {"b09", "RenegadeNative01", true},    {"5511c46c", "Mole01", true},
     {"s51", "SnowBowler01", true},
+    // 0.23: more of the cast (records found standalone by a scan of every level)
+    {"05aa726c", "Butterfly01", false},   {"9f499b32", "BasicCroc01", false},
+    {"0081082c", "AmbientSpider01", false}, {"08e3c641", "AmbientTucoTuco01", false},
+    // (BasicPenguin12 crashes the gym after its setup: penguins need their nest)
+    {"70ebfca3", "YoYoMonkey03", false},
+    // (Explorer01 crashes the gym at 0x48349D: it needs a treasure idol)
+    // (WackATuco01 crashes the gym: it needs its minigame)
+    {"0af1ccff", "BasicNative02", true},  {"0dde5470", "BasicScorp1", true},   {"e411440a", "OlympicBomberman01", true},
+    {"0dde5470", "PitMonster02", true},
 };
 const char* const kHard[] = {"QuickDatas", "Characters", "Models", "Animations", "Scripts", "ParticleTypes"};
 const float kCenter[3] = {7.3f, 94.9f, 3.0f};  // the gym's spawn point
@@ -98,7 +107,7 @@ Bytes Compose(uint32_t seed) {
     for (size_t i = 0; i < n; ++i) {
         Placed& p = g_placed[i];
         const float a = (static_cast<float>(i) + (Rand(seed) % 1000) / 1600.0f) / static_cast<float>(n) * 6.2832f;
-        const float r = 12.0f + (Rand(seed) % 1000) / 1000.0f * 12.0f;  // clear of the spawn point
+        const float r = 12.0f + (Rand(seed) % 1000) / 1000.0f * (n > 10 ? 30.0f : 12.0f);  // clear of the spawn point
         const float pos[3] = {kCenter[0] + r * std::cos(a), kCenter[1] + r * std::sin(a), kCenter[2]};
         const long po = leveldata::PositionAfterName(p.rec);
         if (po >= 0) std::memcpy(p.rec.data() + po, pos, 12);

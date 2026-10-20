@@ -8,18 +8,64 @@
 // limiter and the target are moved together. Everything in the game that moves uses dt (the PC port
 // already runs with a variable time step), so this is mostly safe; it is still an experimental option.
 //
+// The wait itself was Sleep(whole milliseconds) at the system timer's resolution (15.6 ms unless
+// something raised it), so every limit ended at ~64 fps. The Sleep call (0x615B32) now goes to a
+// precise wait: the caller's measured frame time (its [ebp-4]) gives the exact remainder, slept in
+// 1 ms steps (timer resolution raised to 1 ms) and the last moment spun.
+//
 // [Display] FpsLimit = 60 (original) .. 360; VSync = 1/0 (present interval).
 #include <windows.h>
+#include <mmsystem.h>
 
 #include <cstdint>
+#include <cstring>
 
 #include "../core/config.h"
 #include "../core/log.h"
 #include "../core/patch.h"
 
+extern "C" void __cdecl PtlePreciseWait(float frameTime) {
+    const float limit = *reinterpret_cast<const volatile float*>(0x8A56A0);
+    const double remain = static_cast<double>(limit) - static_cast<double>(frameTime);
+    if (!(remain > 0) || remain > 0.25) return;
+    static LARGE_INTEGER f = {};
+    if (!f.QuadPart) QueryPerformanceFrequency(&f);
+    LARGE_INTEGER t0, t;
+    QueryPerformanceCounter(&t0);
+    const LONGLONG end = t0.QuadPart + static_cast<LONGLONG>(remain * static_cast<double>(f.QuadPart));
+    for (;;) {
+        QueryPerformanceCounter(&t);
+        const double left = static_cast<double>(end - t.QuadPart) / static_cast<double>(f.QuadPart);
+        if (left <= 0) break;
+        if (left > 0.0025) Sleep(1);
+        else YieldProcessor();
+    }
+}
+// called in place of `call [Sleep]` with the game's ebp: hands over its frame time, drops the ms
+asm(".text\n"
+    ".globl _PtleWaitThunk\n"
+    "_PtleWaitThunk:\n"
+    "    movl -4(%ebp), %eax\n"
+    "    pushl %eax\n"
+    "    call _PtlePreciseWait\n"
+    "    addl $4, %esp\n"
+    "    ret $4\n");
+extern "C" void PtleWaitThunk();
+
 namespace framerate {
 
 void Install() {
+    timeBeginPeriod(1);
+    // 0x615B32: call [Sleep] (FF 15 58 90 86 00), right after the frame time check
+    if (patch::MatchesHex(0x615B32, "FF 15 58 90 86 00")) {
+        uint8_t code[6] = {0xE8, 0, 0, 0, 0, 0x90};
+        const int32_t rel = static_cast<int32_t>(reinterpret_cast<uintptr_t>(&PtleWaitThunk) - (0x615B32 + 5));
+        std::memcpy(code + 1, &rel, 4);
+        patch::Write(0x615B32, code, 6);
+        LOG("framerate: precise frame wait installed");
+    } else {
+        LOG("framerate: frame wait not as expected (Sleep kept)");
+    }
     const int fps = g_cfg.fpsLimit;
     if (fps == 60 || fps < 30 || fps > 1000) return;
     // 0x6152F0: mov dword [ebp-0x18], 0x3C888889 (1/60)

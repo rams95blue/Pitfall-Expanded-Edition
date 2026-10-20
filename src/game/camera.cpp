@@ -1,7 +1,10 @@
 // Decompiled: gameplay camera defaults.
 #include <windows.h>
 
+#include <cstring>
+
 #include "../core/config.h"
+#include "../core/patch.h"
 #include "../core/reimpl.h"
 #include "addresses.h"
 #include "types.h"
@@ -94,7 +97,23 @@ PTLE_REIMPL(addr::EGameCamera_ApplyPerspective, EGameCamera_ApplyPerspectiveImpl
 namespace cutscenes { bool Active(); }
 namespace camfov {
 // game thread (Present): a cinematic started or ended -> re-apply the cameras' projections
+// The camera's occlusion fade (0x46D110): an object its ray to Harry hits, with flag 0x200 / 0x1000,
+// is faded (to nothing for some types). [Display] CameraFade=0 turns the branch at 0x46D57D
+// (je over the fade) into a jmp.
+void CameraFadePatch() {
+    static int applied = -1;
+    const int want = g_cfg.cameraFade ? 1 : 0;
+    if (want == applied) return;
+    static const uint8_t kOrig[6] = {0x0F, 0x84, 0x4B, 0x01, 0x00, 0x00}, kSkip[6] = {0xE9, 0x4C, 0x01, 0x00, 0x00, 0x90};
+    if (applied < 0 && std::memcmp(reinterpret_cast<const void*>(0x46D57D), kOrig, 6) != 0) {
+        applied = want;  // not the expected code: leave it
+        return;
+    }
+    patch::Write(0x46D57D, want ? kOrig : kSkip, 6);
+    applied = want;
+}
 void Tick() {
+    CameraFadePatch();
     const bool cine = cutscenes::Active();
     if (cine == g_cineNow) return;
     g_cineNow = cine;

@@ -581,7 +581,6 @@ void AnimTestTick(const std::vector<Obj>& objs) {
 }
 
 // ---------------------------------------------------------------- jiggle view
-bool g_jiggleView = false;
 void DrawJiggle() {
     std::vector<jiggle::DebugSpring> sp;
     int rigs = 0;
@@ -750,7 +749,7 @@ void TestMapPanel() {
         menu::RequestClose();
     }
     if (ImGui::IsItemHovered()) ImGui::SetTooltip("A 3000-unit flat strip next to the test map for practising chained hops.");
-    ImGui::Checkbox("Show jiggle springs (bone -> simulated point)", &g_jiggleView);
+    ImGui::Checkbox("Show jiggle springs (bone -> simulated point)", &g_cfg.jiggleView);
     ImGui::SameLine();
     if (ImGui::Button("Shake everyone")) jiggle::Kick(4.0f);
     ImGui::Checkbox("Animation test (the cast cycles through its own animations)", &g_animTest);
@@ -887,7 +886,7 @@ void Tab() {
     ImGui::SetNextItemWidth(220);
     ImGui::InputTextWithHint("##filter", "filter: name, class or kind", g_filter, sizeof(g_filter));
     if (g_labels) DrawLabels(objs, true);
-    if (g_jiggleView) DrawJiggle();
+    if (g_cfg.jiggleView) DrawJiggle();
 
     std::sort(objs.begin(), objs.end(), [](const Obj& a, const Obj& b) { return a.dist < b.dist; });
     auto match = [](const Obj& o) {
@@ -955,15 +954,15 @@ void Tab() {
 }  // namespace
 
 // overlay: draw labels while the menu is closed
-bool LabelsWanted() { return (g_labels || g_jiggleView) && g_labelsClosed && g_haveMap; }
+bool LabelsWanted() { return (g_labels && g_labelsClosed && g_haveMap) || (g_cfg.jiggleView && levels::InLevel()); }
 void DrawClosedLabels() {
     g_wantTick = GetTickCount();
     std::vector<Obj> objs;
     EnterCriticalSection(&g_cs);
     objs = g_objs;
     LeaveCriticalSection(&g_cs);
-    if (g_labels) DrawLabels(objs, false);
-    if (g_jiggleView) DrawJiggle();
+    if (g_labels && g_labelsClosed && g_haveMap) DrawLabels(objs, false);
+    if (g_cfg.jiggleView) DrawJiggle();
 }
 
 // game thread (input poll)

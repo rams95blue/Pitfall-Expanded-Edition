@@ -398,3 +398,12 @@ remembers each hook and `patch::RehookDevice` re-applies them in order to the ne
 | EIGamePlatform | record (114 bytes): hash, pos, scale, quaternion, flags, model hash at +55. Its model collides but the class did not draw a new model (nor the gym's own rising stairs) | runway.cpp (drawn by the mod) |
 | HUD skinned rods | the item cross's bamboo is skinned too (bones at x +242 in the HUD's space; the hearts' bars at -10 .. -45) | hud.cpp BoneShift |
 | PNG encoder | Windows' WIC PNG encoder has no 32bppBGR (Wine's has): 24bppBGR / 32bppBGRA | screenshot.cpp |
+
+## Found for 0.23
+
+| What | Notes | Used by |
+|---|---|---|
+| 0x615B32 | the frame limiter's `call [Sleep]` (whole ms, after the frame time at [ebp-4] is compared with 0x8A56A0): with the default 15.6 ms timer every limit lands near 64 fps | framerate.cpp (precise wait) |
+| 0x46D110 | camera occlusion check (thiscall(point, bool), ret 8): ray from the camera to Harry (0x6293F0); an object hit with flag 0x200 (or its shape flag 0x1000) is faded: type 0x91EB28 to 0 (+0x20), others to 0.3 (0x46D980). 0x91706C set = no new fades. The fade branch is the `je` at 0x46D57D | camera.cpp CameraFade |
+| Rig sizes | Harry's bones span about 7 world units (the jiggle table assumed 1.6) | jiggle.cpp scale |
+| Gym cast | crash at 0x657619 after the setup of a penguin (needs its nest), at 0x48349D with an Explorer; WackATuco (its minigame) left out too; level e11b11b7 is in the archives but not in the index | testscene.cpp |

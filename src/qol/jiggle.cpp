@@ -15,6 +15,7 @@
 // [Jiggle] Enabled=1, Strength (0..2, scales the max offset), Stiffness, Damping; bone list built in.
 #include <windows.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -105,6 +106,7 @@ struct Rig {
     std::vector<std::vector<int>> subtree;  // per spring: the bone and its descendants
     double lastT = 0;
     float rootRot[9] = {1, 0, 0, 0, 1, 0, 0, 0, 1};  // world root rotation (rows)
+    float scale = 0;  // world units per unit of the bone table's sizes (the rig's height / 1.6), 0 = not measured yet
 };
 
 std::map<anim::Controller*, Rig> g_rigs;
@@ -158,7 +160,7 @@ void Install() {
     g_damping = static_cast<float>(atof(buf));
     g_strength = g_cfg.jiggleStrength;
     if (!g_testNode.empty()) LOG("jiggle: test mode, node '%s' offset %.2f", g_testNode.c_str(), g_testOffset);
-    LOG("jiggle: %s (strength %.2f, stiffness %.0f, damping %.1f)", g_cfg.jiggle ? "on" : "off", g_strength, g_stiffness, g_damping);
+    LOG("jiggle: %s (strength %.2f, stiffness %.0f, damping %.1f)", g_cfg.jiggle ? "on" : "off", g_strength, g_cfg.jiggleStiffness, g_cfg.jiggleDamping);
 }
 
 // Called after every ComputeMatrices. `root` is the matrix node 0 was attached to.
@@ -187,6 +189,22 @@ void Apply(anim::Controller* c, const float* root) {
     const float maxScale = g_cfg.jiggleStrength;
     if (worldCall) {
         for (int i = 0; i < 9; ++i) r.rootRot[i] = root[(i / 3) * 4 + i % 3];
+        // The offsets in kBones were tuned as if a character were 1.6 units tall; in the world
+        // Harry is several times that, which left the sway too small to see. Measure the rig once
+        // (its bones' height span) and scale offsets and gravity with it.
+        if (r.scale <= 0) {
+            // span of the bones' heights without the extremes (some skeletons carry helper nodes
+            // far from the body), clamped to a sane range
+            std::vector<float> zs;
+            const anim::Skeleton* sk = c->skeleton;
+            for (int i = 0; i < sk->count; ++i) zs.push_back(m[i].m[14]);
+            std::sort(zs.begin(), zs.end());
+            const size_t nz = zs.size();
+            const float h = nz >= 4 ? (zs[nz * 9 / 10 < nz ? nz * 9 / 10 : nz - 1] - zs[nz / 10]) * 1.25f : 0.0f;
+            r.scale = h > 0.5f ? std::fmin(std::fmax(h / 1.6f, 1.0f), 8.0f) : 1.0f;
+            static int shown = 0;
+            if (shown++ < 12) LOG("jiggle: rig %p is %.2f units tall (sway scale %.2f)", static_cast<void*>(c), h, r.scale);
+        }
         const double now = Now();
         // several world-space computes can happen in one frame (shadows, reflections): step the
         // springs once per frame and reuse the result for the others
@@ -213,8 +231,8 @@ void Apply(anim::Controller* c, const float* root) {
                 const float h = dt / steps;
                 for (int it = 0; it < steps; ++it) {
                     for (int a = 0; a < 3; ++a) {
-                        float acc = g_stiffness * (p[a] - s.q[a]) - g_damping * s.v[a];
-                        if (a == 2) acc -= s.def->gravity;  // world Z is up (X/Y are the ground plane)
+                        float acc = g_cfg.jiggleStiffness * (p[a] - s.q[a]) - g_cfg.jiggleDamping * s.v[a];
+                        if (a == 2) acc -= s.def->gravity * r.scale;  // world Z is up (X/Y are the ground plane)
                         s.v[a] += acc * h;
                         s.q[a] += s.v[a] * h;
                     }
@@ -222,7 +240,7 @@ void Apply(anim::Controller* c, const float* root) {
             }
             float d[3] = {s.q[0] - p[0], s.q[1] - p[1], s.q[2] - p[2]};
             const float len = std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
-            const float lim = s.def->maxOffset * maxScale;
+            const float lim = s.def->maxOffset * maxScale * r.scale;
             // soft limit: the shown lag eases into the bone's reach (lim * tanh(len / lim)) instead of
             // stopping dead at it, which made the motion read stiff; the simulated point may go up to
             // twice as far, and loses the speed that would carry it further out

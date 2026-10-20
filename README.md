@@ -38,6 +38,20 @@ folder). It has the same settings as the F1 menu plus a Legacy tab with everythi
 launcher stored (resolution preset, all option bits including the hidden ones, clip distance,
 original keyboard and gamepad tables, gamepad device), and a Play button.
 
+**0.23.0:** **Frame rate**: every frame limit ended near 64 fps because the game waits out the
+frame with whole-millisecond Sleeps at Windows' 15.6 ms timer; it now waits precisely (1 ms timer,
+the last moment spun). **Bunnyhopping, closer to Source**: no top speed (MaxSpeed=0), auto-hop off
+(press Jump as you land; a press just before still counts), no free speed per hop or extra height
+at speed: speed comes only from air strafing, at Source's own ratio (AirStrafeCap=2 of a 22 run,
+AirAccelerate=10; 100 feels like a bunnyhop server). **Objects vanishing near Harry**: the game's
+camera fade (objects its rays to Harry hit turn see-through or disappear) is now off by default
+(F1 > Display > "Fade objects between the camera and Harry"). "Cutscenes use the original field of
+view" is off by default. **Jiggle bones you can see**: the sway was sized for a 1.6-unit character
+but Harry is about 7 units tall, so it was a few pixels; every rig is measured and the sway scaled
+to it. Stiffness and damping are live sliders (F1 > Graphics), and "Show the springs on screen"
+draws them anywhere. **Test map**: 5 more characters (butterfly, crocodile, spider, tuco-tuco,
+yo-yo monkey; with [TestMap] Enemies=1 also a native, a scorpion, a bomber and a pit monster).
+
 **0.22.0:** **Crash fixed**: the custom-map slots (u01..u08) were copies of the gym's level description
 that shared its data, so the game freed it twice when it rebuilt its level list (crash at
 0x50AD2D after a cutscene); they are now built by the game's own constructor. **Screenshots** save on

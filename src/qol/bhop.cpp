@@ -73,6 +73,9 @@ inline int16_t& S16(void* h, int o) { return *reinterpret_cast<int16_t*>(static_
 inline float& G(uintptr_t a) { return *reinterpret_cast<float*>(a); }
 
 bool On() { return g_cfg.bhop; }
+// [Movement] MaxSpeed in multiples of run speed; 0 (default) = no limit, like Source (a safety
+// ceiling of 60 x run speed keeps the collision code from being outrun)
+float TopSpeed() { return (g_cfg.bhopMaxSpeed > 0.5f ? g_cfg.bhopMaxSpeed : 60.0f) * G(g_maxGround); }
 
 // ------------------------------------------------------------------ shared tracking
 struct Track {
@@ -206,7 +209,7 @@ void __fastcall Air_Hook(void* h) {
             if (n > 1e-3f) {
                 float ns = sp * (1.0f + g_cfg.bhopAirDashBoost);
                 if (ns < G(g_maxSuperRun)) ns = G(g_maxSuperRun);
-                const float limit = g_cfg.bhopMaxSpeed * G(g_maxGround);
+                const float limit = TopSpeed();
                 if (ns > limit) ns = limit;
                 F(h, 0x330) = dx / n * ns;
                 F(h, 0x334) = dy / n * ns;
@@ -223,7 +226,7 @@ void __fastcall Air_Hook(void* h) {
     if (g_t.rollHandoff && g_cfg.bhopRollMomentum && g_t.rollSpeed > 1.0f) {
         g_t.rollHandoff = false;
         float ns = g_t.rollSpeed * (g_t.rollJumped && g_cfg.bhopRollJump ? 1.0f + g_cfg.bhopRollJumpBoost : 1.0f);
-        const float limit = g_cfg.bhopMaxSpeed * G(g_maxGround);
+        const float limit = TopSpeed();
         if (ns > limit) ns = limit;
         F(h, 0x330) = g_t.rollDir[0] * ns;
         F(h, 0x334) = g_t.rollDir[1] * ns;
@@ -241,7 +244,7 @@ void __fastcall Air_Hook(void* h) {
     const float rate = (s == kJumping) ? 20.0f : (F(h, 0x3D0) < 1.0f ? F(h, 0x3D0) * 8.0f : 8.0f);
     const float v1x = Ease(tx, vx, rate, 0.01f), v1y = Ease(ty, vy, rate, 0.01f);
     const float wish = std::sqrt(tx * tx + ty * ty);
-    const float limit = g_cfg.bhopMaxSpeed * G(g_maxGround);
+    const float limit = TopSpeed();
     float nx = v1x, ny = v1y;
     bool strafing = false;
     if (g_cfg.bhopAirStrafe) {
@@ -320,7 +323,7 @@ bool TryHop(void* h) {
     g_t.jumpPressedAt = -1;
     float vx = g_t.landV[0], vy = g_t.landV[1];
     float sp = std::sqrt(vx * vx + vy * vy);
-    const float maxG = G(g_maxGround), limit = g_cfg.bhopMaxSpeed * maxG;
+    const float maxG = G(g_maxGround), limit = TopSpeed();
     if (sp > 0.8f * maxG && g_t.airborne) {
         g_t.airborne = false;
         ++g_t.chain;

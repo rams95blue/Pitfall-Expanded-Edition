@@ -265,9 +265,18 @@ void Tab() {
         ImGui::SetNextItemWidth(200 * menu::Scale());
         ImGui::SliderFloat("Strafe cap (units/s)", &g_cfg.bhopAirCap, 1.0f, 15.0f, "%.1f");
         ImGui::SetNextItemWidth(200 * menu::Scale());
-        ImGui::SliderFloat("Top speed (x run)", &g_cfg.bhopMaxSpeed, 1.0f, 6.0f, "%.1f");
+        {
+            bool unlimited = g_cfg.bhopMaxSpeed <= 0.5f;
+            if (ImGui::Checkbox("No top speed", &unlimited)) g_cfg.bhopMaxSpeed = unlimited ? 0.0f : 3.0f;
+            menu::Help("Like Source: air strafing can build speed without limit (default).");
+            if (!unlimited) {
+                ImGui::SetNextItemWidth(200 * menu::Scale());
+                ImGui::SliderFloat("Top speed (x run)", &g_cfg.bhopMaxSpeed, 1.0f, 20.0f, "%.1f");
+            }
+        }
         ImGui::Checkbox("Auto-hop while Jump is held", &g_cfg.bhopAutoHop);
-        menu::Help("Easiest way: hold Jump and a direction; every landing re-jumps and keeps your speed.");
+        menu::Help("Off (default): press Jump as you land, like Source (a press shortly before landing counts too).\n"
+                   "On: hold Jump and every landing re-jumps.");
         ImGui::SetNextItemWidth(200 * menu::Scale());
         ImGui::SliderFloat("Hop window", &g_cfg.bhopWindow, 0.05f, 0.6f, "%.2f s");
         menu::Help("How long after landing a jump still counts as a hop (speed fully kept).");

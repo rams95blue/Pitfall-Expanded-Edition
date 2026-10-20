@@ -20,7 +20,8 @@ struct FixConfig {
     int refreshRate = 60;     // fullscreen refresh; 0 = driver default
     bool widescreen = true;   // Hor+ aspect correction
     float fovExtra = 0.0f;    // degrees added to the vertical FOV (live)
-    bool cutsceneFov = true;  // cinematics keep the game's own FOV (no FovExtra)
+    bool cameraFade = false;  // the game fades objects that come between the camera and Harry (0x46D110)
+    bool cutsceneFov = false; // cinematics keep the game's own FOV (no FovExtra)
     bool showFps = false;
     bool showTimer = false;   // speedrun-style timer without loads (overlay.cpp)
     bool showHarry = false;   // Harry's state / speed / position under the FPS counter
@@ -118,19 +119,22 @@ struct FixConfig {
     uint8_t skipCutsceneKey = 0x39; // key (DIK) that skips the current cutscene / story movie (Space; 0 = none)
     bool jiggle = true;           // secondary motion on hair / backpack flap / sling
     float jiggleStrength = 1.0f;  // scales the maximum sway
+    float jiggleStiffness = 55.0f; // spring constant (live)
+    float jiggleDamping = 5.0f;   // (live)
+    bool jiggleView = false;      // draw every spring on screen (not saved)
     // momentum movement (bhop.cpp)
     bool bhop = true;
     bool bhopAirStrafe = true;
     bool bhopAirControl = true;   // the game's air control fades in below run speed (platforming)
     float bhopAirAccel = 10.0f;   // Source sv_airaccelerate-like
-    float bhopAirCap = 4.0f;      // units/s gained per strafe direction (Source: 30 of 320)
-    float bhopMaxSpeed = 3.0f;    // x run speed
-    bool bhopAutoHop = true;      // holding Jump re-jumps on landing
+    float bhopAirCap = 2.0f;      // units/s gained per strafe direction (Source: 30 of 320 = 2.06 of 22)
+    float bhopMaxSpeed = 0.0f;    // x run speed; 0 = no limit
+    bool bhopAutoHop = false;      // holding Jump re-jumps on landing
     float bhopJumpBuffer = 0.15f; // seconds a Jump press before landing still counts
-    float bhopSpeedJump = 0.5f;   // extra jump height per run speed above running speed
+    float bhopSpeedJump = 0.0f;   // extra jump height per run speed above running speed
     bool bhopRollMomentum = true; // ball roll starts at and hands back the current speed
     float bhopWindow = 0.25f;     // seconds after landing a jump still counts as a hop
-    float bhopHopBoost = 0.06f;   // speed added per chained hop (fraction)
+    float bhopHopBoost = 0.0f;    // speed added per chained hop (fraction)
     bool bhopInstantHop = true;   // hops skip the crouch-before-jump animation
     float bhopAirTurn = 2.5f;     // rad/s the velocity follows the wanted direction at speed
     float bhopLateWindow = 0.0f;  // a Jump press this close to landing buffers a hop instead of a double jump

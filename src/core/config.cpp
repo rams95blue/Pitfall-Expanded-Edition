@@ -58,6 +58,7 @@ void LoadConfig(const char* ini) {
     c.widescreen = GetBool("Widescreen", "Enabled", c.widescreen);
     c.fovExtra = GetFloat("Display", "FovExtra", c.fovExtra);
     c.cutsceneFov = GetBool("Display", "CutsceneFov", c.cutsceneFov);
+    c.cameraFade = GetBool("Display", "CameraFade", c.cameraFade);
     c.showFps = GetBool("Display", "ShowFps", c.showFps);
     c.showTimer = GetBool("Display", "ShowTimer", c.showTimer);
     c.showHarry = GetBool("Display", "ShowHarryInfo", c.showHarry);
@@ -180,6 +181,8 @@ void LoadConfig(const char* ini) {
     if (c.skipCutscenes < 0 || c.skipCutscenes > 2) c.skipCutscenes = 0;
     c.jiggle = GetBool("Jiggle", "Enabled", c.jiggle);
     c.jiggleStrength = GetFloat("Jiggle", "Strength", c.jiggleStrength);
+    c.jiggleStiffness = GetFloat("Jiggle", "Stiffness", c.jiggleStiffness);
+    c.jiggleDamping = GetFloat("Jiggle", "Damping", c.jiggleDamping);
     c.chestJiggle = GetBool("Jiggle", "Chest", c.chestJiggle);
     c.gluteJiggle = GetBool("Jiggle", "Glutes", c.gluteJiggle);
     c.thighJiggle = GetBool("Jiggle", "Thighs", c.thighJiggle);
@@ -242,6 +245,7 @@ bool SaveConfig() {
     ok &= PutInt("Display", "RefreshRate", c.refreshRate);
     ok &= PutFloat("Display", "FovExtra", c.fovExtra);
     ok &= PutInt("Display", "CutsceneFov", c.cutsceneFov);
+    ok &= PutInt("Display", "CameraFade", c.cameraFade);
     ok &= PutInt("Display", "ShowFps", c.showFps);
     ok &= PutInt("Display", "ShowTimer", c.showTimer);
     ok &= PutInt("Display", "ShowHarryInfo", c.showHarry);
@@ -350,6 +354,8 @@ bool SaveConfig() {
     ok &= PutInt("System", "SkipCutscenes", c.skipCutscenes);
     ok &= PutInt("Jiggle", "Enabled", c.jiggle);
     ok &= PutFloat("Jiggle", "Strength", c.jiggleStrength);
+    ok &= PutFloat("Jiggle", "Stiffness", c.jiggleStiffness);
+    ok &= PutFloat("Jiggle", "Damping", c.jiggleDamping);
     ok &= PutInt("Jiggle", "Chest", c.chestJiggle);
     ok &= PutInt("Jiggle", "Glutes", c.gluteJiggle);
     ok &= PutInt("Jiggle", "Thighs", c.thighJiggle);

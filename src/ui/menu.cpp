@@ -290,6 +290,9 @@ void TabDisplay() {
     ImGui::SetNextItemWidth(220 * g_scale);
     ImGui::SliderFloat("Field of view offset", &g_cfg.fovExtra, -10.0f, 30.0f, "%+.0f deg");
     ImGui::Checkbox("Cutscenes use the original field of view", &g_cfg.cutsceneFov);
+    ImGui::Checkbox("Fade objects between the camera and Harry", &g_cfg.cameraFade);
+    Help("The game's own camera fade: enemies and objects its camera rays to Harry hit turn see-through or vanish.\n"
+         "Off (default): they stay solid, which a wider field of view needs (they were vanishing right next to Harry).");
     Help("Added to the game's 50 degree vertical FOV (gameplay and cutscene cameras). Applies live.");
     ImGui::SetNextItemWidth(220 * g_scale);
     ImGui::SliderFloat("Draw distance", &g_cfg.drawDistance, 1.0f, 4.0f, "%.1fx");
@@ -416,6 +419,16 @@ void TabGraphics() {
     Help("Adds spring motion to bones the game only animates by hand. Applies live.");
     ImGui::SetNextItemWidth(220 * g_scale);
     ImGui::SliderFloat("Sway strength", &g_cfg.jiggleStrength, 0.0f, 3.0f, "%.2f");
+    ImGui::SetNextItemWidth(220 * g_scale);
+    ImGui::SliderFloat("Spring stiffness", &g_cfg.jiggleStiffness, 10.0f, 200.0f, "%.0f");
+    Help("Higher: snappier, quicker to settle. Lower: looser, slower sway.");
+    ImGui::SetNextItemWidth(220 * g_scale);
+    ImGui::SliderFloat("Spring damping", &g_cfg.jiggleDamping, 0.5f, 20.0f, "%.1f");
+    Help("Higher: less bouncing.");
+    if (g_host == Host::Game) {
+        ImGui::Checkbox("Show the springs on screen", &g_cfg.jiggleView);
+        Help("A pink line from each jiggling bone to its simulated point, live (also with the menu closed).");
+    }
     ImGui::Checkbox("Soft-body chest (female models)", &g_cfg.chestJiggle);
     Help("For models without chest bones (Nicole via the cheat): the chest vertices follow a spring.");
     ImGui::SetNextItemWidth(220 * g_scale);
