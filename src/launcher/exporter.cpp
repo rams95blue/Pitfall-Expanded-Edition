@@ -30,7 +30,9 @@
 #include <vector>
 
 #include "../../third_party/imgui/imgui.h"
+#include "../core/config.h"
 #include "../ui/menu.h"
+#include <shlobj.h>
 
 namespace exporter {
 namespace {
@@ -356,7 +358,25 @@ uint32_t Mix(uint32_t a, uint32_t b, int wa, int wb, int d) {
     for (int s = 0; s < 24; s += 8) o |= ((((a >> s) & 0xFF) * wa + ((b >> s) & 0xFF) * wb) / d) << s;
     return o;
 }
-bool DecodeTexture(const Bytes& d, std::string& name, std::vector<uint32_t>& px, UINT& w, UINT& h) {
+uint32_t Crc32(uint32_t crc, const uint8_t* p, size_t n) {
+    static uint32_t tab[256];
+    static bool init = false;
+    if (!init) {
+        for (uint32_t i = 0; i < 256; ++i) {
+            uint32_t c = i;
+            for (int k = 0; k < 8; ++k) c = c & 1 ? 0xEDB88320u ^ (c >> 1) : c >> 1;
+            tab[i] = c;
+        }
+        init = true;
+    }
+    crc = ~crc;
+    while (n--) crc = tab[(crc ^ *p++) & 0xFF] ^ (crc >> 8);
+    return ~crc;
+}
+
+// `contentCrc`: the hash textures.cpp gives the texture once the game has uploaded it (CRC32 of
+// level 0 as uploaded), so an exported PNG named <CRC>_<name>.png works as a replacement as it is
+bool DecodeTexture(const Bytes& d, std::string& name, std::vector<uint32_t>& px, UINT& w, UINT& h, uint32_t* contentCrc) {
     if (d.size() < 32 || std::memcmp(d.data(), "TXFL", 4) != 0) return false;
     size_t e = 4;
     while (e < d.size() && d[e]) ++e;
@@ -371,6 +391,7 @@ bool DecodeTexture(const Bytes& d, std::string& name, std::vector<uint32_t>& px,
     if (fmt == 0x8E) {  // DXT1
         const UINT bw = (w + 3) / 4, bh = (h + 3) / 4;
         if (p + static_cast<size_t>(bw) * bh * 8 > d.size()) return false;
+        *contentCrc = Crc32(0, &d[p], static_cast<size_t>(bw) * bh * 8);
         for (UINT by = 0; by < bh; ++by)
             for (UINT bx = 0; bx < bw; ++bx) {
                 const uint8_t* b = &d[p + (static_cast<size_t>(by) * bw + bx) * 8];
@@ -386,6 +407,24 @@ bool DecodeTexture(const Bytes& d, std::string& name, std::vector<uint32_t>& px,
             }
         return true;
     }
+    if (fmt == 0x90) {  // DXT3: 4-bit explicit alpha, then a 4-colour DXT1 block
+        const UINT bw = (w + 3) / 4, bh = (h + 3) / 4;
+        if (p + static_cast<size_t>(bw) * bh * 16 > d.size()) return false;
+        *contentCrc = Crc32(0, &d[p], static_cast<size_t>(bw) * bh * 16);
+        for (UINT by = 0; by < bh; ++by)
+            for (UINT bx = 0; bx < bw; ++bx) {
+                const uint8_t* b = &d[p + (static_cast<size_t>(by) * bw + bx) * 16];
+                const uint16_t c0 = U16(b + 8), c1 = U16(b + 10);
+                const uint32_t pal[4] = {Rgb565(c0), Rgb565(c1), Mix(Rgb565(c0), Rgb565(c1), 2, 1, 3), Mix(Rgb565(c0), Rgb565(c1), 1, 2, 3)};
+                const uint32_t bits = U32(b + 12);
+                for (int i = 0; i < 16; ++i) {
+                    const UINT x = bx * 4 + i % 4, y = by * 4 + i / 4;
+                    const uint32_t a4 = (b[i / 2] >> ((i & 1) * 4)) & 0xF;
+                    if (x < w && y < h) px[static_cast<size_t>(y) * w + x] = (pal[(bits >> (i * 2)) & 3] & 0xFFFFFFu) | (a4 * 17) << 24;
+                }
+            }
+        return true;
+    }
     if (fmt == 0x8D) {  // 8-bit palettized, swizzled; palette RGBA
         if (p + static_cast<size_t>(w) * h + 1024 > d.size()) return false;
         const std::vector<uint32_t> m = Morton(w, h);
@@ -394,12 +433,14 @@ bool DecodeTexture(const Bytes& d, std::string& name, std::vector<uint32_t>& px,
             const uint8_t* c = pal + d[p + m[i]] * 4;
             px[i] = static_cast<uint32_t>(c[3]) << 24 | static_cast<uint32_t>(c[0]) << 16 | static_cast<uint32_t>(c[1]) << 8 | c[2];
         }
+        *contentCrc = Crc32(0, reinterpret_cast<const uint8_t*>(px.data()), px.size() * 4);
         return true;
     }
     if (fmt == 0x8C) {  // 32-bit BGRA, swizzled
         if (p + static_cast<size_t>(w) * h * 4 > d.size()) return false;
         const std::vector<uint32_t> m = Morton(w, h);
         for (size_t i = 0; i < px.size(); ++i) px[i] = U32(&d[p + static_cast<size_t>(m[i]) * 4]);
+        *contentCrc = Crc32(0, reinterpret_cast<const uint8_t*>(px.data()), px.size() * 4);
         return true;
     }
     return false;
@@ -518,6 +559,38 @@ bool ModelToObj(const Bytes& d, const std::string& dir, std::string& nameOut) {
 }
 
 // ---------------------------------------------------------------- the export
+// file names of the samples (in Samples-section order): after the Sounds entry that uses them,
+// "_<hash>" added when a name repeats, else the hash. The export and the import both use these.
+std::vector<std::pair<uint32_t, std::string>> SampleNames() {
+    std::vector<std::pair<uint32_t, std::string>> out;
+    const Section* smp = Find("Samples");
+    const Section* snd = Find("Sounds");
+    if (!smp) return out;
+    std::map<uint32_t, std::string> names;
+    if (snd) {
+        std::map<uint32_t, bool> isSample;
+        for (const Entry& e : smp->entries) isSample[e.hash] = true;
+        Bytes b;
+        for (const Entry& e : snd->entries) {
+            if (!ReadEntry(*snd, e, b) || b.size() < 8) continue;
+            std::string n;
+            for (size_t i = 6; i < b.size() && b[i]; ++i) n.push_back(static_cast<char>(b[i]));
+            for (size_t i = 0; i + 4 <= b.size(); ++i) {
+                const uint32_t v = U32(&b[i]);
+                if (isSample.count(v) && !names.count(v)) names[v] = n;
+            }
+        }
+    }
+    std::map<std::string, int> used;
+    for (const Entry& e : smp->entries) {
+        auto it = names.find(e.hash);
+        std::string n = it != names.end() ? Safe(it->second) : Hex(e.hash);
+        if (used[n]++) n += "_" + Hex(e.hash);
+        out.push_back({e.hash, n});
+    }
+    return out;
+}
+
 DWORD WINAPI Worker(void*) {
     const HRESULT co = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
     CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_IWICImagingFactory, reinterpret_cast<void**>(&g_wic));
@@ -561,36 +634,14 @@ DWORD WINAPI Worker(void*) {
     // sound effects: named after the Sounds entries that use them
     if (g_sfx && index && !g_cancel) {
         MakeDir(out + "sounds");
+        Status("Sound effects: reading names");
+        const std::vector<std::pair<uint32_t, std::string>> names = SampleNames();
         const Section* smp = Find("Samples");
-        const Section* snd = Find("Sounds");
-        std::map<uint32_t, std::string> names;
-        if (smp && snd) {
-            std::map<uint32_t, bool> isSample;
-            for (const Entry& e : smp->entries) isSample[e.hash] = true;
-            Status("Sound effects: reading names");
-            Bytes b;
-            for (const Entry& e : snd->entries) {
-                if (g_cancel || !ReadEntry(*snd, e, b) || b.size() < 8) continue;
-                std::string n;
-                for (size_t i = 6; i < b.size() && b[i]; ++i) n.push_back(static_cast<char>(b[i]));
-                for (size_t i = 0; i + 4 <= b.size(); ++i) {
-                    const uint32_t v = U32(&b[i]);
-                    if (isSample.count(v) && !names.count(v)) names[v] = n;
-                }
-            }
-        }
-        if (smp) {
-            std::map<std::string, int> used;
-            Bytes b;
-            for (size_t i = 0; i < smp->entries.size() && !g_cancel; ++i) {
-                const Entry& e = smp->entries[i];
-                if (i % 50 == 0) Status("Sound effects %u / %u", static_cast<unsigned>(i + 1), static_cast<unsigned>(smp->entries.size()));
-                if (!ReadEntry(*smp, e, b)) continue;
-                auto it = names.find(e.hash);
-                std::string n = it != names.end() ? Safe(it->second) : Hex(e.hash);
-                if (used[n]++) n += "_" + Hex(e.hash);
-                if (SampleToWav(b, out + "sounds\\" + n + ".wav")) ++done[3];
-            }
+        Bytes b;
+        for (size_t i = 0; smp && i < smp->entries.size() && !g_cancel; ++i) {
+            const Entry& e = smp->entries[i];
+            if (i % 50 == 0) Status("Sound effects %u / %u", static_cast<unsigned>(i + 1), static_cast<unsigned>(smp->entries.size()));
+            if (ReadEntry(*smp, e, b) && SampleToWav(b, out + "sounds\\" + names[i].second + ".wav")) ++done[3];
         }
     }
     // textures
@@ -604,8 +655,11 @@ DWORD WINAPI Worker(void*) {
                 std::string name;
                 std::vector<uint32_t> px;
                 UINT w = 0, h = 0;
-                if (!ReadEntry(*s, s->entries[i], b) || !DecodeTexture(b, name, px, w, h)) continue;
-                std::string n = Safe(name);
+                uint32_t crc = 0;
+                if (!ReadEntry(*s, s->entries[i], b) || !DecodeTexture(b, name, px, w, h, &crc)) continue;
+                char pre[12];
+                std::snprintf(pre, sizeof(pre), "%08X_", crc);
+                std::string n = pre + Safe(name);
                 if (used[n]++) n += "_" + Hex(s->entries[i].hash);
                 if (WritePng(out + "textures\\" + n + ".png", px, w, h)) ++done[4];
             }
@@ -645,6 +699,442 @@ DWORD WINAPI Worker(void*) {
     return 0;
 }
 
+// ================================================================ import
+// Puts replacement files where ptlefix looks for them, recognising them by the names the export
+// gave the originals (tools that add a suffix, e.g. "<name>_AudioSR_48k.wav" or "<crc>_<name>_x4.png",
+// are fine: the longest export name the file name starts with wins):
+//   textures   <crc>_*.png / .dds                  -> textures\replace\        ([Textures] Replace on)
+//   music      <dee name>*.wav/.flac/.mp3/...       -> mods\music\<name>.<ext>   (played as it is)
+//   movies     <smo name>*.mp4/.mkv/.bik/...        -> mods\movies\<name>.<ext>
+//   voices     <geb name>*.wav                      -> mods\data\Geb\<name>.geb  (16-bit PCM WAV)
+//   sounds     <sample name>*.wav                   -> mods\res\Samples\<hash>.bin (Xbox ADPCM .smp)
+//   raw        raw\<Section>\<hash>.bin             -> mods\res\<Section>\<hash>.bin
+// Folder names (music, movies, voices, sounds, textures) settle a file's kind when present.
+// Every file written is listed in mods\imported.txt so "Remove imported files" can take them out.
+char g_importDir[MAX_PATH] = "";
+bool g_keepRates = false;
+volatile LONG g_texImported = 0;
+
+struct Pcm {
+    int rate = 0, ch = 0;
+    std::vector<float> s;  // interleaved, -1..1
+    size_t Frames() const { return ch ? s.size() / static_cast<size_t>(ch) : 0; }
+};
+
+// RIFF WAVE: PCM 8/16/24/32-bit, float 32/64, WAVE_FORMAT_EXTENSIBLE of those
+bool ReadWav(const Bytes& b, Pcm& out) {
+    if (b.size() < 12 || std::memcmp(&b[0], "RIFF", 4) || std::memcmp(&b[8], "WAVE", 4)) return false;
+    uint16_t tag = 0, ch = 0, bits = 0, align = 0;
+    uint32_t rate = 0;
+    const uint8_t* data = nullptr;
+    size_t dataLen = 0;
+    for (size_t p = 12; p + 8 <= b.size();) {
+        const uint32_t len = U32(&b[p + 4]);
+        const size_t body = p + 8, avail = std::min<size_t>(len, b.size() - body);
+        if (!std::memcmp(&b[p], "fmt ", 4) && avail >= 16) {
+            tag = U16(&b[body]);
+            ch = U16(&b[body + 2]);
+            rate = U32(&b[body + 4]);
+            align = U16(&b[body + 12]);
+            bits = U16(&b[body + 14]);
+            if (tag == 0xFFFE && avail >= 26) tag = U16(&b[body + 24]);  // SubFormat's first word
+        } else if (!std::memcmp(&b[p], "data", 4)) {
+            data = &b[body];
+            dataLen = avail;
+        }
+        p = body + len + (len & 1);
+    }
+    if (!data || !ch || ch > 8 || rate < 1000 || !align) return false;
+    const int bytes = bits / 8;
+    if (!(tag == 1 && (bits == 8 || bits == 16 || bits == 24 || bits == 32)) && !(tag == 3 && (bits == 32 || bits == 64))) return false;
+    const size_t frames = dataLen / align;
+    out.rate = static_cast<int>(rate);
+    out.ch = ch;
+    out.s.resize(frames * ch);
+    for (size_t f = 0; f < frames; ++f)
+        for (int c = 0; c < ch; ++c) {
+            const uint8_t* q = data + f * align + static_cast<size_t>(c) * bytes;
+            float v = 0;
+            if (tag == 3 && bits == 32) std::memcpy(&v, q, 4);
+            else if (tag == 3) {
+                double d;
+                std::memcpy(&d, q, 8);
+                v = static_cast<float>(d);
+            } else if (bits == 8) v = (q[0] - 128) / 128.0f;
+            else if (bits == 16) v = static_cast<int16_t>(U16(q)) / 32768.0f;
+            else if (bits == 24) v = static_cast<float>(static_cast<int32_t>((q[0] << 8) | (q[1] << 16) | (static_cast<uint32_t>(q[2]) << 24)) / 2147483648.0);
+            else v = static_cast<float>(static_cast<int32_t>(U32(q)) / 2147483648.0);
+            out.s[f * ch + c] = v;
+        }
+    return true;
+}
+
+// to `ch` channels (average down, copy up)
+void Remix(Pcm& p, int ch) {
+    if (p.ch == ch || !ch) return;
+    const size_t n = p.Frames();
+    std::vector<float> o(n * ch);
+    for (size_t f = 0; f < n; ++f) {
+        if (ch < p.ch) {
+            for (int c = 0; c < ch; ++c) {
+                float a = 0;
+                int k = 0;
+                for (int i = c; i < p.ch; i += ch) a += p.s[f * p.ch + i], ++k;
+                o[f * ch + c] = a / k;
+            }
+        } else {
+            for (int c = 0; c < ch; ++c) o[f * ch + c] = p.s[f * p.ch + (c % p.ch)];
+        }
+    }
+    p.s.swap(o);
+    p.ch = ch;
+}
+
+// windowed-sinc resampling (Blackman, 32 taps each side, cut-off at the lower Nyquist)
+void Resample(Pcm& p, int rate) {
+    if (p.rate == rate || rate < 1000) return;
+    const double ratio = static_cast<double>(rate) / p.rate, cut = std::min(1.0, ratio);
+    const size_t in = p.Frames(), n = static_cast<size_t>(in * ratio);
+    const int taps = 32;
+    const double kPi = 3.14159265358979323846;
+    std::vector<float> o(n * p.ch);
+    for (size_t f = 0; f < n; ++f) {
+        const double x = f / ratio;
+        const long c0 = static_cast<long>(std::floor(x));
+        for (int c = 0; c < p.ch; ++c) {
+            double acc = 0, wsum = 0;
+            for (long i = c0 - taps + 1; i <= c0 + taps; ++i) {
+                if (i < 0 || i >= static_cast<long>(in)) continue;
+                const double t = (x - i) * cut;
+                const double sinc = std::fabs(t) < 1e-9 ? 1.0 : std::sin(kPi * t) / (kPi * t);
+                const double w = 0.42 + 0.5 * std::cos(kPi * (x - i) / taps) + 0.08 * std::cos(2 * kPi * (x - i) / taps);
+                acc += p.s[static_cast<size_t>(i) * p.ch + c] * sinc * w;
+                wsum += sinc * w;
+            }
+            o[f * p.ch + c] = static_cast<float>(wsum != 0 ? acc / wsum : 0);
+        }
+    }
+    p.s.swap(o);
+    p.rate = rate;
+}
+
+int16_t To16(float v) {
+    const float x = std::max(-1.0f, std::min(1.0f, v)) * 32767.0f;
+    return static_cast<int16_t>(std::lround(x));
+}
+
+// Xbox ADPCM (IMA, 36-byte blocks per channel: s16 first sample, u8 step index, u8 0, then 63
+// samples as nibbles; channels' 4-byte words interleaved), the exact inverse of XboxAdpcm above
+Bytes EncodeXboxAdpcm(const Pcm& p) {
+    const int ch = p.ch;
+    const size_t frames = p.Frames(), blocks = (frames + 63) / 64;
+    Bytes out(blocks * 36 * ch, 0);
+    std::vector<int> idx(ch, 0);
+    for (size_t b = 0; b < blocks; ++b) {
+        uint8_t* blk = &out[b * 36 * ch];
+        for (int k = 0; k < ch; ++k) {
+            auto at = [&](size_t i) -> int {
+                const size_t f = b * 64 + i;
+                return f < frames ? To16(p.s[f * ch + k]) : 0;
+            };
+            int pred = at(0);
+            const int16_t first = static_cast<int16_t>(pred);
+            std::memcpy(blk + k * 4, &first, 2);
+            blk[k * 4 + 2] = static_cast<uint8_t>(idx[k]);
+            blk[k * 4 + 3] = 0;
+            for (int i = 1; i < 64; ++i) {
+                const int x = at(static_cast<size_t>(i));
+                // the nibble whose reconstruction comes closest, looking one sample ahead (a
+                // greedy choice can leave the step size badly placed for the next one)
+                const int x2 = at(static_cast<size_t>(std::min(i + 1, 63)));
+                auto recon = [](int pr, int ix, int nb, int& npr, int& nix) {
+                    const int step = kSteps[ix];
+                    int d = step >> 3;
+                    if (nb & 1) d += step >> 2;
+                    if (nb & 2) d += step >> 1;
+                    if (nb & 4) d += step;
+                    npr = std::max(-32768, std::min(32767, nb & 8 ? pr - d : pr + d));
+                    nix = std::max(0, std::min(88, ix + kIndex[nb & 7]));
+                };
+                int nib = 0;
+                long long best = -1;
+                for (int c = 0; c < 16; ++c) {
+                    int p1, i1;
+                    recon(pred, idx[k], c, p1, i1);
+                    long long e = static_cast<long long>(x - p1) * (x - p1), e2 = -1;
+                    for (int c2 = 0; c2 < 16 && i < 63; ++c2) {
+                        int p2, i2;
+                        recon(p1, i1, c2, p2, i2);
+                        const long long q = static_cast<long long>(x2 - p2) * (x2 - p2);
+                        if (e2 < 0 || q < e2) e2 = q;
+                    }
+                    if (e2 > 0) e += e2;
+                    if (best < 0 || e < best) best = e, nib = c;
+                }
+                recon(pred, idx[k], nib, pred, idx[k]);
+                // nibble i-1 of this channel: word (i-1)/8, byte ((i-1)%8)/2, high half if odd
+                const int n = i - 1;
+                uint8_t& byte = blk[4 * ch + ((n / 8) * ch + k) * 4 + (n % 8) / 2];
+                byte |= static_cast<uint8_t>(n & 1 ? nib << 4 : nib);
+            }
+        }
+    }
+    return out;
+}
+
+// a new .smp: the original's 29-byte header with the new size, rate and channel count
+bool BuildSample(const Bytes& orig, const Pcm& p, Bytes& out) {
+    if (orig.size() < 29 || U16(&orig[8]) != 0x69) return false;
+    const Bytes data = EncodeXboxAdpcm(p);
+    out.assign(orig.begin(), orig.begin() + 29);
+    auto put32 = [&](size_t o, uint32_t v) { std::memcpy(&out[o], &v, 4); };
+    auto put16 = [&](size_t o, uint16_t v) { std::memcpy(&out[o], &v, 2); };
+    put32(0, static_cast<uint32_t>(data.size()));
+    put32(4, static_cast<uint32_t>(p.rate));
+    put16(10, static_cast<uint16_t>(p.ch));
+    put32(12, static_cast<uint32_t>(p.rate));
+    put32(16, static_cast<uint32_t>(p.rate / 64 * 36 * p.ch));
+    put16(20, static_cast<uint16_t>(36 * p.ch));
+    out.insert(out.end(), data.begin(), data.end());
+    return true;
+}
+
+// a WAV's format: rate, channels (bits 16)
+bool WavFormat(const Bytes& b, int& rate, int& ch) {
+    if (b.size() < 44 || std::memcmp(&b[0], "RIFF", 4)) return false;
+    for (size_t q = 12; q + 24 <= b.size();) {
+        const uint32_t len = U32(&b[q + 4]);
+        if (!std::memcmp(&b[q], "fmt ", 4)) {
+            ch = U16(&b[q + 10]);
+            rate = static_cast<int>(U32(&b[q + 12]));
+            return ch > 0;
+        }
+        q += 8 + len + (len & 1);
+    }
+    return false;
+}
+
+std::string Lower(std::string s) {
+    for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return s;
+}
+// longest key `stem` starts with, ending at a separator (or the end); empty if none
+template <class M>
+typename M::const_iterator Longest(const M& m, const std::string& stem) {
+    for (size_t n = stem.size(); n > 0; --n) {
+        if (n < stem.size() && std::string("_- .()[]").find(stem[n]) == std::string::npos) continue;
+        auto it = m.find(stem.substr(0, n));
+        if (it != m.end()) return it;
+    }
+    return m.end();
+}
+
+void Walk(const std::string& dir, const std::string& rel, std::vector<std::string>& out) {
+    WIN32_FIND_DATAA fd;
+    HANDLE f = FindFirstFileA((dir + rel + "*").c_str(), &fd);
+    if (f == INVALID_HANDLE_VALUE) return;
+    do {
+        const std::string n = fd.cFileName;
+        if (n == "." || n == "..") continue;
+        if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) Walk(dir, rel + n + "\\", out);
+        else out.push_back(rel + n);
+    } while (FindNextFileA(f, &fd));
+    FindClose(f);
+}
+
+bool HasExt(const std::string& e, std::initializer_list<const char*> l) {
+    for (const char* x : l)
+        if (e == x) return true;
+    return false;
+}
+
+DWORD WINAPI ImportWorker(void*) {
+    std::string src = g_importDir;
+    while (!src.empty() && (src.back() == '\\' || src.back() == '/')) src.pop_back();
+    src += "\\";
+    const std::string data = g_game + "data\\", mods = g_game + "mods\\";
+    std::vector<std::string> files;
+    Walk(src, "", files);
+    Status("Import: %u file(s) found, reading the game's names...", static_cast<unsigned>(files.size()));
+    // what the export named things
+    std::map<std::string, std::string> music, movies, voices;  // lower stem -> stem
+    for (const std::string& f : List(data + "Dee\\", "*.dee")) music[Lower(f.substr(0, f.find_last_of('.')))] = f.substr(0, f.find_last_of('.'));
+    for (const std::string& f : List(data + "Smo\\", "*.smo")) movies[Lower(f.substr(0, f.find_last_of('.')))] = f.substr(0, f.find_last_of('.'));
+    for (const std::string& f : List(data + "Geb\\", "*.geb")) voices[Lower(f.substr(0, f.find_last_of('.')))] = f.substr(0, f.find_last_of('.'));
+    std::map<std::string, size_t> sounds;  // lower name -> index in Samples
+    const bool index = LoadIndex(data);
+    const Section* smp = index ? Find("Samples") : nullptr;
+    std::vector<std::pair<uint32_t, std::string>> sampleNames;
+    if (smp) {
+        sampleNames = SampleNames();
+        for (size_t i = 0; i < sampleNames.size(); ++i) {
+            sounds[Lower(sampleNames[i].second)] = i;
+            sounds.insert({Lower(Hex(sampleNames[i].first)), i});
+        }
+    }
+    std::string manifest;
+    Bytes old;
+    if (ReadFile(mods + "imported.txt", old)) manifest.assign(old.begin(), old.end());
+    auto wrote = [&](const std::string& rel) {
+        if (manifest.find(rel + "\r\n") == std::string::npos) manifest += rel + "\r\n";
+    };
+    int n[6] = {}, skipped = 0;
+    std::string firstSkip;
+    auto skip = [&](const std::string& f, const char* why) {
+        if (!skipped++) firstSkip = f + " (" + why + ")";
+    };
+    for (size_t i = 0; i < files.size() && !g_cancel; ++i) {
+        const std::string& rel = files[i];
+        if (i % 20 == 0) Status("Import %u / %u: %s", static_cast<unsigned>(i + 1), static_cast<unsigned>(files.size()), rel.c_str());
+        const std::string low = Lower(rel);
+        const size_t slash = low.find_last_of('\\'), dot = low.find_last_of('.');
+        const std::string file = slash == std::string::npos ? low : low.substr(slash + 1);
+        const std::string ext = dot == std::string::npos || (slash != std::string::npos && dot < slash) ? "" : low.substr(dot);
+        const std::string stem = file.substr(0, file.size() - ext.size());
+        const std::string dirs = "\\" + (slash == std::string::npos ? "" : low.substr(0, slash + 1));
+        auto in = [&](const char* d) { return dirs.find(std::string("\\") + d + "\\") != std::string::npos; };
+        const bool image = HasExt(ext, {".png", ".dds"});
+        const bool audio = HasExt(ext, {".wav", ".flac", ".mp3", ".m4a", ".aac", ".wma", ".ogg", ".opus"});
+        const bool video = HasExt(ext, {".mp4", ".m4v", ".mov", ".wmv", ".avi", ".webm", ".mkv", ".bik"});
+        // textures: <crc>_... or <crc>
+        if (image && !in("music") && !in("sounds") && !in("voices") && !in("movies")) {
+            char* end = nullptr;
+            const std::string hex = stem.substr(0, 8);
+            strtoul(hex.c_str(), &end, 16);
+            if (stem.size() >= 8 && end == hex.c_str() + 8 && (stem.size() == 8 || stem[8] == '_')) {
+                MakeDir(g_game + "textures");
+                MakeDir(g_game + "textures\\replace");
+                // one file per texture: an earlier import of the same texture under another name goes
+                for (const std::string& o : List(g_game + "textures\\replace\\", (hex + "*").c_str()))
+                    if (Lower(o) != file && manifest.find("textures\\replace\\" + o + "\r\n") != std::string::npos)
+                        DeleteFileA((g_game + "textures\\replace\\" + o).c_str());
+                const std::string dst = "textures\\replace\\" + rel.substr(slash == std::string::npos ? 0 : slash + 1);
+                if (CopyFileA((src + rel).c_str(), (g_game + dst).c_str(), FALSE)) ++n[0], wrote(dst);
+                continue;
+            }
+            skip(rel, "image without the texture's 8-digit hash in front");
+            continue;
+        }
+        // raw resources: raw\<Section>\<hash>.bin
+        if (ext == ".bin" && slash != std::string::npos) {
+            const std::string parent = rel.substr(0, slash);
+            const std::string sec = parent.substr(parent.find_last_of('\\') + 1);
+            if (ArcStem(sec) && stem.size() == 8) {
+                MakeDir(mods);
+                MakeDir(mods + "res");
+                MakeDir(mods + "res\\" + sec);
+                const std::string dst = "mods\\res\\" + sec + "\\" + stem + ".bin";
+                if (CopyFileA((src + rel).c_str(), (g_game + dst).c_str(), FALSE)) ++n[5], wrote(dst);
+                continue;
+            }
+        }
+        const bool anyKind = !in("music") && !in("movies") && !in("voices") && !in("sounds");
+        // music: played as it is (any rate, 16/24-bit, float)
+        if (audio && (in("music") || anyKind)) {
+            auto it = Longest(music, stem);
+            if (it != music.end()) {
+                MakeDir(mods);
+                MakeDir(mods + "music");
+                const std::string dst = "mods\\music\\" + it->second + ext;
+                if (CopyFileA((src + rel).c_str(), (g_game + dst).c_str(), FALSE)) ++n[1], wrote(dst);
+                continue;
+            }
+        }
+        if (in("movies") || (anyKind && Longest(movies, stem) != movies.end() && (video || audio))) {
+            auto it = Longest(movies, stem);
+            if (it != movies.end() && video) {
+                MakeDir(mods);
+                MakeDir(mods + "movies");
+                const std::string dst = "mods\\movies\\" + it->second + ext;
+                if (CopyFileA((src + rel).c_str(), (g_game + dst).c_str(), FALSE)) ++n[2], wrote(dst);
+            } else {
+                skip(rel, it != movies.end() ? "a movie's sound alone can't be swapped: give the whole movie as a video file"
+                                             : "not one of the movies");
+            }
+            continue;
+        }
+        if (ext != ".wav") {
+            if (audio) skip(rel, "sound effects and voices are taken as WAV");
+            else skip(rel, "not a kind of file the import knows");
+            continue;
+        }
+        Bytes wav;
+        Pcm pcm;
+        if (!ReadFile(src + rel, wav) || !ReadWav(wav, pcm)) {
+            skip(rel, "WAV not readable (PCM 8/16/24/32-bit or float expected)");
+            continue;
+        }
+        // voices: 16-bit PCM WAV, the original's channel count
+        if (in("voices") || (anyKind && Longest(voices, stem) != voices.end())) {
+            auto it = Longest(voices, stem);
+            Bytes orig;
+            int rate = 0, ch = 0;
+            if (it == voices.end() || !ReadFile(data + "Geb\\" + it->second + ".geb", orig) || !WavFormat(orig, rate, ch)) {
+                skip(rel, "not one of the voices");
+                continue;
+            }
+            Remix(pcm, ch);
+            if (g_keepRates) Resample(pcm, rate);
+            std::vector<int16_t> s16(pcm.s.size());
+            for (size_t k = 0; k < s16.size(); ++k) s16[k] = To16(pcm.s[k]);
+            MakeDir(mods);
+            MakeDir(mods + "data");
+            MakeDir(mods + "data\\Geb");
+            const std::string dst = "mods\\data\\Geb\\" + it->second + ".geb";
+            if (WriteWav(g_game + dst, s16.data(), pcm.Frames(), pcm.ch, pcm.rate)) ++n[3], wrote(dst);
+            continue;
+        }
+        // sound effects: Xbox ADPCM, the original's channel count (3D sounds must stay mono)
+        auto it = Longest(sounds, stem);
+        Bytes orig, smpBytes;
+        if (!smp || it == sounds.end() || !ReadEntry(*smp, smp->entries[it->second], orig) || orig.size() < 29) {
+            skip(rel, "not one of the sound effects");
+            continue;
+        }
+        Remix(pcm, std::max<int>(1, U16(&orig[10])));
+        if (g_keepRates) Resample(pcm, static_cast<int>(U32(&orig[12])));
+        if (!BuildSample(orig, pcm, smpBytes)) {
+            skip(rel, "the original isn't Xbox ADPCM");
+            continue;
+        }
+        MakeDir(mods);
+        MakeDir(mods + "res");
+        MakeDir(mods + "res\\Samples");
+        char hx[16];
+        std::snprintf(hx, sizeof(hx), "%08X", sampleNames[it->second].first);
+        const std::string dst = std::string("mods\\res\\Samples\\") + hx + ".bin";
+        if (WriteFile(g_game + dst, smpBytes.data(), smpBytes.size())) ++n[4], wrote(dst);
+    }
+    if (!manifest.empty()) MakeDir(mods), WriteFile(mods + "imported.txt", manifest.data(), manifest.size());
+    if (n[0]) InterlockedExchange(&g_texImported, 1);
+    std::string extra = skipped ? " | " + std::to_string(skipped) + " skipped, e.g. " + firstSkip : "";
+    Status("%s: %d texture(s), %d music, %d movie(s), %d voice(s), %d sound effect(s), %d raw resource(s)%s",
+           g_cancel ? "Import stopped" : "Imported", n[0], n[1], n[2], n[3], n[4], n[5], extra.c_str());
+    InterlockedExchange(&g_running, 0);
+    return 0;
+}
+
+// removes every file mods\imported.txt lists
+void RemoveImported() {
+    Bytes m;
+    if (!ReadFile(g_game + "mods\\imported.txt", m)) {
+        Status("Nothing imported yet");
+        return;
+    }
+    int k = 0;
+    std::string line;
+    for (uint8_t c : m) {
+        if (c == '\r' || c == '\n') {
+            if (!line.empty() && line.find("..") == std::string::npos && DeleteFileA((g_game + line).c_str())) ++k;
+            line.clear();
+        } else {
+            line.push_back(static_cast<char>(c));
+        }
+    }
+    DeleteFileA((g_game + "mods\\imported.txt").c_str());
+    Status("Removed %d imported file(s); the game plays its own again", k);
+}
+
 }  // namespace
 
 void SetGameDir(const std::string& dir) {
@@ -664,6 +1154,21 @@ std::string RunBlocking(bool raw) {
     LeaveCriticalSection(&g_cs);
     const std::string log = st + "\r\n";
     WriteFile(g_game + "export\\export.log", log.data(), log.size());
+    return st;
+}
+
+std::string ImportBlocking(const std::string& dir, bool keepRates) {
+    std::snprintf(g_importDir, sizeof(g_importDir), "%s", dir.c_str());
+    g_keepRates = keepRates;
+    g_cancel = 0;
+    InterlockedExchange(&g_running, 1);
+    ImportWorker(nullptr);
+    EnterCriticalSection(&g_cs);
+    const std::string st = g_status;
+    LeaveCriticalSection(&g_cs);
+    const std::string log = st + "\r\n";
+    CreateDirectoryA((g_game + "mods").c_str(), nullptr);
+    WriteFile(g_game + "mods\\import.log", log.data(), log.size());
     return st;
 }
 
@@ -708,6 +1213,49 @@ void Tab() {
     ImGui::Spacing();
     ImGui::TextDisabled("Models: positions are the model's own; skinned models are in their bind pose. Level maps are\n"
                         "models too (named after the level). Animations, scripts and level files are only in the raw export.");
+
+    // ---- import
+    ImGui::Spacing();
+    ImGui::Separator();
+    ImGui::Spacing();
+    ImGui::TextUnformatted("Import replacements");
+    ImGui::TextWrapped("Pick a folder of edited or upscaled exports (e.g. what AudioSR Studio or TextureSR Studio made from "
+                       "Game\\export). Files are recognised by the export's names, suffixes like _AudioSR_48k or _x4 "
+                       "are fine, and copied or converted to where the game picks them up: textures, music, movies (as "
+                       "video files), voices and sound effects (WAV, any rate or bit depth; converted to the game's "
+                       "format). The game's own files are never changed.");
+    ImGui::BeginDisabled(busy);
+    ImGui::SetNextItemWidth(420 * s);
+    ImGui::InputText("##importdir", g_importDir, sizeof(g_importDir));
+    ImGui::SameLine();
+    if (ImGui::Button("Browse...")) {
+        BROWSEINFOA bi = {};
+        bi.lpszTitle = "Folder with the replacement files";
+        bi.ulFlags = BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE;
+        if (PIDLIST_ABSOLUTE id = SHBrowseForFolderA(&bi)) {
+            SHGetPathFromIDListA(id, g_importDir);
+            CoTaskMemFree(id);
+        }
+    }
+    ImGui::Checkbox("Sound effects and voices at the game's own sample rates", &g_keepRates);
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("Off: kept at the file's rate (e.g. AudioSR's 48 kHz, the full upscale).\n"
+                          "On: resampled to the original's rate, if a sound plays at the wrong pitch.");
+    if (ImGui::Button("Import", ImVec2(140 * s, 0)) && g_importDir[0]) {
+        g_cancel = 0;
+        InterlockedExchange(&g_running, 1);
+        Status("Import: starting...");
+        HANDLE t = CreateThread(nullptr, 0, ImportWorker, nullptr, 0, nullptr);
+        if (t) CloseHandle(t);
+        else InterlockedExchange(&g_running, 0), Status("Could not start the import");
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Remove imported files", ImVec2(200 * s, 0))) RemoveImported();
+    ImGui::EndDisabled();
+    if (InterlockedExchange(&g_texImported, 0) && !g_cfg.texReplace) {
+        g_cfg.texReplace = true;  // Graphics > texture replacement
+        SaveConfig();
+    }
 }
 
 }  // namespace exporter

@@ -92,8 +92,7 @@ bool Dataset::Parse(const uint8_t* p, size_t n) {
             const uint32_t sz = U32(p + q + 4), xl = U32(p + q + 8);
             q += 12;
             if (sz > n - q || xl > n - q - sz) return false;
-            en.data.assign(p + q, p + q + sz);
-            en.extra.assign(p + q + sz, p + q + sz + xl);
+            en.data.assign(p + q + xl, p + q + xl + sz);
             q += sz + xl;
         }
         sections.push_back(std::move(sec));
@@ -110,12 +109,14 @@ Bytes Dataset::Build() const {
         b.insert(b.end(), s.name.begin(), s.name.end());
         b.push_back(0);
         Put32(b, static_cast<uint32_t>(s.entries.size()));
+        const bool aligned = s.name == "Samples" || s.name == "Sounds";
         for (const DsEntry& e : s.entries) {
             Put32(b, e.hash);
             Put32(b, static_cast<uint32_t>(e.data.size()));
-            Put32(b, static_cast<uint32_t>(e.extra.size()));
+            const uint32_t pad = aligned ? static_cast<uint32_t>((64 - (b.size() + 4) % 64) % 64) : 0;
+            Put32(b, pad);
+            b.insert(b.end(), pad, 0);
             b.insert(b.end(), e.data.begin(), e.data.end());
-            b.insert(b.end(), e.extra.begin(), e.extra.end());
         }
     }
     return b;
@@ -142,10 +143,9 @@ bool Dataset::Has(uint32_t hash) const {
     return false;
 }
 
-void Dataset::Put(const char* section, uint32_t hash, const Bytes& data, const Bytes& extra) {
+void Dataset::Put(const char* section, uint32_t hash, const Bytes& data) {
     if (DsEntry* e = Find(section, hash)) {
         e->data = data;
-        e->extra = extra;
         return;
     }
     DsSection* s = Section(section);
@@ -162,7 +162,6 @@ void Dataset::Put(const char* section, uint32_t hash, const Bytes& data, const B
     DsEntry e;
     e.hash = hash;
     e.data = data;
-    e.extra = extra;
     s->entries.push_back(std::move(e));
 }
 

@@ -219,7 +219,7 @@ void Build() {
         size_t add = 0;
         for (const auto& r : need) {
             if (!have.insert({r.sec->name, r.ent->hash}).second) continue;
-            g_ds.Put(r.sec->name.c_str(), r.ent->hash, r.ent->data, r.ent->extra);
+            g_ds.Put(r.sec->name.c_str(), r.ent->hash, r.ent->data);
             add += r.ent->data.size();
         }
         Placed p;

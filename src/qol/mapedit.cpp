@@ -67,7 +67,7 @@ bool MergeResources(const std::string& map, uint32_t levelHash, const std::vecto
     for (const Added& a : adds) {
         for (const auto& r : leveldata::Closure(src, a.rec, kGym)) {
             if (dst.Find(r.sec->name.c_str(), r.ent->hash)) continue;
-            dst.Put(r.sec->name.c_str(), r.ent->hash, r.ent->data, r.ent->extra);
+            dst.Put(r.sec->name.c_str(), r.ent->hash, r.ent->data);
             ++added;
             bytes += r.ent->data.size();
         }
@@ -470,8 +470,8 @@ bool UserDataset(int i, const Bytes& level, Bytes& out) {
     // the world model is looked up by the level's hash too (0x67CEA0): the gym's field under the
     // slot's name as well
     if (const leveldata::DsEntry* w = ds.Find("Models", kGym)) {
-        const Bytes data = w->data, extra = w->extra;
-        ds.Put("Models", h, data, extra);
+        const Bytes data = w->data;
+        ds.Put("Models", h, data);
     }
     out = ds.Build();
     return true;

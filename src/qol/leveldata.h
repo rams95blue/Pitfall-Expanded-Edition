@@ -13,10 +13,12 @@ uint32_t Crc32Upper(const char* s, size_t n = static_cast<size_t>(-1));
 
 // ---------------------------------------------------------------- datasets
 // 13-byte header (byte 9 = section count), the level name, then sections:
-//   name\0  u32 count  count x {u32 hash, u32 size, u32 extraLen, data[size], extra[extraLen]}
+//   name\0  u32 count  count x {u32 hash, u32 size, u32 padLen, zero[padLen], data[size]}
+// The padding puts the data of Samples and Sounds entries on 64-byte boundaries of the dataset
+// (padLen < 64); other sections have none. Build recomputes it, so entries can change size.
 struct DsEntry {
     uint32_t hash = 0;
-    Bytes data, extra;  // extra: the resource's source file name (samples), usually empty
+    Bytes data;
 };
 struct DsSection {
     std::string name;
@@ -33,7 +35,7 @@ struct Dataset {
     DsEntry* Find(const char* section, uint32_t hash);
     bool Has(uint32_t hash) const;  // in any section
     // replace or add (adds the section if missing)
-    void Put(const char* section, uint32_t hash, const Bytes& data, const Bytes& extra = {});
+    void Put(const char* section, uint32_t hash, const Bytes& data);
 };
 
 // ---------------------------------------------------------------- level files

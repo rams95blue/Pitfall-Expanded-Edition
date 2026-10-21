@@ -15,6 +15,7 @@
 
 #include "../core/log.h"
 #include "diag.h"
+#include "resmod.h"
 #include "../core/patch.h"
 
 namespace bookmenu { bool FrontEndNewGame(const char* level); }
@@ -57,6 +58,7 @@ void __fastcall WorldLoad_H(void* self, void*, uint32_t hash, int flag) {
         LOG("levels: new game: first map %08X -> \"%s\"", static_cast<unsigned>(hash), g_name);
         hash = Crc32Upper(g_name);
     }
+    resmod::PrepareLevel(hash);
     oWorldLoad(self, hash, flag);
 }
 

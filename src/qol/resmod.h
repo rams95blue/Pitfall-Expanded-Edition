@@ -21,6 +21,10 @@ bool IsReplaced(const char* section, uint32_t hash);
 bool Replace(const char* section, uint32_t hash, const Bytes& data);
 bool Revert(const char* section, uint32_t hash);
 
+// Before a level loads (World::LoadLevel): its dataset gets the loose replacements (mods\res) of
+// the resources it carries copies of. Freed again two levels later.
+void PrepareLevel(uint32_t hash);
+
 // Providers run once, when the game opens index.ind and before it reads it: they may Replace
 // resources and Reserve new hashes (new hashes can only be added then, the index can't grow later).
 using Provider = void (*)();

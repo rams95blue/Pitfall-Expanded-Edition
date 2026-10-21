@@ -13,6 +13,12 @@
 // precise wait: the caller's measured frame time (its [ebp-4]) gives the exact remainder, slept in
 // 1 ms steps (timer resolution raised to 1 ms) and the last moment spun.
 //
+// 0.24.1: the bigger culprit. The engine's timer object (0x923894, vtable 0x8AC580) measures with
+// GetTickCount: Start 0x68E0A0 stores the tick count, Elapsed 0x68E0C0 (float s) / 0x68E100 (double s)
+// subtract. GetTickCount advances in 15.6 ms steps, so frame times read 0 or 15.6 ms and the frame
+// rate settled at 64 whatever the limit. The three are replaced with a microsecond clock (QPC);
+// the stored start keeps its 32 bits (microseconds wrap after 71 minutes; intervals stay right).
+//
 // [Display] FpsLimit = 60 (original) .. 360; VSync = 1/0 (present interval).
 #include <windows.h>
 #include <mmsystem.h>
@@ -52,10 +58,27 @@ asm(".text\n"
     "    ret $4\n");
 extern "C" void PtleWaitThunk();
 
+namespace {
+uint32_t NowUs() {
+    static LARGE_INTEGER f = {};
+    if (!f.QuadPart) QueryPerformanceFrequency(&f);
+    LARGE_INTEGER t;
+    QueryPerformanceCounter(&t);
+    return static_cast<uint32_t>(static_cast<unsigned long long>(t.QuadPart) * 1000000ull / static_cast<unsigned long long>(f.QuadPart));
+}
+void __fastcall TimerStart(void*, void*, uint32_t* out) { *out = NowUs(); }
+float __fastcall TimerElapsedF(void*, void*, const uint32_t* start) { return static_cast<float>(static_cast<uint32_t>(NowUs() - *start) / 1e6); }
+double __fastcall TimerElapsedD(void*, void*, const uint32_t* start) { return static_cast<uint32_t>(NowUs() - *start) / 1e6; }
+}  // namespace
+
 namespace framerate {
 
 void Install() {
     timeBeginPeriod(1);
+    const bool t1 = patch::ReplaceFunction(0x68E0A0, "55 8B EC 51 89 4D FC FF 15 C4 90 86 00 8B 4D 08", reinterpret_cast<void*>(&TimerStart));
+    const bool t2 = patch::ReplaceFunction(0x68E0C0, "55 8B EC 83 EC 14 89 4D F8 FF 15 C4 90 86 00", reinterpret_cast<void*>(&TimerElapsedF));
+    const bool t3 = patch::ReplaceFunction(0x68E100, "55 8B EC 83 EC 1C 89 4D F4 FF 15 C4 90 86 00", reinterpret_cast<void*>(&TimerElapsedD));
+    LOG("framerate: engine timer %s (microseconds instead of GetTickCount's 15.6 ms)", t1 && t2 && t3 ? "replaced" : "NOT replaced");
     // 0x615B32: call [Sleep] (FF 15 58 90 86 00), right after the frame time check
     if (patch::MatchesHex(0x615B32, "FF 15 58 90 86 00")) {
         uint8_t code[6] = {0xE8, 0, 0, 0, 0, 0x90};

@@ -3,8 +3,9 @@
 
 Layout (PC, little-endian):
     u32 ?, u32 ?, u32 ?(0xB00?), u32 nameLen?  -- header, then the level name, NUL-terminated
-    then sections, each:  name\\0  u32 count  count x {u32 hash, u32 size, u32 extraLen, data[size], extra[extraLen]}
-(extra: the resource's source name, e.g. a sample's wav path; empty for scripts)
+    then sections, each:  name\\0  u32 count  count x {u32 hash, u32 size, u32 padLen, zero[padLen], data[size]}
+(the padding puts Samples and Sounds data on 64-byte boundaries of the dataset; build() recomputes it.
+ Entries are kept as [hash, data, b''], the last item for compatibility.)
 Section names are the archive sections (Scripts, Samples, Sounds, Textures, Shaders,
 ParticleTypes, Animations, Models, Characters, QuickDatas, Levels); the loader reads them in order.
 
@@ -27,7 +28,7 @@ class Dataset:
         e = blob.index(b'\0', 13)
         self.name = blob[13:e].decode('latin1')
         p = e + 1
-        self.sections = []  # [name, [[hash, data, extra]]]
+        self.sections = []  # [name, [[hash, data, b'']]]
         while p < len(blob):
             e = blob.index(b'\0', p)
             sname = blob[p:e].decode('latin1')
@@ -39,7 +40,7 @@ class Dataset:
             items = []
             for _ in range(cnt):
                 h, sz, xl = struct.unpack_from('<III', blob, p)
-                items.append([h, blob[p + 12:p + 12 + sz], blob[p + 12 + sz:p + 12 + sz + xl]])
+                items.append([h, blob[p + 12 + xl:p + 12 + xl + sz], b''])
                 p += 12 + sz + xl
             self.sections.append([sname, items])
 
@@ -51,10 +52,14 @@ class Dataset:
 
     def build(self):
         out = [self.head, self.name.encode('latin1') + b'\0']
+        pos = len(out[0]) + len(out[1])
         for sname, items in self.sections:
             out.append(sname.encode() + b'\0' + struct.pack('<I', len(items)))
-            for h, data, extra in items:
-                out.append(struct.pack('<III', h, len(data), len(extra)) + data + extra)
+            pos += len(out[-1])
+            for h, data, _ in items:
+                pad = (-(pos + 12)) % 64 if sname in ('Samples', 'Sounds') else 0
+                out.append(struct.pack('<III', h, len(data), pad) + b'\0' * pad + data)
+                pos += len(out[-1])
         return b''.join(out)
 
 

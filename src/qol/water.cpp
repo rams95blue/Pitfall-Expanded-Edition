@@ -28,6 +28,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <string>
+#include <vector>
 
 #include "../core/config.h"
 #include "../core/log.h"
@@ -58,17 +59,59 @@ void MakeClassic(void* patch, const char* why) {
     if (n++ < 40) LOG("water: patch %p uses %s: classic water for it (hi-res elsewhere)", patch, why);
 }
 
+// Moving ripples on hi-res water (0.24.1). Up to 0.24 a patch that got one was switched to classic
+// water for good, and Harry makes them as soon as he touches the water (his wake), so the reflection
+// layer vanished the moment he got in. Now the patch stays hi-res and a moving ripple is redrawn as a
+// trail of the simulation's own splashes along its path for its lifetime.
+struct Moving {
+    void* patch;
+    float pos[2], vel[2];
+    float amp, life;
+    double born, last;
+};
+std::vector<Moving> g_moving;
+double Seconds() {
+    static LARGE_INTEGER f = {};
+    if (!f.QuadPart) QueryPerformanceFrequency(&f);
+    LARGE_INTEGER t;
+    QueryPerformanceCounter(&t);
+    return static_cast<double>(t.QuadPart) / static_cast<double>(f.QuadPart);
+}
+
 void __fastcall Update_H(void* self, void*) {
     if (g_cfg.waterFix && HiResOn() && !Classic(self)) {
         const float* sp = reinterpret_cast<const float*>(static_cast<uint8_t*>(self) + kScrollSpeed);
         if (sp[0] != 0.0f || sp[1] != 0.0f) MakeClassic(self, "a flowing texture");
     }
     oUpdate(self);
+    if (g_moving.empty()) return;
+    const double now = Seconds();
+    for (size_t i = 0; i < g_moving.size();) {
+        Moving& m = g_moving[i];
+        const double age = now - m.born;
+        if (age > m.life || age > 10.0 || age < 0) {  // over (also forgets patches that went away)
+            g_moving[i] = g_moving.back();
+            g_moving.pop_back();
+            continue;
+        }
+        if (m.patch == self && now - m.last >= 0.05) {
+            const float step = static_cast<float>(now - m.last);
+            m.pos[0] += m.vel[0] * step;
+            m.pos[1] += m.vel[1] * step;
+            m.last = now;
+            const float zero[2] = {0, 0};
+            const float fade = 1.0f - static_cast<float>(age / m.life);
+            if (!Classic(self)) oAddRipple(self, m.pos, zero, m.amp * 0.6f * fade, 0.5f);
+        }
+        ++i;
+    }
 }
 
 uint32_t __fastcall AddRipple_H(void* self, void*, const float* pos, const float* vel, float amp, float life) {
-    if (g_cfg.waterFix && HiResOn() && !Classic(self) && vel && (vel[0] != 0.0f || vel[1] != 0.0f))
-        MakeClassic(self, "moving ripples");
+    if (g_cfg.waterFix && HiResOn() && !Classic(self) && pos && vel && (vel[0] != 0.0f || vel[1] != 0.0f) && g_moving.size() < 256) {
+        const double now = Seconds();
+        g_moving.push_back({self, {pos[0], pos[1]}, {vel[0], vel[1]}, amp, life > 0.05f ? life : 0.05f, now, now});
+    }
     return oAddRipple(self, pos, vel, amp, life);
 }
 

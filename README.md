@@ -38,6 +38,24 @@ folder). It has the same settings as the F1 menu plus a Legacy tab with everythi
 launcher stored (resolution preset, all option bits including the hidden ones, clip distance,
 original keyboard and gamepad tables, gamepad device), and a Play button.
 
+**0.24.1:** **Water reflection no longer drops out when Harry wades in.** "Fix high-res water"
+switched a patch back to classic water as soon as anything made a moving ripple (Harry's wake), which
+took the reflection layer with it; moving ripples are now drawn on the hi-res surface as a trail of
+splashes, and only scrolling-texture water (rivers) still goes classic. **The 64 fps ceiling is gone**:
+the engine's frame timer read GetTickCount (15.6 ms steps), so every frame lasted a whole number of
+ticks; it now counts microseconds. **Import** (launcher, Export tab, or `PTLE Launcher.exe --import
+<folder> [--keep-rates]`): give it a folder of edited or upscaled exports (AudioSR Studio's
+`<name>_AudioSR_48k.wav`, TextureSR Studio's `<crc>_<name>_x4.png`, ...) and it puts each file where the
+game picks it up, recognising it by the export's name: textures into textures\replace, music into
+mods\music (played as is), movies given as video files into mods\movies, voices converted to 16-bit
+WAV in mods\data\Geb, sound effects encoded to the game's Xbox ADPCM in mods\res\Samples (at the file's
+own sample rate, or the game's with --keep-rates; the original's channel count is kept since 3D sounds
+must stay mono). The levels and cutscenes carry their own copies of the sounds they use; the mod now
+puts replaced sounds (and any other mods\res replacement) into those copies too, the small ones at
+start-up and a level's when it loads. "Remove imported files" takes everything the import wrote back out.
+Exported textures are now named `<crc>_<name>.png`, the hash texture replacement looks for, and DXT3
+textures export too.
+
 **0.24.0:** **Enemies and objects fading near Harry with a wide field of view: fixed.** The game
 scales every object's fade distance by the camera's zoom (0x64A320: (tan(fov/2) / tan(25 deg))^2), so
 at +26 degrees things behaved as if 1.7x farther away and faded right beside Harry. The scale now

@@ -518,6 +518,15 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR, int show) {
         exporter::RunBlocking(strstr(GetCommandLineA(), "--raw") != nullptr);
         return 0;
     }
+    // "--import <folder> [--keep-rates]": the Export tab's import (result in Game\mods\import.log)
+    if (const char* imp = strstr(GetCommandLineA(), "--import ")) {
+        std::string dir = imp + 9;
+        if (!dir.empty() && dir[0] == '"') dir = dir.substr(1, dir.find('"', 1) - 1);
+        else dir = dir.substr(0, dir.find(" --"));
+        exporter::SetGameDir(g_gameDir);
+        exporter::ImportBlocking(dir, strstr(GetCommandLineA(), "--keep-rates") != nullptr);
+        return 0;
+    }
     LoadConfig(g_ini.c_str());
     g_legacyExisted = legacy::Load();
     EnumPads();

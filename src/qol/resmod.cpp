@@ -80,6 +80,7 @@ std::set<OVERLAPPED*> g_served;
 std::vector<Provider> g_providers;
 uint8_t* g_gameIndex = nullptr;  // the game's copy (loader +0x34)
 std::set<uint64_t> g_replaced;   // (section index << 32) | hash
+std::map<uint64_t, uint64_t> g_itemOf;  // (section index << 32) | hash -> the overlay item serving it (voff)
 
 struct Lock {
     Lock() { EnterCriticalSection(&g_cs); }
@@ -147,6 +148,13 @@ void Fill(Arc& a, uint64_t off, uint8_t* dst, uint32_t n) {
     }
 }
 
+void DropItem(Arc& a, uint64_t voff) {
+    for (size_t i = 0; i < a.items.size(); ++i)
+        if (a.items[i].voff == voff) {
+            a.items.erase(a.items.begin() + static_cast<long>(i));
+            return;
+        }
+}
 uint64_t AddItem(Arc& a, const Bytes& data) {
     Item it;
     it.voff = a.vend;
@@ -233,6 +241,7 @@ bool ReadEntry(const std::vector<Sec>& secs, const char* section, uint32_t hash,
 }
 
 // point an entry at new bytes (our table, and the game's copy once it has one)
+bool WriteGameEntry(const Sec& s, int k, const char* section, uint32_t hash);
 bool SetEntry(const char* section, uint32_t hash, const Bytes& data, bool allowNew) {
     const int si = SecIndex(g_cur, section);
     if (si < 0) return false;
@@ -254,7 +263,17 @@ bool SetEntry(const char* section, uint32_t hash, const Bytes& data, bool allowN
     }
     s.off[k] = static_cast<uint32_t>(voff);
     s.size[k] = static_cast<uint32_t>(data.size());
-    g_replaced.insert((static_cast<uint64_t>(si) << 32) | hash);
+    const uint64_t key = (static_cast<uint64_t>(si) << 32) | hash;
+    g_replaced.insert(key);
+    // the bytes this entry was served from before are not reachable any more: free them (unless
+    // the game's index couldn't be updated and still points there)
+    const bool ok = WriteGameEntry(s, k, section, hash);
+    auto prev = g_itemOf.find(key);
+    if (ok && prev != g_itemOf.end() && prev->second != voff) DropItem(a, prev->second);
+    g_itemOf[key] = voff;
+    return true;
+}
+bool WriteGameEntry(const Sec& s, int k, const char* section, uint32_t hash) {
     if (g_gameIndex) {
         uint32_t cnt;
         std::memcpy(&cnt, g_gameIndex + s.tableOff, 4);
@@ -267,9 +286,82 @@ bool SetEntry(const char* section, uint32_t hash, const Bytes& data, bool allowN
             std::memcpy(e, &o, 4);
         } else {
             LOG("resmod: the game's index doesn't match ours at %s/%08X", section, static_cast<unsigned>(hash));
+            return false;
         }
     }
     return true;
+}
+
+// point an entry back at the archive's own bytes (no copy) and free its overlay item
+bool RevertEntry(const char* section, uint32_t hash) {
+    const int si = SecIndex(g_cur, section), oi = SecIndex(g_orig, section);
+    if (si < 0 || oi < 0) return false;
+    Sec& s = g_cur[si];
+    const int k = s.Find(hash), ok = g_orig[oi].Find(hash);
+    if (k < 0 || ok < 0) return false;
+    s.off[k] = g_orig[oi].off[ok];
+    s.size[k] = g_orig[oi].size[ok];
+    const uint64_t key = (static_cast<uint64_t>(si) << 32) | hash;
+    g_replaced.erase(key);
+    const bool written = WriteGameEntry(s, k, section, hash);
+    auto prev = g_itemOf.find(key);
+    if (prev != g_itemOf.end()) {
+        if (written) DropItem(GetArc(ArcOf(s.name)), prev->second);
+        g_itemOf.erase(prev);
+    }
+    return true;
+}
+
+// ---------------------------------------------------------------- copies inside datasets
+// A dataset carries its own copy of every resource its level needs (samples, sounds, textures,
+// ...); the game reads those, not the archives' entries. Loose replacements (mods\res) have to go
+// into the copies too. The 64 small datasets (cutscenes, global, harrysounds, ...: 15 MB) are
+// patched once when the index is built; a level's (up to tens of MB each, 480 MB in all) when the
+// level loads, and freed again two levels later.
+std::set<std::pair<std::string, uint32_t>> g_loose;  // (section, hash) replaced by mods\res
+std::vector<uint32_t> g_lazy;                         // level datasets patched on load, oldest first
+std::map<uint32_t, uint64_t> g_lazyItem;              // their overlay items
+
+// the loose replacements applied to a dataset's bytes; false if it has none of them
+bool ApplyLoose(Bytes& ds) {
+    if (g_loose.empty()) return false;
+    leveldata::Dataset d;
+    if (!d.Parse(ds.data(), ds.size())) return false;
+    int n = 0;
+    for (leveldata::DsSection& s : d.sections) {
+        if (s.name == "Levels") continue;  // SyncDataset
+        for (leveldata::DsEntry& e : s.entries) {
+            if (!g_loose.count({s.name, e.hash})) continue;
+            Bytes cur;
+            if (!ReadEntry(g_cur, s.name.c_str(), e.hash, cur) || cur == e.data) continue;
+            e.data.swap(cur);
+            ++n;
+        }
+    }
+    if (!n) return false;
+    ds = d.Build();
+    return true;
+}
+bool IsLevel(uint32_t hash) {
+    const int li = SecIndex(g_orig, "Levels");
+    return li >= 0 && g_orig[li].Find(hash) >= 0;
+}
+void PatchSmallDatasets() {
+    if (g_loose.empty()) return;
+    const int di = SecIndex(g_cur, "Datasets");
+    if (di < 0) return;
+    const std::vector<uint32_t> hashes = g_cur[di].hash;
+    int n = 0;
+    for (uint32_t h : hashes) {
+        // level datasets wait for their level, unless something already replaced them (then their
+        // bytes are in memory anyway)
+        if (IsLevel(h) && !g_replaced.count((static_cast<uint64_t>(di) << 32) | h)) continue;
+        Bytes ds;
+        if (!ReadEntry(g_cur, "Datasets", h, ds) || !ApplyLoose(ds)) continue;
+        SetEntry("Datasets", h, ds, false);
+        ++n;
+    }
+    LOG("resmod: %u loose replacement(s), copied into %d dataset(s) now, levels' on load", static_cast<unsigned>(g_loose.size()), n);
 }
 
 // a replaced level also goes into the copy inside its dataset (the one the game loads); so does a
@@ -311,6 +403,7 @@ void LoadLoose() {
             CloseHandle(fh);
             const bool isNew = g_cur[SecIndex(g_cur, s.name.c_str())].Find(h) < 0;
             SetEntry(s.name.c_str(), h, b, true);
+            if (s.name != "Datasets") g_loose.insert({s.name, h});
             LOG("resmod: %s/%s (%08X, %u bytes)%s", s.name.c_str(), fd.cFileName, static_cast<unsigned>(h), static_cast<unsigned>(b.size()),
                 isNew ? " new" : "");
             if (s.name == "Levels") SyncDataset(h, &b);
@@ -336,7 +429,11 @@ void Build(const std::string& indexPath) {
     BuildIndex(g_cur);  // table offsets
     g_building = true;
     LoadLoose();
+    const DWORD t0 = GetTickCount();
     for (Provider p : g_providers) p();
+    const DWORD t1 = GetTickCount();
+    PatchSmallDatasets();
+    LOG("resmod: providers %lu ms, dataset copies %lu ms", static_cast<unsigned long>(t1 - t0), static_cast<unsigned long>(GetTickCount() - t1));
     g_building = false;
     g_index = BuildIndex(g_cur);
     g_ready = true;
@@ -555,6 +652,16 @@ bool IsReplaced(const char* section, uint32_t hash) {
 bool Replace(const char* section, uint32_t hash, const Bytes& data) {
     if (!g_csInit) return false;
     Lock lock;
+    if (std::strcmp(section, "Datasets") == 0 && !g_loose.empty()) {
+        Bytes ds = data;
+        if (ApplyLoose(ds)) {
+            g_lazyItem.erase(hash);
+            if (!SetEntry(section, hash, ds, false)) return false;
+            LOG("resmod: Datasets/%08X replaced (%u bytes, with the loose replacements)", static_cast<unsigned>(hash), static_cast<unsigned>(ds.size()));
+            return true;
+        }
+    }
+    g_lazyItem.erase(hash);
     if (!SetEntry(section, hash, data, false)) return false;
     if (std::strcmp(section, "Levels") == 0) SyncDataset(hash, &data);
     LOG("resmod: %s/%08X replaced (%u bytes)", section, static_cast<unsigned>(hash), static_cast<unsigned>(data.size()));
@@ -563,21 +670,41 @@ bool Replace(const char* section, uint32_t hash, const Bytes& data) {
 
 bool Revert(const char* section, uint32_t hash) {
     if (!g_csInit) return false;
-    Bytes b;
-    {
-        Lock lock;
-        if (!ReadEntry(g_orig, section, hash, b)) return false;
-    }
-    if (!Replace(section, hash, b)) return false;
     Lock lock;
-    const int si = SecIndex(g_cur, section);
-    g_replaced.erase((static_cast<uint64_t>(si) << 32) | hash);
-    if (std::strcmp(section, "Levels") == 0) {
-        Bytes ds;
-        if (ReadEntry(g_orig, "Datasets", hash, ds)) SetEntry("Datasets", hash, ds, false);
-        g_replaced.erase((static_cast<uint64_t>(SecIndex(g_cur, "Datasets")) << 32) | hash);
+    // a loose file stays in force (its bytes are what "original" means for the session)
+    if (g_loose.count({section, hash})) return true;
+    if (!RevertEntry(section, hash)) return false;
+    if (std::strcmp(section, "Levels") == 0 || std::strcmp(section, "Datasets") == 0) {
+        RevertEntry("Datasets", hash);  // its level's loose copies go back in when it loads
+        g_lazyItem.erase(hash);
     }
     return true;
+}
+
+void PrepareLevel(uint32_t hash) {
+    if (!g_csInit || !g_ready) return;
+    Lock lock;
+    if (g_loose.empty()) return;
+    const int di = SecIndex(g_cur, "Datasets");
+    if (di < 0 || g_cur[di].Find(hash) < 0) return;
+    const uint64_t key = (static_cast<uint64_t>(di) << 32) | hash;
+    if (g_replaced.count(key)) return;  // patched already (small datasets, replaced levels, ours)
+    Bytes ds;
+    if (!ReadEntry(g_cur, "Datasets", hash, ds) || !ApplyLoose(ds)) return;
+    if (!SetEntry("Datasets", hash, ds, false)) return;
+    g_lazyItem[hash] = g_itemOf[key];
+    g_lazy.push_back(hash);
+    LOG("resmod: level dataset %08X gets the loose replacements (%u bytes)", static_cast<unsigned>(hash), static_cast<unsigned>(ds.size()));
+    // free the copies of levels left two loads ago (nobody else replaced them since)
+    while (g_lazy.size() > 2) {
+        const uint32_t old = g_lazy.front();
+        g_lazy.erase(g_lazy.begin());
+        auto it = g_lazyItem.find(old);
+        if (it == g_lazyItem.end() || old == hash) continue;
+        auto cur = g_itemOf.find((static_cast<uint64_t>(di) << 32) | old);
+        if (cur != g_itemOf.end() && cur->second == it->second) RevertEntry("Datasets", old);
+        g_lazyItem.erase(it);
+    }
 }
 
 void AddProvider(Provider p) { g_providers.push_back(p); }

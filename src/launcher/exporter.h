@@ -7,4 +7,5 @@ namespace exporter {
 void SetGameDir(const std::string& dir);  // trailing backslash
 void Tab();
 std::string RunBlocking(bool raw);  // command line --export
+std::string ImportBlocking(const std::string& dir, bool keepRates);  // command line --import
 }  // namespace exporter

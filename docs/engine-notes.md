@@ -417,3 +417,14 @@ remembers each hook and `patch::RehookDevice` re-applies them in order to the ne
 | vslot +0x108 | distance fade (distance^2): 0x613410 for instances, 0x41ED70 for every beast (~50 vtables); the fade range comes from vslot +0x10C plus +0xAC and the camera's +0x640; sets alpha factor +0x24, total alpha +0x1C = +0x20 * +0x24 * +0x28; returns true when faded out | |
 | Sounds archive | entries: name at +6, and the hashes of the Samples they play (names 1381 of the 2084 samples) | launcher exporter |
 | binkw32 tracks | BinkOpenTrack / BinkGetTrackData decode a Bink file's audio without playing it (BinkSetSoundTrack(0) + BINKSNDTRACK) | launcher exporter |
+
+## Found for 0.24.1
+
+| What | Notes | Used by |
+|---|---|---|
+| 0x923894 | the engine's frame timer (vtable 0x8AC580): Start 0x68E0A0 (stores GetTickCount), ElapsedF 0x68E0C0 / ElapsedD 0x68E100 (seconds since). With GetTickCount's 15.6 ms steps every frame came out as 1, 2... ticks: the real cause of the 64 fps ceiling | framerate.cpp (microsecond QPC timer) |
+| 0x66C920 | EIWavePatch::AddRipple(pos2*, vel2*, amp, life): a nonzero velocity is a moving ripple (Harry's wake), the case the hi-res fix used to answer with ForceClassic 0x680AA0 (losing the reflection) | water.cpp (moving ripples as splash trails) |
+| Dataset entries | `{u32 hash, u32 size, u32 padLen, zero[padLen], data[size]}`: the padding comes *before* the data and puts Samples and Sounds data on 64-byte boundaries of the dataset (the old notes read it as a trailing "extra"); every embedded sample is byte-identical to its samples.arc entry | leveldata.cpp, tools/level/dataset.py |
+| Samples in datasets | 709 of the 2084 samples are copied into 133 datasets: 69 level datasets (480 MB in all) and 64 small ones (cutscenes, global, harrysounds, frontend...: 15 MB). The game plays the dataset copy, so a replacement has to go into those too | resmod.cpp (small ones at index build, a level's from World::LoadLevel 0x5EBA90) |
+| .smp | u32 data size, u32 rate, WAVEFORMATEX {0x69, ch, rate, rate/64*36*ch, 36*ch, 4, cbSize 2}, u16 64 (samples per block), u8 0, then the data. Blocks: per channel s16 first sample, u8 step index, u8 0, 63 samples in nibbles (low first), channels' 4-byte words interleaved. Rates in the game: 11025-44100, mono and stereo | launcher import (encoder) |
+| data\Geb | plain RIFF WAV, mostly 16 kHz mono 16-bit, also 11025/22050/44100, stereo and 8-bit: the format is read from the file | launcher import |
