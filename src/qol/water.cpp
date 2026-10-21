@@ -163,7 +163,8 @@ const char kPS2[] =
 // picks the wave simulation's grid per patch from its size: 64 cells up to 64 units, 128, 256, then
 // 512 (+0x150 / +0x154), sets the cell scale (+0x1E4 / +0x1E8 = (n/2 + 1) * size / n) and later sizes
 // the simulation's render surface and textures (and the surface mesh) from it. [Graphics]
-// WaterDetail=2 doubles the grid (up to 1024): finer waves and ripples, more triangles.
+// WaterDetail=2 doubles the grid (up to 1024), 4 and 8 multiply it further (up to 2048): finer waves
+// and ripples, more triangles and a bigger simulation (GPU cost).
 using Setup_t = void(__thiscall*)(void*, const float*, float, float);
 Setup_t oSetup = nullptr;
 void __fastcall Setup_H(void* self, void*, const float* pos, float w, float h) {
@@ -173,9 +174,10 @@ void __fastcall Setup_H(void* self, void*, const float* pos, float w, float h) {
     char* p = static_cast<char*>(self);
     int& nx = *reinterpret_cast<int*>(p + 0x150);
     int& ny = *reinterpret_cast<int*>(p + 0x154);
-    const int f = g_cfg.waterDetail > 4 ? 4 : g_cfg.waterDetail;
-    nx = nx * f > 1024 ? 1024 : nx * f;
-    ny = ny * f > 1024 ? 1024 : ny * f;
+    const int f = g_cfg.waterDetail > 8 ? 8 : g_cfg.waterDetail;
+    const int cap = f >= 4 ? 2048 : 1024;  // the simulation's render targets and the surface mesh grow with it
+    nx = nx * f > cap ? cap : nx * f;
+    ny = ny * f > cap ? cap : ny * f;
     *reinterpret_cast<float*>(p + 0x1E4) = (nx / 2.0f + 1.0f) * *reinterpret_cast<float*>(p + 0x1DC) / nx;
     *reinterpret_cast<float*>(p + 0x1E8) = (ny / 2.0f + 1.0f) * *reinterpret_cast<float*>(p + 0x1E0) / ny;
     static int n = 0;

@@ -407,3 +407,13 @@ remembers each hook and `patch::RehookDevice` re-applies them in order to the ne
 | 0x46D110 | camera occlusion check (thiscall(point, bool), ret 8): ray from the camera to Harry (0x6293F0); an object hit with flag 0x200 (or its shape flag 0x1000) is faded: type 0x91EB28 to 0 (+0x20), others to 0.3 (0x46D980). 0x91706C set = no new fades. The fade branch is the `je` at 0x46D57D | camera.cpp CameraFade |
 | Rig sizes | Harry's bones span about 7 world units (the jiggle table assumed 1.6) | jiggle.cpp scale |
 | Gym cast | crash at 0x657619 after the setup of a penguin (needs its nest), at 0x48349D with an Explorer; WackATuco (its minigame) left out too; level e11b11b7 is in the archives but not in the index | testscene.cpp |
+
+## Found for 0.24
+
+| What | Notes | Used by |
+|---|---|---|
+| 0x64A320 | ECamera::UpdateLodScale (thiscall, no args): s = tan(fov/2) / tan(25 deg) from the projection (+0x184 = 1/tan(fov/2), 2.1445 = 1/tan 25); +0x210 = s^2, +0x214 = 1/s | widescreen.cpp (FovExtra left out, object distance applied) |
+| 0x613190 | an instance's distance^2 to the current camera (0x91EEF4, 0x613640) times the camera's +0x210 | |
+| vslot +0x108 | distance fade (distance^2): 0x613410 for instances, 0x41ED70 for every beast (~50 vtables); the fade range comes from vslot +0x10C plus +0xAC and the camera's +0x640; sets alpha factor +0x24, total alpha +0x1C = +0x20 * +0x24 * +0x28; returns true when faded out | |
+| Sounds archive | entries: name at +6, and the hashes of the Samples they play (names 1381 of the 2084 samples) | launcher exporter |
+| binkw32 tracks | BinkOpenTrack / BinkGetTrackData decode a Bink file's audio without playing it (BinkSetSoundTrack(0) + BINKSNDTRACK) | launcher exporter |

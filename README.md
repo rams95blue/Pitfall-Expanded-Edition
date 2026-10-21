@@ -38,6 +38,15 @@ folder). It has the same settings as the F1 menu plus a Legacy tab with everythi
 launcher stored (resolution preset, all option bits including the hidden ones, clip distance,
 original keyboard and gamepad tables, gamepad device), and a Play button.
 
+**0.24.0:** **Enemies and objects fading near Harry with a wide field of view: fixed.** The game
+scales every object's fade distance by the camera's zoom (0x64A320: (tan(fov/2) / tan(25 deg))^2), so
+at +26 degrees things behaved as if 1.7x farther away and faded right beside Harry. The scale now
+leaves the field of view offset out, and the Object draw distance setting pushes the fades out too.
+**Asset export**: the launcher's new Export tab (or `PTLE Launcher.exe --export [--raw]`) writes
+Game\export: music and story-movie audio as WAV (decoded by the game's own Bink), the movies as .bik,
+voices and sound effects as WAV (named after the game's sound entries), textures as PNG, models as
+OBJ, and optionally every archive entry raw. **Water wave detail** 4x and 8x (grid up to 2048).
+
 **0.23.1:** Bunnyhopping gets Source's ground friction (the article's MoveGround): a jump on the
 landing frame keeps all the speed, every moment longer on the ground costs speed x Friction per
 second (default 4, Source's sv_friction; 0 = the old forgiving window). F1 > Gameplay > Ground friction.

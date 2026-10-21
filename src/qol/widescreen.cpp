@@ -125,6 +125,30 @@ void __fastcall Frustum_Hook(void* cam) {
     farZ = f;
     fov = fv;
 }
+// Distance fades follow the zoom: ECamera::UpdateLodScale (0x64A320) sets +0x210 = s^2 and +0x214 =
+// 1/s with s = tan(fov/2) / tan(25 deg) (from the projection's +0x184, 1/tan(fov/2); 2.1445 = 1/tan(25)),
+// and every instance's fade distance test (0x613190: distance^2 * +0x210 against its ranges; beasts
+// 0x41ED70, the rest 0x613410) sees things that much farther away. At FovExtra +26 that is 1.7x:
+// enemies and objects right beside Harry faded out. The scale now leaves the offset out, so the field
+// of view no longer changes what fades.
+using LodScale_t = void(__fastcall*)(void*);
+LodScale_t g_lodScale = nullptr;
+void __fastcall LodScale_Hook(void* cam) {
+    g_lodScale(cam);
+    // the object draw distance setting pushes the fades out too (it only moved the culling before)
+    const float od = g_cfg.objectDistance > 1.0f ? g_cfg.objectDistance : 1.0f;
+    const float extra = FovExtra();
+    if (extra <= 0.0f && od <= 1.0f) return;
+    char* c = static_cast<char*>(cam);
+    const float p11 = *reinterpret_cast<float*>(c + 0x170 + 0x14);
+    if (!(p11 > 1e-4f)) return;
+    const float fov = 2.0f * std::atan(1.0f / p11) * 57.29578f;  // what the projection uses
+    float base = extra > 0.0f ? fov - extra : fov;
+    if (base < 5.0f) base = 5.0f;
+    const float s = std::tan(base * 0.5f / 57.29578f) / std::tan(25.0f / 57.29578f) / od;
+    *reinterpret_cast<float*>(c + 0x210) = s * s;
+    *reinterpret_cast<float*>(c + 0x214) = 1.0f / s;
+}
 }  // namespace
 
 void InstallPerspectiveHook() {
@@ -134,6 +158,8 @@ void InstallPerspectiveHook() {
     g_windowPerspective = reinterpret_cast<SetPerspective_t>(
         patch::Detour(addr::E3DWindow_SetPerspective, "55 8B EC 83 E4 F0", reinterpret_cast<void*>(&WindowPerspective_Hook)));
     g_frustum = reinterpret_cast<Frustum_t>(patch::Detour(0x634D00, "55 8B EC 81 EC 80 02 00 00", reinterpret_cast<void*>(&Frustum_Hook)));
+    g_lodScale = reinterpret_cast<LodScale_t>(patch::Detour(0x64A320, "55 8B EC 83 EC 0C 89 4D F4", reinterpret_cast<void*>(&LodScale_Hook)));
+    LOG("widescreen: fade distances %s", g_lodScale ? "kept from the field of view offset" : "NOT hooked");
     LOG("widescreen: SetPerspective %s, 3D window perspective %s, culling frustum %s", g_setPerspective ? "hooked" : "NOT hooked",
         g_windowPerspective ? "hooked" : "NOT hooked", g_frustum ? "hooked" : "NOT hooked");
 }

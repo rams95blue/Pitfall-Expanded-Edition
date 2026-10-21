@@ -18,6 +18,7 @@
 #include <string>
 #include <vector>
 
+#include "exporter.h"
 #include "../../third_party/imgui/backends/imgui_impl_dx9.h"
 #include "../../third_party/imgui/backends/imgui_impl_win32.h"
 #include "../../third_party/imgui/imgui.h"
@@ -511,6 +512,12 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR, int show) {
         const bool on = strstr(GetCommandLineA(), "--set-laa=1") != nullptr;
         return laa::Set(laa::GameExe(), on, err, sizeof(err)) ? 0 : 1;
     }
+    // "--export [--raw]": the Export tab's export without a window (result in Game\export\export.log)
+    if (strstr(GetCommandLineA(), "--export")) {
+        exporter::SetGameDir(g_gameDir);
+        exporter::RunBlocking(strstr(GetCommandLineA(), "--raw") != nullptr);
+        return 0;
+    }
     LoadConfig(g_ini.c_str());
     g_legacyExisted = legacy::Load();
     EnumPads();
@@ -568,6 +575,8 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR, int show) {
     ImGui_ImplDX9_Init(g_dev);
     menu::Init(menu::Host::Launcher, g_scale);
     menu::AddTab("Legacy", TabLegacy);
+    exporter::SetGameDir(g_gameDir);
+    menu::AddTab("Export", exporter::Tab);
     LoadBanner();
 
     // test hook: "--shot N file.bmp" selects tab N, renders a few frames, saves the back buffer, exits

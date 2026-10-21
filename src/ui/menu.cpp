@@ -475,13 +475,14 @@ void TabGraphics() {
         RESTART(waterGlint);
     }
     {
-        static const char* wd[] = {"Original", "Double (experimental)"};
-        int i = g_cfg.waterDetail >= 2 ? 1 : 0;
+        static const char* wd[] = {"Original", "2x", "4x (experimental)", "8x (experimental)"};
+        int i = g_cfg.waterDetail >= 8 ? 3 : g_cfg.waterDetail >= 4 ? 2 : g_cfg.waterDetail >= 2 ? 1 : 0;
         ImGui::SetNextItemWidth(220 * g_scale);
-        if (ImGui::Combo("Water wave detail", &i, wd, 2)) g_cfg.waterDetail = i ? 2 : 1;
+        if (ImGui::Combo("Water wave detail", &i, wd, 4)) g_cfg.waterDetail = 1 << i;
         RESTART(waterDetail);
-        Help("Hi-res water simulates waves on a grid sized from each water patch (64 to 512 cells). Double makes the\n"
-             "grid twice as fine (up to 1024): smaller ripples and more triangles, at some GPU cost.");
+        Help("Hi-res water simulates waves on a grid sized from each water patch (64 to 512 cells). 2x makes the\n"
+             "grid twice as fine (up to 1024), 4x and 8x four and eight times (up to 2048): smaller ripples and more\n"
+             "triangles, at a growing GPU cost.");
     }
     Help("Hi-res water with a sun glint on the waves and a more physical reflection falloff.");
     Help("Known issue: breaks some water effects (electric eels, raft bowling current).");
