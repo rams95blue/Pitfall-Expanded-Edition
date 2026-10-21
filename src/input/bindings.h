@@ -5,8 +5,9 @@
 //   4..7 Item up/down/left/right: right stick, or item select while Toggle Item is held
 //   8 Jump 0x40   9 Crouch 0x10   10 Strike 0x80   11 Run 0x20   12 Look 0x01   13 Sneak 0x02
 //   14 Look left 0x04   15 Look right 0x08   16 Pause 0x800 (Esc, edge-triggered, fixed)
-//   17 unlabelled 0x100 (launcher default Space)   18 Toggle item 0x200
-//   19 unlabelled 0x400 (unbound; the game also hard-wires Space to 0x400 and Enter to 0x40)
+//   17 0x100 = the Xbox pad's Back (launcher default Space)   18 Toggle item 0x200
+//   19 0x400 = the Xbox right stick click (unbound; the game also hard-wires Space to 0x400 and
+//      Enter to 0x40). Both from the Xbox build's pad reader (default_debug.xbe 0x3FFB68).
 //
 // Each action gets a primary and a secondary bind. The primary goes into the game's table;
 // the secondary (and any mouse button) is injected into the keyboard state each poll.

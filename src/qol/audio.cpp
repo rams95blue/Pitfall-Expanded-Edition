@@ -13,6 +13,15 @@
 #include "../core/patch.h"
 #include "../game/addresses.h"
 
+namespace dsprobe {
+bool On();
+void OnDevice(IDirectSound8* ds);
+void OnBuffer(const DSBUFFERDESC* d, IDirectSoundBuffer* b);
+}
+namespace dsmix {
+using CreateBuffer_t = HRESULT(STDMETHODCALLTYPE*)(IDirectSound8*, LPCDSBUFFERDESC, LPDIRECTSOUNDBUFFER*, LPUNKNOWN);
+HRESULT Create(IDirectSound8* ds, LPCDSBUFFERDESC desc, LPDIRECTSOUNDBUFFER* out, LPUNKNOWN outer, CreateBuffer_t real, bool* handled);
+}
 namespace audio {
 void SetMasterVolume(int percent);
 namespace {
@@ -22,17 +31,25 @@ using CreateBuffer_t = HRESULT(STDMETHODCALLTYPE*)(IDirectSound8*, LPCDSBUFFERDE
 CreateBuffer_t g_origCreateBuffer = nullptr;
 int g_patched = 0;
 
+// every buffer the game and Bink create: background audio adds DSBCAPS_GLOBALFOCUS, the game's
+// own effect buffers go to the mixer (dsmix.cpp) or get CTRLPAN for the stereo voice volume
 HRESULT STDMETHODCALLTYPE CreateSoundBuffer_Hook(IDirectSound8* ds, LPCDSBUFFERDESC desc, LPDIRECTSOUNDBUFFER* out, LPUNKNOWN outer) {
+    DSBUFFERDESC copy;
+    LPCDSBUFFERDESC d = desc;
     if (g_cfg.backgroundAudio && desc && !(desc->dwFlags & DSBCAPS_PRIMARYBUFFER)) {
-        DSBUFFERDESC copy = *desc;
+        copy = *desc;
         copy.dwFlags |= DSBCAPS_GLOBALFOCUS;
-        const HRESULT hr = g_origCreateBuffer(ds, &copy, out, outer);
-        if (SUCCEEDED(hr)) {
-            if (g_patched++ == 0) LOG("audio: secondary buffers get DSBCAPS_GLOBALFOCUS");
-            return hr;
-        }
+        d = &copy;
+        if (g_patched++ == 0) LOG("audio: secondary buffers get DSBCAPS_GLOBALFOCUS");
     }
-    return g_origCreateBuffer(ds, desc, out, outer);
+    bool handled = false;
+    HRESULT hr = dsmix::Create(ds, d, out, outer, g_origCreateBuffer, &handled);
+    if (!handled) {
+        hr = g_origCreateBuffer(ds, d, out, outer);
+        if (FAILED(hr) && d != desc) hr = g_origCreateBuffer(ds, desc, out, outer);
+    }
+    if (SUCCEEDED(hr) && out && desc) dsprobe::OnBuffer(desc, *out);
+    return hr;
 }
 
 // ---- master volume ([Audio] MasterVolume, 0..100): the volume of this program's audio session,
@@ -82,11 +99,12 @@ HRESULT WINAPI DirectSoundCreate8_Hook(LPCGUID guid, LPDIRECTSOUND8* out, LPUNKN
     const auto real = *reinterpret_cast<Create8_t*>(addr::iat_DirectSoundCreate8);
     const HRESULT hr = real(guid, out, outer);
     if (SUCCEEDED(hr)) SetMasterVolume(g_cfg.masterVolume);  // the session exists now: set it again
-    if (SUCCEEDED(hr) && out && *out && g_cfg.backgroundAudio) {
+    if (SUCCEEDED(hr) && out && *out) {
         void* prev = patch::VtableSwap(*out, 3, reinterpret_cast<void*>(&CreateSoundBuffer_Hook));
         if (!g_origCreateBuffer && prev != reinterpret_cast<void*>(&CreateSoundBuffer_Hook))
             g_origCreateBuffer = reinterpret_cast<CreateBuffer_t>(prev);
         LOG("audio: DirectSoundCreate8 hooked");
+        dsprobe::OnDevice(*out);
     }
     return hr;
 }

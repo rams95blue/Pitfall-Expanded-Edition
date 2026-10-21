@@ -99,8 +99,9 @@ int ActionFromName(const char* s) {
 }
 
 void DefaultMap() {
+    // Back and the right stick click are the Xbox's own 0x100 and 0x400 (Xbox pad reader 0x3FFB68)
     const int def[kButtons] = {Jump,   Run,       Strike, ToggleItem, LookLeft, LookRight, Look,     Crouch,
-                               Extra400, Pause,   Sneak,  Extra100,   ItemUp,   ItemDown,  ItemLeft, ItemRight};
+                               Extra100, Pause,   Sneak,  Extra400,   ItemUp,   ItemDown,  ItemLeft, ItemRight};
     std::memcpy(g_map, def, sizeof(def));
 }
 

@@ -211,6 +211,11 @@ void __fastcall RunState_H(void* h) {
     }
     std::memcpy(p, g_fly, sizeof(p));
     ToIdle(h);
+    // the idle state's own logic still runs: it is what starts and advances the idle animation (a
+    // switch into idle only queues it; skipping the logic left Harry in his bind pose, a T-pose,
+    // whenever noclip began from a jump or a run). Whatever it does to his position and speed is
+    // overwritten below; the state switches it asks for (falling...) are refused by Switch_H.
+    oRunState(h);
     float dt = *reinterpret_cast<float*>(kDt);
     if (!(dt > 0 && dt < 0.25f)) dt = 1.0f / 60;
     const float s0 = F(h, 0xB80), s1 = F(h, 0xB84);

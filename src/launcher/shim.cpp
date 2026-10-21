@@ -31,6 +31,20 @@ namespace audio {
 void SetMasterVolume(int) {}  // applies when the game runs
 }  // namespace audio
 
+namespace dsmix {  // the sound mixer runs in the game
+bool Active() { return false; }
+int Peak() { return 0; }
+const char* EnvName() { return ""; }
+const char* MapName() { return ""; }
+int EnvCount() { return 0; }
+const char* EnvNameAt(int) { return ""; }
+int& Override() {
+    static int o = -1;
+    return o;
+}
+bool IsUnderwater() { return false; }
+}  // namespace dsmix
+
 namespace postfx {
 void DrawDebugTab() {}
 }  // namespace postfx

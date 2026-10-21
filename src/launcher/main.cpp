@@ -518,13 +518,20 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR, int show) {
         exporter::RunBlocking(strstr(GetCommandLineA(), "--raw") != nullptr);
         return 0;
     }
-    // "--import <folder> [--keep-rates]": the Export tab's import (result in Game\mods\import.log)
+    // "--import <folder> [--keep-rates] [--pack <name>]": the Export tab's import (result in Game\mods\import.log)
     if (const char* imp = strstr(GetCommandLineA(), "--import ")) {
         std::string dir = imp + 9;
         if (!dir.empty() && dir[0] == '"') dir = dir.substr(1, dir.find('"', 1) - 1);
         else dir = dir.substr(0, dir.find(" --"));
         exporter::SetGameDir(g_gameDir);
-        exporter::ImportBlocking(dir, strstr(GetCommandLineA(), "--keep-rates") != nullptr);
+        std::string pack;
+        if (const char* pk = strstr(GetCommandLineA(), "--pack ")) {
+            pack = pk + 7;
+            if (!pack.empty() && pack[0] == '"') pack = pack.substr(1, pack.find('"', 1) - 1);
+            else pack = pack.substr(0, pack.find(' '));
+        }
+        LoadConfig(g_ini.c_str());
+        exporter::ImportBlocking(dir, strstr(GetCommandLineA(), "--keep-rates") != nullptr, pack);
         return 0;
     }
     LoadConfig(g_ini.c_str());
@@ -585,7 +592,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR, int show) {
     menu::Init(menu::Host::Launcher, g_scale);
     menu::AddTab("Legacy", TabLegacy);
     exporter::SetGameDir(g_gameDir);
-    menu::AddTab("Export", exporter::Tab);
+    menu::AddTab("Mods", exporter::Tab);
     LoadBanner();
 
     // test hook: "--shot N file.bmp" selects tab N, renders a few frames, saves the back buffer, exits

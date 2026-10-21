@@ -9,7 +9,9 @@
 // when FrameNum == Frames. The music loop does the same without the copy.
 //
 // Replacements live in Game\mods\movies\<name>.<ext> (movies: "001", "001b", "001c", "002"...) and
-// Game\mods\music\<hash>.<ext> (music: the .dee file names). Bink files (.bik/.smo/.dee) are given to
+// Game\mods\music\<hash>.<ext> (music: the .dee file names). A movie's soundtrack alone can be
+// replaced too: mods\movies\<name>.wav (.flac, .mp3, .m4a, .ogg, ...) plays instead of the audio of
+// whatever shows the picture (the original, a .bik or a video file), on the same clock. Bink files (.bik/.smo/.dee) are given to
 // the original Bink, at any resolution (the texture follows the file's size). Anything else
 // (.mp4, .m4v, .mov, .wmv, .avi, .webm, .mkv, .mp3, .m4a, .wma, .wav, .flac) is played with Windows'
 // Media Foundation behind a stand-in Bink handle: video converted to 32-bit BGRX by Media
@@ -31,6 +33,7 @@
 #include <cstdint>
 #include <cstring>
 #include <deque>
+#include <map>
 #include <mutex>
 #include <set>
 #include <string>
@@ -39,6 +42,7 @@
 #include "../core/config.h"
 #include "../core/log.h"
 #include "../core/patch.h"
+#include "../core/modroots.h"
 #include "cinema.h"
 #include "diag.h"
 
@@ -63,6 +67,7 @@ struct Bink {
     int(WINAPI* Pause)(void*, int) = nullptr;
     int(WINAPI* CopyToBuffer)(void*, void*, int, unsigned, unsigned, unsigned, unsigned) = nullptr;
     int(WINAPI* DoFrame)(void*) = nullptr;
+    int(WINAPI* SetSoundOnOff)(void*, int) = nullptr;
 } g_bink;
 
 bool LoadBink() {
@@ -84,6 +89,7 @@ bool LoadBink() {
     GETB(Pause, "_BinkPause@8");
     GETB(CopyToBuffer, "_BinkCopyToBuffer@28");
     GETB(DoFrame, "_BinkDoFrame@4");
+    GETB(SetSoundOnOff, "_BinkSetSoundOnOff@8");
 #undef GETB
     ok = g_bink.Open && g_bink.Wait && g_bink.DoFrame && g_bink.NextFrame && g_bink.Close && g_bink.CopyToBuffer;
     return ok;
@@ -145,6 +151,7 @@ struct FakeBink {
 struct Player {
     IMFSourceReader* reader = nullptr;
     bool hasVideo = false, hasAudio = false;
+    bool noAudio = false;  // a separate soundtrack replaces this file's audio
     uint32_t w = 4, h = 4;
     LONG stride = 0;
     GUID format = {};
@@ -443,8 +450,9 @@ struct Player {
         t->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Audio);
         t->SetGUID(MF_MT_SUBTYPE, MFAudioFormat_PCM);
         t->SetUINT32(MF_MT_AUDIO_BITS_PER_SAMPLE, 16);
-        hasAudio = SUCCEEDED(reader->SetCurrentMediaType(MF_SOURCE_READER_FIRST_AUDIO_STREAM, nullptr, t));
+        hasAudio = !noAudio && SUCCEEDED(reader->SetCurrentMediaType(MF_SOURCE_READER_FIRST_AUDIO_STREAM, nullptr, t));
         Release(t);
+        if (noAudio) reader->SetStreamSelection(MF_SOURCE_READER_FIRST_AUDIO_STREAM, FALSE);
         if (hasAudio) {
             reader->SetStreamSelection(MF_SOURCE_READER_FIRST_AUDIO_STREAM, TRUE);
             IMFMediaType* cur = nullptr;
@@ -561,26 +569,84 @@ std::string FindReplacement(const char* name, bool* isBink) {
     const std::string ext = dot == std::string::npos ? "" : file.substr(dot);
     const std::string base = dot == std::string::npos ? file : file.substr(0, dot);
     const bool music = ext == ".dee";
-    const std::string dir = g_gameDir + (music ? "mods\\music\\" : "mods\\movies\\");
+    const std::string dir = music ? "music\\" : "movies\\";
     static const char* kBink[] = {".bik", ".smo", ".dee"};
     static const char* kMovie[] = {".mp4", ".m4v", ".mov", ".wmv", ".avi", ".webm", ".mkv"};
     static const char* kMusic[] = {".mp3", ".m4a", ".aac", ".wma", ".wav", ".flac", ".mp4", ".webm", ".ogg", ".opus"};
-    for (const char* e : kBink)
-        if (Exists(dir + base + e)) return *isBink = true, dir + base + e;
-    if (music) {
-        for (const char* e : kMusic)
-            if (Exists(dir + base + e)) return *isBink = false, dir + base + e;
-    } else {
-        for (const char* e : kMovie)
-            if (Exists(dir + base + e)) return *isBink = false, dir + base + e;
+    // the loose folders first, then the mod packs in their order (a pack's Bink file still loses to
+    // a looser video file of a higher root)
+    for (const modroots::Root& r : modroots::Roots()) {
+        for (const char* e : kBink)
+            if (Exists(r.mods + dir + base + e)) return *isBink = true, r.mods + dir + base + e;
+        if (music) {
+            for (const char* e : kMusic)
+                if (Exists(r.mods + dir + base + e)) return *isBink = false, r.mods + dir + base + e;
+        } else {
+            for (const char* e : kMovie)
+                if (Exists(r.mods + dir + base + e)) return *isBink = false, r.mods + dir + base + e;
+        }
     }
     return {};
 }
 
+// a movie's separate soundtrack: mods\movies\<name>.wav (.flac, .mp3, ...) next to (or instead of) a
+// replacement video; it plays in place of the movie's own audio, whatever plays the picture
+std::string FindSoundtrack(const char* name) {
+    if (!name || !g_cfg.mods) return {};
+    std::string n = Lower(name);
+    for (char& c : n) c = c == '/' ? '\\' : c;
+    const size_t slash = n.find_last_of('\\');
+    std::string file = slash == std::string::npos ? n : n.substr(slash + 1);
+    const size_t dot = file.find_last_of('.');
+    if (dot != std::string::npos && file.substr(dot) == ".dee") return {};  // music: FindReplacement
+    const std::string base = dot == std::string::npos ? file : file.substr(0, dot);
+    static const char* kAudio[] = {".wav", ".flac", ".mp3", ".m4a", ".aac", ".wma", ".ogg", ".opus"};
+    for (const modroots::Root& r : modroots::Roots())
+        for (const char* e : kAudio)
+            if (Exists(r.mods + "movies\\" + base + e)) return r.mods + "movies\\" + base + e;
+    return {};
+}
+std::map<void*, Player*> g_tracks;  // movie handle -> its soundtrack (guarded by g_handlesMu)
+Player* Track(void* h) {
+    std::lock_guard<std::mutex> l(g_handlesMu);
+    auto it = g_tracks.find(h);
+    return it == g_tracks.end() ? nullptr : it->second;
+}
+// frames per second of a handle (ours, or Bink's FrameRate / FrameRateDiv at +0x14 / +0x18)
+double Fps(void* h);
+
 // ---------------------------------------------------------------- the hooks (stdcall like Bink)
+void* OpenPicture(const char* name, unsigned flags, bool ownTrack);
 void* OpenInner(const char* name, unsigned flags) {
     if (!LoadBink()) return nullptr;
     if (g_cfg.debugTrace) LOG("movies: BinkOpen %s", name ? name : "(null)");
+    const std::string track = FindSoundtrack(name);
+    Player* tp = nullptr;
+    if (!track.empty()) {
+        tp = new Player();
+        if (!tp->Open(track) || !tp->hasAudio) {
+            LOG("movies: soundtrack %s not playable, the movie keeps its own", track.c_str());
+            tp->Close();
+            delete tp;
+            tp = nullptr;
+        }
+    }
+    void* h = OpenPicture(name, flags, tp != nullptr);
+    if (!h || !tp) {
+        if (tp) tp->Close(), delete tp;
+        return h;
+    }
+    // Bink: its own sound keeps running, silent (BinkSetSoundOnOff(0) left the game's movie loop
+    // waiting in BinkWait forever: Bink paces the frames by its sound)
+    if (!Fake(h) && g_bink.SetVolume) g_bink.SetVolume(h, 0, 0);
+    {
+        std::lock_guard<std::mutex> l(g_handlesMu);
+        g_tracks[h] = tp;
+    }
+    LOG("movies: %s plays with the soundtrack %s", name, track.c_str());
+    return h;
+}
+void* OpenPicture(const char* name, unsigned flags, bool ownTrack) {
     bool bink = false;
     const std::string rep = FindReplacement(name, &bink);
     if (!rep.empty() && bink) {
@@ -593,6 +659,7 @@ void* OpenInner(const char* name, unsigned flags) {
         LOG("movies: Bink can't open %s, playing the original", rep.c_str());
     } else if (!rep.empty()) {
         auto* p = new Player();
+        p->noAudio = ownTrack;
         if (p->Open(rep)) {
             auto* f = new FakeBink();
             std::memset(f, 0, sizeof(*f));
@@ -657,6 +724,11 @@ void WINAPI SetPan_H(void* h, unsigned track, int pan) {
     if (LoadBink() && g_bink.SetPan) g_bink.SetPan(h, track, pan);
 }
 void WINAPI SetVolume_H(void* h, unsigned track, int vol) {
+    if (Player* t = Track(h)) {
+        t->volume = vol;
+        if (!Fake(h) && LoadBink() && g_bink.SetVolume) g_bink.SetVolume(h, track, 0);
+        return;
+    }
     if (FakeBink* f = Fake(h)) {
         f->p->volume = vol;
         return;
@@ -664,6 +736,7 @@ void WINAPI SetVolume_H(void* h, unsigned track, int vol) {
     if (LoadBink() && g_bink.SetVolume) g_bink.SetVolume(h, track, vol);
 }
 int WINAPI Wait_H(void* h) {
+    if (Player* t = Track(h)) t->Start();
     if (FakeBink* f = Fake(h)) {
         Player* p = f->p;
         p->Start();
@@ -688,6 +761,7 @@ int WINAPI Wait_H(void* h) {
     return LoadBink() ? g_bink.Wait(h) : 0;
 }
 int WINAPI DoFrame_H(void* h) {
+    if (Player* t = Track(h)) t->Start();
     if (FakeBink* f = Fake(h)) {
         Player* p = f->p;
         p->Start();
@@ -734,6 +808,7 @@ void WINAPI NextFrame_H(void* h) {
     MaybeSkip(h);
 }
 void WINAPI Goto_H(void* h, unsigned frame, int flags) {
+    if (Player* t = Track(h)) t->Seek((frame > 0 ? frame - 1 : 0) / Fps(h));
     if (FakeBink* f = Fake(h)) {
         if (frame < 1) frame = 1;
         f->frameNum = frame > f->frames ? f->frames : frame;
@@ -743,6 +818,7 @@ void WINAPI Goto_H(void* h, unsigned frame, int flags) {
     if (LoadBink() && g_bink.Goto) g_bink.Goto(h, frame, flags);
 }
 int WINAPI Pause_H(void* h, int pause) {
+    if (Player* t = Track(h)) t->SetPaused(pause != 0);
     if (FakeBink* f = Fake(h)) {
         f->p->SetPaused(pause != 0);
         return pause;
@@ -763,6 +839,13 @@ int WINAPI CopyToBuffer_H(void* h, void* dest, int pitch, unsigned height, unsig
     return LoadBink() ? g_bink.CopyToBuffer(h, dest, pitch, height, x, y, flags) : 0;
 }
 void WINAPI Close_H(void* h) {
+    Player* t = nullptr;
+    {
+        std::lock_guard<std::mutex> l(g_handlesMu);
+        auto it = g_tracks.find(h);
+        if (it != g_tracks.end()) t = it->second, g_tracks.erase(it);
+    }
+    if (t) t->Close(), delete t;
     if (FakeBink* f = Fake(h)) {
         LOG("movies: closed at frame %u of %u (%.2f s)", f->frameNum, f->frames, f->p->Clock());
         {
@@ -780,6 +863,12 @@ void WINAPI Close_H(void* h) {
         g_story.erase(h);
     }
     if (LoadBink()) g_bink.Close(h);
+}
+
+double Fps(void* h) {
+    if (FakeBink* f = Fake(h)) return f->p->fps;
+    const uint32_t* b = static_cast<const uint32_t*>(h);
+    return b[5] && b[6] ? static_cast<double>(b[5]) / b[6] : 15.0;
 }
 
 struct Thunk {
@@ -817,8 +906,8 @@ void Install() {
     }
     int n = 0;
     for (const Thunk& t : thunks) n += patch::Jmp(t.at, t.fn, 6) ? 1 : 0;
-    const bool movies = GetFileAttributesA((g_gameDir + "mods\\movies").c_str()) != INVALID_FILE_ATTRIBUTES;
-    const bool music = GetFileAttributesA((g_gameDir + "mods\\music").c_str()) != INVALID_FILE_ATTRIBUTES;
+    const bool movies = modroots::AnyDir("movies");
+    const bool music = modroots::AnyDir("music");
     LOG("movies: Bink hooked (%d/11); replacement folders: movies %s, music %s", n, movies ? "yes" : "no", music ? "yes" : "no");
 }
 

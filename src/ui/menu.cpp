@@ -26,6 +26,16 @@
 #include "../qol/ssao.h"
 
 namespace audio { void SetMasterVolume(int percent); }
+namespace dsmix {
+bool Active();
+int Peak();
+const char* EnvName();
+const char* MapName();
+int EnvCount();
+const char* EnvNameAt(int i);
+int& Override();
+bool IsUnderwater();
+}
 
 namespace menu {
 namespace {
@@ -289,11 +299,12 @@ void TabDisplay() {
     RESTART(widescreen);
     ImGui::SetNextItemWidth(220 * g_scale);
     ImGui::SliderFloat("Field of view offset", &g_cfg.fovExtra, -10.0f, 30.0f, "%+.0f deg");
+    Help("Added to the game's 50 degree vertical FOV (gameplay and cutscene cameras). Applies live.");
     ImGui::Checkbox("Cutscenes use the original field of view", &g_cfg.cutsceneFov);
+    Help("On: cutscene cameras leave the offset out and frame shots as the game was made.");
     ImGui::Checkbox("Fade objects between the camera and Harry", &g_cfg.cameraFade);
     Help("The game's own camera fade: enemies and objects its camera rays to Harry hit turn see-through or vanish.\n"
          "Off (default): they stay solid, which a wider field of view needs (they were vanishing right next to Harry).");
-    Help("Added to the game's 50 degree vertical FOV (gameplay and cutscene cameras). Applies live.");
     ImGui::SetNextItemWidth(220 * g_scale);
     ImGui::SliderFloat("Draw distance", &g_cfg.drawDistance, 1.0f, 4.0f, "%.1fx");
     Help("Pushes the 3D view's far clip plane out (default 1x = the game's). Distant scenery the level\n"
@@ -799,6 +810,40 @@ void TabSystem() {
     RESTART(desktopFriendly);
     ImGui::Checkbox("Keep audio playing when the window loses focus", &g_cfg.backgroundAudio);
     RESTART(backgroundAudio);
+    ImGui::SeparatorText("Sound");
+    ImGui::Checkbox("Stereo sound effects", &g_cfg.stereoPan);
+    Help("The game works out where each sound is (left or right of Harry and the camera), but the PC port\n"
+         "mixed that down to the middle and turned side sounds down. On: they come from their side again.");
+    ImGui::Checkbox("Sound mixer (needed for reverb and underwater)", &g_cfg.audioMixer);
+    RESTART(audioMixer);
+    Help("ptlefix mixes the game's sound effects itself (48 kHz) instead of handing each one to DirectSound.\n"
+         "Music and movies stay DirectSound's. Turn off if effects misbehave.");
+    ImGui::BeginDisabled(!g_cfg.audioMixer);
+    ImGui::Checkbox("Environment reverb", &g_cfg.reverb);
+    Help("A room for every map, like the EAX games of the time: caves and temples ring, the jungle barely\n"
+         "does. Distant sounds carry more reverb than near ones. [Reverb] <map>=<room> in ptlefix.ini overrides.");
+    ImGui::SetNextItemWidth(220 * g_scale);
+    ImGui::SliderFloat("Reverb amount", &g_cfg.reverbLevel, 0.0f, 2.0f, "%.2fx");
+    ImGui::Checkbox("Underwater muffle", &g_cfg.underwaterFilter);
+    Help("While Harry dives, the world sounds muffled and boomy.");
+    ImGui::EndDisabled();
+    if (g_host == Host::Game && dsmix::Active()) {
+        const char* m = dsmix::MapName();
+        ImGui::TextDisabled("Now: %s%s%s%s, %d sounds at most at once so far", m[0] ? m : "menu", m[0] ? " - " : "", m[0] ? dsmix::EnvName() : "",
+                            dsmix::IsUnderwater() ? " (underwater)" : "", dsmix::Peak());
+        if (g_cfg.devFeatures) {
+            int& o = dsmix::Override();
+            const char* cur = o < 0 ? "the map's" : dsmix::EnvNameAt(o);
+            ImGui::SetNextItemWidth(220 * g_scale);
+            if (ImGui::BeginCombo("Try a room", cur)) {
+                if (ImGui::Selectable("the map's", o < 0)) o = -1;
+                for (int i = 0; i < dsmix::EnvCount(); ++i)
+                    if (ImGui::Selectable(dsmix::EnvNameAt(i), o == i)) o = i;
+                ImGui::EndCombo();
+            }
+            Help("Debug: hear another room here. To keep one for this map, add  <map>=<room>  under [Reverb] in ptlefix.ini.");
+        }
+    }
     if (g_host == Host::Launcher) {
         ImGui::Checkbox("Debug and cheat features", &g_cfg.devFeatures);
         Help("Unlocks the Cheats tab, noclip and the other developer keys, the object editor and the command file.\n"

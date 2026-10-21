@@ -38,6 +38,7 @@
 #include "../core/log.h"
 #include "../core/patch.h"
 #include "leveldata.h"
+#include "../core/modroots.h"
 
 namespace resmod {
 namespace {
@@ -382,8 +383,7 @@ void SyncDataset(uint32_t hash, const Bytes* level, const char* section = "Level
     SetEntry("Datasets", hash, d.Build(), false);
 }
 
-void LoadLoose() {
-    const std::string root = g_gameDir + "mods\\res\\";
+void LoadLooseFrom(const std::string& root, const std::string& pack) {
     for (const Sec& s : g_orig) {
         WIN32_FIND_DATAA fd;
         HANDLE f = FindFirstFileA((root + s.name + "\\*.bin").c_str(), &fd);
@@ -404,13 +404,18 @@ void LoadLoose() {
             const bool isNew = g_cur[SecIndex(g_cur, s.name.c_str())].Find(h) < 0;
             SetEntry(s.name.c_str(), h, b, true);
             if (s.name != "Datasets") g_loose.insert({s.name, h});
-            LOG("resmod: %s/%s (%08X, %u bytes)%s", s.name.c_str(), fd.cFileName, static_cast<unsigned>(h), static_cast<unsigned>(b.size()),
-                isNew ? " new" : "");
+            LOG("resmod: %s/%s (%08X, %u bytes)%s%s%s", s.name.c_str(), fd.cFileName, static_cast<unsigned>(h), static_cast<unsigned>(b.size()),
+                isNew ? " new" : "", pack.empty() ? "" : ", pack ", pack.c_str());
             if (s.name == "Levels") SyncDataset(h, &b);
             if (s.name == "Models") SyncDataset(h, &b, "Models");
         } while (FindNextFileA(f, &fd));
         FindClose(f);
     }
+}
+// lowest priority first, so the higher roots' files replace theirs
+void LoadLoose() {
+    const std::vector<modroots::Root>& roots = modroots::Roots();
+    for (size_t i = roots.size(); i-- > 0;) LoadLooseFrom(roots[i].mods + "res\\", roots[i].name);
 }
 
 void Build(const std::string& indexPath) {

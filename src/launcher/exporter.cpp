@@ -31,6 +31,7 @@
 
 #include "../../third_party/imgui/imgui.h"
 #include "../core/config.h"
+#include "../core/modroots.h"
 #include "../ui/menu.h"
 #include <shlobj.h>
 
@@ -706,6 +707,7 @@ DWORD WINAPI Worker(void*) {
 //   textures   <crc>_*.png / .dds                  -> textures\replace\        ([Textures] Replace on)
 //   music      <dee name>*.wav/.flac/.mp3/...       -> mods\music\<name>.<ext>   (played as it is)
 //   movies     <smo name>*.mp4/.mkv/.bik/...        -> mods\movies\<name>.<ext>
+//              <smo name>*.wav/.flac/...            -> mods\movies\<name>.<ext> (the soundtrack alone)
 //   voices     <geb name>*.wav                      -> mods\data\Geb\<name>.geb  (16-bit PCM WAV)
 //   sounds     <sample name>*.wav                   -> mods\res\Samples\<hash>.bin (Xbox ADPCM .smp)
 //   raw        raw\<Section>\<hash>.bin             -> mods\res\<Section>\<hash>.bin
@@ -713,6 +715,7 @@ DWORD WINAPI Worker(void*) {
 // Every file written is listed in mods\imported.txt so "Remove imported files" can take them out.
 char g_importDir[MAX_PATH] = "";
 bool g_keepRates = false;
+std::string g_importPack;  // "" = the loose folders
 volatile LONG g_texImported = 0;
 
 struct Pcm {
@@ -953,6 +956,13 @@ DWORD WINAPI ImportWorker(void*) {
     while (!src.empty() && (src.back() == '\\' || src.back() == '/')) src.pop_back();
     src += "\\";
     const std::string data = g_game + "data\\", mods = g_game + "mods\\";
+    // where the files go (relative to Game\): the loose folders, or a mod pack's
+    const std::string pack = g_importPack;
+    const std::string tgt = pack.empty() ? "mods\\" : "mods\\packs\\" + pack + "\\";
+    const std::string texRel = pack.empty() ? "textures\\replace\\" : tgt + "textures\\";
+    auto makeDirs = [&](const std::string& rel) {  // every folder of a relative path ending in '\\'
+        for (size_t i = rel.find('\\'); i != std::string::npos; i = rel.find('\\', i + 1)) MakeDir(g_game + rel.substr(0, i));
+    };
     std::vector<std::string> files;
     Walk(src, "", files);
     Status("Import: %u file(s) found, reading the game's names...", static_cast<unsigned>(files.size()));
@@ -1002,13 +1012,12 @@ DWORD WINAPI ImportWorker(void*) {
             const std::string hex = stem.substr(0, 8);
             strtoul(hex.c_str(), &end, 16);
             if (stem.size() >= 8 && end == hex.c_str() + 8 && (stem.size() == 8 || stem[8] == '_')) {
-                MakeDir(g_game + "textures");
-                MakeDir(g_game + "textures\\replace");
+                makeDirs(texRel);
                 // one file per texture: an earlier import of the same texture under another name goes
-                for (const std::string& o : List(g_game + "textures\\replace\\", (hex + "*").c_str()))
-                    if (Lower(o) != file && manifest.find("textures\\replace\\" + o + "\r\n") != std::string::npos)
-                        DeleteFileA((g_game + "textures\\replace\\" + o).c_str());
-                const std::string dst = "textures\\replace\\" + rel.substr(slash == std::string::npos ? 0 : slash + 1);
+                for (const std::string& o : List(g_game + texRel, (hex + "*").c_str()))
+                    if (Lower(o) != file && manifest.find(texRel + o + "\r\n") != std::string::npos)
+                        DeleteFileA((g_game + texRel + o).c_str());
+                const std::string dst = texRel + rel.substr(slash == std::string::npos ? 0 : slash + 1);
                 if (CopyFileA((src + rel).c_str(), (g_game + dst).c_str(), FALSE)) ++n[0], wrote(dst);
                 continue;
             }
@@ -1020,10 +1029,8 @@ DWORD WINAPI ImportWorker(void*) {
             const std::string parent = rel.substr(0, slash);
             const std::string sec = parent.substr(parent.find_last_of('\\') + 1);
             if (ArcStem(sec) && stem.size() == 8) {
-                MakeDir(mods);
-                MakeDir(mods + "res");
-                MakeDir(mods + "res\\" + sec);
-                const std::string dst = "mods\\res\\" + sec + "\\" + stem + ".bin";
+                makeDirs(tgt + "res\\" + sec + "\\");
+                const std::string dst = tgt + "res\\" + sec + "\\" + stem + ".bin";
                 if (CopyFileA((src + rel).c_str(), (g_game + dst).c_str(), FALSE)) ++n[5], wrote(dst);
                 continue;
             }
@@ -1033,23 +1040,22 @@ DWORD WINAPI ImportWorker(void*) {
         if (audio && (in("music") || anyKind)) {
             auto it = Longest(music, stem);
             if (it != music.end()) {
-                MakeDir(mods);
-                MakeDir(mods + "music");
-                const std::string dst = "mods\\music\\" + it->second + ext;
+                makeDirs(tgt + "music\\");
+                const std::string dst = tgt + "music\\" + it->second + ext;
                 if (CopyFileA((src + rel).c_str(), (g_game + dst).c_str(), FALSE)) ++n[1], wrote(dst);
                 continue;
             }
         }
         if (in("movies") || (anyKind && Longest(movies, stem) != movies.end() && (video || audio))) {
             auto it = Longest(movies, stem);
-            if (it != movies.end() && video) {
-                MakeDir(mods);
-                MakeDir(mods + "movies");
-                const std::string dst = "mods\\movies\\" + it->second + ext;
+            if (it != movies.end() && (video || audio)) {
+                // a video replaces the picture (and its sound, unless a soundtrack is there too); an
+                // audio file is the movie's soundtrack, played over whatever shows the picture
+                makeDirs(tgt + "movies\\");
+                const std::string dst = tgt + "movies\\" + it->second + ext;
                 if (CopyFileA((src + rel).c_str(), (g_game + dst).c_str(), FALSE)) ++n[2], wrote(dst);
             } else {
-                skip(rel, it != movies.end() ? "a movie's sound alone can't be swapped: give the whole movie as a video file"
-                                             : "not one of the movies");
+                skip(rel, "not one of the movies");
             }
             continue;
         }
@@ -1077,10 +1083,8 @@ DWORD WINAPI ImportWorker(void*) {
             if (g_keepRates) Resample(pcm, rate);
             std::vector<int16_t> s16(pcm.s.size());
             for (size_t k = 0; k < s16.size(); ++k) s16[k] = To16(pcm.s[k]);
-            MakeDir(mods);
-            MakeDir(mods + "data");
-            MakeDir(mods + "data\\Geb");
-            const std::string dst = "mods\\data\\Geb\\" + it->second + ".geb";
+            makeDirs(tgt + "data\\Geb\\");
+            const std::string dst = tgt + "data\\Geb\\" + it->second + ".geb";
             if (WriteWav(g_game + dst, s16.data(), pcm.Frames(), pcm.ch, pcm.rate)) ++n[3], wrote(dst);
             continue;
         }
@@ -1097,18 +1101,16 @@ DWORD WINAPI ImportWorker(void*) {
             skip(rel, "the original isn't Xbox ADPCM");
             continue;
         }
-        MakeDir(mods);
-        MakeDir(mods + "res");
-        MakeDir(mods + "res\\Samples");
+        makeDirs(tgt + "res\\Samples\\");
         char hx[16];
         std::snprintf(hx, sizeof(hx), "%08X", sampleNames[it->second].first);
-        const std::string dst = std::string("mods\\res\\Samples\\") + hx + ".bin";
+        const std::string dst = tgt + "res\\Samples\\" + hx + ".bin";
         if (WriteFile(g_game + dst, smpBytes.data(), smpBytes.size())) ++n[4], wrote(dst);
     }
     if (!manifest.empty()) MakeDir(mods), WriteFile(mods + "imported.txt", manifest.data(), manifest.size());
-    if (n[0]) InterlockedExchange(&g_texImported, 1);
+    if (n[0] && pack.empty()) InterlockedExchange(&g_texImported, 1);
     std::string extra = skipped ? " | " + std::to_string(skipped) + " skipped, e.g. " + firstSkip : "";
-    Status("%s: %d texture(s), %d music, %d movie(s), %d voice(s), %d sound effect(s), %d raw resource(s)%s",
+    Status("%s: %d texture(s), %d music, %d movie file(s), %d voice(s), %d sound effect(s), %d raw resource(s)%s",
            g_cancel ? "Import stopped" : "Imported", n[0], n[1], n[2], n[3], n[4], n[5], extra.c_str());
     InterlockedExchange(&g_running, 0);
     return 0;
@@ -1157,8 +1159,9 @@ std::string RunBlocking(bool raw) {
     return st;
 }
 
-std::string ImportBlocking(const std::string& dir, bool keepRates) {
+std::string ImportBlocking(const std::string& dir, bool keepRates, const std::string& pack) {
     std::snprintf(g_importDir, sizeof(g_importDir), "%s", dir.c_str());
+    g_importPack = pack;
     g_keepRates = keepRates;
     g_cancel = 0;
     InterlockedExchange(&g_running, 1);
@@ -1172,8 +1175,66 @@ std::string ImportBlocking(const std::string& dir, bool keepRates) {
     return st;
 }
 
+// ---- mod packs: Game\mods\packs\<name>\, in the [Mods] Packs order (modroots.h)
+char g_newPack[64] = "";
+void PacksSection(float s, bool busy) {
+    ImGui::SeparatorText("Mod packs");
+    ImGui::TextWrapped("Each folder in Game\\mods\\packs is a pack holding any of music, movies, data, res and textures "
+                       "(the same layout as the loose folders). Packs higher in the list win when two replace the same "
+                       "thing; the loose folders (Game\\mods, Game\\textures\\replace) win over every pack. Changes "
+                       "apply the next time the game starts.");
+    std::vector<modroots::Pack> packs = modroots::Packs(g_game);
+    bool changed = false;
+    if (packs.empty()) ImGui::TextDisabled("No packs yet.");
+    for (size_t i = 0; i < packs.size(); ++i) {
+        ImGui::PushID(static_cast<int>(i));
+        changed |= ImGui::Checkbox("##on", &packs[i].on);
+        ImGui::SameLine();
+        ImGui::BeginDisabled(i == 0);
+        if (ImGui::ArrowButton("##up", ImGuiDir_Up)) std::swap(packs[i], packs[i - 1]), changed = true;
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        ImGui::BeginDisabled(i + 1 == packs.size());
+        if (ImGui::ArrowButton("##down", ImGuiDir_Down)) std::swap(packs[i], packs[i + 1]), changed = true;
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        ImGui::Text("%u. %s%s", static_cast<unsigned>(i + 1), packs[i].name.c_str(), packs[i].on ? "" : "  (off)");
+        ImGui::SameLine();
+        if (ImGui::SmallButton("Open")) {
+            const std::string d = g_game + "mods\\packs\\" + packs[i].name;
+            ShellExecuteA(nullptr, "open", d.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+        }
+        ImGui::PopID();
+    }
+    if (changed) {
+        std::snprintf(g_cfg.modPacks, sizeof(g_cfg.modPacks), "%s", modroots::Format(packs).c_str());
+        SaveConfig();
+    }
+    ImGui::SetNextItemWidth(220 * s);
+    ImGui::InputTextWithHint("##newpack", "new pack name", g_newPack, sizeof(g_newPack));
+    ImGui::SameLine();
+    ImGui::BeginDisabled(busy);
+    if (ImGui::Button("Create pack")) {
+        std::string n = g_newPack;
+        for (char& c : n)
+            if (std::strchr("\\/:*?\"<>|", c)) c = '_';
+        while (!n.empty() && (n.back() == ' ' || n.back() == '.')) n.pop_back();
+        if (!n.empty()) {
+            MakeDir(g_game + "mods");
+            MakeDir(g_game + "mods\\packs");
+            MakeDir(g_game + "mods\\packs\\" + n);
+            g_newPack[0] = 0;
+        }
+    }
+    ImGui::EndDisabled();
+}
+
 void Tab() {
     const float s = menu::Scale();
+    const bool busyAll = g_running != 0;
+    PacksSection(s, busyAll);
+    ImGui::Spacing();
+    ImGui::SeparatorText("Export");
     ImGui::TextWrapped("Exports the game's assets to Game\\export, in formats other programs open. Nothing in the game "
                        "folder is changed.");
     ImGui::Spacing();
@@ -1216,13 +1277,11 @@ void Tab() {
 
     // ---- import
     ImGui::Spacing();
-    ImGui::Separator();
-    ImGui::Spacing();
-    ImGui::TextUnformatted("Import replacements");
+    ImGui::SeparatorText("Import replacements");
     ImGui::TextWrapped("Pick a folder of edited or upscaled exports (e.g. what AudioSR Studio or TextureSR Studio made from "
                        "Game\\export). Files are recognised by the export's names, suffixes like _AudioSR_48k or _x4 "
-                       "are fine, and copied or converted to where the game picks them up: textures, music, movies (as "
-                       "video files), voices and sound effects (WAV, any rate or bit depth; converted to the game's "
+                       "are fine, and copied or converted to where the game picks them up: textures, music, movies (video "
+                       "files, or a soundtrack alone), voices and sound effects (WAV, any rate or bit depth; converted to the game's "
                        "format). The game's own files are never changed.");
     ImGui::BeginDisabled(busy);
     ImGui::SetNextItemWidth(420 * s);
@@ -1235,6 +1294,18 @@ void Tab() {
         if (PIDLIST_ABSOLUTE id = SHBrowseForFolderA(&bi)) {
             SHGetPathFromIDListA(id, g_importDir);
             CoTaskMemFree(id);
+        }
+    }
+    {
+        // where the imported files go: the loose folders or a pack
+        const std::vector<modroots::Pack> packs = modroots::Packs(g_game);
+        const std::string cur = g_importPack.empty() ? "Loose folders (Game\\mods, textures\\replace)" : "Pack: " + g_importPack;
+        ImGui::SetNextItemWidth(420 * s);
+        if (ImGui::BeginCombo("Into", cur.c_str())) {
+            if (ImGui::Selectable("Loose folders (Game\\mods, textures\\replace)", g_importPack.empty())) g_importPack.clear();
+            for (const modroots::Pack& p : packs)
+                if (ImGui::Selectable(("Pack: " + p.name).c_str(), g_importPack == p.name)) g_importPack = p.name;
+            ImGui::EndCombo();
         }
     }
     ImGui::Checkbox("Sound effects and voices at the game's own sample rates", &g_keepRates);

@@ -38,6 +38,28 @@ folder). It has the same settings as the F1 menu plus a Legacy tab with everythi
 launcher stored (resolution preset, all option bits including the hidden ones, clip distance,
 original keyboard and gamepad tables, gamepad device), and a Play button.
 
+**0.25.0:** **Sound.** The PC port played every effect in the middle: the game still works out each
+sound's left and right level (the Xbox's speaker mix), but the port averaged the two into one volume,
+so a sound off to one side also came out quieter than it should (by half the difference between the
+sides). Effects come from their side
+again (System > Stereo sound effects). A **sound mixer** of the mod's own now plays the game's effects
+(music and movies stay DirectSound's) and adds **environment reverb**, a room per map in the spirit of
+the EAX games of the time (jungle, village, temple, cave, ice cave, canyon; distant sounds carry more
+reverb than near ones; `[Reverb] <map>=<room>` overrides a map), and a **muffled underwater sound** while
+Harry dives. Neither version of the game had reverb: the Xbox loaded the DSP effects image but never
+set a room. The engine's pool of 48 voices stays (the log notes when more than 32 play at once).
+**Movie soundtracks** can be replaced alone: `mods\movies\<name>.wav` (or .flac, .mp3...) plays over the
+original Bink picture, a .bik or a video file, on the same clock; the importer puts movie audio there.
+(Movies themselves could already be replaced by .mp4/.mkv/.webm at any resolution.) **Mod packs**: each
+folder in `Game\mods\packs\` holds music, movies, data, res and textures like the loose folders; the
+launcher's new Mods tab (export, import, packs) switches them on and off and orders them, and the
+import can fill a pack. **Texture cache**: compressed PNG replacements are kept in `textures\cache`, so
+a big upscaled pack loads fast after the first start (a background thread fills it). Fixed: Harry in a
+T-pose while flying with noclip (the idle state's logic, which starts the idle animation, was skipped).
+Buttons 0x100 and 0x400 are the Xbox pad's Back and right stick click (controller defaults follow
+that now). Datasets: the parser read the alignment padding of samples and sounds as trailing data.
+Final builds: `cmake -DPTLE_FINAL=ON` and `tools/release/package.py --final` lock the cheats.
+
 **0.24.1:** **Water reflection no longer drops out when Harry wades in.** "Fix high-res water"
 switched a patch back to classic water as soon as anything made a moving ripple (Harry's wake), which
 took the reflection layer with it; moving ripples are now drawn on the hi-res surface as a trail of
@@ -315,8 +337,9 @@ new launcher.
 **0.2.1:** fixes the F1 menu not reacting to the mouse (and the mouse camera getting no input). The
 game only processes window messages while `Kbhook.dll` is loaded; ptlefix makes it always do so.
 
-**Known issues:** buttons `0x100`/`0x400` (originally both on Space) are unidentified. The in-game input monitor
-shows them.
+**Buttons `0x100`/`0x400`** (originally both on Space, never labelled by the PC launcher) are the Xbox
+pad's Back and right stick click: the Xbox build's pad reader maps Back to 0x100 and the right thumb
+click to 0x400 (`default_debug.xbe` 0x3FFB68).
 
 ## For RE work
 

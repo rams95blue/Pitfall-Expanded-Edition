@@ -166,11 +166,23 @@ void LoadConfig(const char* ini) {
     c.backgroundAudio = GetBool("System", "BackgroundAudio", c.backgroundAudio);
     c.masterVolume = GetInt("Audio", "MasterVolume", c.masterVolume);
     if (c.masterVolume < 0 || c.masterVolume > 100) c.masterVolume = 100;
+    c.audioMixer = GetBool("Audio", "Mixer", c.audioMixer);
+    c.reverb = GetBool("Audio", "Reverb", c.reverb);
+    c.reverbLevel = GetFloat("Audio", "ReverbLevel", c.reverbLevel);
+    if (!(c.reverbLevel >= 0 && c.reverbLevel <= 2)) c.reverbLevel = 1.0f;
+    c.stereoPan = GetBool("Audio", "StereoPan", c.stereoPan);
+    c.underwaterFilter = GetBool("Audio", "Underwater", c.underwaterFilter);
     c.altF4Quits = GetBool("System", "AltF4Quits", c.altF4Quits);
     c.pauseOnFocusLoss = GetBool("System", "PauseOnFocusLoss", c.pauseOnFocusLoss);
     c.skipIntros = GetBool("System", "SkipIntroMovies", c.skipIntros);
     c.menuTheme = GetInt("System", "MenuStyle", c.menuTheme);
     c.mods = GetBool("System", "Mods", c.mods);
+    {
+        char packs[sizeof(c.modPacks)];
+        GetPrivateProfileStringA("Mods", "Packs", c.modPacks, packs, sizeof(packs), g_path);
+        std::memcpy(c.modPacks, packs, sizeof(packs));
+    }
+    c.texCache = GetBool("Textures", "Cache", c.texCache);
     c.tempMapEdits = GetBool("System", "TemporaryMapEdits", c.tempMapEdits);
     c.devFeatures = GetBool("System", "DebugFeatures", c.devFeatures);
     c.branding = GetBool("System", "Branding", c.branding);
@@ -341,11 +353,18 @@ bool SaveConfig() {
     ok &= PutInt("System", "DesktopFriendly", c.desktopFriendly);
     ok &= PutInt("System", "BackgroundAudio", c.backgroundAudio);
     ok &= PutInt("Audio", "MasterVolume", c.masterVolume);
+    ok &= PutInt("Audio", "Mixer", c.audioMixer);
+    ok &= PutInt("Audio", "Reverb", c.reverb);
+    ok &= PutFloat("Audio", "ReverbLevel", c.reverbLevel);
+    ok &= PutInt("Audio", "StereoPan", c.stereoPan);
+    ok &= PutInt("Audio", "Underwater", c.underwaterFilter);
     ok &= PutInt("System", "AltF4Quits", c.altF4Quits);
     ok &= PutInt("System", "PauseOnFocusLoss", c.pauseOnFocusLoss);
     ok &= PutInt("System", "SkipIntroMovies", c.skipIntros);
     ok &= PutInt("System", "MenuStyle", c.menuTheme);
     ok &= PutInt("System", "Mods", c.mods);
+    ok &= PutStr("Mods", "Packs", c.modPacks);
+    ok &= PutInt("Textures", "Cache", c.texCache);
     ok &= PutInt("System", "TemporaryMapEdits", c.tempMapEdits);
     ok &= PutInt("System", "DebugFeatures", c.devFeatures);
     ok &= PutInt("System", "Branding", c.branding);

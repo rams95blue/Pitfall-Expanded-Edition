@@ -27,6 +27,7 @@
 namespace desktop { void Install(); }
 namespace audio { void Install(); }
 namespace soundsafe { void Install(); }
+namespace dsmix { void Install(); }
 namespace cutscenes { void Install(); }
 namespace cinema { void Install(); }
 namespace mousecam { void Install(); }
@@ -109,6 +110,7 @@ void Init() {
     desktop::Install();
     input::Install();
     audio::Install();
+    dsmix::Install();
     soundsafe::Install();
     mousecam::Install();
     anim::Install();

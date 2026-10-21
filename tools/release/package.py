@@ -1,0 +1,60 @@
+#!/usr/bin/env python3
+"""Package a player release: Pitfall-Expanded-Edition-<version>.zip (and the source zip).
+
+usage: package.py <build dir> <out dir> [--final] [--src]
+
+The zip holds what goes into the Game folder:
+    dinput8.dll, PTLE Launcher.exe, ptlefix.ini (dist/, CRLF),
+    mods/plugins-examples/harry_info.dll, tools/{arc,level,mapc,media} (the Python modding tools)
+--final  ships DebugFeatures=0 (cheats and developer tools locked; build with -DPTLE_FINAL=ON too)
+--src    also writes ptle-pc-src-<version>.zip from git HEAD
+"""
+import os, re, subprocess, sys, zipfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+
+def version():
+    m = re.search(r'project\(ptlefix VERSION ([0-9.]+)', open(os.path.join(ROOT, 'CMakeLists.txt')).read())
+    return m.group(1)
+
+
+def main():
+    args = [a for a in sys.argv[1:] if not a.startswith('--')]
+    if len(args) != 2:
+        sys.exit(__doc__)
+    build, out = args
+    final = '--final' in sys.argv
+    ver = version()
+    os.makedirs(out, exist_ok=True)
+    zpath = os.path.join(out, 'Pitfall-Expanded-Edition-%s.zip' % ver)
+    ini = open(os.path.join(ROOT, 'dist', 'ptlefix.ini'), 'rb').read()
+    if b'\r\n' not in ini:
+        sys.exit('dist/ptlefix.ini must be CRLF')
+    if final:
+        ini, n = re.subn(rb'(?m)^DebugFeatures=1\r$', b'DebugFeatures=0\r', ini)
+        if n != 1:
+            sys.exit('DebugFeatures=1 not found in dist/ptlefix.ini')
+    with zipfile.ZipFile(zpath, 'w', zipfile.ZIP_DEFLATED) as z:
+        z.writestr('ptlefix.ini', ini)
+        z.write(os.path.join(build, 'dinput8.dll'), 'dinput8.dll')
+        z.write(os.path.join(build, 'PTLE Launcher.exe'), 'PTLE Launcher.exe')
+        z.write(os.path.join(build, 'harry_info.dll'), 'mods/plugins-examples/harry_info.dll')
+        for sub in ('arc', 'level', 'mapc', 'media'):
+            base = os.path.join(ROOT, 'tools', sub)
+            for dp, dn, fn in os.walk(base):
+                dn[:] = [d for d in dn if d != '__pycache__']
+                for f in sorted(fn):
+                    if f.endswith('.pyc'):
+                        continue
+                    p = os.path.join(dp, f)
+                    z.write(p, os.path.relpath(p, ROOT).replace(os.sep, '/'))
+    print(zpath, '(final: cheats locked)' if final else '(development: cheats unlocked)')
+    if '--src' in sys.argv:
+        spath = os.path.join(out, 'ptle-pc-src-%s.zip' % ver)
+        subprocess.check_call(['git', '-C', ROOT, 'archive', '--prefix=ptle-pc/', '-o', os.path.abspath(spath), 'HEAD'])
+        print(spath)
+
+
+if __name__ == '__main__':
+    main()

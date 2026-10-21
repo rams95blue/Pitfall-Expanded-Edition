@@ -4,8 +4,13 @@
 // Everything ptlefix reads from / writes to ptlefix.ini. The in-game menu edits this
 // struct directly and calls SaveConfig().
 // Cheats and developer tools are locked unless the launcher's "Debug and cheat features" is on.
-// While the mod is in development they default to unlocked; release builds set this to false.
+// While the mod is in development they default to unlocked; a final build (cmake -DPTLE_FINAL=ON,
+// packaged with tools/release/package.py --final, which also ships DebugFeatures=0) locks them.
+#ifdef PTLE_FINAL
+constexpr bool kDevFeaturesDefault = false;
+#else
 constexpr bool kDevFeaturesDefault = true;
+#endif
 
 struct FixConfig {
     // [Display]
@@ -102,6 +107,11 @@ struct FixConfig {
     bool desktopFriendly = true;
     bool backgroundAudio = false;
     int masterVolume = 100;       // [Audio] 0..100, this program's volume in the Windows mixer (audio.cpp)
+    bool audioMixer = true;       // [Audio] Mixer: the game's effect buffers are mixed by ptlefix (dsmix.cpp)
+    bool reverb = true;           // [Audio] Reverb: environment reverb per map (needs Mixer)
+    float reverbLevel = 1.0f;     // [Audio] ReverbLevel 0..2
+    bool stereoPan = true;        // [Audio] StereoPan: left/right placement the PC port averaged away
+    bool underwaterFilter = true; // [Audio] Underwater: muffled sound while Harry dives (needs Mixer)
     bool altF4Quits = true;
     bool pauseOnFocusLoss = true;
     bool branding = true;         // "Expanded Edition" on the main menu, painted onto the game's textures
@@ -164,6 +174,8 @@ struct FixConfig {
     bool texDump = false;         // write new textures to textures\dump
     bool texReplace = true;       // use textures\replace\<hash>*.dds/png
     bool texCompress = true;      // PNG replacements -> DXT1/5 when loaded
+    bool texCache = true;         // keep compressed PNG replacements in textures\cache (modroots / textures.cpp)
+    char modPacks[1024] = "";     // [Mods] Packs: pack folders in priority order, "-name" = off (modroots.h)
     bool log = true;
 
     // [Debug] (read-only, not written by the menu)

@@ -1,5 +1,9 @@
 cmake_minimum_required(VERSION 3.16)
-project(ptlefix VERSION 0.24.1 LANGUAGES C CXX RC)
+project(ptlefix VERSION 0.25.0 LANGUAGES C CXX RC)
+option(PTLE_FINAL "Final build: cheats and developer tools locked by default" OFF)
+if(PTLE_FINAL)
+  add_compile_definitions(PTLE_FINAL=1)
+endif()
 configure_file(src/res/version.h.in ${CMAKE_BINARY_DIR}/res/version.h @ONLY)
 set(CMAKE_RC_FLAGS "${CMAKE_RC_FLAGS} -I${CMAKE_BINARY_DIR}/res -I${CMAKE_SOURCE_DIR}/src/res")
 
@@ -16,6 +20,7 @@ add_library(ptlefix SHARED
   src/dinput8.def
   src/res/ptlefix.rc
   src/core/config.cpp
+  src/core/modroots.cpp
   src/core/laa.cpp
   src/core/log.cpp
   src/core/patch.cpp
@@ -44,6 +49,8 @@ add_library(ptlefix SHARED
   src/qol/leveldata.cpp
   src/qol/testscene.cpp
   src/qol/runway.cpp
+  src/qol/dsprobe.cpp
+  src/qol/dsmix.cpp
   src/qol/mapedit.cpp
   src/qol/diag.cpp
   src/qol/dev.cpp
@@ -107,6 +114,7 @@ add_executable(ptlefix_launcher WIN32
   src/ui/theme.cpp
   src/ui/fonts_data.cpp
   src/core/config.cpp
+  src/core/modroots.cpp
   src/core/laa.cpp
   src/core/log.cpp
   src/core/patch.cpp

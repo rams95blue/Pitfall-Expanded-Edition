@@ -35,8 +35,8 @@ const Action kActions[] = {
     {"ItemDown", "Item down / camera", 5, false},
     {"ItemLeft", "Item left / camera", 6, false},
     {"ItemRight", "Item right / camera", 7, false},
-    {"Extra100", "Extra action 0x100 (orig. Space)", 17, false},
-    {"Extra400", "Extra action 0x400 (orig. Space)", 19, false},
+    {"Extra100", "Back button (Xbox Back, 0x100)", 17, false},
+    {"Extra400", "Right stick click (Xbox, 0x400)", 19, false},
     {"Pause", "Pause (fixed)", 16, true},
 };
 constexpr int kActionCount = static_cast<int>(sizeof(kActions) / sizeof(kActions[0]));

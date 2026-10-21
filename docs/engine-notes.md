@@ -428,3 +428,17 @@ remembers each hook and `patch::RehookDevice` re-applies them in order to the ne
 | Samples in datasets | 709 of the 2084 samples are copied into 133 datasets: 69 level datasets (480 MB in all) and 64 small ones (cutscenes, global, harrysounds, frontend...: 15 MB). The game plays the dataset copy, so a replacement has to go into those too | resmod.cpp (small ones at index build, a level's from World::LoadLevel 0x5EBA90) |
 | .smp | u32 data size, u32 rate, WAVEFORMATEX {0x69, ch, rate, rate/64*36*ch, 36*ch, 4, cbSize 2}, u16 64 (samples per block), u8 0, then the data. Blocks: per channel s16 first sample, u8 step index, u8 0, 63 samples in nibbles (low first), channels' 4-byte words interleaved. Rates in the game: 11025-44100, mono and stereo | launcher import (encoder) |
 | data\Geb | plain RIFF WAV, mostly 16 kHz mono 16-bit, also 11025/22050/44100, stereo and 8-bit: the format is read from the file | launcher import |
+
+## Found for 0.25
+
+| What | Notes | Used by |
+|---|---|---|
+| Sound buffers | every effect, ambience and voice: a mono 16-bit DirectSound buffer, flags CTRLVOLUME, CTRLFREQUENCY, LOCDEFER (no 3D, no pan); Bink's stream 0x180E0 (+CTRLPAN, GETCURRENTPOSITION2). Methods used: CreateSoundBuffer, GetCaps, SetCooperativeLevel; Release, GetCurrentPosition, GetStatus, Lock, Play, SetCurrentPosition, SetVolume, SetPan (Bink), SetFrequency, Stop, Unlock | dsmix.cpp, dsprobe.cpp ([Debug] AudioProbe=1 counts them) |
+| 0x922468 | voices, 0x47 bytes each (48): +0x04 sample, +0x12 IDirectSoundBuffer*, +0x1A pitch, +0x1E..+0x3D four Xbox mixbin pairs {bin, volume}: +0x22 left, +0x2A right, +0x32/+0x3A the rear sends (left/right - 6 dB), +0x46 flags (bit 2 loop) | dsmix.cpp |
+| 0x679F50 | cdecl(voice): SetVolume((left + right) / 2) - the port's mono downmix of the Xbox speaker levels | dsmix.cpp (volume = louder side, pan = right - left) |
+| 0x678DC0 | audio device SetVoiceParams(handle, params): flags 8 play, 4 pitch (+0xC), 1 left level (+4, 0x679C00), 2 right level (+8, 0x679D00); levels 0..1 through the dB table 0x8AAA60 | |
+| 0x8AA9E8 | audio device vtable (+0x48 Release, +0x4C SetSample, +0x50 Stop, +0x54 GetParams, +0x58 SetParams, +0x64 SetMixBins 0x679000) | |
+| Xbox reverb | default_debug.xbe loads d:\dsstdfx.bin (I3DL2) at 0x41465A but never calls IDirectSound_SetI3DL2Listener: no reverb on either platform | |
+| 0x3FFB68 (Xbox) | pad reader: Start 0x800, Back 0x100, LT 4, RT 8, White 1, Black 2, A 0x40, Y 0x10, X 0x80, B 0x20, LS click 0x200, RS click 0x400, d-pad 0x1000-0x8000 | bindings, xpad |
+| States 89 / 92 | submerge (diving) / sinking: the underwater filter | dsmix.cpp |
+| Dataset entries | the padding (Samples, Sounds: to 64 bytes) comes before the data | leveldata.cpp |

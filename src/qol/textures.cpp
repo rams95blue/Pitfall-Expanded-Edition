@@ -15,6 +15,8 @@
 //                      Compress=1), a quarter to an eighth of the memory of 32-bit pixels, and a
 //                      replacement is freed when the last game texture using it is released, so
 //                      large (AI-upscaled) packs fit in the game's 32-bit address space.
+// [Textures] Cache=1   keeps the compressed PNGs in textures\cache (see "PNG cache" below).
+// Mod packs: Game\mods\packs\<name>\textures\ count as replacement folders too (modroots.h).
 #include <d3d9.h>
 #include <windows.h>
 
@@ -28,6 +30,7 @@
 #include "../core/config.h"
 #include "../core/log.h"
 #include "../core/patch.h"
+#include "../core/modroots.h"
 
 #define STBI_ONLY_PNG
 #define STBI_NO_STDIO
@@ -289,49 +292,153 @@ void Encode(const std::vector<uint8_t>& rgba, int w, int h, D3DFORMAT fmt, std::
         }
 }
 
-IDirect3DTexture9* UploadRgba(std::vector<uint8_t> lvl, int w, int h);
-
-IDirect3DTexture9* LoadPng(const std::vector<uint8_t>& f) {
-    int w, h, n;
-    uint8_t* px = stbi_load_from_memory(f.data(), static_cast<int>(f.size()), &w, &h, &n, 4);
-    if (!px) return nullptr;
-    std::vector<uint8_t> lvl(px, px + static_cast<size_t>(w) * h * 4);
-    stbi_image_free(px);
-    return UploadRgba(std::move(lvl), w, h);
-}
-
-// RGBA pixels (top level) -> managed texture with a box-filtered mip chain, DXT-compressed when
-// [Textures] Compress is on
-IDirect3DTexture9* UploadRgba(std::vector<uint8_t> lvl, int w, int h) {
+// RGBA pixels (top level) -> a box-filtered mip chain, DXT-compressed when [Textures] Compress is
+// on. CPU only (the cache warm-up runs it on its own thread).
+struct Encoded {
+    UINT w = 0, h = 0, levels = 0;
+    D3DFORMAT fmt = D3DFMT_UNKNOWN;
+    std::vector<uint8_t> data;
+};
+void EncodeRgba(std::vector<uint8_t> lvl, int w, int h, Encoded& e) {
     bool opaque = true;
     for (size_t i = 3; i < lvl.size() && opaque; i += 4) opaque = lvl[i] == 255;
     // DXT needs the top level to be a multiple of 4 in both directions
     const bool dxt = g_cfg.texCompress && w % 4 == 0 && h % 4 == 0;
-    const D3DFORMAT fmt = !dxt ? D3DFMT_A8R8G8B8 : opaque ? D3DFMT_DXT1 : D3DFMT_DXT5;
-    std::vector<uint8_t> all;
+    e.fmt = !dxt ? D3DFMT_A8R8G8B8 : opaque ? D3DFMT_DXT1 : D3DFMT_DXT5;
+    e.w = static_cast<UINT>(w), e.h = static_cast<UINT>(h);
+    e.data.clear();
+    e.levels = 0;
     int lw = w, lh = h;
-    UINT levels = 0;
     for (;;) {  // box-filtered mip chain
-        Encode(lvl, lw, lh, fmt, all);
-        ++levels;
+        Encode(lvl, lw, lh, e.fmt, e.data);
+        ++e.levels;
         if (lw == 1 && lh == 1) break;
         const int nw = lw > 1 ? lw / 2 : 1, nh = lh > 1 ? lh / 2 : 1;
         std::vector<uint8_t> next(static_cast<size_t>(nw) * nh * 4);
         for (int y = 0; y < nh; ++y)
             for (int x = 0; x < nw; ++x)
                 for (int c = 0; c < 4; ++c) {
-                    int s = 0, k = 0;
+                    int sum = 0, k = 0;
                     for (int dy = 0; dy < 2; ++dy)
                         for (int dx = 0; dx < 2; ++dx) {
                             const int sx = x * 2 + dx, sy = y * 2 + dy;
-                            if (sx < lw && sy < lh) s += lvl[(static_cast<size_t>(sy) * lw + sx) * 4 + c], ++k;
+                            if (sx < lw && sy < lh) sum += lvl[(static_cast<size_t>(sy) * lw + sx) * 4 + c], ++k;
                         }
-                    next[(static_cast<size_t>(y) * nw + x) * 4 + c] = static_cast<uint8_t>(s / k);
+                    next[(static_cast<size_t>(y) * nw + x) * 4 + c] = static_cast<uint8_t>(sum / k);
                 }
         lvl.swap(next);
         lw = nw, lh = nh;
     }
-    return Upload(w, h, levels, fmt, all.data(), all.size());
+}
+IDirect3DTexture9* UploadRgba(std::vector<uint8_t> lvl, int w, int h) {
+    Encoded e;
+    EncodeRgba(std::move(lvl), w, h, e);
+    return Upload(e.w, e.h, e.levels, e.fmt, e.data.data(), e.data.size());
+}
+
+// ------------------------------------------------------------------ PNG cache
+// Decoding a large PNG and compressing it to DXT takes long (hundreds of ms for a 4x upscale), and
+// it happened every time a texture came back into use. The result is kept as a DDS in
+// textures\cache\<hash>_<key>.dds, the key covering the PNG's path, size and time and the Compress
+// setting, so an edited PNG is compressed again. A low-priority thread fills the cache for the whole
+// pack after start-up; files no PNG needs any more are deleted then.
+std::string CachePath(uint32_t hash, const std::string& png) {
+    WIN32_FILE_ATTRIBUTE_DATA a;
+    if (!GetFileAttributesExA(png.c_str(), GetFileExInfoStandard, &a)) return {};
+    uint64_t k = 1469598103934665603ull;
+    auto mix = [&](const void* p, size_t n) {
+        for (size_t i = 0; i < n; ++i) k = (k ^ static_cast<const uint8_t*>(p)[i]) * 1099511628211ull;
+    };
+    for (char c : png) {
+        const char l = static_cast<char>(tolower(static_cast<unsigned char>(c)));
+        mix(&l, 1);
+    }
+    mix(&a.nFileSizeLow, 4);
+    mix(&a.nFileSizeHigh, 4);
+    mix(&a.ftLastWriteTime, sizeof(a.ftLastWriteTime));
+    const char compress = g_cfg.texCompress ? 1 : 0;
+    mix(&compress, 1);
+    char b[64];
+    snprintf(b, sizeof(b), "%08X_%016llX.dds", hash, static_cast<unsigned long long>(k));
+    return g_dir + "cache\\" + b;
+}
+bool WriteDds(const std::string& path, const Encoded& e) {
+    DdsHeader h = {};
+    h.magic = 0x20534444;
+    h.size = 124;
+    h.flags = 0x21007 | (IsDxt(e.fmt) ? 0x80000 : 0x8);  // + DDSD_MIPMAPCOUNT
+    h.width = e.w;
+    h.height = e.h;
+    h.pitch = IsDxt(e.fmt) ? ((e.w + 3) / 4) * ((e.h + 3) / 4) * Bpp(e.fmt) : e.w * Bpp(e.fmt);
+    h.mips = e.levels;
+    PixelFormat(e.fmt, &h.pf);
+    h.caps = 0x1000 | (e.levels > 1 ? 0x400008 : 0);
+    char tmp[32];
+    snprintf(tmp, sizeof(tmp), ".%lu.tmp", static_cast<unsigned long>(GetCurrentThreadId()));
+    const std::string t = path + tmp;
+    FILE* f = fopen(t.c_str(), "wb");
+    if (!f) return false;
+    const bool ok = fwrite(&h, sizeof(h), 1, f) == 1 && fwrite(e.data.data(), 1, e.data.size(), f) == e.data.size();
+    fclose(f);
+    if (!ok || !MoveFileExA(t.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING)) {
+        DeleteFileA(t.c_str());
+        return false;
+    }
+    return true;
+}
+bool DecodePng(const std::string& file, std::vector<uint8_t>& rgba, int& w, int& h) {
+    const std::vector<uint8_t> f = ReadFile(file);
+    int n;
+    uint8_t* px = f.empty() ? nullptr : stbi_load_from_memory(f.data(), static_cast<int>(f.size()), &w, &h, &n, 4);
+    if (!px) return false;
+    rgba.assign(px, px + static_cast<size_t>(w) * h * 4);
+    stbi_image_free(px);
+    return true;
+}
+bool IsPng(const std::string& f) { return f.size() > 4 && _stricmp(f.c_str() + f.size() - 4, ".png") == 0; }
+
+DWORD WINAPI WarmCache(void*) {
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_LOWEST);
+    std::vector<std::pair<uint32_t, std::string>> files;
+    EnterCriticalSection(&g_lock);
+    for (const auto& f : g_files)
+        if (IsPng(f.second)) files.push_back(f);
+    LeaveCriticalSection(&g_lock);
+    CreateDirectoryA(g_dir.c_str(), nullptr);
+    CreateDirectoryA((g_dir + "cache").c_str(), nullptr);
+    std::unordered_map<std::string, bool> wanted;
+    int built = 0, fresh = 0, failed = 0;
+    const DWORD t0 = GetTickCount();
+    for (const auto& f : files) {
+        const std::string cp = CachePath(f.first, f.second);
+        if (cp.empty()) continue;
+        wanted[cp.substr(cp.find_last_of('\\') + 1)] = true;
+        if (GetFileAttributesA(cp.c_str()) != INVALID_FILE_ATTRIBUTES) {
+            ++fresh;
+            continue;
+        }
+        std::vector<uint8_t> rgba;
+        int w = 0, h = 0;
+        Encoded e;
+        if (!DecodePng(f.second, rgba, w, h)) {
+            ++failed;
+            continue;
+        }
+        EncodeRgba(std::move(rgba), w, h, e);
+        WriteDds(cp, e) ? ++built : ++failed;
+    }
+    int removed = 0;
+    WIN32_FIND_DATAA fd;
+    HANDLE fh = FindFirstFileA((g_dir + "cache\\*.dds").c_str(), &fd);
+    if (fh != INVALID_HANDLE_VALUE) {
+        do
+            if (!wanted.count(fd.cFileName) && DeleteFileA((g_dir + "cache\\" + fd.cFileName).c_str())) ++removed;
+        while (FindNextFileA(fh, &fd));
+        FindClose(fh);
+    }
+    LOG("textures: cache: %d compressed now (%lu ms), %d up to date, %d unreadable, %d stale removed", built,
+        static_cast<unsigned long>(GetTickCount() - t0), fresh, failed, removed);
+    return 0;
 }
 
 IDirect3DTexture9* Replacement(uint32_t hash) {
@@ -340,10 +447,28 @@ IDirect3DTexture9* Replacement(uint32_t hash) {
     IDirect3DTexture9* t = nullptr;
     auto f = g_files.find(hash);
     if (f != g_files.end()) {
-        const std::vector<uint8_t> data = ReadFile(f->second);
-        const bool png = f->second.size() > 4 && _stricmp(f->second.c_str() + f->second.size() - 4, ".png") == 0;
-        t = png ? LoadPng(data) : LoadDds(data);
-        LOG("textures: %s %s", t ? "loaded" : "could not load", f->second.c_str());
+        const bool png = IsPng(f->second);
+        const std::string cp = png && g_cfg.texCache ? CachePath(hash, f->second) : std::string();
+        if (!cp.empty()) t = LoadDds(ReadFile(cp));  // compressed before
+        if (t) {
+            LOG("textures: loaded %s (cached)", f->second.c_str());
+        } else if (png) {
+            std::vector<uint8_t> rgba;
+            int w = 0, h = 0;
+            if (DecodePng(f->second, rgba, w, h)) {
+                Encoded e;
+                EncodeRgba(std::move(rgba), w, h, e);
+                t = Upload(e.w, e.h, e.levels, e.fmt, e.data.data(), e.data.size());
+                if (t && !cp.empty()) {
+                    CreateDirectoryA((g_dir + "cache").c_str(), nullptr);
+                    WriteDds(cp, e);
+                }
+            }
+            LOG("textures: %s %s", t ? "loaded" : "could not load", f->second.c_str());
+        } else {
+            t = LoadDds(ReadFile(f->second));
+            LOG("textures: %s %s", t ? "loaded" : "could not load", f->second.c_str());
+        }
     }
     g_loaded[hash] = t;  // also remembers failures
     return t;
@@ -368,9 +493,10 @@ void Drop(Info& i) {
     }
 }
 
-void ScanReplacements() {
+// every root's replacement folder (loose textures\replace, then the mod packs'); the higher root's
+// file wins for a hash
+void ScanDir(const std::string& dir) {
     WIN32_FIND_DATAA fd;
-    const std::string dir = g_dir + "replace\\";
     HANDLE h = FindFirstFileA((dir + "*").c_str(), &fd);
     if (h == INVALID_HANDLE_VALUE) return;
     do {
@@ -388,7 +514,11 @@ void ScanReplacements() {
         g_files[hash] = dir + fd.cFileName;
     } while (FindNextFileA(h, &fd));
     FindClose(h);
-    LOG("textures: %u replacement file(s) in %s", static_cast<unsigned>(g_files.size()), dir.c_str());
+}
+void ScanReplacements() {
+    const std::vector<modroots::Root>& roots = modroots::Roots();
+    for (size_t i = roots.size(); i-- > 0;) ScanDir(roots[i].textures);
+    LOG("textures: %u replacement file(s) in %u folder(s)", static_cast<unsigned>(g_files.size()), static_cast<unsigned>(roots.size()));
 }
 
 // ------------------------------------------------------------------ hooks
@@ -549,6 +679,10 @@ void OnDevice(IDirect3DDevice9* dev) {
     if (!g_dump && g_files.empty() && !g_cfg.branding) {
         LOG("textures: nothing to dump or replace, not hooked");
         return;
+    }
+    if (g_cfg.texCache && !g_files.empty()) {
+        HANDLE t = CreateThread(nullptr, 0, WarmCache, nullptr, 0, nullptr);
+        if (t) CloseHandle(t);
     }
     patch::DeviceHook(dev, 23, reinterpret_cast<void*>(&CreateTexture_H), &oCreateTexture);
     patch::DeviceHook(dev, 31, reinterpret_cast<void*>(&UpdateTexture_H), &oUpdateTexture);
