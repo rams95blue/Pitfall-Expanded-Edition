@@ -38,6 +38,15 @@ folder). It has the same settings as the F1 menu plus a Legacy tab with everythi
 launcher stored (resolution preset, all option bits including the hidden ones, clip distance,
 original keyboard and gamepad tables, gamepad device), and a Play button.
 
+**0.25.1:** **The Wii version's music**: Pitfall: The Big Adventure (Wii, 2008) has the same 68 music
+tracks (same names and lengths) at 48 kHz with the treble the PC's Bink encodes cut at about 15 kHz.
+The launcher's Mods tab reads the Wii disc image itself (Dolphin's .rvz, Zstandard; no emulator or
+extraction needed: "Import the Wii music", or `PTLE Launcher.exe --import <disc.rvz> [--pack <name>]`)
+and writes the tracks as 48 kHz WAV into the music folder or a pack (about 900 MB). A disc already
+extracted with Dolphin works too (give Import its folder). Compared too: the Wii and the Xbox prototype have the same sound effects as the PC
+(same rates, same quality), textures the same size or smaller (a handful larger), and re-cut movies
+with Wii branding.
+
 **0.25.0:** **Sound.** The PC port played every effect in the middle: the game still works out each
 sound's left and right level (the Xbox's speaker mix), but the port averaged the two into one volume,
 so a sound off to one side also came out quieter than it should (by half the difference between the

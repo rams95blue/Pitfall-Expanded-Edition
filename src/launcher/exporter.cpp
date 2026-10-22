@@ -25,6 +25,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <functional>
 #include <map>
 #include <string>
 #include <vector>
@@ -32,8 +33,10 @@
 #include "../../third_party/imgui/imgui.h"
 #include "../core/config.h"
 #include "../core/modroots.h"
+#include "wiidisc.h"
 #include "../ui/menu.h"
 #include <shlobj.h>
+#include <commdlg.h>
 
 namespace exporter {
 namespace {
@@ -951,6 +954,125 @@ bool HasExt(const std::string& e, std::initializer_list<const char*> l) {
     return false;
 }
 
+// ---------------------------------------------------------------- Wii music
+// Pitfall: The Big Adventure (Wii, 2008) carries the same 68 music tracks under the same hashes and
+// lengths as the PC's Data\Dee files, but at 48 kHz with the treble the PC's Bink encodes cut at
+// ~15 kHz (checked against the Xbox prototype's own 48 kHz encodes: the 16-20 kHz content matches,
+// so it is the recordings', not codec noise). audiostr.arc (big-endian index.ind, section
+// AudioStreams) holds per track two mono GameCube DSP-ADPCM streams, right then left, each a 0x60
+// header {u32 samples, u32 nibbles, u32 rate, ..., s16 coefs[16] at 0x1C} plus 8-byte frames
+// (predictor/scale byte, 14 nibbles), the second at the next 32-byte boundary.
+uint32_t BE32(const uint8_t* p) { return (uint32_t(p[0]) << 24) | (uint32_t(p[1]) << 16) | (uint32_t(p[2]) << 8) | p[3]; }
+bool DspChannel(const uint8_t* h, size_t avail, std::vector<int16_t>& out, uint32_t& rate, size_t& used) {
+    if (avail < 0x60) return false;
+    const uint32_t n = BE32(h);
+    rate = BE32(h + 8);
+    if (!n || rate < 8000 || rate > 96000) return false;
+    const size_t frames = (n + 13) / 14, bytes = frames * 8;
+    if (0x60 + bytes > avail) return false;
+    int16_t c[16];
+    for (int i = 0; i < 16; ++i) c[i] = static_cast<int16_t>((h[0x1C + 2 * i] << 8) | h[0x1D + 2 * i]);
+    out.resize(n);
+    int h1 = 0, h2 = 0;
+    size_t o = 0;
+    const uint8_t* d = h + 0x60;
+    for (size_t f = 0; f < frames && o < n; ++f, d += 8) {
+        const int ps = d[0], c1 = c[(ps >> 4) * 2 & 15], c2 = c[((ps >> 4) * 2 + 1) & 15], sc = 1 << (ps & 15);
+        for (int k = 0; k < 14 && o < n; ++k) {
+            int nib = k & 1 ? d[1 + k / 2] & 15 : d[1 + k / 2] >> 4;
+            if (nib >= 8) nib -= 16;
+            int v = (((nib * sc) << 11) + 1024 + c1 * h1 + c2 * h2) >> 11;
+            v = std::max(-32768, std::min(32767, v));
+            out[o++] = static_cast<int16_t>(v);
+            h2 = h1, h1 = v;
+        }
+    }
+    used = (0x60 + bytes + 31) & ~static_cast<size_t>(31);
+    return true;
+}
+// the Wii version's index.ind and a reader of its audiostr.arc -> music WAVs; returns tracks written
+using ArcReader = std::function<bool(uint64_t off, uint32_t size, uint8_t* out)>;
+int WiiMusic(const Bytes& ind, const ArcReader& readArc, const std::string& outDir, const std::function<void(const std::string&)>& wrote) {
+    if (ind.size() < 8) return 0;
+    const uint32_t n = BE32(&ind[0]);
+    if (n > 256 || 4 + 4 * (n + 1) > ind.size()) return 0;
+    int done = 0;
+    for (uint32_t i = 0; i + 1 < n; i += 2) {
+        const uint32_t no = BE32(&ind[4 + 4 * i]), to = BE32(&ind[4 + 4 * (i + 1)]);
+        if (no >= ind.size() || to + 4 > ind.size() || std::strcmp(reinterpret_cast<const char*>(&ind[no]), "AudioStreams") != 0) continue;
+        const uint32_t cnt = BE32(&ind[to]);
+        if (to + 4 + 12ull * cnt > ind.size()) break;
+        MakeDir(outDir);
+        for (uint32_t k = 0; k < cnt && !g_cancel; ++k) {
+            const uint32_t hash = BE32(&ind[to + 4 + 4 * k]), off = BE32(&ind[to + 4 + 4 * cnt + 8 * k]), size = BE32(&ind[to + 8 + 4 * cnt + 8 * k]);
+            Status("Wii music %u / %u: %08x", static_cast<unsigned>(k + 1), static_cast<unsigned>(cnt), hash);
+            Bytes b(size);
+            if (!readArc(off, size, b.data())) continue;
+            std::vector<int16_t> c0, c1;
+            uint32_t r0 = 0, r1 = 0;
+            size_t u0 = 0, u1 = 0;
+            if (!DspChannel(b.data(), b.size(), c0, r0, u0)) continue;
+            const bool stereo = u0 + 12 <= b.size() && std::memcmp(b.data(), b.data() + u0, 12) == 0 &&
+                                DspChannel(b.data() + u0, b.size() - u0, c1, r1, u1) && c1.size() == c0.size();
+            std::vector<int16_t> pcm;
+            if (stereo) {
+                pcm.resize(c0.size() * 2);
+                for (size_t j = 0; j < c0.size(); ++j) pcm[j * 2] = c1[j], pcm[j * 2 + 1] = c0[j];  // stored right, left
+            } else {
+                pcm = c0;
+            }
+            char name[16];
+            std::snprintf(name, sizeof(name), "%08x.wav", hash);
+            if (WriteWav(outDir + name, pcm.data(), stereo ? c0.size() : pcm.size(), stereo ? 2 : 1, static_cast<int>(r0))) {
+                ++done;
+                wrote(name);
+            }
+        }
+    }
+    return done;
+}
+// an extracted Wii disc (Dolphin's Extract Entire Disc): its files folder
+int WiiMusicFolder(const std::string& dir, const std::string& outDir, const std::function<void(const std::string&)>& wrote) {
+    Bytes ind;
+    if (!ReadFile(dir + "index.ind", ind)) return 0;
+    HANDLE arc = CreateFileA((dir + "audiostr.arc").c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+    if (arc == INVALID_HANDLE_VALUE) return 0;
+    const int k = WiiMusic(
+        ind,
+        [&](uint64_t off, uint32_t size, uint8_t* out) {
+            LARGE_INTEGER at;
+            at.QuadPart = static_cast<LONGLONG>(off);
+            DWORD got = 0;
+            return SetFilePointerEx(arc, at, nullptr, FILE_BEGIN) && ::ReadFile(arc, out, size, &got, nullptr) && got == size;
+        },
+        outDir, wrote);
+    CloseHandle(arc);
+    return k;
+}
+// the Wii disc image itself (RVZ, as Dolphin keeps it): no extraction needed
+int WiiMusicImage(const std::string& path, const std::string& outDir, const std::function<void(const std::string&)>& wrote, std::string& err) {
+    wiidisc::Disc disc;
+    if (!disc.Open(path, "audiostr.arc", &err)) return 0;
+    if (disc.GameId().compare(0, 3, "RPF") != 0) {
+        err = "not Pitfall: The Big Adventure (" + disc.GameId() + ")";
+        return 0;
+    }
+    uint64_t io = 0, ao = 0;
+    uint32_t is = 0, as = 0;
+    if (!disc.FindFile("index.ind", io, is) || !disc.FindFile("audiostr.arc", ao, as)) {
+        err = "index.ind/audiostr.arc missing";
+        return 0;
+    }
+    Bytes ind(is);
+    if (!disc.Read(io, is, ind.data())) {
+        err = "can't read index.ind";
+        return 0;
+    }
+    Status("Wii disc %s: reading the music", disc.GameId().c_str());
+    return WiiMusic(
+        ind, [&](uint64_t off, uint32_t size, uint8_t* out) { return off + size <= as && disc.Read(ao + off, size, out); }, outDir, wrote);
+}
+
 DWORD WINAPI ImportWorker(void*) {
     std::string src = g_importDir;
     while (!src.empty() && (src.back() == '\\' || src.back() == '/')) src.pop_back();
@@ -982,6 +1104,7 @@ DWORD WINAPI ImportWorker(void*) {
             sounds.insert({Lower(Hex(sampleNames[i].first)), i});
         }
     }
+    bool wiiMusic = false;
     std::string manifest;
     Bytes old;
     if (ReadFile(mods + "imported.txt", old)) manifest.assign(old.begin(), old.end());
@@ -993,6 +1116,34 @@ DWORD WINAPI ImportWorker(void*) {
     auto skip = [&](const std::string& f, const char* why) {
         if (!skipped++) firstSkip = f + " (" + why + ")";
     };
+    // the Wii disc image (RVZ): its music, read straight from the image
+    std::string wiiErr;
+    for (const std::string& f : files) {
+        const std::string lf = Lower(f);
+        if (lf.size() < 4 || lf.compare(lf.size() - 4, 4, ".rvz") != 0) continue;
+        makeDirs(tgt + "music\\");
+        const int k = WiiMusicImage(src + f, g_game + tgt + "music\\", [&](const std::string& name) { wrote(tgt + "music\\" + name); }, wiiErr);
+        n[1] += k;
+        if (k) wiiMusic = true;
+        else skip(f, wiiErr.c_str());
+    }
+    // a Wii disc's files (Dolphin: right-click > Extract Entire Disc): its music first
+    for (const std::string& f : files) {
+        const std::string lf = Lower(f);
+        if (lf.size() < 12 || lf.compare(lf.size() - 12, 12, "audiostr.arc") != 0) continue;
+        const std::string d = f.substr(0, f.size() - 12);
+        if (GetFileAttributesA((src + d + "index.ind").c_str()) == INVALID_FILE_ATTRIBUTES) continue;
+        Bytes head;
+        HANDLE h = CreateFileA((src + d + "index.ind").c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+        uint8_t four[4] = {};
+        DWORD got = 0;
+        if (h != INVALID_HANDLE_VALUE) ::ReadFile(h, four, 4, &got, nullptr), CloseHandle(h);
+        if (got != 4 || BE32(four) > 256) continue;  // little-endian: the PC's or the Xbox's own
+        makeDirs(tgt + "music\\");
+        const int k = WiiMusicFolder(src + d, g_game + tgt + "music\\", [&](const std::string& name) { wrote(tgt + "music\\" + name); });
+        n[1] += k;
+        if (k) wiiMusic = true;
+    }
     for (size_t i = 0; i < files.size() && !g_cancel; ++i) {
         const std::string& rel = files[i];
         if (i % 20 == 0) Status("Import %u / %u: %s", static_cast<unsigned>(i + 1), static_cast<unsigned>(files.size()), rel.c_str());
@@ -1003,6 +1154,8 @@ DWORD WINAPI ImportWorker(void*) {
         const std::string stem = file.substr(0, file.size() - ext.size());
         const std::string dirs = "\\" + (slash == std::string::npos ? "" : low.substr(0, slash + 1));
         auto in = [&](const char* d) { return dirs.find(std::string("\\") + d + "\\") != std::string::npos; };
+        if (ext == ".rvz" || (HasExt(ext, {".arc", ".ind", ".tpl", ".bnr", ".dol", ".bin", ".img", ".brsar", ".csv", ".txt", ".bmp"}) && wiiMusic))
+            continue;  // a Wii disc (done above) and the rest of its files
         const bool image = HasExt(ext, {".png", ".dds"});
         const bool audio = HasExt(ext, {".wav", ".flac", ".mp3", ".m4a", ".aac", ".wma", ".ogg", ".opus"});
         const bool video = HasExt(ext, {".mp4", ".m4v", ".mov", ".wmv", ".avi", ".webm", ".mkv", ".bik"});
@@ -1110,8 +1263,28 @@ DWORD WINAPI ImportWorker(void*) {
     if (!manifest.empty()) MakeDir(mods), WriteFile(mods + "imported.txt", manifest.data(), manifest.size());
     if (n[0] && pack.empty()) InterlockedExchange(&g_texImported, 1);
     std::string extra = skipped ? " | " + std::to_string(skipped) + " skipped, e.g. " + firstSkip : "";
-    Status("%s: %d texture(s), %d music, %d movie file(s), %d voice(s), %d sound effect(s), %d raw resource(s)%s",
-           g_cancel ? "Import stopped" : "Imported", n[0], n[1], n[2], n[3], n[4], n[5], extra.c_str());
+    Status("%s%s: %d texture(s), %d music, %d movie file(s), %d voice(s), %d sound effect(s), %d raw resource(s)%s",
+           g_cancel ? "Import stopped" : "Imported", wiiMusic ? " (the Wii disc's music)" : "", n[0], n[1], n[2], n[3], n[4], n[5], extra.c_str());
+    InterlockedExchange(&g_running, 0);
+    return 0;
+}
+
+// "Music from the Wii version": one disc image, its 68 tracks into the music folder or a pack
+char g_wiiPath[MAX_PATH] = "";
+DWORD WINAPI WiiWorker(void*) {
+    const std::string pack = g_importPack;
+    const std::string tgt = pack.empty() ? "mods\\" : "mods\\packs\\" + pack + "\\";
+    const std::string rel = tgt + "music\\";
+    for (size_t i = rel.find('\\'); i != std::string::npos; i = rel.find('\\', i + 1)) MakeDir(g_game + rel.substr(0, i));
+    std::string manifest, err;
+    Bytes old;
+    if (ReadFile(g_game + "mods\\imported.txt", old)) manifest.assign(old.begin(), old.end());
+    const int k = WiiMusicImage(g_wiiPath, g_game + rel, [&](const std::string& name) {
+        if (manifest.find(rel + name + "\r\n") == std::string::npos) manifest += rel + name + "\r\n";
+    }, err);
+    if (!manifest.empty()) WriteFile(g_game + "mods\\imported.txt", manifest.data(), manifest.size());
+    if (k) Status("%s: %d music tracks from the Wii disc into %s", g_cancel ? "Stopped" : "Done", k, pack.empty() ? "Game\\mods\\music" : ("pack " + pack).c_str());
+    else Status("Wii disc: %s", err.empty() ? "no music found" : err.c_str());
     InterlockedExchange(&g_running, 0);
     return 0;
 }
@@ -1162,6 +1335,19 @@ std::string RunBlocking(bool raw) {
 std::string ImportBlocking(const std::string& dir, bool keepRates, const std::string& pack) {
     std::snprintf(g_importDir, sizeof(g_importDir), "%s", dir.c_str());
     g_importPack = pack;
+    if (dir.size() > 4 && _stricmp(dir.c_str() + dir.size() - 4, ".rvz") == 0) {  // a Wii disc image: its music
+        std::snprintf(g_wiiPath, sizeof(g_wiiPath), "%s", dir.c_str());
+        g_cancel = 0;
+        InterlockedExchange(&g_running, 1);
+        WiiWorker(nullptr);
+        EnterCriticalSection(&g_cs);
+        const std::string st = g_status;
+        LeaveCriticalSection(&g_cs);
+        const std::string log = st + "\r\n";
+        CreateDirectoryA((g_game + "mods").c_str(), nullptr);
+        WriteFile(g_game + "mods\\import.log", log.data(), log.size());
+        return st;
+    }
     g_keepRates = keepRates;
     g_cancel = 0;
     InterlockedExchange(&g_running, 1);
@@ -1279,7 +1465,7 @@ void Tab() {
     ImGui::Spacing();
     ImGui::SeparatorText("Import replacements");
     ImGui::TextWrapped("Pick a folder of edited or upscaled exports (e.g. what AudioSR Studio or TextureSR Studio made from "
-                       "Game\\export). Files are recognised by the export's names, suffixes like _AudioSR_48k or _x4 "
+                       "Game\\export), or the Wii disc image / its extracted files for its music. Files are recognised by the export's names, suffixes like _AudioSR_48k or _x4 "
                        "are fine, and copied or converted to where the game picks them up: textures, music, movies (video "
                        "files, or a soundtrack alone), voices and sound effects (WAV, any rate or bit depth; converted to the game's "
                        "format). The game's own files are never changed.");
@@ -1322,6 +1508,30 @@ void Tab() {
     }
     ImGui::SameLine();
     if (ImGui::Button("Remove imported files", ImVec2(200 * s, 0))) RemoveImported();
+    ImGui::Spacing();
+    ImGui::TextWrapped("Music from the Wii version (Pitfall: The Big Adventure): the same 68 tracks at 48 kHz with the full "
+                       "treble the PC's music lost. Pick the disc image as Dolphin keeps it (.rvz); the tracks go where the "
+                       "\"Into\" choice above says (about 900 MB of WAV).");
+    ImGui::SetNextItemWidth(420 * s);
+    ImGui::InputText("##wii", g_wiiPath, sizeof(g_wiiPath));
+    ImGui::SameLine();
+    if (ImGui::Button("Browse...##wii")) {
+        OPENFILENAMEA of = {};
+        of.lStructSize = sizeof(of);
+        of.lpstrFilter = "Wii disc image (*.rvz)\0*.rvz\0All files\0*.*\0";
+        of.lpstrFile = g_wiiPath;
+        of.nMaxFile = sizeof(g_wiiPath);
+        of.Flags = OFN_FILEMUSTEXIST | OFN_NOCHANGEDIR;
+        GetOpenFileNameA(&of);
+    }
+    if (ImGui::Button("Import the Wii music", ImVec2(200 * s, 0)) && g_wiiPath[0]) {
+        g_cancel = 0;
+        InterlockedExchange(&g_running, 1);
+        Status("Wii disc: opening...");
+        HANDLE t = CreateThread(nullptr, 0, WiiWorker, nullptr, 0, nullptr);
+        if (t) CloseHandle(t);
+        else InterlockedExchange(&g_running, 0), Status("Could not start");
+    }
     ImGui::EndDisabled();
     if (InterlockedExchange(&g_texImported, 0) && !g_cfg.texReplace) {
         g_cfg.texReplace = true;  // Graphics > texture replacement

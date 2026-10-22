@@ -442,3 +442,14 @@ remembers each hook and `patch::RehookDevice` re-applies them in order to the ne
 | 0x3FFB68 (Xbox) | pad reader: Start 0x800, Back 0x100, LT 4, RT 8, White 1, Black 2, A 0x40, Y 0x10, X 0x80, B 0x20, LS click 0x200, RS click 0x400, d-pad 0x1000-0x8000 | bindings, xpad |
 | States 89 / 92 | submerge (diving) / sinking: the underwater filter | dsmix.cpp |
 | Dataset entries | the padding (Samples, Sounds: to 64 bytes) comes before the data | leveldata.cpp |
+
+## Other versions' assets (0.25.1)
+
+| Version | Music | Sound effects | Textures | Movies |
+|---|---|---|---|---|
+| PC (2004) | 68 Bink audio tracks, 44 kHz, low-passed at ~15 kHz (257 kb/s) | Xbox ADPCM | 1703 | Bink 1, 640x480 / 512x448 |
+| Xbox prototype (Nov 2003) | audiostr.xwb: XACT wave bank v2, 66 tracks, Xbox ADPCM 48 kHz stereo, full range; track names in audiostr.xsb ("jungle explore", "scene 19 mx"...) | byte-identical to the PC's | 1682; 7 larger than the PC's | movies.arc |
+| Wii, Pitfall: The Big Adventure (2008, RPFE52) | audiostr.arc: the PC's 68 tracks by hash, same lengths, two mono GameCube DSP-ADPCM streams (right, left) at 48 kHz; the 16-20 kHz content agrees with the Xbox encodes (coherence 0.4-0.6 where the PC has nothing) | DSP-ADPCM at the PC's rates, same quality | 1659; 287 smaller, 5 larger (CMPR etc.) | THP (MJPEG + 32 kHz ADPCM), re-cut and rebranded |
+
+The Wii archives use the same index.ind/arc layout, big-endian; resource headers are byte-swapped
+("LFXT" for "TXFL"). Read with nodtool (`cargo install nodtool`) or Dolphin's extraction.

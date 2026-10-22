@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(ptlefix VERSION 0.25.0 LANGUAGES C CXX RC)
+project(ptlefix VERSION 0.25.1 LANGUAGES C CXX RC)
 option(PTLE_FINAL "Final build: cheats and developer tools locked by default" OFF)
 if(PTLE_FINAL)
   add_compile_definitions(PTLE_FINAL=1)
@@ -51,6 +51,7 @@ add_library(ptlefix SHARED
   src/qol/runway.cpp
   src/qol/dsprobe.cpp
   src/qol/dsmix.cpp
+  src/qol/enginelog.cpp
   src/qol/mapedit.cpp
   src/qol/diag.cpp
   src/qol/dev.cpp
@@ -107,6 +108,8 @@ target_link_libraries(ptlefix PRIVATE user32 gdi32 shell32 dwmapi ole32 psapi ve
 add_executable(ptlefix_launcher WIN32
   src/launcher/main.cpp
   src/launcher/exporter.cpp
+  src/launcher/wiidisc.cpp
+  third_party/zstd/zstd.c
   src/launcher/legacy.cpp
   src/launcher/shim.cpp
   src/res/launcher.rc
@@ -138,7 +141,7 @@ else()
   target_compile_options(ptlefix_launcher PRIVATE -Wall -Wextra -Wno-cast-function-type -O2)
   target_link_options(ptlefix_launcher PRIVATE -static -static-libgcc -static-libstdc++ -mwindows -s)
 endif()
-target_link_libraries(ptlefix_launcher PRIVATE d3d9 user32 gdi32 shell32 advapi32 dxguid dwmapi ole32 windowscodecs)
+target_link_libraries(ptlefix_launcher PRIVATE d3d9 user32 gdi32 shell32 advapi32 dxguid dwmapi ole32 windowscodecs comdlg32)
 
 install(TARGETS ptlefix RUNTIME DESTINATION .)
 install(FILES dist/ptlefix.ini DESTINATION .)

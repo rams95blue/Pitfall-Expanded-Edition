@@ -1,0 +1,1 @@
+zstd 1.5.7 single-file amalgamation (from the python-zstandard 0.25.0 sdist). Dual BSD/GPLv2; used under BSD (LICENSE). Only the decompressor is called (Wii RVZ disc images, src/launcher/wiidisc.cpp).
