@@ -38,6 +38,10 @@ folder). It has the same settings as the F1 menu plus a Legacy tab with everythi
 launcher stored (resolution preset, all option bits including the hidden ones, clip distance,
 original keyboard and gamepad tables, gamepad device), and a Play button.
 
+**0.25.5:** **One switch for mods**: replacement textures (textures\replace and the packs' textures
+folders) load with everything else under System > Load mods; the separate "Use replacement textures"
+toggle ([Textures] Replace) is gone. Packs are still switched one by one in the launcher's Mods tab.
+
 **0.25.4:** **Title screen from the Xbox prototype** (F1 > System): the November 2003 build's title movie
 with the earlier "Pitfall Harry" logo, in place of the PC's (Data\Smo\003). The Launcher's Xbox import
 converts its XMV movie (WMV2 video, Xbox ADPCM audio) to an AVI in Game\mods\ports (an 003_xbox.mp4

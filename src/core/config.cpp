@@ -238,7 +238,6 @@ void LoadConfig(const char* ini) {
     c.thighStrength = GetFloat("Jiggle", "ThighStrength", c.thighStrength);
     c.bellyStrength = GetFloat("Jiggle", "BellyStrength", c.bellyStrength);
     c.texDump = GetBool("Textures", "Dump", c.texDump);
-    c.texReplace = GetBool("Textures", "Replace", c.texReplace);
     c.texCompress = GetBool("Textures", "Compress", c.texCompress);
     c.log = GetBool("System", "Log", c.log);
 
@@ -421,7 +420,6 @@ bool SaveConfig() {
     ok &= PutFloat("Jiggle", "ThighStrength", c.thighStrength);
     ok &= PutFloat("Jiggle", "BellyStrength", c.bellyStrength);
     ok &= PutInt("Textures", "Dump", c.texDump);
-    ok &= PutInt("Textures", "Replace", c.texReplace);
     ok &= PutInt("Textures", "Compress", c.texCompress);
     ok &= PutInt("System", "Log", c.log);
 

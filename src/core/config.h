@@ -173,7 +173,6 @@ struct FixConfig {
     bool bellyJiggle = true;      // subtle: belly, following the lower spine
     float bellyStrength = 1.0f;
     bool texDump = false;         // write new textures to textures\dump
-    bool texReplace = true;       // use textures\replace\<hash>*.dds/png
     bool texCompress = true;      // PNG replacements -> DXT1/5 when loaded
     bool texCache = true;         // keep compressed PNG replacements in textures\cache (modroots / textures.cpp)
     char modPacks[1024] = "";     // [Mods] Packs: pack folders in priority order, "-name" = off (modroots.h)

@@ -722,7 +722,6 @@ DWORD WINAPI Worker(void*) {
 char g_importDir[MAX_PATH] = "";
 bool g_keepRates = false;
 std::string g_importPack;  // "" = the loose folders
-volatile LONG g_texImported = 0;
 
 struct Pcm {
     int rate = 0, ch = 0;
@@ -1349,7 +1348,6 @@ DWORD WINAPI ImportWorker(void*) {
         if (WriteFile(g_game + dst, smpBytes.data(), smpBytes.size())) ++n[4], wrote(dst);
     }
     if (!manifest.empty()) MakeDir(mods), WriteFile(mods + "imported.txt", manifest.data(), manifest.size());
-    if (n[0] && pack.empty()) InterlockedExchange(&g_texImported, 1);
     std::string extra = skipped ? " | " + std::to_string(skipped) + " skipped, e.g. " + firstSkip : "";
     const std::string fromPorts = PortsText(ported);
     if (!fromPorts.empty()) extra = " | from the " + std::string(wiiMusic && xbox ? "Wii and Xbox versions" : wiiMusic ? "Wii version" : "Xbox prototype") + ": " + fromPorts + extra;
@@ -1744,10 +1742,6 @@ void Tab() {
     LeaveCriticalSection(&g_cs);
     if (!st2.empty()) ImGui::TextWrapped("%s", st2.c_str());
     ImGui::EndDisabled();
-    if (InterlockedExchange(&g_texImported, 0) && !g_cfg.texReplace) {
-        g_cfg.texReplace = true;  // Graphics > texture replacement
-        SaveConfig();
-    }
 }
 
 }  // namespace exporter

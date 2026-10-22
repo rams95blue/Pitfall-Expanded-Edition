@@ -458,12 +458,11 @@ void TabGraphics() {
     ImGui::SliderFloat("Belly strength", &g_cfg.bellyStrength, 0.0f, 3.0f, "%.2f");
 
     ImGui::SeparatorText("Texture packs");
-    ImGui::Checkbox("Use replacement textures (textures\\replace)", &g_cfg.texReplace);
-    RESTART(texReplace);
+    ImGui::TextWrapped("Replacement textures (DDS or PNG named after a dumped texture's hash, any size) load "
+                       "with the other mods: textures\\replace and each mod pack's textures folder.");
     ImGui::Checkbox("Compress PNG replacements (DXT)", &g_cfg.texCompress);
     RESTART(texCompress);
     Help("PNGs are converted to DXT1/DXT5 when loaded: 4-8x less memory, needed for large upscaled packs.");
-    Help("DDS or PNG files named after a dumped texture's hash (the first 8 characters), any size.");
     ImGui::Checkbox("Dump textures (textures\\dump)", &g_cfg.texDump);
     RESTART(texDump);
     Help("Writes each texture the game loads as a .dds, once. For making texture packs; a full play-through "
@@ -879,9 +878,10 @@ void TabSystem() {
     ImGui::Checkbox("Skip the \"Load successful\" message", &g_cfg.skipLoadMessage);
     Help("Goes straight into the game after loading a save.");
     RESTART(skipLoadMessage);
-    ImGui::Checkbox("Load mods (Game\\mods\\data)", &g_cfg.mods);
-    Help("Files in Game\\mods\\data replace the game's data files of the same name (built with\n"
-         "tools/arc/modpack.py). Delete the folder or untick this to play the original game.");
+    ImGui::Checkbox("Load mods", &g_cfg.mods);
+    Help("Everything in Game\\mods, Game\\textures\\replace and the mod packs: replaced data files,\n"
+         "resources, music, movies, voices, sound effects and textures. Untick it to play the original\n"
+         "game; single packs are switched on and off in the launcher's Mods tab.");
     RESTART(mods);
     ImGui::Checkbox("\"Expanded Edition\" on the main menu", &g_cfg.branding);
     Help("Written onto the game's own main-menu book, in the game's own handwriting font.");

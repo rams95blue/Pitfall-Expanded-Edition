@@ -7,7 +7,7 @@
 //
 // [Textures] Dump=1    writes every new texture to textures\dump\ (DDS, level 0 only, the
 //                      game's own format) the first time it is uploaded.
-// [Textures] Replace=1 loads textures\replace\*.dds / *.png at start-up (the file name must start
+// Replacements (with [System] Mods=1, like every other mod) load textures\replace\*.dds / *.png at start-up (the file name must start
 //                      with the 8-digit hash; any size, so 4x upscales work) and draws them
 //                      instead of the originals (SetTexture is redirected; the game's own texture
 //                      object is untouched, so nothing else changes).
@@ -661,7 +661,7 @@ HRESULT STDMETHODCALLTYPE UpdateTexture_H(IDirect3DDevice9* d, IDirect3DBaseText
 
 void OnDevice(IDirect3DDevice9* dev) {
     g_dump = g_cfg.texDump;
-    g_replace = g_cfg.texReplace || g_cfg.branding;  // branding draws its textures through the same redirect
+    g_replace = g_cfg.mods || g_cfg.branding;  // branding draws its textures through the same redirect
     if (oCreateTexture) {
         g_dev = dev;  // a later device: hooks are on the shared vtable already
         return;
@@ -675,7 +675,7 @@ void OnDevice(IDirect3DDevice9* dev) {
         CreateDirectoryA(g_dir.c_str(), nullptr);
         CreateDirectoryA((g_dir + "dump").c_str(), nullptr);
     }
-    if (g_cfg.texReplace) ScanReplacements();
+    if (g_cfg.mods) ScanReplacements();  // with the other mods ([System] Mods), from every root
     if (!g_dump && g_files.empty() && !g_cfg.branding) {
         LOG("textures: nothing to dump or replace, not hooked");
         return;
