@@ -38,7 +38,10 @@ folder). It has the same settings as the F1 menu plus a Legacy tab with everythi
 launcher stored (resolution preset, all option bits including the hidden ones, clip distance,
 original keyboard and gamepad tables, gamepad device), and a Play button.
 
-**0.25.2:** **The engine's own messages**: the developers' checks and debug prints are all still in
+**0.25.2:** **Save anywhere** (F1 > Gameplay > Save the game here): opens the game's own save screen
+wherever Harry stands, as a save point's script does (SetSaveLastPos + StartSaveUi). It saves progress;
+like every save in this game it doesn't store a position, so loading starts at the area's entrance.
+**The engine's own messages**: the developers' checks and debug prints are all still in
 the exe, only skipped (each is compiled as `if (1) goto skip;`). `[Debug] EngineLog=1` opens all 1891
 of them and writes what they say to `ptlefix_engine.log` (failed checks, loading steps, script prints),
 a tool for finding bugs; it found these two. **Fixed: sounds lost after cutscenes and level changes**:

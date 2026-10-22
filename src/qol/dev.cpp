@@ -47,6 +47,8 @@ int g_blocked = 0;
 constexpr uintptr_t kDt = 0x8FB968, kTimeScale = 0x8F1E98;
 
 bool g_noclip = false;
+volatile LONG g_saveHere = 0;  // save anywhere (SaveHereTick)
+const char* g_saveMsg = "";
 float g_speed = 30.0f;
 int g_keyNoclip = 'V', g_keySave = VK_F6, g_keyLoad = VK_F7;
 float g_saved[3] = {};
@@ -165,7 +167,10 @@ void PollCommandFile(void* h) {
     DeleteFileA(path);
     char map[32];
     float p[3];
-    if (std::sscanf(line, "map %31s", map) == 1) {
+    if (std::strncmp(line, "save", 4) == 0) {
+        LOG("dev: command: save here");
+        InterlockedExchange(&g_saveHere, 1);
+    } else if (std::sscanf(line, "map %31s", map) == 1) {
         LOG("dev: command: map %s", map);
         levels::Request(map);
     } else if (std::sscanf(line, "pos %f %f %f", &p[0], &p[1], &p[2]) == 3) {
@@ -175,8 +180,77 @@ void PollCommandFile(void* h) {
     }
 }
 
+// ---- save anywhere. A save point's script calls SetSaveLastPos(1) (6:145, 0x53E920: Harry +0x6ED =
+// +0x6EC, +0x6EC = 1) and StartSaveUi() (6:317, 0x540BE0: the main game's display mode,
+// [0x910580] +0x28, becomes 5 = the save screen; 0 = normal play). Doing the same from the menu opens
+// the save screen anywhere. The save keeps the progress (items, treasures, story), not a position:
+// a loaded game starts at the area's entrance, as with the game's own save points.
+bool SaveableState(int st) { return st == 0 || (st >= 1 && st <= 8) || st == 36 || st == 45; }  // idles, walk/run, turn, look around
+bool g_restoreFlag = false;
+void SaveHereTick(void* h) {
+    if (g_restoreFlag) {  // the save screen closed: Harry's flag back as the script would
+        const uintptr_t game = *reinterpret_cast<const volatile uintptr_t*>(0x910580);
+        if (game && !IsBadReadPtr(reinterpret_cast<void*>(game + 0x28), 4) && *reinterpret_cast<const int32_t*>(game + 0x28) == 0) {
+            uint8_t* hb = static_cast<uint8_t*>(h);
+            hb[0x6EC] = hb[0x6ED];
+            g_restoreFlag = false;
+        }
+    }
+    if (!InterlockedExchange(&g_saveHere, 0)) return;
+    const uintptr_t game = *reinterpret_cast<const volatile uintptr_t*>(0x910580);
+    if (!game || IsBadReadPtr(reinterpret_cast<void*>(game + 0x28), 4)) {
+        g_saveMsg = "Not in a game.";
+        return;
+    }
+    volatile int32_t& mode = *reinterpret_cast<volatile int32_t*>(game + 0x28);
+    const int st = State(h);
+    LOG("dev: save here requested (display mode %d, Harry state %d)", static_cast<int>(mode), st);
+    if (g_noclip || !SaveableState(st)) {
+        g_saveMsg = "Stand still on the ground first (not flying, jumping, swimming or in a cutscene).";
+        return;
+    }
+    if (mode != 0) {
+        g_saveMsg = "Only from normal play (no menu or dialog open).";
+        return;
+    }
+    uint8_t* hb = static_cast<uint8_t*>(h);
+    hb[0x6ED] = hb[0x6EC];
+    hb[0x6EC] = 1;
+    mode = 5;
+    g_restoreFlag = true;
+    g_saveMsg = "The save screen is open.";
+    LOG("dev: save screen opened at %.1f %.1f %.1f", F(h, 0x870), F(h, 0x874), F(h, 0x878));
+}
+
+// the command file's "map" lines also from the render thread: a level whose script holds Harry
+// (his state logic not running) would otherwise never see them (test tours)
+DWORD g_lastHarryPoll = 0;
+void PollCommandFileFromFrame() {
+    if (!g_cfg.devFeatures || GetTickCount() - g_lastHarryPoll < 5000) return;
+    static DWORD last = 0;
+    const DWORD now = GetTickCount();
+    if (now - last < 1000) return;
+    last = now;
+    char path[MAX_PATH];
+    lstrcpynA(path, ConfigPath(), MAX_PATH);
+    char* slash = std::strrchr(path, '\\');
+    if (!slash) return;
+    lstrcpyA(slash + 1, "ptlefix_cmd.txt");
+    FILE* f = std::fopen(path, "r");
+    if (!f) return;
+    char line[128] = "", map[32];
+    std::fgets(line, sizeof(line), f);
+    std::fclose(f);
+    if (std::sscanf(line, "map %31s", map) != 1) return;  // other commands need Harry
+    DeleteFileA(path);
+    LOG("dev: command (Harry held): map %s", map);
+    levels::Request(map);
+}
+
 void __fastcall RunState_H(void* h) {
+    g_lastHarryPoll = GetTickCount();
     tutorials::FeatureTick();
+    SaveHereTick(h);
     if (g_cfg.devFeatures) PollCommandFile(h);
     if (g_goPending && levels::InLevel() && lstrcmpiA(LoadedMap().c_str(), g_goMap) == 0) {
         g_goPending = false;
@@ -255,6 +329,12 @@ const char* KeyName(int vk) {
 }  // namespace
 
 bool Noclip() { return g_noclip; }
+void FrameTick() { PollCommandFileFromFrame(); }
+void RequestSaveHere() {
+    g_saveMsg = "";
+    InterlockedExchange(&g_saveHere, 1);
+}
+const char* SaveHereMessage() { return g_saveMsg; }
 int NoclipKey() { return g_keyNoclip; }
 int SaveKey() { return g_keySave; }
 int LoadKey() { return g_keyLoad; }

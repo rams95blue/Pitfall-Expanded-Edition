@@ -40,6 +40,11 @@ extern const int kKnownCount;
 
 namespace tutorials { void ResetSeen(); }
 
+namespace dev {
+void RequestSaveHere();
+const char* SaveHereMessage();
+}  // namespace dev
+
 namespace tuning {
 
 float g_camDistance = 1.0f;  // read by mousecam
@@ -228,6 +233,15 @@ void Row(int i, const char* label, float lo, float hi, const char* help) {
 }
 
 void Tab() {
+    ImGui::SeparatorText("Saving");
+    if (ImGui::Button("Save the game here")) ::dev::RequestSaveHere();
+    menu::Help("Opens the game's own save screen anywhere, as a save point does: your progress (items, treasures,\n"
+               "story) is saved. Like the game's own saves, loading it starts you at the area's entrance. Close\n"
+               "this menu first; only in normal play with Harry standing on the ground.");
+    if (const char* m = ::dev::SaveHereMessage(); m && *m) {
+        ImGui::SameLine();
+        ImGui::TextDisabled("%s", m);
+    }
     ImGui::SeparatorText("Maps");
     if (ImGui::Button("Play the test map (gym)")) ::levels::TestMap();
     menu::Help("The developers' test level: flat grass with blocks marked in feet, for trying movement, jumps,\n"

@@ -46,6 +46,7 @@ namespace chest { void OnPresent(); }
 namespace plugins { void OnPresent(); }
 namespace hud { void EndFrame(); }
 namespace cinema { void OnFrame(); }
+namespace dev { void FrameTick(); }
 namespace camfov { void Tick(); }
 namespace levels { bool InLevel(); }
 namespace screenshot { void OnPresent(IDirect3DDevice9* dev); }
@@ -442,6 +443,7 @@ HRESULT STDMETHODCALLTYPE Present_Hook(IDirect3DDevice9* dev, const RECT* src, c
     ::hud::EndFrame();
     ::cinema::OnFrame();
     ::camfov::Tick();
+    ::dev::FrameTick();
     ::screenshot::OnPresent(dev);
     if (dev != g_dev && g_hwnd && dev) {
         // a wrapper (or a recreated device) presents with another object than the one CreateDevice
