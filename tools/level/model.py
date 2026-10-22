@@ -459,7 +459,7 @@ def write_model(name, groups, colpolys, surfaces, v6c=0x2048113F, tail=0x6F69736
         out += struct.pack('<I', 1)
         out += struct.pack('<I', 1) + struct.pack('<IHI', 0xF76B628F, 0, 0) + struct.pack('<IHI', 0x8F3D3B32, 0, 1)
         body, offs = build_octree(allpos, colpolys)
-        out += body + b'\0' + struct.pack('<I', 0)
+        out += body + b'\xb7' + struct.pack('<I', 0)  # the end-of-storable mark the game checks (0x6EB03B)
         out += struct.pack('<I', len(surfaces)) + b''.join(struct.pack('<3I', offs[a], offs[b], h) for a, b, h in surfaces)
         out += struct.pack('<I', tail)
     else:

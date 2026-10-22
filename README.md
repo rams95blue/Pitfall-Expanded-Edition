@@ -38,6 +38,16 @@ folder). It has the same settings as the F1 menu plus a Legacy tab with everythi
 launcher stored (resolution preset, all option bits including the hidden ones, clip distance,
 original keyboard and gamepad tables, gamepad device), and a Play button.
 
+**0.25.2:** **The engine's own messages**: the developers' checks and debug prints are all still in
+the exe, only skipped (each is compiled as `if (1) goto skip;`). `[Debug] EngineLog=1` opens all 1891
+of them and writes what they say to `ptlefix_engine.log` (failed checks, loading steps, script prints),
+a tool for finding bugs; it found these two. **Fixed: sounds lost after cutscenes and level changes**:
+stopping all sounds also forgot the listener, so 3D sounds started on the next frame (footsteps,
+ambiences starting as the game resumes) were refused ("Set listener before playing 3D sfx").
+**Fixed: the gym's bhop runway collision** was written without the end mark each object needs (the game
+reported "error reading storable type EColOctree"); the Python map compiler (tools/level/model.py) had
+the same slip. 14 function names recovered or corrected from their own messages (symbols/).
+
 **0.25.1:** **The Wii version's music**: Pitfall: The Big Adventure (Wii, 2008) has the same 68 music
 tracks (same names and lengths) at 48 kHz with the treble the PC's Bink encodes cut at about 15 kHz.
 The launcher's Mods tab reads the Wii disc image itself (Dolphin's .rvz, Zstandard; no emulator or

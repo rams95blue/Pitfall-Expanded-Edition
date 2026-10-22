@@ -50,7 +50,7 @@ def read_graph(r, readers, n=None):
         if crc not in readers:
             raise ValueError('no reader for class %08x (%s) at 0x%x' % (crc, CLASS_NAMES.get(crc, '?'), r.p))
         objs.append(readers[crc](r))
-        r.u8()
+        r.u8()  # 0xB7: the end mark of every object, checked by the game (0x6EB03B)
     root = r.u32()
     return Graph(groups, objs, root)
 

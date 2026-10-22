@@ -855,7 +855,7 @@ address,name,kind,source_file,provenance,confidence,xbox_addr
 0x00434B40,,func,,xbox:code-hash,high,0x0005E810
 0x00434B90,,func,,xbox:order(0.95),high,0x0005E870
 0x00434DC0,ECreidtsLineNode::Draw,func,,pc-string,high,0x0005EAB0
-0x00435230,ECreditsGame::ctor_or_dtor,func,,vtable store,medium,0x0005ECB0
+0x00435230,ECreditsGame::ECreditsGame,func,,debug string (enginelog: the function's own message),high,0x0005ECB0
 0x004359F0,ECreditsGame::ctor_or_dtor,func,,vtable store,medium,0x0005EF80
 0x00435B30,ECreditsGame::Update,func,,pc-string,high,0x0005F0B0
 0x004360F0,ECreditsGame::Draw,func,,pc-string,high,0x0005F720
@@ -1362,13 +1362,13 @@ address,name,kind,source_file,provenance,confidence,xbox_addr
 0x00476A60,EIElectricEel::Destroy,func,,type registration,high,0x000A6660
 0x00476A70,EIElectricEel::~EIElectricEel,func,,type registration dtor,medium,0x000A6680
 0x00476A9F,,func,,xbox:order(1.00),high,0x000A66BF
-0x00476AA0,EMainGame::EMainGame,func,emu1game.cpp,pc-string,high,0x000A66C0
+0x00476AA0,EEmu1Game::EEmu1Game,func,emu1game.cpp,debug string (enginelog: the function's own message),high,0x000A66C0
 0x00476D40,EEmu1Game::ctor_or_dtor,func,,vtable store,medium,
 0x00476E60,EEmu1Game::Update,func,,pc-string,high,0x000A6AB0
 0x004770B0,EEmu1Game::Draw,func,,pc-string,high,
 0x00477460,EEmu1Game::vf04,func,,vtable 0x00874120,medium,
 0x00477530,EEmu1Game::vf00,func,,vtable 0x00874120,medium,
-0x00477560,EMainGame::EMainGame,func,,pc-string,high,0x000A74F0
+0x00477560,EEmu2Game::EEmu2Game,func,,debug string (enginelog: the function's own message),high,0x000A74F0
 0x00477800,EEmu2Game::ctor_or_dtor,func,,vtable store,medium,
 0x00477920,EEmu2Game::Update,func,,pc-string,high,0x000A78C0
 0x00477B70,EEmu2Game::Draw,func,,pc-string,high,
@@ -1455,7 +1455,7 @@ address,name,kind,source_file,provenance,confidence,xbox_addr
 0x00482F40,EIExplorer::vf15,func,,vtable 0x00876558,medium,
 0x00483000,,func,,xbox:fuzzy(0.94),high,0x000B3546
 0x004830C0,EIExplorer::ReadInstanceData,func,,pc-string,high,
-0x00483350,,func,,xbox:strings(2),high,0x000B38D0
+0x00483350,EIExplorer::InitFixedCamera,func,,debug string (enginelog: the function's own message),high,0x000B38D0
 0x004836C0,EIExplorer::AttachTreasureIdol,func,,pc-string,high,0x000B3C90
 0x00483910,,func,explorer.cpp,xbox:order(0.63),medium,0x000B3E90
 0x00483B20,,func,,xbox:callgraph~,low,0x000B40E0
@@ -1784,7 +1784,7 @@ address,name,kind,source_file,provenance,confidence,xbox_addr
 0x0049DCC0,EGamesUI3dScore::ConstructInPlace,func,,type registration,high,0x000D4F60
 0x0049DCF0,EGamesUI3dScore::Destroy,func,,type registration,high,0x000D4FB0
 0x0049DD00,,func,,xbox:order(0.86),high,0x000D4FD0
-0x0049DD50,EGamesUI3dTimer::Init,func,,pc-string,high,0x000D50C0
+0x0049DD50,EGamesUI3dTimer::EGamesUI3dTimer,func,,debug string (enginelog: the function's own message),high,0x000D50C0
 0x0049E020,,func,,xbox:order(0.84),medium,0x000D5340
 0x0049E180,EGamesUI3dTimer::Init,func,,pc-string,high,0x000D5490
 0x0049E800,EGamesUI3dTimer::Update,func,,xbox:fuzzy(0.89),high,0x000D5BF0
@@ -3132,7 +3132,7 @@ address,name,kind,source_file,provenance,confidence,xbox_addr
 0x00510390,,func,main.cpp,xbox:fuzzy(0.98),high,0x0015EC00
 0x00510710,,func,main.cpp,file-fill,low,
 0x005107A0,,func,main.cpp,xbox:order(1.00),high,0x0015EFE0
-0x005107B0,,func,main.cpp,xbox:strings(7),high,0x0015F000
+0x005107B0,EPitfall::LoadingStateUpdate,func,main.cpp,debug string (enginelog: the function's own message),high,0x0015F000
 0x00510FC0,,func,main.cpp,file-fill,low,
 0x00511630,,func,main.cpp,xbox:order(1.00),high,0x0015FB60
 0x00511650,,func,main.cpp,xbox:order(0.89),high,0x0015FB90
@@ -3140,7 +3140,7 @@ address,name,kind,source_file,provenance,confidence,xbox_addr
 0x00511700,,func,main.cpp,xbox:order(1.00),high,0x0015FC30
 0x00511710,EPitfall::LoadingStateUpdate,func,main.cpp,pc-string,high,0x0015FC50
 0x00513380,EPitfall::LoadingStateDraw,func,,pc-string,high,0x00161410
-0x005140E0,,func,,xbox:strings(1),high,0x00161FB0
+0x005140E0,EPitfall::GetControllersOK,func,,debug string (enginelog: the function's own message),high,0x00161FB0
 0x00514500,,func,,xbox:strings(1),high,0x00162400
 0x005146E0,,func,,xbox:order(0.83),medium,0x00162600
 0x00514720,,func,,xbox:order(0.68),medium,0x001626A0
@@ -3452,7 +3452,7 @@ address,name,kind,source_file,provenance,confidence,xbox_addr
 0x005337F0,PauseMain::TriggerNoShamanDialog,func,,pc-string,high,0x00188EF0
 0x00533960,PauseMain::TriggerNoCanteenDialog,func,,pc-string,high,0x00189032
 0x00533AD0,PauseMain::TriggerNoSlingDialog,func,,pc-string,high,0x001891AE
-0x00533C40,,func,,xbox:strings(5),high,0x00189312
+0x00533C40,EPauseMain::GetAllItemsBought,func,,debug string (enginelog: the function's own message),high,0x00189312
 0x00533FA0,EPauseMain::vf02,func,,vtable 0x0088E3D0,medium,
 0x00533FB0,EPauseMain::vf04,func,,vtable 0x0088E3D0,medium,
 0x00533FC0,EPauseMain::vf05,func,,vtable 0x0088E3D0,medium,
@@ -4038,7 +4038,7 @@ address,name,kind,source_file,provenance,confidence,xbox_addr
 0x00555C30,,func,,xbox:order(1.00),high,0x001B72F0
 0x00555C50,,func,,xbox:order(0.72),medium,0x001B7320
 0x00555CE0,EIPorcupine::vf12,func,,vtable 0x008926F4,medium,
-0x00555D00,,func,,xbox:consts,high,0x001B747E
+0x00555D00,EIPorcupine::StateShootAtHarryUpdate,func,,debug string (enginelog: the function's own message),high,0x001B747E
 0x00556930,,func,,xbox:order(0.88),high,0x001B7560
 0x00556960,,func,,xbox:fuzzy(0.98),high,0x001B8060
 0x005569B0,,func,,xbox:order(0.96),high,0x001B80C0
@@ -4792,7 +4792,7 @@ address,name,kind,source_file,provenance,confidence,xbox_addr
 0x0059D280,EUIDDHintCardMenu::~EUIDDHintCardMenu,func,,type registration dtor,medium,
 0x0059D340,EUIDDHintCardMenu::~EUIDDHintCardMenu,func,,type registration dtor,medium,0x00204960
 0x0059D440,,func,,xbox:strings(2),high,0x00204A50
-0x0059D630,,func,,xbox:strings(2),high,0x00204C99
+0x0059D630,EUIDDHintCardMenu::InitDialogText,func,,debug string (enginelog: the function's own message),high,0x00204C99
 0x0059D800,,func,,xbox:order(1.00),high,0x00204EC0
 0x0059D860,,func,,xbox:fuzzy(0.88),high,0x002084E0
 0x0059D8C0,,func,,xbox:consts,high,0x00204FB0
@@ -4823,7 +4823,7 @@ address,name,kind,source_file,provenance,confidence,xbox_addr
 0x0059F850,EUIDDLevelCardMenu::EUIDDLevelCardMenu,func,,type registration ctor,high,
 0x0059F960,EUIDDLevelCardMenu::~EUIDDLevelCardMenu,func,,type registration dtor,medium,0x00207950
 0x0059FAC0,,func,,xbox:strings(2),high,0x00207AB0
-0x0059FBB0,,func,,xbox:fuzzy(0.87),high,0x00207B93
+0x0059FBB0,EUIDDLevelCardMenu::InitTextBlurbs,func,,debug string (enginelog: the function's own message),high,0x00207B93
 0x005A1450,EUIDDLevelCardMenu::vf02,func,,vtable 0x0089C170,medium,0x002090E0
 0x005A1460,EUIDDLevelCardMenu::vf04,func,,vtable 0x0089C170,medium,0x00209100
 0x005A1470,EUIDDLevelCardMenu::vf05,func,,vtable 0x0089C170,medium,0x00209120
@@ -5008,7 +5008,7 @@ address,name,kind,source_file,provenance,confidence,xbox_addr
 0x005B7C80,,func,uiddmenutextitem.cpp,file-fill,low,
 0x005B7D00,,func,uiddmenutextitem.cpp,file-fill,low,
 0x005B7FD0,,func,uiddmenutextitem.cpp,file-fill,low,
-0x005B83E0,,func,uiddmenutextitem.cpp,xbox:strings(2),high,0x00220074
+0x005B83E0,EUIDDMenuTextItem::InitState,func,uiddmenutextitem.cpp,debug string (enginelog: the function's own message),high,0x00220074
 0x005B8DE0,EUIDDMenuTextItem::Update,func,,manual (menu RE),medium,
 0x005B8FB0,,func,uiddstoreitem.cpp,xbox:fuzzy(0.85),high,0x00226500
 0x005B9C00,EUIDDMenuTextItem::Create,func,,manual (menu RE),medium,
@@ -5238,10 +5238,10 @@ address,name,kind,source_file,provenance,confidence,xbox_addr
 0x005DE720,EUINonDDTextItem::Destroy,func,,type registration,high,
 0x005DE8AF,,func,,xbox:order(1.00),high,0x0024625F
 0x005DE8B0,,func,,xbox:shape,high,0x00246260
-0x005DE930,,func,uipromptgen.cpp,xbox:strings(2),high,0x002462F0
+0x005DE930,EUIPromptGen::Init,func,uipromptgen.cpp,debug string (enginelog: the function's own message),high,0x002462F0
 0x005DEC40,,func,uipromptgen.cpp,file-fill,low,
 0x005DED10,,func,uipromptgen.cpp,file-fill,low,
-0x005DED70,,func,uipromptgen.cpp,xbox:strings(1),high,0x00246790
+0x005DED70,EUIPromptGen::GetButtonFlagsShader,func,uipromptgen.cpp,debug string (enginelog: the function's own message),high,0x00246790
 0x005DEE3F,,func,uipromptgen.cpp,file-fill,low,
 0x005DEE40,,func,uipromptgen.cpp,xbox:callgraph~,low,0x002468B0
 0x005DF5D0,,func,uipromptgen.cpp,xbox:strings(1),high,0x00246D21

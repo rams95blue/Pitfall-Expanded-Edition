@@ -453,3 +453,14 @@ remembers each hook and `patch::RehookDevice` re-applies them in order to the ne
 
 The Wii archives use the same index.ind/arc layout, big-endian; resource headers are byte-swapped
 ("LFXT" for "TXFL"). Read with nodtool (`cargo install nodtool`) or Dolphin's extraction.
+
+## Found for 0.25.2
+
+| What | Notes | Used by |
+|---|---|---|
+| 0x401D60 | `push ebp; mov ebp,esp; pop ebp; ret`: every empty function folded into one, and the target of all 1960 debug prints / asserts (print(fmt, ...) or assert(cond, fmt, ...), cond pushed as a whole register after setne) | enginelog.cpp |
+| assert gating | 1891 of those calls sit behind `mov r,1 / test r,r / je print / jmp skip`: the print block is dead code that falls through to skip; clearing the jmp opens it (all 1891 rejoin cleanly) | enginelog.cpp ([Debug] EngineLog=1) |
+| 0x6EB03B | storable graph reader: after each object's Read, a byte that must be 0xB7 ("EStream error reading storable type %s") | runway.cpp, tools/level/model.py, storable.py |
+| ESfxManager +0x1648 | "listener placed" flag: set by the camera (0x46A95D, 0x46AEC8), cleared by init (0x47226A) and StopAll (0x475224, also on cutscene ends and level changes); PlaySfx (0x47348C, 0x4737EF) refuses 3D sounds while it is clear | soundsafe.cpp (StopAll keeps it) |
+| 0x6C0CD0 | script native Print(resource): script debug prints ("onkey.go", ...) arrive through the same stub | enginelog.cpp |
+| 0x513380 | EPitfall::LoadingStateDraw: states 30/31 hit the default branch (nothing drawn for those frames; harmless) | |

@@ -1382,3 +1382,17 @@ address,name,kind,comment
 0x0061B860,EAnimController::ComputeMatrices,func,"skinning matrices for every node; ptlefix anim.cpp detours it (jiggle, soft body)"
 0x0064A3B0,E3DWindow::SetPerspective,func,"hand (widescreen.cpp; vslot of the 3D UI windows, fov/aspect/near/far)"
 0x00450E20,EICameraFollow::UpdateStateFollow,func,"hand (mousecam.cpp; vtable slot 109 of the follow-camera family)"
+0x00435230,ECreditsGame::ECreditsGame,func,debug string: the function's own engine message
+0x00476AA0,EEmu1Game::EEmu1Game,func,debug string: the function's own engine message
+0x00477560,EEmu2Game::EEmu2Game,func,debug string: the function's own engine message
+0x00483350,EIExplorer::InitFixedCamera,func,debug string: the function's own engine message
+0x0049DD50,EGamesUI3dTimer::EGamesUI3dTimer,func,debug string: the function's own engine message
+0x005107B0,EPitfall::LoadingStateUpdate,func,debug string: the function's own engine message
+0x005140E0,EPitfall::GetControllersOK,func,debug string: the function's own engine message
+0x00533C40,EPauseMain::GetAllItemsBought,func,debug string: the function's own engine message
+0x00555D00,EIPorcupine::StateShootAtHarryUpdate,func,debug string: the function's own engine message
+0x0059D630,EUIDDHintCardMenu::InitDialogText,func,debug string: the function's own engine message
+0x0059FBB0,EUIDDLevelCardMenu::InitTextBlurbs,func,debug string: the function's own engine message
+0x005B83E0,EUIDDMenuTextItem::InitState,func,debug string: the function's own engine message
+0x005DE930,EUIPromptGen::Init,func,debug string: the function's own engine message
+0x005DED70,EUIPromptGen::GetButtonFlagsShader,func,debug string: the function's own engine message

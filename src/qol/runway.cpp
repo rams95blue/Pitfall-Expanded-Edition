@@ -280,7 +280,7 @@ std::vector<uint8_t> ModelVariant(const char* name, uint32_t topShader, uint32_t
     std::vector<uint32_t> offs;
     const Bytes oct = Octree(all, colPolys, offs);
     b.insert(b.end(), oct.begin(), oct.end());
-    b.push_back(0);
+    b.push_back(0xB7);  // the end-of-storable mark the reader checks (0x6EB03B)
     Put32(b, 0);
     Put32(b, static_cast<uint32_t>(surf.size()));
     for (const auto& s : surf) Put32(b, offs[s[0]]), Put32(b, offs[s[1]]), Put32(b, s[2]);

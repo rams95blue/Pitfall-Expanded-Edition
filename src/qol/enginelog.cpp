@@ -116,7 +116,9 @@ volatile LONG g_calls = 0, g_texty = 0;
 DWORD WINAPI StatsThread(void*) {  // a check that the stub is reached at all ([Debug] EngineLog)
     for (int i = 0; i < 4; ++i) {
         Sleep(60000);
-        LOG("enginelog: %ld calls through the stub, %ld with text", static_cast<long>(g_calls), static_cast<long>(g_texty));
+        const uint8_t* c = reinterpret_cast<const uint8_t*>(0x401D60);
+        LOG("enginelog: %ld calls through the stub, %ld with text (stub %02X %02X %02X %02X %02X)", static_cast<long>(g_calls), static_cast<long>(g_texty),
+            c[0], c[1], c[2], c[3], c[4]);
     }
     return 0;
 }
@@ -176,9 +178,41 @@ void Install() {
     std::fflush(g_f);
     HANDLE stats = CreateThread(nullptr, 0, StatsThread, nullptr, 0, nullptr);
     if (stats) CloseHandle(stats);
-    if (patch::MatchesHex(0x401D60, "55 8B EC 5D C3") && patch::Jmp(0x401D60, reinterpret_cast<void*>(&PtleEngineThunk), 5))
-        LOG("enginelog: the engine's messages go to ptlefix_engine.log");
-    else
+    if (!patch::MatchesHex(0x401D60, "55 8B EC 5D C3") || !patch::Jmp(0x401D60, reinterpret_cast<void*>(&PtleEngineThunk), 5)) {
         LOG("enginelog: message stub not as expected");
+        return;
+    }
+    // The checks themselves are compiled as  if (!cond) { if (1) goto skip; print(...); } skip:
+    // (mov r,1 / test r,r / je print / jmp skip): the print block is never reached. Clearing the
+    // `jmp skip` of each (1891 of the 1960 calls; every print block falls through to skip again)
+    // lets a failed check reach the print.
+    const uint8_t* lo = reinterpret_cast<const uint8_t*>(0x401000);
+    const uint8_t* hi = reinterpret_cast<const uint8_t*>(0x869000);
+    int opened = 0;
+    for (const uint8_t* p = lo + 80; p + 5 < hi; ++p) {
+        if (*p != 0xE8) continue;
+        int32_t rel;
+        std::memcpy(&rel, p + 1, 4);
+        if (reinterpret_cast<uintptr_t>(p) + 5 + rel != 0x401D60) continue;
+        // the last  mov r32,1 / test r,r / je +n / jmp  in the 80 bytes before the call
+        for (const uint8_t* q = p - 12; q >= p - 80; --q) {
+            if (!((q[0] >= 0xB8 && q[0] <= 0xBB) || q[0] == 0xBE || q[0] == 0xBF) || q[1] != 1 || q[2] || q[3] || q[4]) continue;
+            if (q[5] != 0x85 || q[6] < 0xC0 || q[7] != 0x74) continue;
+            const uint8_t* jmp = q + 9;
+            const size_t len = jmp[0] == 0xEB ? 2 : jmp[0] == 0xE9 ? 5 : 0;
+            if (!len) continue;
+            if (q + 9 + static_cast<int8_t>(q[8]) != jmp + len) continue;  // je must land right after the jmp
+            static const uint8_t nops[5] = {0x0F, 0x1F, 0x44, 0x00, 0x00};
+            if (len == 2) {
+                const uint8_t n2[2] = {0x66, 0x90};
+                patch::Write(reinterpret_cast<uintptr_t>(jmp), n2, 2);
+            } else {
+                patch::Write(reinterpret_cast<uintptr_t>(jmp), nops, 5);
+            }
+            ++opened;
+            break;
+        }
+    }
+    LOG("enginelog: the engine's messages go to ptlefix_engine.log (%d checks opened)", opened);
 }
 }  // namespace enginelog

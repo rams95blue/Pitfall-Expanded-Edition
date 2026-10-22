@@ -108,6 +108,16 @@ int Skipped() { return static_cast<int>(g_skipped); }
 void Install() {
     InitializeCriticalSectionAndSpinCount(&g_lock, 4000);
     g_lockReady = true;
+    // Sounds dropped after a level change or a cutscene: ESfxManager::StopAll (0x475210, run on both)
+    // also forgets that a listener was ever placed (+0x1648 = 0), and every 3D sound started before
+    // the camera's next update (0x46A95D sets it again) is refused ("Set listener before playing 3D
+    // sfx", 0x47348C / 0x4737EF): an ambience or footstep starting on that frame never plays. The
+    // listener of the previous frame is close enough, so StopAll keeps the flag.
+    if (patch::MatchesHex(0x475224, "C6 80 48 16 00 00 00")) {
+        const uint8_t nop7[7] = {0x0F, 0x1F, 0x80, 0x00, 0x00, 0x00, 0x00};
+        patch::Write(0x475224, nop7, sizeof(nop7));
+        LOG("soundsafe: sounds started right after a cutscene or level change no longer dropped");
+    }
     const bool f = patch::ReplaceFunction(0x6D0350, "55 8B EC 83 7D 08 00 0F 8C B5 00 00 00", reinterpret_cast<void*>(&ChannelFree));
     oStop = reinterpret_cast<Stop_t>(patch::Detour(0x6799A0, "55 8B EC 83 EC 0C 89 4D F4", reinterpret_cast<void*>(&Stop_H)));
     oPlay = reinterpret_cast<Play_t>(patch::Detour(0x679450, "55 8B EC 6A FF 68 AA E8 83 00", reinterpret_cast<void*>(&Play_H)));
