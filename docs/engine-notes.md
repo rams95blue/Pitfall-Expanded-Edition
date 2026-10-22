@@ -454,6 +454,27 @@ remembers each hook and `patch::RehookDevice` re-applies them in order to the ne
 The Wii archives use the same index.ind/arc layout, big-endian; resource headers are byte-swapped
 ("LFXT" for "TXFL"). Read with nodtool (`cargo install nodtool`) or Dolphin's extraction.
 
+### What else the other versions have (0.25.3)
+
+| Section | Wii vs PC | Used |
+|---|---|---|
+| Scripts | 7 of 3584 changed. 6 add the Wii's control hints ("wii_Monkey_Controls", "wii_Vine_Controls", scorpion / penguin boss hints, sling reload) and call a native the PC lacks (table 6 index 390; the Wii's table 6 has one function more there, so 6:391.. are the PC's 6:390..). "a50-check to open gate" (D72FC287) fixes the Native Jungle ambush: with the gate closed (global int AE5F816B, set by "a50-closegate"), each native still in "native.waiting to fire loop" gets SetInstanceFlags(n,1,1,1) + SetCurrentStateImmediate("native.a50_ambush_hiding") before the all-five-dead test | the gate script (launcher import, ports.cpp) |
+| QuickDatas | byte-swapped; real value changes only in the rumble table (Wii profiles) and endian-specific bitfields; size changes are the Wii's credits, legal and save texts | no |
+| Textures | 5 larger: jungle_rt_eldorado_face_01, a_ls_grass_runtime, jungle_jj_bamboo, jungle_jj_planta_trans, s_jm_reflect. Header = the PC's fields byte-swapped ("LFXT"); formats 0x81 CMPR, 0x84 C8 (8x4 tiles, palette at the end after the mips; header byte 6: 5 = RGB5A3, 6 = IA8), 0x88 CMPR colour + CMPR alpha in its green | converted (ports.cpp) |
+
+Xbox prototype: 7 textures at twice the size in the PC's own formats (frozen_piranha,
+s_jm_fire poola, b_tp_animal_skins_frost, jungle_jj_planta_trans, kh_headstat_dirty,
+a_kh_whiterock01_frosted, tp_facedesingblock_frosted): copied as they are.
+
+Script resources are storable graphs: classes 1AFAC8D1 (the script: name, u32 n + commands, u32 m +
+m constant slots, u32), 3D002228 / 56CF054E / 4CED2E3C (4-byte resource / int / float constants),
+3131E195 (strings). Converting a Wii script is byte-swapping those (tools/script/wii2pc.py); 3490 of
+the 3560 shared scripts then match the PC's byte for byte, the other 70 differ only in table-6 call
+numbers.
+
+PC texture header (20 bytes after the name): u8 format, u8 bpp, u16 w, u16 h, u8 x4 (P8: 2, 32,
+u16 256), u32 flags (0x10 DXT, 0x20 mipmaps, low bits wrap), u16 mip levels, u32 (LOD bias).
+
 ## Found for 0.25.2
 
 | What | Notes | Used by |

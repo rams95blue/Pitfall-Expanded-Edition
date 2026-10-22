@@ -33,6 +33,7 @@
 #include "../../third_party/imgui/imgui.h"
 #include "../core/config.h"
 #include "../core/modroots.h"
+#include "ports.h"
 #include "wiidisc.h"
 #include "../ui/menu.h"
 #include <shlobj.h>
@@ -1073,6 +1074,54 @@ int WiiMusicImage(const std::string& path, const std::string& outDir, const std:
         ind, [&](uint64_t off, uint32_t size, uint8_t* out) { return off + size <= as && disc.Read(ao + off, size, out); }, outDir, wrote);
 }
 
+// ---------------------------------------------------------------- the other versions' fixes and textures
+// (ports.cpp): the Wii's fixed scripts and larger textures, the Xbox prototype's larger textures, as
+// res\Scripts and res\Textures replacements
+bool PcIndex(ports::Index& idx) {
+    Bytes ind;
+    return ReadFile(g_game + "data\\index.ind", ind) && idx.Load(ind, false);
+}
+ports::FileReader FolderReader(const std::string& dir) {
+    return [dir](const char* file, uint64_t off, uint32_t size, uint8_t* out) {
+        HANDLE h = CreateFileA((dir + file).c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+        if (h == INVALID_HANDLE_VALUE) return false;
+        LARGE_INTEGER at;
+        at.QuadPart = static_cast<LONGLONG>(off);
+        DWORD got = 0;
+        const bool ok = SetFilePointerEx(h, at, nullptr, FILE_BEGIN) && ::ReadFile(h, out, size, &got, nullptr) && got == size;
+        CloseHandle(h);
+        return ok;
+    };
+}
+// `resRel`: Game-relative res folder ending '\'
+ports::Result PortsImport(const Bytes& ind, bool wii, const ports::FileReader& rd, const std::string& resRel, const std::function<void(const std::string&)>& wrote) {
+    ports::Index other, pc;
+    if (!other.Load(ind, wii) || !PcIndex(pc)) return {};
+    for (size_t i = resRel.find('\\'); i != std::string::npos; i = resRel.find('\\', i + 1)) MakeDir(g_game + resRel.substr(0, i));
+    return ports::Import(other, rd, wii, pc, FolderReader(g_game + "data\\"), g_game + resRel, [&](const std::string& rel) { wrote(resRel + rel); },
+                         [](const char* s) { Status("%s", s); });
+}
+ports::Result PortsFromImage(const std::string& path, const std::string& resRel, const std::function<void(const std::string&)>& wrote) {
+    wiidisc::Disc disc;
+    std::string err;
+    uint64_t io = 0;
+    uint32_t is = 0;
+    if (!disc.Open(path, "textures.arc", &err) || disc.GameId().compare(0, 3, "RPF") != 0 || !disc.FindFile("index.ind", io, is)) return {};
+    Bytes ind(is);
+    if (!disc.Read(io, is, ind.data())) return {};
+    return PortsImport(ind, true, [&](const char* file, uint64_t off, uint32_t size, uint8_t* out) {
+        uint64_t fo = 0;
+        uint32_t fs = 0;
+        return disc.FindFile(file, fo, fs) && off + size <= fs && disc.Read(fo + off, size, out);
+    }, resRel, wrote);
+}
+std::string PortsText(const ports::Result& r) {
+    std::string s;
+    if (r.scripts) s += std::to_string(r.scripts) + " fixed script(s)";
+    if (r.textures) s += (s.empty() ? "" : ", ") + std::to_string(r.textures) + " larger texture(s)";
+    return s;
+}
+
 DWORD WINAPI ImportWorker(void*) {
     std::string src = g_importDir;
     while (!src.empty() && (src.back() == '\\' || src.back() == '/')) src.pop_back();
@@ -1118,13 +1167,14 @@ DWORD WINAPI ImportWorker(void*) {
     };
     // the Wii disc image (RVZ): its music, read straight from the image
     std::string wiiErr;
+    ports::Result ported;
     for (const std::string& f : files) {
         const std::string lf = Lower(f);
         if (lf.size() < 4 || lf.compare(lf.size() - 4, 4, ".rvz") != 0) continue;
         makeDirs(tgt + "music\\");
         const int k = WiiMusicImage(src + f, g_game + tgt + "music\\", [&](const std::string& name) { wrote(tgt + "music\\" + name); }, wiiErr);
         n[1] += k;
-        if (k) wiiMusic = true;
+        if (k) wiiMusic = true, ported = PortsFromImage(src + f, tgt + "res\\", wrote);
         else skip(f, wiiErr.c_str());
     }
     // a Wii disc's files (Dolphin: right-click > Extract Entire Disc): its music first
@@ -1142,7 +1192,23 @@ DWORD WINAPI ImportWorker(void*) {
         makeDirs(tgt + "music\\");
         const int k = WiiMusicFolder(src + d, g_game + tgt + "music\\", [&](const std::string& name) { wrote(tgt + "music\\" + name); });
         n[1] += k;
-        if (k) wiiMusic = true;
+        if (k) {
+            wiiMusic = true;
+            Bytes ind;
+            if (ReadFile(src + d + "index.ind", ind)) ported = PortsImport(ind, true, FolderReader(src + d), tgt + "res\\", wrote);
+        }
+    }
+    // the Xbox prototype's files (default.xbe beside a little-endian index.ind): its larger textures
+    bool xbox = false;
+    for (const std::string& f : files) {
+        const std::string lf = Lower(f);
+        if (lf.size() < 11 || lf.compare(lf.size() - 11, 11, "default.xbe") != 0) continue;
+        const std::string d = f.substr(0, f.size() - 11);
+        Bytes ind;
+        if (!ReadFile(src + d + "index.ind", ind) || ind.size() < 4 || U32(&ind[0]) > 256) continue;
+        const ports::Result r = PortsImport(ind, false, FolderReader(src + d), tgt + "res\\", wrote);
+        ported.textures += r.textures;
+        xbox = true;
     }
     for (size_t i = 0; i < files.size() && !g_cancel; ++i) {
         const std::string& rel = files[i];
@@ -1154,8 +1220,9 @@ DWORD WINAPI ImportWorker(void*) {
         const std::string stem = file.substr(0, file.size() - ext.size());
         const std::string dirs = "\\" + (slash == std::string::npos ? "" : low.substr(0, slash + 1));
         auto in = [&](const char* d) { return dirs.find(std::string("\\") + d + "\\") != std::string::npos; };
-        if (ext == ".rvz" || (HasExt(ext, {".arc", ".ind", ".tpl", ".bnr", ".dol", ".bin", ".img", ".brsar", ".csv", ".txt", ".bmp"}) && wiiMusic))
-            continue;  // a Wii disc (done above) and the rest of its files
+        if (ext == ".rvz" || (HasExt(ext, {".arc", ".ind", ".tpl", ".bnr", ".dol", ".bin", ".img", ".brsar", ".csv", ".txt", ".bmp"}) && wiiMusic) ||
+            (HasExt(ext, {".arc", ".ind", ".xbe", ".xwb", ".xsb", ".bin", ".txt"}) && xbox))
+            continue;  // a Wii disc or the Xbox prototype's files (done above) and the rest of their files
         const bool image = HasExt(ext, {".png", ".dds"});
         const bool audio = HasExt(ext, {".wav", ".flac", ".mp3", ".m4a", ".aac", ".wma", ".ogg", ".opus"});
         const bool video = HasExt(ext, {".mp4", ".m4v", ".mov", ".wmv", ".avi", ".webm", ".mkv", ".bik"});
@@ -1263,6 +1330,8 @@ DWORD WINAPI ImportWorker(void*) {
     if (!manifest.empty()) MakeDir(mods), WriteFile(mods + "imported.txt", manifest.data(), manifest.size());
     if (n[0] && pack.empty()) InterlockedExchange(&g_texImported, 1);
     std::string extra = skipped ? " | " + std::to_string(skipped) + " skipped, e.g. " + firstSkip : "";
+    const std::string fromPorts = PortsText(ported);
+    if (!fromPorts.empty()) extra = " | from the " + std::string(wiiMusic && xbox ? "Wii and Xbox versions" : wiiMusic ? "Wii version" : "Xbox prototype") + ": " + fromPorts + extra;
     Status("%s%s: %d texture(s), %d music, %d movie file(s), %d voice(s), %d sound effect(s), %d raw resource(s)%s",
            g_cancel ? "Import stopped" : "Imported", wiiMusic ? " (the Wii disc's music)" : "", n[0], n[1], n[2], n[3], n[4], n[5], extra.c_str());
     InterlockedExchange(&g_running, 0);
@@ -1282,8 +1351,15 @@ DWORD WINAPI WiiWorker(void*) {
     const int k = WiiMusicImage(g_wiiPath, g_game + rel, [&](const std::string& name) {
         if (manifest.find(rel + name + "\r\n") == std::string::npos) manifest += rel + name + "\r\n";
     }, err);
+    ports::Result r;
+    if (k && !g_cancel)
+        r = PortsFromImage(g_wiiPath, tgt + "res\\", [&](const std::string& f) {
+            if (manifest.find(f + "\r\n") == std::string::npos) manifest += f + "\r\n";
+        });
     if (!manifest.empty()) WriteFile(g_game + "mods\\imported.txt", manifest.data(), manifest.size());
-    if (k) Status("%s: %d music tracks from the Wii disc into %s", g_cancel ? "Stopped" : "Done", k, pack.empty() ? "Game\\mods\\music" : ("pack " + pack).c_str());
+    const std::string more = PortsText(r);
+    if (k) Status("%s: %d music tracks%s from the Wii disc into %s", g_cancel ? "Stopped" : "Done", k, more.empty() ? "" : (", " + more).c_str(),
+                  pack.empty() ? "Game\\mods" : ("pack " + pack).c_str());
     else Status("Wii disc: %s", err.empty() ? "no music found" : err.c_str());
     InterlockedExchange(&g_running, 0);
     return 0;
@@ -1509,9 +1585,10 @@ void Tab() {
     ImGui::SameLine();
     if (ImGui::Button("Remove imported files", ImVec2(200 * s, 0))) RemoveImported();
     ImGui::Spacing();
-    ImGui::TextWrapped("Music from the Wii version (Pitfall: The Big Adventure): the same 68 tracks at 48 kHz with the full "
-                       "treble the PC's music lost. Pick the disc image as Dolphin keeps it (.rvz); the tracks go where the "
-                       "\"Into\" choice above says (about 900 MB of WAV).");
+    ImGui::TextWrapped("From the Wii version (Pitfall: The Big Adventure): the same 68 music tracks at 48 kHz with the full "
+                       "treble the PC's music lost, its fix for the Native Jungle ambush gate, and its 5 larger textures. Pick "
+                       "the disc image as Dolphin keeps it (.rvz); everything goes where the \"Into\" choice above says (about "
+                       "900 MB of WAV). The Xbox prototype's 7 larger textures: pick its folder (with default.xbe) in Import.");
     ImGui::SetNextItemWidth(420 * s);
     ImGui::InputText("##wii", g_wiiPath, sizeof(g_wiiPath));
     ImGui::SameLine();
@@ -1524,7 +1601,7 @@ void Tab() {
         of.Flags = OFN_FILEMUSTEXIST | OFN_NOCHANGEDIR;
         GetOpenFileNameA(&of);
     }
-    if (ImGui::Button("Import the Wii music", ImVec2(200 * s, 0)) && g_wiiPath[0]) {
+    if (ImGui::Button("Import from the Wii disc", ImVec2(200 * s, 0)) && g_wiiPath[0]) {
         g_cancel = 0;
         InterlockedExchange(&g_running, 1);
         Status("Wii disc: opening...");

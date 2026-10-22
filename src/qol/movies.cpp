@@ -540,11 +540,21 @@ struct Player {
 std::mutex g_handlesMu;
 std::set<void*> g_fakes;
 std::set<void*> g_story;  // handles of Data\Smo movies (skippable story cutscenes)
+// Closed replacement handles. The game's music thread can still call BinkWait/DoFrame on a music
+// handle another thread has just closed; for a real Bink that call is harmless in practice, but a
+// closed replacement handed on to binkw32 crashed it (BinkWait reading +0x2F8 of our block). Their
+// blocks are kept (a few hundred bytes per closed track), so the address is never reused and calls
+// on it stay no-ops.
+std::set<void*> g_dead;
 
 FakeBink* Fake(void* h) {
     if (!h) return nullptr;
     std::lock_guard<std::mutex> l(g_handlesMu);
     return g_fakes.count(h) ? static_cast<FakeBink*>(h) : nullptr;
+}
+bool Dead(void* h) {
+    std::lock_guard<std::mutex> l(g_handlesMu);
+    return g_dead.count(h) != 0;
 }
 
 // ---------------------------------------------------------------- replacement lookup
@@ -717,11 +727,11 @@ void MaybeSkip(void* h) {
 
 void WINAPI SetVideoOnOff_H(void* h, int on) {
     if (Fake(h)) return;
-    if (LoadBink() && g_bink.SetVideoOnOff) g_bink.SetVideoOnOff(h, on);
+    if (!Dead(h) && LoadBink() && g_bink.SetVideoOnOff) g_bink.SetVideoOnOff(h, on);
 }
 void WINAPI SetPan_H(void* h, unsigned track, int pan) {
     if (Fake(h)) return;
-    if (LoadBink() && g_bink.SetPan) g_bink.SetPan(h, track, pan);
+    if (!Dead(h) && LoadBink() && g_bink.SetPan) g_bink.SetPan(h, track, pan);
 }
 void WINAPI SetVolume_H(void* h, unsigned track, int vol) {
     if (Player* t = Track(h)) {
@@ -733,7 +743,7 @@ void WINAPI SetVolume_H(void* h, unsigned track, int vol) {
         f->p->volume = vol;
         return;
     }
-    if (LoadBink() && g_bink.SetVolume) g_bink.SetVolume(h, track, vol);
+    if (!Dead(h) && LoadBink() && g_bink.SetVolume) g_bink.SetVolume(h, track, vol);
 }
 int WINAPI Wait_H(void* h) {
     if (Player* t = Track(h)) t->Start();
@@ -758,7 +768,7 @@ int WINAPI Wait_H(void* h) {
         }
         return 0;
     }
-    return LoadBink() ? g_bink.Wait(h) : 0;
+    return !Dead(h) && LoadBink() ? g_bink.Wait(h) : 0;
 }
 int WINAPI DoFrame_H(void* h) {
     if (Player* t = Track(h)) t->Start();
@@ -782,7 +792,7 @@ int WINAPI DoFrame_H(void* h) {
         }
         return 0;
     }
-    return LoadBink() ? g_bink.DoFrame(h) : 0;
+    return !Dead(h) && LoadBink() ? g_bink.DoFrame(h) : 0;
 }
 void WINAPI NextFrame_H(void* h) {
     if (FakeBink* f = Fake(h)) {
@@ -804,6 +814,7 @@ void WINAPI NextFrame_H(void* h) {
         MaybeSkip(h);
         return;
     }
+    if (Dead(h)) return;
     if (LoadBink()) g_bink.NextFrame(h);
     MaybeSkip(h);
 }
@@ -815,7 +826,7 @@ void WINAPI Goto_H(void* h, unsigned frame, int flags) {
         f->p->Seek((f->frameNum - 1) / f->p->fps);
         return;
     }
-    if (LoadBink() && g_bink.Goto) g_bink.Goto(h, frame, flags);
+    if (!Dead(h) && LoadBink() && g_bink.Goto) g_bink.Goto(h, frame, flags);
 }
 int WINAPI Pause_H(void* h, int pause) {
     if (Player* t = Track(h)) t->SetPaused(pause != 0);
@@ -823,7 +834,7 @@ int WINAPI Pause_H(void* h, int pause) {
         f->p->SetPaused(pause != 0);
         return pause;
     }
-    return LoadBink() && g_bink.Pause ? g_bink.Pause(h, pause) : 0;
+    return !Dead(h) && LoadBink() && g_bink.Pause ? g_bink.Pause(h, pause) : 0;
 }
 int WINAPI CopyToBuffer_H(void* h, void* dest, int pitch, unsigned height, unsigned x, unsigned y, unsigned flags) {
     if (FakeBink* f = Fake(h)) {
@@ -836,7 +847,7 @@ int WINAPI CopyToBuffer_H(void* h, void* dest, int pitch, unsigned height, unsig
                         static_cast<size_t>(p->w) * 4);
         return 0;
     }
-    return LoadBink() ? g_bink.CopyToBuffer(h, dest, pitch, height, x, y, flags) : 0;
+    return !Dead(h) && LoadBink() ? g_bink.CopyToBuffer(h, dest, pitch, height, x, y, flags) : 0;
 }
 void WINAPI Close_H(void* h) {
     Player* t = nullptr;
@@ -848,16 +859,28 @@ void WINAPI Close_H(void* h) {
     if (t) t->Close(), delete t;
     if (FakeBink* f = Fake(h)) {
         LOG("movies: closed at frame %u of %u (%.2f s)", f->frameNum, f->frames, f->p->Clock());
+        Player* p = f->p;
         {
             std::lock_guard<std::mutex> l(g_handlesMu);
             g_fakes.erase(h);
             g_story.erase(h);
+            g_dead.insert(h);  // the block stays (see g_dead)
         }
-        f->p->Close();
-        delete f->p;
-        delete f;
+        f->frameNum = f->frames;
+        p->Close();
+        // a call already past its Fake() check may still be using the player: freed a while later
+        static std::vector<std::pair<DWORD, Player*>> closed;
+        static std::mutex closedMu;
+        std::lock_guard<std::mutex> l(closedMu);
+        const DWORD now = GetTickCount();
+        for (size_t i = 0; i < closed.size();) {
+            if (now - closed[i].first > 5000) delete closed[i].second, closed.erase(closed.begin() + static_cast<std::ptrdiff_t>(i));
+            else ++i;
+        }
+        closed.push_back({now, p});
         return;
     }
+    if (Dead(h)) return;  // closed twice
     {
         std::lock_guard<std::mutex> l(g_handlesMu);
         g_story.erase(h);

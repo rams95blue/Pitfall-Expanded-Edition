@@ -38,6 +38,17 @@ folder). It has the same settings as the F1 menu plus a Legacy tab with everythi
 launcher stored (resolution preset, all option bits including the hidden ones, clip distance,
 original keyboard and gamepad tables, gamepad device), and a Play button.
 
+**0.25.3:** **From the other versions** (Launcher > Mods > Import): the Wii disc image (.rvz) now
+also gives its fix for the **Native Jungle ambush gate** (the gate opens only once all five natives are
+dead; a native left in its "waiting to fire" loop never came out, so the gate stayed shut: the Wii's
+script, converted to the PC's format, sends such natives into the ambush) and its 5 larger textures
+(GameCube CMPR / C8 converted to DXT1 / P8 / 32-bit). The **Xbox prototype**'s folder (with default.xbe)
+gives its 7 textures at twice the PC's size. Nothing of the other versions ships with the mod; they
+are read from your copies into res\Scripts and res\Textures of the chosen pack. **Fixed: a crash
+after a replaced music track ended** (any music in mods\music or a pack, e.g. the Wii's or AudioSR's):
+the game's music thread can still call Bink on a track another thread has just closed, and the
+replacement's closed handle reached binkw32.
+
 **0.25.2:** **Save anywhere** (F1 > Gameplay > Save the game here): opens the game's own save screen
 wherever Harry stands, as a save point's script does (SetSaveLastPos + StartSaveUi). It saves progress;
 like every save in this game it doesn't store a position, so loading starts at the area's entrance.
