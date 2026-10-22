@@ -30,6 +30,9 @@ void PrepareLevel(uint32_t hash);
 using Provider = void (*)();
 void AddProvider(Provider p);
 bool Reserve(const char* section, uint32_t hash, const Bytes& data);  // providers only
+// providers only: replace as a mods\res file does (also in the dataset copies); false when a
+// mods\res file already replaces it (the player's own file wins)
+bool ReplaceLikeLoose(const char* section, uint32_t hash, const Bytes& data);
 
 // Called by the CreateFileA hook (mods.cpp) for every data file the game opens.
 void OnOpen(const char* path, void* handle);

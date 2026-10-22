@@ -718,6 +718,12 @@ bool Reserve(const char* section, uint32_t hash, const Bytes& data) {
     if (!g_building) return false;
     return SetEntry(section, hash, data, true);
 }
+bool ReplaceLikeLoose(const char* section, uint32_t hash, const Bytes& data) {
+    if (!g_building || g_loose.count({section, hash})) return false;
+    if (!SetEntry(section, hash, data, false)) return false;
+    g_loose.insert({section, hash});
+    return true;
+}
 
 void Install() {
     if (!g_cfg.mods) return;

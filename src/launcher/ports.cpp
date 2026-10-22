@@ -305,6 +305,14 @@ bool XboxTextureUsable(const Bytes& xb, const Bytes& pcOrig) {
     return x.data + bytes <= xb.size();
 }
 
+bool XboxTitle(const Index& other, const std::function<bool(const char*, uint64_t, uint32_t, uint8_t*)>& rd, Bytes& out) {
+    const auto* e = other.Find("Textures", 0x7EE0F10B);
+    if (!e || !e->second) return false;
+    out.resize(e->second);
+    Tex x;
+    return rd("textures.arc", e->first, e->second, out.data()) && Parse(out, x) && !x.be && x.name == "title_screen_still" && XboxTextureUsable(out, out);
+}
+
 Result Import(const Index& other, const FileReader& readOther, bool wii, const Index& pc, const FileReader& readPc, const std::string& resDir,
               const std::function<void(const std::string&)>& wrote, const std::function<void(const char*)>& status) {
     Result r;

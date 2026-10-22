@@ -34,6 +34,8 @@
 #include "../core/config.h"
 #include "../core/modroots.h"
 #include "ports.h"
+#include "xmv.h"
+#include "zipread.h"
 #include "wiidisc.h"
 #include "../ui/menu.h"
 #include <shlobj.h>
@@ -1098,8 +1100,26 @@ ports::Result PortsImport(const Bytes& ind, bool wii, const ports::FileReader& r
     ports::Index other, pc;
     if (!other.Load(ind, wii) || !PcIndex(pc)) return {};
     for (size_t i = resRel.find('\\'); i != std::string::npos; i = resRel.find('\\', i + 1)) MakeDir(g_game + resRel.substr(0, i));
-    return ports::Import(other, rd, wii, pc, FolderReader(g_game + "data\\"), g_game + resRel, [&](const std::string& rel) { wrote(resRel + rel); },
-                         [](const char* s) { Status("%s", s); });
+    ports::Result r = ports::Import(other, rd, wii, pc, FolderReader(g_game + "data\\"), g_game + resRel, [&](const std::string& rel) { wrote(resRel + rel); },
+                                    [](const char* s) { Status("%s", s); });
+    // the prototype's "Pitfall Harry" title: kept aside, used when [System] TitleScreen=1. The
+    // title is a movie (the PC's Data\Smo\003.smo; the prototype's Movies 4F0C862C, an XMV), shown
+    // over the still texture
+    Bytes title;
+    if (!wii && ports::XboxTitle(other, rd, title)) {
+        MakeDir(g_game + "mods"), MakeDir(g_game + "mods\\ports");
+        if (WriteFile(g_game + "mods\\ports\\7EE0F10B_xbox.bin", title.data(), title.size())) r.title = true, wrote("mods\\ports\\7EE0F10B_xbox.bin");
+    }
+    if (const auto* m = wii ? nullptr : other.Find("Movies", 0x4F0C862C)) {
+        Status("Xbox prototype: the title movie...");
+        Bytes x(m->second), avi;
+        std::string err;
+        if (m->second && rd("movies.arc", m->first, m->second, x.data()) && xmv::ToAvi(x, avi, &err, XboxAdpcm)) {
+            MakeDir(g_game + "mods"), MakeDir(g_game + "mods\\ports");
+            if (WriteFile(g_game + "mods\\ports\\003_xbox.avi", avi.data(), avi.size())) r.titleMovie = true, wrote("mods\\ports\\003_xbox.avi");
+        }
+    }
+    return r;
 }
 ports::Result PortsFromImage(const std::string& path, const std::string& resRel, const std::function<void(const std::string&)>& wrote) {
     wiidisc::Disc disc;
@@ -1119,6 +1139,7 @@ std::string PortsText(const ports::Result& r) {
     std::string s;
     if (r.scripts) s += std::to_string(r.scripts) + " fixed script(s)";
     if (r.textures) s += (s.empty() ? "" : ", ") + std::to_string(r.textures) + " larger texture(s)";
+    if (r.title || r.titleMovie) s += (s.empty() ? "" : ", ") + std::string("the beta title screen (F1 > System to use it)");
     return s;
 }
 
@@ -1365,6 +1386,60 @@ DWORD WINAPI WiiWorker(void*) {
     return 0;
 }
 
+// "From the Xbox prototype": proto.zip as it is, its default.xbe, or the folder it was unzipped to
+char g_xboxPath[MAX_PATH] = "";
+ports::Result XboxImport(const std::string& path, const std::string& resRel, const std::function<void(const std::string&)>& wrote, std::string& err) {
+    std::string p = path;
+    while (!p.empty() && (p.back() == '\\' || p.back() == '/')) p.pop_back();
+    const std::string low = Lower(p);
+    if (low.size() > 4 && low.compare(low.size() - 4, 4, ".zip") == 0) {
+        if (!zipread::Has(p, "default.xbe")) {
+            err = "not the Xbox prototype's zip (no default.xbe in it)";
+            return {};
+        }
+        Status("Xbox prototype: unpacking index.ind and textures.arc from the zip...");
+        Bytes ind, arc, mov;
+        if (!zipread::Extract(p, "index.ind", ind, &err) || !zipread::Extract(p, "textures.arc", arc, &err)) return {};
+        zipread::Extract(p, "movies.arc", mov, nullptr);  // the title movie (optional)
+        if (ind.size() < 4 || U32(&ind[0]) > 256) {
+            err = "index.ind is not the Xbox's";
+            return {};
+        }
+        return PortsImport(ind, false, [&](const char* file, uint64_t off, uint32_t size, uint8_t* out) {
+            const Bytes* src = _stricmp(file, "textures.arc") == 0 ? &arc : _stricmp(file, "movies.arc") == 0 ? &mov : nullptr;
+            if (!src || off + size > src->size()) return false;
+            std::memcpy(out, src->data() + off, size);
+            return true;
+        }, resRel, wrote);
+    }
+    std::string dir = p;
+    if (low.size() > 11 && low.compare(low.size() - 11, 11, "default.xbe") == 0) dir = p.substr(0, p.size() - 11);
+    if (!dir.empty() && dir.back() != '\\' && dir.back() != '/') dir += "\\";
+    Bytes ind;
+    if (GetFileAttributesA((dir + "default.xbe").c_str()) == INVALID_FILE_ATTRIBUTES || !ReadFile(dir + "index.ind", ind) || ind.size() < 4 ||
+        U32(&ind[0]) > 256) {
+        err = "no Xbox prototype there (default.xbe, index.ind and textures.arc together, or proto.zip)";
+        return {};
+    }
+    return PortsImport(ind, false, FolderReader(dir), resRel, wrote);
+}
+DWORD WINAPI XboxWorker(void*) {
+    const std::string pack = g_importPack;
+    const std::string tgt = pack.empty() ? "mods\\" : "mods\\packs\\" + pack + "\\";
+    std::string manifest, err;
+    Bytes old;
+    if (ReadFile(g_game + "mods\\imported.txt", old)) manifest.assign(old.begin(), old.end());
+    const ports::Result r = XboxImport(g_xboxPath, tgt + "res\\", [&](const std::string& f) {
+        if (manifest.find(f + "\r\n") == std::string::npos) manifest += f + "\r\n";
+    }, err);
+    if (!manifest.empty()) MakeDir(g_game + "mods"), WriteFile(g_game + "mods\\imported.txt", manifest.data(), manifest.size());
+    if (r.textures) Status("Done: %d larger texture(s) from the Xbox prototype into %s%s", r.textures, pack.empty() ? "Game\\mods\\res" : ("pack " + pack).c_str(),
+                           r.title || r.titleMovie ? "; the beta title screen too (System > Title screen from the Xbox prototype)" : "");
+    else Status("Xbox prototype: %s", err.empty() ? "no larger textures found" : err.c_str());
+    InterlockedExchange(&g_running, 0);
+    return 0;
+}
+
 // removes every file mods\imported.txt lists
 void RemoveImported() {
     Bytes m;
@@ -1424,6 +1499,19 @@ std::string ImportBlocking(const std::string& dir, bool keepRates, const std::st
         WriteFile(g_game + "mods\\import.log", log.data(), log.size());
         return st;
     }
+    if (dir.size() > 4 && _stricmp(dir.c_str() + dir.size() - 4, ".zip") == 0) {  // the Xbox prototype's zip: its textures
+        std::snprintf(g_xboxPath, sizeof(g_xboxPath), "%s", dir.c_str());
+        g_cancel = 0;
+        InterlockedExchange(&g_running, 1);
+        XboxWorker(nullptr);
+        EnterCriticalSection(&g_cs);
+        const std::string st = g_status;
+        LeaveCriticalSection(&g_cs);
+        const std::string log = st + "\r\n";
+        CreateDirectoryA((g_game + "mods").c_str(), nullptr);
+        WriteFile(g_game + "mods\\import.log", log.data(), log.size());
+        return st;
+    }
     g_keepRates = keepRates;
     g_cancel = 0;
     InterlockedExchange(&g_running, 1);
@@ -1439,17 +1527,39 @@ std::string ImportBlocking(const std::string& dir, bool keepRates, const std::st
 
 // ---- mod packs: Game\mods\packs\<name>\, in the [Mods] Packs order (modroots.h)
 char g_newPack[64] = "";
+// where the imports write: [Mods] ImportInto when that pack exists, else the loose folders
+void SetImportTarget(const std::string& pack) {
+    if (pack == g_cfg.importInto) return;
+    std::snprintf(g_cfg.importInto, sizeof(g_cfg.importInto), "%s", pack.c_str());
+    SaveConfig();
+}
+std::string ImportTarget(const std::vector<modroots::Pack>& packs) {
+    for (const modroots::Pack& p : packs)
+        if (p.name == g_cfg.importInto) return p.name;
+    return "";
+}
+void TargetLine() {
+    if (g_importPack.empty()) ImGui::TextColored(ImVec4(0.55f, 0.13f, 0.07f, 1.0f), "Goes into: the loose folders (Game\\mods, Game\\textures\\replace)");
+    else ImGui::TextColored(ImVec4(0.55f, 0.13f, 0.07f, 1.0f), "Goes into: pack \"%s\" (Game\\mods\\packs\\%s)", g_importPack.c_str(), g_importPack.c_str());
+}
 void PacksSection(float s, bool busy) {
     ImGui::SeparatorText("Mod packs");
     ImGui::TextWrapped("Each folder in Game\\mods\\packs is a pack holding any of music, movies, data, res and textures "
                        "(the same layout as the loose folders). Packs higher in the list win when two replace the same "
                        "thing; the loose folders (Game\\mods, Game\\textures\\replace) win over every pack. Changes "
                        "apply the next time the game starts.");
+    ImGui::TextWrapped("The round button picks where every import below writes its files (the chosen pack, or the loose "
+                       "folders).");
     std::vector<modroots::Pack> packs = modroots::Packs(g_game);
+    g_importPack = ImportTarget(packs);
     bool changed = false;
+    if (ImGui::RadioButton("Loose folders (always on, not in the list)", g_importPack.empty())) SetImportTarget(""), g_importPack.clear();
     if (packs.empty()) ImGui::TextDisabled("No packs yet.");
     for (size_t i = 0; i < packs.size(); ++i) {
         ImGui::PushID(static_cast<int>(i));
+        if (ImGui::RadioButton("##into", g_importPack == packs[i].name)) SetImportTarget(packs[i].name), g_importPack = packs[i].name;
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Imports go into this pack");
+        ImGui::SameLine();
         changed |= ImGui::Checkbox("##on", &packs[i].on);
         ImGui::SameLine();
         ImGui::BeginDisabled(i == 0);
@@ -1485,6 +1595,8 @@ void PacksSection(float s, bool busy) {
             MakeDir(g_game + "mods");
             MakeDir(g_game + "mods\\packs");
             MakeDir(g_game + "mods\\packs\\" + n);
+            SetImportTarget(n);  // a new pack is where the next import goes
+            g_importPack = n;
             g_newPack[0] = 0;
         }
     }
@@ -1541,7 +1653,7 @@ void Tab() {
     ImGui::Spacing();
     ImGui::SeparatorText("Import replacements");
     ImGui::TextWrapped("Pick a folder of edited or upscaled exports (e.g. what AudioSR Studio or TextureSR Studio made from "
-                       "Game\\export), or the Wii disc image / its extracted files for its music. Files are recognised by the export's names, suffixes like _AudioSR_48k or _x4 "
+                       "Game\\export). Files are recognised by the export's names, suffixes like _AudioSR_48k or _x4 "
                        "are fine, and copied or converted to where the game picks them up: textures, music, movies (video "
                        "files, or a soundtrack alone), voices and sound effects (WAV, any rate or bit depth; converted to the game's "
                        "format). The game's own files are never changed.");
@@ -1558,18 +1670,7 @@ void Tab() {
             CoTaskMemFree(id);
         }
     }
-    {
-        // where the imported files go: the loose folders or a pack
-        const std::vector<modroots::Pack> packs = modroots::Packs(g_game);
-        const std::string cur = g_importPack.empty() ? "Loose folders (Game\\mods, textures\\replace)" : "Pack: " + g_importPack;
-        ImGui::SetNextItemWidth(420 * s);
-        if (ImGui::BeginCombo("Into", cur.c_str())) {
-            if (ImGui::Selectable("Loose folders (Game\\mods, textures\\replace)", g_importPack.empty())) g_importPack.clear();
-            for (const modroots::Pack& p : packs)
-                if (ImGui::Selectable(("Pack: " + p.name).c_str(), g_importPack == p.name)) g_importPack = p.name;
-            ImGui::EndCombo();
-        }
-    }
+    TargetLine();
     ImGui::Checkbox("Sound effects and voices at the game's own sample rates", &g_keepRates);
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("Off: kept at the file's rate (e.g. AudioSR's 48 kHz, the full upscale).\n"
@@ -1585,10 +1686,12 @@ void Tab() {
     ImGui::SameLine();
     if (ImGui::Button("Remove imported files", ImVec2(200 * s, 0))) RemoveImported();
     ImGui::Spacing();
-    ImGui::TextWrapped("From the Wii version (Pitfall: The Big Adventure): the same 68 music tracks at 48 kHz with the full "
-                       "treble the PC's music lost, its fix for the Native Jungle ambush gate, and its 5 larger textures. Pick "
-                       "the disc image as Dolphin keeps it (.rvz); everything goes where the \"Into\" choice above says (about "
-                       "900 MB of WAV). The Xbox prototype's 7 larger textures: pick its folder (with default.xbe) in Import.");
+    ImGui::Spacing();
+    ImGui::SeparatorText("From the Wii version");
+    ImGui::TextWrapped("Pitfall: The Big Adventure: the same 68 music tracks at 48 kHz with the full treble the PC's music "
+                       "lost (about 900 MB of WAV), its fix for the Native Jungle ambush gate, and its 5 larger textures. "
+                       "Pick the disc image as Dolphin keeps it (.rvz).");
+    TargetLine();
     ImGui::SetNextItemWidth(420 * s);
     ImGui::InputText("##wii", g_wiiPath, sizeof(g_wiiPath));
     ImGui::SameLine();
@@ -1609,6 +1712,37 @@ void Tab() {
         if (t) CloseHandle(t);
         else InterlockedExchange(&g_running, 0), Status("Could not start");
     }
+    ImGui::Spacing();
+    ImGui::SeparatorText("From the Xbox prototype");
+    ImGui::TextWrapped("The November 2003 Xbox build: 7 textures at twice the PC's size (statue head, frosted rocks and "
+                       "carvings, frosted animal skins, fire pool, jungle leaf, frozen piranha), and its \"Pitfall Harry\" "
+                       "beta title screen (turned on in System > Title screen from the Xbox prototype). Pick proto.zip as "
+                       "it is, or the default.xbe of its unzipped files.");
+    TargetLine();
+    ImGui::SetNextItemWidth(420 * s);
+    ImGui::InputText("##xbox", g_xboxPath, sizeof(g_xboxPath));
+    ImGui::SameLine();
+    if (ImGui::Button("Browse...##xbox")) {
+        OPENFILENAMEA of = {};
+        of.lStructSize = sizeof(of);
+        of.lpstrFilter = "Xbox prototype (*.zip, default.xbe)\0*.zip;default.xbe\0All files\0*.*\0";
+        of.lpstrFile = g_xboxPath;
+        of.nMaxFile = sizeof(g_xboxPath);
+        of.Flags = OFN_FILEMUSTEXIST | OFN_NOCHANGEDIR;
+        GetOpenFileNameA(&of);
+    }
+    if (ImGui::Button("Import from the Xbox prototype", ImVec2(240 * s, 0)) && g_xboxPath[0]) {
+        g_cancel = 0;
+        InterlockedExchange(&g_running, 1);
+        Status("Xbox prototype: opening...");
+        HANDLE t = CreateThread(nullptr, 0, XboxWorker, nullptr, 0, nullptr);
+        if (t) CloseHandle(t);
+        else InterlockedExchange(&g_running, 0), Status("Could not start");
+    }
+    EnterCriticalSection(&g_cs);
+    const std::string st2 = g_status;
+    LeaveCriticalSection(&g_cs);
+    if (!st2.empty()) ImGui::TextWrapped("%s", st2.c_str());
     ImGui::EndDisabled();
     if (InterlockedExchange(&g_texImported, 0) && !g_cfg.texReplace) {
         g_cfg.texReplace = true;  // Graphics > texture replacement

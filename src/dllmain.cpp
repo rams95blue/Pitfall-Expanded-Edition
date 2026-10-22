@@ -25,6 +25,7 @@
 #include "qol/graphics.h"
 
 namespace desktop { void Install(); }
+namespace branding { void Install(); }
 namespace audio { void Install(); }
 namespace soundsafe { void Install(); }
 namespace dsmix { void Install(); }
@@ -103,6 +104,7 @@ void Init() {
     LOG("reimpl: %d functions replaced", n);
     mapedit::DropTemporary("start");  // before the overlay is read
     resmod::Install();
+    branding::Install();  // its title-screen provider runs when the index is built
     testscene::Install();
     mapedit::Install();
     mods::Install();  // before anything opens data files

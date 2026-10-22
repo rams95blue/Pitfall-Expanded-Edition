@@ -38,6 +38,15 @@ folder). It has the same settings as the F1 menu plus a Legacy tab with everythi
 launcher stored (resolution preset, all option bits including the hidden ones, clip distance,
 original keyboard and gamepad tables, gamepad device), and a Play button.
 
+**0.25.4:** **Title screen from the Xbox prototype** (F1 > System): the November 2003 build's title movie
+with the earlier "Pitfall Harry" logo, in place of the PC's (Data\Smo\003). The Launcher's Xbox import
+converts its XMV movie (WMV2 video, Xbox ADPCM audio) to an AVI in Game\mods\ports (an 003_xbox.mp4
+there is preferred), and keeps its title still texture too. The **title logo is no longer labelled**
+"Expanded Edition" (a custom title goes in as a texture/movie replacement); the main-menu book still
+is. **Launcher, Mods tab**: the round button in the pack list picks where every import writes (a pack,
+or the loose folders; remembered as [Mods] ImportInto); a section of its own for the Xbox prototype,
+which takes proto.zip as it is.
+
 **0.25.3:** **From the other versions** (Launcher > Mods > Import): the Wii disc image (.rvz) now
 also gives its fix for the **Native Jungle ambush gate** (the gate opens only once all five natives are
 dead; a native left in its "waiting to fire" loop never came out, so the gate stayed shut: the Wii's

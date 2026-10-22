@@ -1,5 +1,7 @@
 // "Expanded Edition" label in the game's own main menu, painted at load time onto the game's own
-// textures with the game's own handwriting font (no game art is shipped with ptlefix).
+// texture with the game's own handwriting font (no game art is shipped with ptlefix). The title
+// screen is left as it is (a custom one goes in as a texture replacement), or shows the Xbox
+// prototype's "Pitfall Harry" title ([System] TitleScreen=1), imported by the launcher.
 //
 //   3F438F57  512x512 ARGB8  the menu font atlas (white glyphs in alpha). Loaded first; kept here.
 //             Rows, bottom-up: ... "#$%&'()*+,-./0123456789:;<=>?", "@A..U", "V..Z[\]^_`a..r", "s..z{|}~..."
@@ -7,8 +9,13 @@
 //   5B4869E5  256x256 ARGB8  the main-menu book spread. Rebuilt at 1024x1024 (bicubic), the faint
 //             scribbles under the right page's header are washed out and "Expanded / Edition" is
 //             written there in ink.
-//   F87BBAAC  512x256 DXT1   the title backdrop with the PITFALL logo. "EXPANDED EDITION" in gold
-//             under "THE LOST EXPEDITION".
+//
+// Title screen: Textures 7EE0F10B "title_screen_still" (512x256 DXT1, the PITFALL logo baked in). The
+// Xbox prototype (Nov 2003) has the same resource as 512x256 P8 with the earlier "Pitfall Harry"
+// logo and a howler monkey on the totem (the PC's leftover "opmtitlescreen", 12D1A370, is that title
+// again with a parrot: the PlayStation magazine demo's). The launcher's Xbox import keeps the
+// prototype's at Game\mods\ports\7EE0F10B_xbox.bin; with TitleScreen=1 it replaces the PC's as a
+// mods\res file would, unless a mods\res file of the player's already does.
 // Texture rows are stored bottom-up (the game's UV convention), so images are flipped in and out.
 // [System] Branding=1
 #include <cmath>
@@ -16,13 +23,19 @@
 #include <cstring>
 #include <vector>
 
+#include <windows.h>
+
+#include <string>
+
 #include "../core/config.h"
 #include "../core/log.h"
+#include "resmod.h"
 
 namespace branding {
 namespace {
 
-constexpr uint32_t kFont = 0x3F438F57, kPage = 0x5B4869E5, kLogo = 0xF87BBAAC;
+constexpr uint32_t kFont = 0x3F438F57, kPage = 0x5B4869E5;
+constexpr uint32_t kTitle = 0x7EE0F10B;  // Textures "title_screen_still"
 
 struct Img {
     int w = 0, h = 0;
@@ -51,39 +64,6 @@ Img FromBgra(const uint8_t* bits, int pitch, int w, int h) {
             p[0] = row[x * 4 + 2] / 255.0f, p[1] = row[x * 4 + 1] / 255.0f, p[2] = row[x * 4] / 255.0f, p[3] = row[x * 4 + 3] / 255.0f;
         }
     }
-    return im;
-}
-
-void Rgb565(uint16_t c, float* o) {
-    o[0] = ((c >> 11) & 31) / 31.0f, o[1] = ((c >> 5) & 63) / 63.0f, o[2] = (c & 31) / 31.0f;
-}
-
-Img FromDxt1(const uint8_t* bits, int pitch, int w, int h) {
-    Img im;
-    im.w = w, im.h = h;
-    im.px.assign(static_cast<size_t>(w) * h * 4, 1.0f);
-    for (int by = 0; by < h / 4; ++by)
-        for (int bx = 0; bx < w / 4; ++bx) {
-            const uint8_t* b = bits + static_cast<size_t>(by) * pitch + bx * 8;
-            const uint16_t c0 = b[0] | b[1] << 8, c1 = b[2] | b[3] << 8;
-            float pal[4][4];
-            Rgb565(c0, pal[0]), Rgb565(c1, pal[1]);
-            pal[0][3] = pal[1][3] = pal[2][3] = pal[3][3] = 1;
-            for (int c = 0; c < 3; ++c) {
-                if (c0 > c1) {
-                    pal[2][c] = (2 * pal[0][c] + pal[1][c]) / 3, pal[3][c] = (pal[0][c] + 2 * pal[1][c]) / 3;
-                } else {
-                    pal[2][c] = (pal[0][c] + pal[1][c]) / 2, pal[3][c] = 0;
-                }
-            }
-            if (c0 <= c1) pal[3][3] = 0;
-            const uint32_t idx = b[4] | b[5] << 8 | b[6] << 16 | static_cast<uint32_t>(b[7]) << 24;
-            for (int y = 0; y < 4; ++y)
-                for (int x = 0; x < 4; ++x) {
-                    const int k = (idx >> (2 * (y * 4 + x))) & 3;
-                    std::memcpy(im.at(bx * 4 + x, h - 1 - (by * 4 + y)), pal[k], sizeof(float) * 4);
-                }
-        }
     return im;
 }
 
@@ -327,19 +307,31 @@ bool OnTexture(uint32_t hash, const uint8_t* bits, int pitch, int w, int h, int 
         LOG("branding: main menu page labelled (%dx%d)", page.w, page.h);
         return true;
     }
-    if (hash == kLogo && fmt == 0x31545844 /* DXT1 */ && w == 512 && h == 256) {
-        Img logo = Upscale(FromDxt1(bits, pitch, w, h), 2);  // 1024x512
-        const float gold[3] = {1.0f, 0.80f, 0.22f}, dark[3] = {0.12f, 0.07f, 0.02f};
-        const char* t = "EXPANDED EDITION";
-        float scale = 1.45f;
-        const float cx = 1024 * 0.505f;
-        DrawText(logo, t, cx - TextWidth(t, scale) * 0.5f, 512 * 0.655f, scale, gold, 1.0f, dark, 3.0f);
-        out = ToRgbaFlipped(logo);
-        *ow = logo.w, *oh = logo.h;
-        LOG("branding: title logo labelled");
-        return true;
-    }
     return false;
 }
+
+namespace {
+void TitleProvider() {
+    if (g_cfg.titleScreen != 1) return;
+    std::string path = ConfigPath();
+    path = path.substr(0, path.find_last_of("\\/") + 1) + "mods\\ports\\7EE0F10B_xbox.bin";
+    HANDLE f = CreateFileA(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+    if (f == INVALID_HANDLE_VALUE) {
+        LOG("title: the Xbox prototype's title screen isn't imported (Launcher > Mods > From the Xbox prototype)");
+        return;
+    }
+    std::vector<uint8_t> b(GetFileSize(f, nullptr));
+    DWORD got = 0;
+    const BOOL ok = !b.empty() && ReadFile(f, b.data(), static_cast<DWORD>(b.size()), &got, nullptr) && got == b.size();
+    CloseHandle(f);
+    if (!ok || b.size() < 32 || std::memcmp(b.data(), "TXFL", 4) != 0) {
+        LOG("title: %s is not a texture", path.c_str());
+        return;
+    }
+    LOG("title: the Xbox prototype's title screen %s", resmod::ReplaceLikeLoose("Textures", kTitle, b) ? "in use" : "not used (a mods\\res file replaces it)");
+}
+}  // namespace
+
+void Install() { resmod::AddProvider(&TitleProvider); }
 
 }  // namespace branding

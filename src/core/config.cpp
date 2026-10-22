@@ -181,11 +181,15 @@ void LoadConfig(const char* ini) {
         char packs[sizeof(c.modPacks)];
         GetPrivateProfileStringA("Mods", "Packs", c.modPacks, packs, sizeof(packs), g_path);
         std::memcpy(c.modPacks, packs, sizeof(packs));
+        char into[sizeof(c.importInto)];
+        GetPrivateProfileStringA("Mods", "ImportInto", c.importInto, into, sizeof(into), g_path);
+        std::memcpy(c.importInto, into, sizeof(into));
     }
     c.texCache = GetBool("Textures", "Cache", c.texCache);
     c.tempMapEdits = GetBool("System", "TemporaryMapEdits", c.tempMapEdits);
     c.devFeatures = GetBool("System", "DebugFeatures", c.devFeatures);
     c.branding = GetBool("System", "Branding", c.branding);
+    c.titleScreen = GetInt("System", "TitleScreen", c.titleScreen);
     c.plugins = GetBool("System", "Plugins", c.plugins);
     c.bookMenu = GetBool("System", "BookMenu", c.bookMenu);
     c.skipLoadMessage = GetBool("System", "SkipLoadMessage", c.skipLoadMessage);
@@ -364,10 +368,12 @@ bool SaveConfig() {
     ok &= PutInt("System", "MenuStyle", c.menuTheme);
     ok &= PutInt("System", "Mods", c.mods);
     ok &= PutStr("Mods", "Packs", c.modPacks);
+    ok &= PutStr("Mods", "ImportInto", c.importInto);
     ok &= PutInt("Textures", "Cache", c.texCache);
     ok &= PutInt("System", "TemporaryMapEdits", c.tempMapEdits);
     ok &= PutInt("System", "DebugFeatures", c.devFeatures);
     ok &= PutInt("System", "Branding", c.branding);
+    ok &= PutInt("System", "TitleScreen", c.titleScreen);
     ok &= PutInt("System", "Plugins", c.plugins);
     ok &= PutInt("System", "BookMenu", c.bookMenu);
     ok &= PutInt("System", "SkipLoadMessage", c.skipLoadMessage);

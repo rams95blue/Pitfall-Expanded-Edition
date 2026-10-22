@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(ptlefix VERSION 0.25.3 LANGUAGES C CXX RC)
+project(ptlefix VERSION 0.25.4 LANGUAGES C CXX RC)
 option(PTLE_FINAL "Final build: cheats and developer tools locked by default" OFF)
 if(PTLE_FINAL)
   add_compile_definitions(PTLE_FINAL=1)
@@ -110,6 +110,8 @@ add_executable(ptlefix_launcher WIN32
   src/launcher/exporter.cpp
   src/launcher/wiidisc.cpp
   src/launcher/ports.cpp
+  src/launcher/zipread.cpp
+  src/launcher/xmv.cpp
   third_party/zstd/zstd.c
   src/launcher/legacy.cpp
   src/launcher/shim.cpp

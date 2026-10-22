@@ -114,7 +114,8 @@ struct FixConfig {
     bool underwaterFilter = true; // [Audio] Underwater: muffled sound while Harry dives (needs Mixer)
     bool altF4Quits = true;
     bool pauseOnFocusLoss = true;
-    bool branding = true;         // "Expanded Edition" on the main menu, painted onto the game's textures
+    bool branding = true;         // "Expanded Edition" on the main menu, painted onto the game's texture
+    int titleScreen = 0;          // [System] TitleScreen: 0 the PC's, 1 the Xbox prototype's "Pitfall Harry" (imported)
     bool devFeatures = kDevFeaturesDefault;  // cheats and developer tools (noclip, object editor...) (launcher: System)
     bool tempMapEdits = false;    // story map edits (F1 > Objects) are deleted when the game closes
     bool mods = true;             // load Game\\mods\\data overlays (tools/arc/modpack.py)
@@ -176,6 +177,7 @@ struct FixConfig {
     bool texCompress = true;      // PNG replacements -> DXT1/5 when loaded
     bool texCache = true;         // keep compressed PNG replacements in textures\cache (modroots / textures.cpp)
     char modPacks[1024] = "";     // [Mods] Packs: pack folders in priority order, "-name" = off (modroots.h)
+    char importInto[64] = "";     // [Mods] ImportInto: the pack the launcher's imports write to ("" = the loose folders)
     bool log = true;
 
     // [Debug] (read-only, not written by the menu)

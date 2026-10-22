@@ -884,8 +884,16 @@ void TabSystem() {
          "tools/arc/modpack.py). Delete the folder or untick this to play the original game.");
     RESTART(mods);
     ImGui::Checkbox("\"Expanded Edition\" on the main menu", &g_cfg.branding);
-    Help("Written onto the game's own main-menu book and title logo, in the game's own handwriting font.");
+    Help("Written onto the game's own main-menu book, in the game's own handwriting font.");
     RESTART(branding);
+    {
+        bool beta = g_cfg.titleScreen == 1;
+        if (ImGui::Checkbox("Title screen from the Xbox prototype (\"Pitfall Harry\")", &beta)) g_cfg.titleScreen = beta ? 1 : 0;
+        Help("The title movie (and still) of the November 2003 Xbox build, with the earlier \"Pitfall Harry\" logo.\n"
+             "Needs the Xbox prototype imported once (Launcher > Mods > From the Xbox prototype), which\n"
+             "writes Game\\mods\\ports\\003_xbox.avi; a 003_xbox.mp4 placed there is preferred.");
+        RESTART(titleScreen);
+    }
     LargeAddressAware();
     ImGui::Checkbox("Write ptlefix.log", &g_cfg.log);
     RESTART(log);

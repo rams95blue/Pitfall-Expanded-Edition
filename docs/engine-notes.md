@@ -472,6 +472,15 @@ m constant slots, u32), 3D002228 / 56CF054E / 4CED2E3C (4-byte resource / int / 
 the 3560 shared scripts then match the PC's byte for byte, the other 70 differ only in table-6 call
 numbers.
 
+Xbox prototype movies (movies.arc, XMV: "xobX", WMV2 video with little-endian 32-bit words, audio
+Xbox ADPCM or PCM): 4F0C862C the title loop ("Pitfall Harry", 640x448, 30 s; the PC's
+Data\Smo\003.smo), 82922BAC the attract reel (62 s), BE464F2D and DFC2895E the Edge of Reality and
+Activision logos. The PC's movies.arc has the same four hashes, empty (its movies are the Bink files
+in Data\Smo). src/launcher/xmv.cpp rewrites one as AVI (see FFmpeg's libavformat/xmv.c for the layout;
+each packet's video header is 8 bytes, only its first word used). Textures 12D1A370
+"opmtitlescreen" in the PC's data is the same "Pitfall Harry" title with a parrot instead of the
+monkey (the PlayStation magazine demo's), unused.
+
 PC texture header (20 bytes after the name): u8 format, u8 bpp, u16 w, u16 h, u8 x4 (P8: 2, 32,
 u16 256), u32 flags (0x10 DXT, 0x20 mipmaps, low bits wrap), u16 mip levels, u32 (LOD bias).
 

@@ -38,10 +38,15 @@ bool WiiTextureToPc(const Bytes& wii, const Bytes& pcOrig, Bytes& out);
 // the Xbox's textures are the PC's formats: true when `xbox` can stand in for `pcOrig` as it is
 bool XboxTextureUsable(const Bytes& xbox, const Bytes& pcOrig);
 
+// the Xbox prototype's title screen (Textures 7EE0F10B, "Pitfall Harry"): false if `other` lacks it
+bool XboxTitle(const Index& other, const std::function<bool(const char*, uint64_t, uint32_t, uint8_t*)>& readOther, Bytes& out);
+
 // reads `size` bytes at `off` of a file of the other version's data folder ("textures.arc", ...)
 using FileReader = std::function<bool(const char* file, uint64_t off, uint32_t size, uint8_t* out)>;
 struct Result {
     int scripts = 0, textures = 0;
+    bool title = false;  // the Xbox prototype's title screen kept (exporter.cpp)
+    bool titleMovie = false;  // and its title movie, as AVI
 };
 // writes res\Scripts\<HASH>.bin and res\Textures\<HASH>.bin under resDir (absolute, ending '\'),
 // calling wrote("Scripts\\<HASH>.bin") for each; `pc` is the PC's index with its reader

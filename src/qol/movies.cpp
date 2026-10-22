@@ -580,6 +580,12 @@ std::string FindReplacement(const char* name, bool* isBink) {
     const std::string base = dot == std::string::npos ? file : file.substr(0, dot);
     const bool music = ext == ".dee";
     const std::string dir = music ? "music\\" : "movies\\";
+    // the Xbox prototype's title ([System] TitleScreen=1; the launcher's Xbox import makes it)
+    if (!music && base == "003" && g_cfg.titleScreen == 1) {
+        static const char* kTitle[] = {"003_xbox.mp4", "003_xbox.avi"};
+        for (const char* f : kTitle)
+            if (Exists(g_gameDir + "mods\\ports\\" + f)) return *isBink = false, g_gameDir + "mods\\ports\\" + f;
+    }
     static const char* kBink[] = {".bik", ".smo", ".dee"};
     static const char* kMovie[] = {".mp4", ".m4v", ".mov", ".wmv", ".avi", ".webm", ".mkv"};
     static const char* kMusic[] = {".mp3", ".m4a", ".aac", ".wma", ".wav", ".flac", ".mp4", ".webm", ".ogg", ".opus"};
