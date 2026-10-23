@@ -13,6 +13,7 @@
 #include "../core/patch.h"
 #include "../game/addresses.h"
 
+namespace dsmix { void Shutdown(); }
 namespace dsprobe {
 bool On();
 void OnDevice(IDirectSound8* ds);
@@ -95,6 +96,17 @@ DWORD WINAPI VolumeThread(void*) {
     }
 }
 
+// The device's last Release takes every buffer made from it along, the mixer's output too: the
+// mixer stops first (it crashed in its thread when the game quit).
+using Release_t = ULONG(STDMETHODCALLTYPE*)(IUnknown*);
+Release_t g_origDsRelease = nullptr;
+ULONG STDMETHODCALLTYPE DsRelease_Hook(IUnknown* self) {
+    self->AddRef();
+    const ULONG refs = g_origDsRelease(self);  // the count before this Release
+    if (refs <= 1) dsmix::Shutdown();
+    return g_origDsRelease(self);
+}
+
 HRESULT WINAPI DirectSoundCreate8_Hook(LPCGUID guid, LPDIRECTSOUND8* out, LPUNKNOWN outer) {
     const auto real = *reinterpret_cast<Create8_t*>(addr::iat_DirectSoundCreate8);
     const HRESULT hr = real(guid, out, outer);
@@ -103,6 +115,8 @@ HRESULT WINAPI DirectSoundCreate8_Hook(LPCGUID guid, LPDIRECTSOUND8* out, LPUNKN
         void* prev = patch::VtableSwap(*out, 3, reinterpret_cast<void*>(&CreateSoundBuffer_Hook));
         if (!g_origCreateBuffer && prev != reinterpret_cast<void*>(&CreateSoundBuffer_Hook))
             g_origCreateBuffer = reinterpret_cast<CreateBuffer_t>(prev);
+        void* prevRel = patch::VtableSwap(*out, 2, reinterpret_cast<void*>(&DsRelease_Hook));
+        if (!g_origDsRelease && prevRel != reinterpret_cast<void*>(&DsRelease_Hook)) g_origDsRelease = reinterpret_cast<Release_t>(prevRel);
         LOG("audio: DirectSoundCreate8 hooked");
         dsprobe::OnDevice(*out);
     }

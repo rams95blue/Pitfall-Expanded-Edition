@@ -130,6 +130,59 @@ void DumpFrame(IDirect3DDevice9* dev) {
     if (sys) sys->Release();
     if (rt) rt->Release();
     bb->Release();
+    // the hi-res water patches' reflection targets (array 0x9233A8, texture at +0x104)
+    for (int k = 0; k < 16; ++k) {
+        const uintptr_t wp = reinterpret_cast<const volatile uintptr_t*>(0x9233A8)[k];
+        if (wp < 0x10000 || IsBadReadPtr(reinterpret_cast<void*>(wp), 0x160)) continue;
+        IDirect3DTexture9* t = *reinterpret_cast<IDirect3DTexture9* const*>(wp + 0x104);
+        if (!t || IsBadReadPtr(t, 4)) continue;
+        IDirect3DSurface9* ws = nullptr;
+        if (FAILED(t->GetSurfaceLevel(0, &ws)) || !ws) continue;
+        D3DSURFACE_DESC wd;
+        ws->GetDesc(&wd);
+        IDirect3DSurface9* w2 = nullptr;
+        if (SUCCEEDED(dev->CreateOffscreenPlainSurface(wd.Width, wd.Height, wd.Format, D3DPOOL_SYSTEMMEM, &w2, nullptr)) && SUCCEEDED(dev->GetRenderTargetData(ws, w2))) {
+            D3DLOCKED_RECT lr;
+            if (SUCCEEDED(w2->LockRect(&lr, nullptr, D3DLOCK_READONLY))) {
+                char path[MAX_PATH];
+                lstrcpynA(path, ConfigPath(), MAX_PATH);
+                char* slash = strrchr(path, '\\');
+                if (slash) snprintf(slash + 1, MAX_PATH - (slash + 1 - path), "ptlefix_waterrefl%d_%05d.bmp", k, g_frame);
+                WriteBmp(path, lr.pBits, lr.Pitch, wd.Width, wd.Height);
+                w2->UnlockRect();
+                LOG("debug: dumped water patch %d's reflection %ux%u", k, wd.Width, wd.Height);
+            }
+        }
+        if (w2) w2->Release();
+        ws->Release();
+    }
+    // and the hi-res water's texture layer (debug: at its real size)
+    const uintptr_t rs = *reinterpret_cast<const volatile uintptr_t*>(0x923C28);
+    if (rs < 0x10000 || IsBadReadPtr(reinterpret_cast<void*>(rs), 0x34)) return;
+    IDirect3DResource9* res = *reinterpret_cast<IDirect3DResource9* const*>(rs + 0x2C);
+    if (!res || IsBadReadPtr(res, 4)) return;
+    IDirect3DSurface9* surf = nullptr;
+    if (res->GetType() == D3DRTYPE_TEXTURE) static_cast<IDirect3DTexture9*>(static_cast<IDirect3DBaseTexture9*>(res))->GetSurfaceLevel(0, &surf);
+    else if (res->GetType() == D3DRTYPE_SURFACE) surf = static_cast<IDirect3DSurface9*>(res), surf->AddRef();
+    if (!surf) return;
+    D3DSURFACE_DESC sd;
+    surf->GetDesc(&sd);
+    IDirect3DSurface9* s2 = nullptr;
+    if (SUCCEEDED(dev->CreateOffscreenPlainSurface(sd.Width, sd.Height, sd.Format, D3DPOOL_SYSTEMMEM, &s2, nullptr)) && SUCCEEDED(dev->GetRenderTargetData(surf, s2))) {
+        D3DLOCKED_RECT lr;
+        if (SUCCEEDED(s2->LockRect(&lr, nullptr, D3DLOCK_READONLY))) {
+            char path[MAX_PATH];
+            lstrcpynA(path, ConfigPath(), MAX_PATH);
+            char* slash = strrchr(path, '\\');
+            if (slash) snprintf(slash + 1, MAX_PATH - (slash + 1 - path), "ptlefix_reflection_%05d.bmp", g_frame);
+            WriteBmp(path, lr.pBits, lr.Pitch, sd.Width, sd.Height);
+            s2->UnlockRect();
+            LOG("debug: dumped the water reflection %ux%u fmt %d levels %lu", sd.Width, sd.Height, static_cast<int>(sd.Format),
+                res->GetType() == D3DRTYPE_TEXTURE ? static_cast<unsigned long>(static_cast<IDirect3DTexture9*>(static_cast<IDirect3DBaseTexture9*>(res))->GetLevelCount()) : 0ul);
+        }
+    }
+    if (s2) s2->Release();
+    surf->Release();
 }
 
 void DebugInputTick() {

@@ -33,6 +33,7 @@
 #include "../core/config.h"
 #include "../core/log.h"
 #include "../core/patch.h"
+#include "../core/verbose.h"
 
 namespace water {
 namespace {
@@ -213,6 +214,19 @@ Setup_t oSetup = nullptr;
 void __fastcall Setup_H(void* self, void*, const float* pos, float w, float h) {
     const bool first = *(static_cast<uint8_t*>(self) + 0x1F8) == 0;
     oSetup(self, pos, w, h);
+    if (first && pos) verbose::Log("water", "patch %p at %.1f %.1f %.1f, %.0f x %.0f units", self, pos[0], pos[1], pos[2], w, h);
+    // the reflection: a render target per patch, +0x158 x +0x15C (512 x 512 from the constructor,
+    // 0x680B8F), created with the simulation's textures on first use (0x681340: CreateTexture(w, h,
+    // 1, RENDERTARGET, X8R8G8B8) into +0x104). [Graphics] WaterReflectionSize sets it; the render
+    // surface that shadows.cpp enlarges at 0x692DDC is the water's texture layer, not the reflection.
+    if (first && g_cfg.waterReflectionSize >= 128 && g_cfg.rtDepthFix) {
+        int* rw = reinterpret_cast<int*>(static_cast<char*>(self) + 0x158);
+        if (rw[0] == 512 && rw[1] == 512) {
+            rw[0] = rw[1] = g_cfg.waterReflectionSize > 4096 ? 4096 : g_cfg.waterReflectionSize;
+            static int n = 0;
+            if (n++ < 4) LOG("water: patch %p reflection %dx%d (originally 512x512)", self, rw[0], rw[1]);
+        }
+    }
     if (!first || g_cfg.waterDetail <= 1) return;
     char* p = static_cast<char*>(self);
     int& nx = *reinterpret_cast<int*>(p + 0x150);

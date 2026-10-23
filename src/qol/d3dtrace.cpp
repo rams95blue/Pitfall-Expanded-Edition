@@ -171,6 +171,37 @@ HRESULT STDMETHODCALLTYPE SetPS_H(IDirect3DDevice9* d, IDirect3DPixelShader9* p)
     return oSetPS(d, p);
 }
 
+using SetTex_t = HRESULT(STDMETHODCALLTYPE*)(IDirect3DDevice9*, DWORD, IDirect3DBaseTexture9*);
+using SetSS_t = HRESULT(STDMETHODCALLTYPE*)(IDirect3DDevice9*, DWORD, D3DSAMPLERSTATETYPE, DWORD);
+using Stretch_t = HRESULT(STDMETHODCALLTYPE*)(IDirect3DDevice9*, IDirect3DSurface9*, const RECT*, IDirect3DSurface9*, const RECT*, D3DTEXTUREFILTERTYPE);
+SetTex_t oSetTex = nullptr;
+SetSS_t oSetSS = nullptr;
+Stretch_t oStretch = nullptr;
+HRESULT STDMETHODCALLTYPE SetTex_H(IDirect3DDevice9* d, DWORD st, IDirect3DBaseTexture9* t) {
+    if (g_on) {
+        if (t && t->GetType() == D3DRTYPE_TEXTURE) {
+            D3DSURFACE_DESC sd = {};
+            static_cast<IDirect3DTexture9*>(t)->GetLevelDesc(0, &sd);
+            T("  SetTexture %lu %p (%ux%u fmt %d usage %lX levels %lu)", st, static_cast<void*>(t), sd.Width, sd.Height, sd.Format, sd.Usage,
+              static_cast<unsigned long>(t->GetLevelCount()));
+        } else {
+            T("  SetTexture %lu %p", st, static_cast<void*>(t));
+        }
+    }
+    return oSetTex(d, st, t);
+}
+HRESULT STDMETHODCALLTYPE SetSS_H(IDirect3DDevice9* d, DWORD st, D3DSAMPLERSTATETYPE t, DWORD v) {
+    if (t == D3DSAMP_MAGFILTER || t == D3DSAMP_MINFILTER || t == D3DSAMP_MIPFILTER || t == D3DSAMP_ADDRESSU) T("  SetSamplerState %lu %d = %lu", st, t, v);
+    return oSetSS(d, st, t, v);
+}
+HRESULT STDMETHODCALLTYPE Stretch_H(IDirect3DDevice9* d, IDirect3DSurface9* a, const RECT* ra, IDirect3DSurface9* b, const RECT* rb, D3DTEXTUREFILTERTYPE f) {
+    if (g_on) {
+        Surf("StretchRect from", 0, a, __builtin_return_address(0));
+        Surf("StretchRect to", f, b, __builtin_return_address(0));
+    }
+    return oStretch(d, a, ra, b, rb, f);
+}
+
 // render command 4 (0x69B150, table 0x8FFF94[4]): set the viewport for a 3D window
 using Cmd_t = void(__thiscall*)(void*, void*);
 Cmd_t oCmd4 = nullptr;
@@ -213,6 +244,9 @@ void OnDevice(IDirect3DDevice9* dev) {
     Swap(dev, 43, &Clear_H, &oClear);
     Swap(dev, 37, &SetRT_H, &oSetRT);
     Swap(dev, 39, &SetDS_H, &oSetDS);
+    Swap(dev, 65, &SetTex_H, &oSetTex);
+    Swap(dev, 69, &SetSS_H, &oSetSS);
+    Swap(dev, 34, &Stretch_H, &oStretch);
     Swap(dev, 57, &SetRS_H, &oSetRS);
     Swap(dev, 107, &SetPS_H, &oSetPS);
     if (!oCmd4) {

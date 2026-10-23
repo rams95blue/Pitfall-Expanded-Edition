@@ -38,6 +38,14 @@ folder). It has the same settings as the F1 menu plus a Legacy tab with everythi
 launcher stored (resolution preset, all option bits including the hidden ones, clip distance,
 original keyboard and gamepad tables, gamepad device), and a Play button.
 
+**0.25.7:** **Fixed: the water reflection resolution did nothing.** The setting enlarged the hi-res
+water's texture layer (a 64x64 render surface the water's own textures are tiled into), not the
+reflection: that is a render target per water surface, 512x512 (fields +0x158 / +0x15C, set at
+0x680B8F, created by 0x681340). Water reflection resolution now sets it (256 to 4096); the texture
+layer follows up to 1024. **Fixed: a crash when quitting** (the sound mixer's output was released
+with DirectSound while the mixer thread still used it). Frame traces (trace.req) now include
+textures, sampler filters and StretchRect.
+
 **0.25.6:** **Fixed: the Xbox prototype's title screen** played its title loop in place of the intro
 reel. Data\Smo\003 is the intro reel (it ends on the logo) and 004 the title loop: both now come from
 the prototype (intro_xbox.avi, title_xbox.avi in Game\mods\ports; import the prototype again).

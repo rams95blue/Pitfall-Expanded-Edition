@@ -351,7 +351,7 @@ void TabGraphics() {
     Help("With Detailed shadows on, characters cast a shadow drawn into a small texture (64x64 originally, "
          "hence the soft blob). Higher values make it sharper.");
 
-    static const char* wrItems[] = {"Original (64)", "256 (4x)", "512 (8x)", "1024 (16x)", "2048 (32x)", "4096 (64x)"};
+    static const char* wrItems[] = {"Original (512)", "256", "512", "1024 (2x)", "2048 (4x)", "4096 (8x)"};
     static const int wrVals[] = {0, 256, 512, 1024, 2048, 4096};
     int wr = 0;
     for (int i = 0; i < 6; ++i)
@@ -359,9 +359,9 @@ void TabGraphics() {
     ImGui::SetNextItemWidth(220 * g_scale);
     if (ImGui::Combo("Water reflection resolution", &wr, wrItems, 6)) g_cfg.waterReflectionSize = wrVals[wr];
     RESTART(waterReflectionSize);
-    Help("With hi-res water, the scene is mirrored into a texture that the water surface reflects: 64x64 originally, "
-         "which is why the reflection is a blur. It is drawn a second time, so higher sizes cost some speed.\n"
-         "2048 or more keeps the reflection's edges sharp at 1080p and above.");
+    Help("With hi-res water, the scene is mirrored into a texture that the water surface reflects: 512x512 originally,\n"
+         "which is why the reflected edges are blocky at high resolutions. It is drawn a second time, so higher sizes\n"
+         "cost some speed. 2048 or more keeps the edges sharp at 1080p and above.");
 
     if (ImGui::Checkbox("Ambient occlusion (SSAO)", &g_cfg.ao)) ssao::Refresh();
     Help("Contact shadows where surfaces meet: corners, under plants, around Harry. Computed from the depth buffer; "

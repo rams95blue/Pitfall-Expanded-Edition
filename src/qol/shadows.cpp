@@ -44,7 +44,8 @@ uint32_t __fastcall SetSize_Hook(void* self, void* /*edx*/, int w, int h, int fm
     // the reflection has its own setting ([Graphics] WaterReflectionSize, 0 = original): it renders
     // the whole scene a second time, so it costs more than a shadow, and it needs the matching
     // depth buffer that ssao.cpp binds for render surfaces (RenderTargetDepthFix)
-    const int want = reflection ? (g_cfg.rtDepthFix ? g_cfg.waterReflectionSize : 0) : g_cfg.shadowResolution;
+    // (the water's texture layer: made of 256x256 tiles, so 1024 holds all their detail)
+    const int want = reflection ? (g_cfg.rtDepthFix ? (g_cfg.waterReflectionSize > 1024 ? 1024 : g_cfg.waterReflectionSize) : 0) : g_cfg.shadowResolution;
     if (want >= 128 && w == h && w <= 128 && want > w) nw = nh = want;
     const uint32_t ok = SetSize_Orig(self, nw, nh, fmt);
     if ((ok & 0xFF) == 0 && nw != w) {  // the GPU refused the bigger one: fall back to the original
@@ -52,7 +53,7 @@ uint32_t __fastcall SetSize_Hook(void* self, void* /*edx*/, int w, int h, int fm
         return SetSize_Orig(self, w, h, fmt);
     }
     LOG("shadows: render surface %p %dx%d -> %dx%d fmt %d (from %p < %p)%s", self, w, h, nw, nh, fmt, r1, r2,
-        reflection ? " (water reflection)" : "");
+        reflection ? " (water texture layer)" : "");
     return ok;
 }
 
