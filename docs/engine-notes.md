@@ -280,6 +280,18 @@ State table `0x8EAB38`, 0x30 bytes per state: `+0` id, `+4` name, `+8` anim, `+0
   PM_Accelerate, PM_AirMove with CPM_PM_Aircontrol; Source's AirAccelerate as an option), in
   1/125 s substeps, for the air states 9/11/27/49/90/104 and the ground states 8/100.
 
+## Render thread: screen table, reflection pass
+
+- The viewport of most passes comes from a screen table at `[0x920ED4]` (16-byte entries: width,
+  height, ...; current entry `[0x920EDC]`), applied by 0x69B150 (SetViewport via device `+0x74`).
+- The render thread's "set target" command (0x69CF40) fills the entry from the target object
+  (vcalls `+0x10` / `+0x14` width / height), or, with no target and the water-reflection flag
+  `[0x926428]` set, with a hard-coded 0x200 x 0x200 and the 512 x 512 depth surface `+0x58C`
+  (`+0x590`: 0x69A2B0 / 0x69A2E0). 0x69D110 (starts the reflection pass, sets `[0x926428]`) and
+  0x699D20 (clear) write the same 0x200 sizes: immediates at 0x699E17/1E, 0x69D064/79, 0x69D360/76.
+- EIHarry::SwitchState (0x4B1D60) returns at once for the current state (0x4B1E1C);
+  CheckStateChanges (0x4B2210) asks for walkrun (0x4CC640) every frame the stick is held (0x4B28D9).
+
 ## Skinned characters (chest.cpp)
 
 Render command 0x69FB40 draws one triangle strip per mesh piece, each with its own vertex buffer

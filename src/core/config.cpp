@@ -69,6 +69,7 @@ void LoadConfig(const char* ini) {
     c.drawDistance = GetFloat("Display", "DrawDistance", c.drawDistance);
     c.objectDistance = GetFloat("Display", "ObjectDistance", c.objectDistance);
     c.vsync = GetBool("Display", "VSync", c.vsync);
+    c.vsyncCompositor = GetBool("Display", "WindowedVSync", c.vsyncCompositor);
 
     c.msaa = GetInt("Graphics", "MSAA", c.msaa);
     c.anisotropy = GetInt("Graphics", "Anisotropy", c.anisotropy);
@@ -258,6 +259,7 @@ void LoadConfig(const char* ini) {
     c.debugInputLog = GetBool("Debug", "InputLog", c.debugInputLog);
     c.debugTrace = GetBool("Debug", "Trace", c.debugTrace);
     c.verbose = GetBool("Debug", "Verbose", c.verbose);
+    c.debugLoadProfile = GetBool("Debug", "LoadProfile", c.debugLoadProfile);
     c.texBackground = GetBool("Textures", "Background", c.texBackground);
     c.debugDumpKey = GetBool("Debug", "DumpKey", c.debugDumpKey);
 
@@ -284,6 +286,7 @@ bool SaveConfig() {
     ok &= PutFloat("Display", "DrawDistance", c.drawDistance);
     ok &= PutFloat("Display", "ObjectDistance", c.objectDistance);
     ok &= PutInt("Display", "VSync", c.vsync);
+    ok &= PutInt("Display", "WindowedVSync", c.vsyncCompositor);
     ok &= PutInt("Widescreen", "Enabled", c.widescreen);
 
     ok &= PutInt("Graphics", "MSAA", c.msaa);
@@ -301,6 +304,7 @@ bool SaveConfig() {
     ok &= PutFloat("Graphics", "SharpenStrength", c.sharpenStrength);
     ok &= PutInt("Debug", "Trace", c.debugTrace);
     ok &= PutInt("Debug", "Verbose", c.verbose);
+    ok &= PutInt("Debug", "LoadProfile", c.debugLoadProfile);
     ok &= PutInt("Textures", "Background", c.texBackground);
     ok &= PutInt("Graphics", "DepthOfField", c.dof);
     ok &= PutInt("Graphics", "RenderTargetDepthFix", c.rtDepthFix);

@@ -26,6 +26,7 @@
 #include "../core/log.h"
 #include "../core/patch.h"
 #include "../game/addresses.h"
+#include "../qol/graphics.h"
 #include "../game/types.h"
 #include "../input/bindings.h"
 #include "../input/input.h"
@@ -569,7 +570,9 @@ HRESULT STDMETHODCALLTYPE Present_Hook(IDirect3DDevice9* dev, const RECT* src, c
             }
         }
     }
-    return g_origPresent(dev, src, dst, wnd, dirty);
+    const HRESULT hr = g_origPresent(dev, src, dst, wnd, dirty);
+    gfx::WaitCompositor();  // windowed VSync, outside the device's lock (graphics.cpp)
+    return hr;
 }
 
 // The game's own WM_CLOSE handler (0x60CF30) quits cleanly (flags + PostQuitMessage),

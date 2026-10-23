@@ -210,6 +210,7 @@ const char kPS2[] =
 // WaterDetail=2 doubles the grid (up to 1024), 4 and 8 multiply it further (up to 2048): finer waves
 // and ripples, more triangles and a bigger simulation (GPU cost).
 using Setup_t = void(__thiscall*)(void*, const float*, float, float);
+bool g_reflectionKeep512 = false;  // the viewport sites didn't match: don't enlarge the target alone
 Setup_t oSetup = nullptr;
 void __fastcall Setup_H(void* self, void*, const float* pos, float w, float h) {
     const bool first = *(static_cast<uint8_t*>(self) + 0x1F8) == 0;
@@ -219,7 +220,7 @@ void __fastcall Setup_H(void* self, void*, const float* pos, float w, float h) {
     // 0x680B8F), created with the simulation's textures on first use (0x681340: CreateTexture(w, h,
     // 1, RENDERTARGET, X8R8G8B8) into +0x104). [Graphics] WaterReflectionSize sets it; the render
     // surface that shadows.cpp enlarges at 0x692DDC is the water's texture layer, not the reflection.
-    if (first && g_cfg.waterReflectionSize >= 128 && g_cfg.rtDepthFix) {
+    if (first && g_cfg.waterReflectionSize >= 128 && g_cfg.rtDepthFix && !g_reflectionKeep512) {
         int* rw = reinterpret_cast<int*>(static_cast<char*>(self) + 0x158);
         if (rw[0] == 512 && rw[1] == 512) {
             rw[0] = rw[1] = g_cfg.waterReflectionSize > 4096 ? 4096 : g_cfg.waterReflectionSize;
@@ -261,8 +262,34 @@ void Install() {
         oAddRipple = reinterpret_cast<AddRipple_t>(patch::Detour(kAddRipple, "55 8B EC 83 EC 1C", reinterpret_cast<void*>(&AddRipple_H)));
         LOG("water: hi-res water fix %s", oUpdate && oAddRipple ? "hooked" : "NOT hooked (unknown code)");
     }
-    if (g_cfg.waterDetail > 1)
+    const bool bigReflection = g_cfg.waterReflectionSize >= 128 && g_cfg.waterReflectionSize != 512 && g_cfg.rtDepthFix;
+    if (g_cfg.waterDetail > 1 || bigReflection)
         oSetup = reinterpret_cast<Setup_t>(patch::Detour(0x6810E0, "55 8B EC 83 EC 14 89 4D FC", reinterpret_cast<void*>(&Setup_H)));
+    if (bigReflection && oSetup) {
+        // The reflection pass draws with a 512 x 512 viewport whatever the target's size: the render
+        // thread's commands that start it (0x69D110), set its target (0x69CF40) and clear it
+        // (0x699D20) write 0x200 x 0x200 into the screen table (0x920ED4, entry 0x920EDC) that the
+        // viewport comes from (0x69B150). With a bigger target only its top-left 512 x 512 corner was
+        // drawn and the water showed the empty rest: no reflection. The six sizes follow the setting.
+        const uint32_t size = static_cast<uint32_t>(g_cfg.waterReflectionSize > 4096 ? 4096 : g_cfg.waterReflectionSize);
+        struct Site {
+            uintptr_t at;
+            const char* hex;
+            int imm;
+        };
+        const Site sites[] = {{0x699E17, "C7 45 E4 00 02 00 00", 3}, {0x699E1E, "C7 45 E8 00 02 00 00", 3},
+                              {0x69D064, "C7 04 11 00 02 00 00", 3}, {0x69D079, "C7 44 01 04 00 02 00 00", 4},
+                              {0x69D360, "C7 04 02 00 02 00 00", 3}, {0x69D376, "C7 44 0A 04 00 02 00 00", 4}};
+        int ok = 0;
+        for (const Site& st : sites) ok += patch::MatchesHex(st.at, st.hex);
+        if (ok == 6) {
+            for (const Site& st : sites) patch::Write(st.at + st.imm, &size, 4);
+            LOG("water: reflection pass viewport %ux%u (6/6 sites)", static_cast<unsigned>(size), static_cast<unsigned>(size));
+        } else {
+            g_reflectionKeep512 = true;
+            LOG("water: reflection pass viewport sites not as expected (%d/6): reflection stays 512x512", ok);
+        }
+    }
     if (g_cfg.waterShader) {
         // the sun glint's strength goes into the shader text ("GLINT")
         static std::string ps1 = kPS1, ps2 = kPS2;

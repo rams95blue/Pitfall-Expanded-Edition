@@ -143,6 +143,16 @@ void MakeBorderless(HWND hwnd, UINT w, UINT h) {
 }
 
 bool g_msaaDropped = false;
+bool g_compositorVsync = false;
+
+using DwmFlush_t = HRESULT(WINAPI*)();
+DwmFlush_t DwmFlushFn() {
+    static DwmFlush_t f = [] {
+        HMODULE m = LoadLibraryA("dwmapi.dll");
+        return m ? reinterpret_cast<DwmFlush_t>(GetProcAddress(m, "DwmFlush")) : nullptr;
+    }();
+    return f;
+}
 
 // Does the driver really resolve multisampled depth with RESZ? Native NVIDIA/Intel: not offered.
 // Wine's own d3d9 offers it but leaves the texture empty (ssao.cpp checks that too); DXVK does it.
@@ -172,6 +182,19 @@ void ApplyPresentOverrides(D3DPRESENT_PARAMETERS& pp, HWND hwnd) {
             pp.FullScreen_RefreshRateInHz = static_cast<UINT>(g_cfg.refreshRate);
     }
     pp.PresentationInterval = g_cfg.vsync ? D3DPRESENT_INTERVAL_ONE : D3DPRESENT_INTERVAL_IMMEDIATE;
+    // VSync in a window, native Direct3D 9: the device is multithreaded (the game loads levels on a
+    // thread of its own while the render thread draws the loading screen) and the runtime holds the
+    // device's lock for the whole of a Present, including the wait for the screen's refresh. The
+    // loader's every texture and buffer then waited for that lock (Jungle Valley in 21.7 s, 2.4 s
+    // with DXVK, whose Present only queues the frame). A windowed Direct3D 9 Present is a copy for
+    // the desktop compositor, which never tears, so the frame is handed over at once and the render
+    // thread waits for the compositor (DwmFlush) after the call, holding nothing. DXVK keeps its own
+    // VSync (a Vulkan swap chain could tear without it).
+    g_compositorVsync = false;
+    if (pp.Windowed && g_cfg.vsync && g_cfg.vsyncCompositor && g_cfg.renderer == 0 && DwmFlushFn()) {
+        pp.PresentationInterval = D3DPRESENT_INTERVAL_IMMEDIATE;
+        g_compositorVsync = true;
+    }
     // (with MSAA and AO both on, ssao copies the depth with a depth-only pass)
     if (g_cfg.msaa >= 0) {
         pp.MultiSampleType = g_cfg.msaa >= 2 ? PickMsaa(pp) : D3DMULTISAMPLE_NONE;
@@ -228,6 +251,14 @@ void RefreshAnisotropy() {
 
 void DebugSetD3D(IDirect3D9* d3d) { g_d3d = d3d; }
 bool MsaaDroppedForAo() { return g_msaaDropped; }
+bool CompositorVsync() { return g_compositorVsync; }
+void WaitCompositor() {
+    if (!g_compositorVsync) return;
+    if (DwmFlushFn() && SUCCEEDED(DwmFlushFn()())) return;
+    static bool told = false;  // no compositor (it can be off on Windows 7): the frame limiter paces alone
+    if (!told) LOG("d3d: DwmFlush failed: windowed VSync paced by the frame limit only");
+    told = true;
+}
 
 std::vector<Mode> DisplayModes() {
     std::vector<Mode> out;
@@ -274,7 +305,7 @@ HRESULT STDMETHODCALLTYPE CreateDevice_Hook(IDirect3D9* self, UINT adapter, D3DD
         hr = g_origCreateDevice(self, adapter, type, focus, flags, pp, out);
         LOG("d3d: CreateDevice (game params) -> %08lX", static_cast<unsigned long>(hr));
     } else {
-        LOG("d3d: CreateDevice ok");
+        LOG("d3d: CreateDevice ok%s", g_compositorVsync ? " (VSync: the compositor is waited for after each Present)" : "");
     }
     if (SUCCEEDED(hr) && out && *out) {
         HookDevice(*out);

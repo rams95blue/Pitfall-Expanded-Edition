@@ -38,6 +38,22 @@ folder). It has the same settings as the F1 menu plus a Legacy tab with everythi
 launcher stored (resolution preset, all option bits including the hidden ones, clip distance,
 original keyboard and gamepad tables, gamepad device), and a Play button.
 
+**0.26.1:** **Fixed: no water reflection with Water reflection resolution above 512.** The reflection
+target got bigger, but the render thread draws the reflection pass with a viewport it takes from a
+screen-size table the pass's own commands fill with a hard-coded 512 x 512 (0x69D110, 0x69CF40,
+0x699D20): only the top-left corner of the target was drawn and the water showed the empty rest.
+Those six sizes now follow the setting (checked in Wine: the reflection pass draws 2048 x 2048).
+**Level loads on native Direct3D 9**: VSync in a borderless window is now done by handing each frame
+to the desktop compositor at once and waiting for it after Present ([Display] WindowedVSync=1).
+Direct3D 9's own VSync waits inside Present while holding the device, and the game's loader thread,
+which creates every texture and buffer on the same device while the loading screen is drawn, waited
+for it (Jungle Valley 21.7 s against 2.4 s with DXVK). **Load profiler** ([Debug] Verbose=1 or
+LoadProfile=1): every level load writes to ptlefix.log where each of the game's threads spent its
+time (module, function and call chain), to find what a slow load waits on. The verbose log no longer
+lists the "walkrun -> walkrun" switches (the game asks for walkrun every frame the stick is held and
+ignores it) and records who made each state switch; the trace no longer reports Harry's uninitialised
+state right after a load.
+
 **0.26.0:** **Bunnyhopping rebuilt on Quake 3 / CPMA movement** (the formulas the SourceMovement
 reference ports, bg_pmove.c). The game moves Harry by easing his velocity toward the stick (slowly on
 the ground, at 20/s in the air); the four easing calls now run Quake's instead, in 1/125 s steps so

@@ -10,9 +10,11 @@
 
 #include <cctype>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <string>
 
+#include "../core/loadprof.h"
 #include "../core/log.h"
 #include "diag.h"
 #include "resmod.h"
@@ -68,6 +70,9 @@ void __fastcall WorldLoad_H(void* self, void*, uint32_t hash, int flag) {
     const DWORD t1 = GetTickCount();
     verbose::Log("level", "load %08X %s (flag %d); dataset copies %lu ms", static_cast<unsigned>(hash), NameOf(hash), flag,
                  static_cast<unsigned long>(t1 - t0));
+    char what[96];
+    snprintf(what, sizeof(what), "loading %s", NameOf(hash));
+    loadprof::Start(what);
     oWorldLoad(self, hash, flag);
     g_loadStart = t0;
     g_loadHash = hash;
@@ -185,6 +190,7 @@ void WatchLoad() {
     verbose::Log("level", "loaded %08X %s in %lu ms", static_cast<unsigned>(g_loadHash), NameOf(g_loadHash), static_cast<unsigned long>(ms));
     g_loadStart = 0;
     sawLoading = false;
+    loadprof::Stop();
 }
 
 // game thread (input poll)

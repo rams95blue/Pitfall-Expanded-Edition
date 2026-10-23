@@ -22,6 +22,7 @@ struct FixConfig {
     int renderer = 0;         // 0 = Direct3D 9, 1 = Vulkan (DXVK, dxvk\\d3d9.dll)
     int fpsLimit = 60;        // frame rate cap (original 60)
     bool vsync = true;        // present interval one (off = immediate)
+    bool vsyncCompositor = true; // [Display] WindowedVSync: in a window, wait for the compositor after Present instead of inside it (graphics.cpp)
     int refreshRate = 60;     // fullscreen refresh; 0 = driver default
     bool widescreen = true;   // Hor+ aspect correction
     float fovExtra = 0.0f;    // degrees added to the vertical FOV (live)
@@ -198,6 +199,7 @@ struct FixConfig {
     bool debugInputLog = false;
     bool debugTrace = false;      // [Debug] Trace: diagnostic trace to ptlefix_trace.log (diag.cpp)
     bool verbose = false;         // [Debug] Verbose: everything to ptlefix_verbose.log (verbose.cpp)
+    bool debugLoadProfile = false; // [Debug] LoadProfile: sample the threads during level loads (loadprof.cpp; Verbose does too)
     bool texBackground = true;    // [Textures] Background: replacements read on a worker thread
     bool debugDumpKey = false;    // F11 dumps the current frame   // log mouse message counts + ImGui io state once per second
 };

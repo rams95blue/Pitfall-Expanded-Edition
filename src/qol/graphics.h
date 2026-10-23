@@ -16,4 +16,7 @@ void DebugSetD3D(IDirect3D9* d3d); // overlay test host only
 // MSAA left off for this device because AO is on and the driver cannot resolve multisampled depth
 // (the depth-copy pass would draw the scene twice); SMAA smooths the edges instead.
 bool MsaaDroppedForAo();
+// windowed VSync done by waiting for the compositor after Present ([Display] WindowedVSync)
+bool CompositorVsync();
+void WaitCompositor();
 }  // namespace gfx

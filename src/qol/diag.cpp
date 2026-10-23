@@ -344,7 +344,8 @@ void OnPresent(IDirect3DDevice9* dev) {
     uintptr_t h = 0;
     int16_t st = -1;
     float pos[3] = {}, speed = 0;
-    bool hok = inLevel && Rd(0x917034, h) && Rd(h + 0x3DC, st);
+    // (right after a load Harry's object can still be uninitialised: state 0xCDCD, position -4e8)
+    bool hok = inLevel && Rd(0x917034, h) && Rd(h + 0x3DC, st) && st >= 0 && st < 200;
     if (hok) {
         Rd(h + 0x344, speed);
         HarryPos(h, pos);

@@ -131,14 +131,15 @@ int16_t State(void* h) { return *reinterpret_cast<int16_t*>(static_cast<char*>(h
 // "falling" the camera stops orbiting and hangs back (the death-fall view).
 bool __fastcall Switch_H(void* h, void* edx, int state, int run) {
     const bool harry = h == reinterpret_cast<void*>(*reinterpret_cast<volatile uintptr_t*>(0x917034));
-    if (harry && verbose::On()) {
+    if (harry && verbose::On() && state != State(h)) {  // (a switch to the current state is ignored by the game: CheckStateChanges asks for walkrun every frame the stick is held)
         auto name = [](int st) -> const char* {
             if (st < 0 || st > 200) return "?";
             const uintptr_t p = *reinterpret_cast<const uintptr_t*>(0x8EAB38 + static_cast<uintptr_t>(st) * 0x30 + 4);
             return p >= 0x401000 && p < 0x95B000 ? reinterpret_cast<const char*>(p) : "?";
         };
         const int cur = State(h);
-        verbose::Log("harry", "state %d %s -> %d %s%s", cur, name(cur), state, name(state), g_noclip && !g_allowSwitch ? " (refused: noclip)" : "");
+        verbose::Log("harry", "state %d %s -> %d %s from %p%s", cur, name(cur), state, name(state), __builtin_return_address(0),
+                     g_noclip && !g_allowSwitch ? " (refused: noclip)" : "");
     }
     if (g_noclip && !g_allowSwitch && harry && (state == 118 || state == 88 || state == 145)) {
         ToggleNoclip(h);  // a cutscene / scripted walk takes Harry over: land him first

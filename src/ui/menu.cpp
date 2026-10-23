@@ -293,6 +293,15 @@ void TabDisplay() {
         RESTART(fpsLimit);
         ImGui::Checkbox("VSync", &g_cfg.vsync);
         RESTART(vsync);
+        if (g_cfg.vsync && g_cfg.windowMode == 1 && g_cfg.renderer == 0) {
+            ImGui::SameLine();
+            ImGui::Checkbox("Wait for the compositor", &g_cfg.vsyncCompositor);
+            Help("Borderless window on Direct3D 9: the frame is handed to the desktop compositor at once and\n"
+                 "the game waits for it afterwards. Direct3D 9's own VSync waits inside Present while holding\n"
+                 "the device, which made level loads several times longer (the loader needs the device too).\n"
+                 "A window never tears either way.");
+            RESTART(vsyncCompositor);
+        }
     }
 
     ImGui::Checkbox("Hor+ widescreen", &g_cfg.widescreen);

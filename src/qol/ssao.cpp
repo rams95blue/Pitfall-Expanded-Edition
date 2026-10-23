@@ -36,6 +36,7 @@
 #include <cstdio>
 #include <cstring>
 
+#include "../core/loadprof.h"
 #include "../core/config.h"
 #include "../core/log.h"
 #include "runway.h"
@@ -696,6 +697,7 @@ void DebugOverride() {
 }
 
 HRESULT STDMETHODCALLTYPE Present_H(IDirect3DDevice9* d, const RECT* a, const RECT* b, HWND w, const RGNDATA* r) {
+    loadprof::NotePresentThread();
     if (g_cfg.debugTrace != diag::On()) g_cfg.debugTrace ? diag::Start() : diag::Stop();
     if (diag::On()) diag::OnPresent(d);
     if (g_pending && !g_done && d == g_dev) {
