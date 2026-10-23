@@ -1102,22 +1102,32 @@ ports::Result PortsImport(const Bytes& ind, bool wii, const ports::FileReader& r
     ports::Result r = ports::Import(other, rd, wii, pc, FolderReader(g_game + "data\\"), g_game + resRel, [&](const std::string& rel) { wrote(resRel + rel); },
                                     [](const char* s) { Status("%s", s); });
     // the prototype's "Pitfall Harry" title: kept aside, used when [System] TitleScreen=1. The
-    // title is a movie (the PC's Data\Smo\003.smo; the prototype's Movies 4F0C862C, an XMV), shown
-    // over the still texture
+    // title is a movie loop (the PC's Data\Smo\004.smo; the prototype's Movies 4F0C862C, an XMV),
+    // after the intro reel (003.smo; the prototype's 82922BAC, the same reel ending on its logo);
+    // the still texture is shown once the title loop is left
     Bytes title;
     if (!wii && ports::XboxTitle(other, rd, title)) {
         MakeDir(g_game + "mods"), MakeDir(g_game + "mods\\ports");
         if (WriteFile(g_game + "mods\\ports\\7EE0F10B_xbox.bin", title.data(), title.size())) r.title = true, wrote("mods\\ports\\7EE0F10B_xbox.bin");
     }
-    if (const auto* m = wii ? nullptr : other.Find("Movies", 0x4F0C862C)) {
-        Status("Xbox prototype: the title movie...");
+    static const struct {
+        uint32_t hash;
+        const char* file;
+        const char* what;
+    } kMovies[] = {{0x4F0C862C, "title_xbox.avi", "the title movie"}, {0x82922BAC, "intro_xbox.avi", "the intro reel"}};
+    for (const auto& mv : kMovies) {
+        const auto* m = wii ? nullptr : other.Find("Movies", mv.hash);
+        if (!m) continue;
+        Status("Xbox prototype: %s...", mv.what);
         Bytes x(m->second), avi;
         std::string err;
         if (m->second && rd("movies.arc", m->first, m->second, x.data()) && xmv::ToAvi(x, avi, &err, XboxAdpcm)) {
             MakeDir(g_game + "mods"), MakeDir(g_game + "mods\\ports");
-            if (WriteFile(g_game + "mods\\ports\\003_xbox.avi", avi.data(), avi.size())) r.titleMovie = true, wrote("mods\\ports\\003_xbox.avi");
+            const std::string rel = std::string("mods\\ports\\") + mv.file;
+            if (WriteFile(g_game + rel, avi.data(), avi.size())) r.titleMovie = true, wrote(rel);
         }
     }
+    DeleteFileA((g_game + "mods\\ports\\003_xbox.avi").c_str());  // 0.25.4 named the title loop after the wrong movie
     return r;
 }
 ports::Result PortsFromImage(const std::string& path, const std::string& resRel, const std::function<void(const std::string&)>& wrote) {

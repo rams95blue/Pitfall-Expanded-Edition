@@ -23,6 +23,7 @@
 // registered by other modules (saved and new maps, the test-map scene). A replaced level file
 // also replaces the copy embedded in the level's dataset, which is the one the game loads.
 #include "resmod.h"
+#include "../core/verbose.h"
 
 #include <windows.h>
 
@@ -353,15 +354,29 @@ void PatchSmallDatasets() {
     if (di < 0) return;
     const std::vector<uint32_t> hashes = g_cur[di].hash;
     int n = 0;
+    LARGE_INTEGER f, t0, t1, t2;
+    QueryPerformanceFrequency(&f);
+    double tRead = 0, tApply = 0;
+    size_t bytes = 0;
     for (uint32_t h : hashes) {
         // level datasets wait for their level, unless something already replaced them (then their
         // bytes are in memory anyway)
         if (IsLevel(h) && !g_replaced.count((static_cast<uint64_t>(di) << 32) | h)) continue;
         Bytes ds;
-        if (!ReadEntry(g_cur, "Datasets", h, ds) || !ApplyLoose(ds)) continue;
+        QueryPerformanceCounter(&t0);
+        if (!ReadEntry(g_cur, "Datasets", h, ds)) continue;
+        QueryPerformanceCounter(&t1);
+        bytes += ds.size();
+        const bool hit = ApplyLoose(ds);
+        QueryPerformanceCounter(&t2);
+        const double r = double(t1.QuadPart - t0.QuadPart) * 1000 / f.QuadPart, a = double(t2.QuadPart - t1.QuadPart) * 1000 / f.QuadPart;
+        tRead += r, tApply += a;
+        if (r + a > 50) LOG("resmod: TIMING dataset %08X %u bytes read %.0f ms apply %.0f ms%s", static_cast<unsigned>(h), static_cast<unsigned>(ds.size()), r, a, hit ? " (patched)" : "");
+        if (!hit) continue;
         SetEntry("Datasets", h, ds, false);
         ++n;
     }
+    LOG("resmod: TIMING small datasets: %u bytes, read %.0f ms, apply %.0f ms", static_cast<unsigned>(bytes), tRead, tApply);
     LOG("resmod: %u loose replacement(s), copied into %d dataset(s) now, levels' on load", static_cast<unsigned>(g_loose.size()), n);
 }
 
@@ -458,9 +473,28 @@ uint64_t VirtualSize(const std::string& file) {
     return a.items.empty() ? a.realSize : a.vend;
 }
 
+// verbose log: which resource a read of an archive is for (lock held)
+void VerboseRead(const std::string& file, uint64_t off, DWORD n, const char* how) {
+    if (!verbose::On()) return;
+    for (size_t si = 0; si < g_cur.size(); ++si) {
+        const Sec& s = g_cur[si];
+        if (ArcOf(s.name) != Lower(file)) continue;
+        for (size_t k = 0; k < s.hash.size(); ++k)
+            if (off >= s.off[k] && off < static_cast<uint64_t>(s.off[k]) + s.size[k]) {
+                const bool repl = g_replaced.count((static_cast<uint64_t>(si) << 32) | s.hash[k]) != 0;
+                verbose::Log("resource", "%s/%08X  %u bytes (read @%u+%lu, %s)%s", s.name.c_str(), static_cast<unsigned>(s.hash[k]),
+                             static_cast<unsigned>(s.size[k]), static_cast<unsigned>(off - s.off[k]), static_cast<unsigned long>(n), how,
+                             repl ? "  [replaced]" : "");
+                return;
+            }
+    }
+    verbose::Log("resource", "%s @%llu+%lu (%s)", file.c_str(), static_cast<unsigned long long>(off), static_cast<unsigned long>(n), how);
+}
+
 // synchronous reads: the position is ours (the real one is kept clamped to the real file)
 BOOL SyncRead(HANDLE h, const std::string& file, uint8_t* dst, DWORD n, LPDWORD read) {
     uint64_t& pos = g_pos[h];
+    if (file != "index.ind") VerboseRead(file, pos, n, "sync");
     if (file == "index.ind") {
         const uint64_t k = pos < g_index.size() ? std::min<uint64_t>(n, g_index.size() - pos) : 0;
         if (k) std::memcpy(dst, g_index.data() + pos, static_cast<size_t>(k));
@@ -529,6 +563,7 @@ BOOL WINAPI ReadFile_Hook(HANDLE h, LPVOID buf, DWORD n, LPDWORD read, LPOVERLAP
             const uint64_t off = ov->Offset | (static_cast<uint64_t>(ov->OffsetHigh) << 32);
             uint8_t* dst = static_cast<uint8_t*>(buf);
             bool serve = false;
+            if (it->second != "index.ind") VerboseRead(it->second, off, n, "async");
             if (it->second == "index.ind") {
                 std::memset(dst, 0, n);
                 if (off < g_index.size()) std::memcpy(dst, g_index.data() + off, static_cast<size_t>(std::min<uint64_t>(n, g_index.size() - off)));

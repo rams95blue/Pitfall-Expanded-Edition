@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(ptlefix VERSION 0.25.5 LANGUAGES C CXX RC)
+project(ptlefix VERSION 0.25.6 LANGUAGES C CXX RC)
 option(PTLE_FINAL "Final build: cheats and developer tools locked by default" OFF)
 if(PTLE_FINAL)
   add_compile_definitions(PTLE_FINAL=1)
@@ -22,6 +22,7 @@ add_library(ptlefix SHARED
   src/core/config.cpp
   src/core/modroots.cpp
   src/core/laa.cpp
+  src/core/verbose.cpp
   src/core/log.cpp
   src/core/patch.cpp
   src/core/reimpl.cpp

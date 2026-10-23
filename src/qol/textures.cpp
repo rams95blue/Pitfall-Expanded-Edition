@@ -28,6 +28,7 @@
 #include <vector>
 
 #include "../core/config.h"
+#include "../core/verbose.h"
 #include "../core/log.h"
 #include "../core/patch.h"
 #include "../core/modroots.h"
@@ -78,6 +79,7 @@ struct Info {
     uint32_t hash = 0;
     IDirect3DTexture9* repl = nullptr;  // replacement to draw instead
     int uploads = 0;                     // level-0 uploads; more than one = dynamic (movies)
+    bool want = false;                   // has a replacement that isn't loaded yet (background loading)
 };
 std::unordered_map<IDirect3DTexture9*, Info> g_tex;
 std::unordered_map<uint32_t, std::string> g_files;          // hash -> replacement file
@@ -441,9 +443,106 @@ DWORD WINAPI WarmCache(void*) {
     return 0;
 }
 
+// ------------------------------------------------------------------ background loading
+// Reading a replacement (a cached DDS of several MB for an upscale, or a PNG to decode and compress)
+// used to happen right when the game created the texture, so every replacement of a level was paid
+// for during its loading screen. Now a worker thread reads them ([Textures] Background=1); the game
+// texture draws as itself until its replacement is ready, then switches on the next SetTexture (the
+// upload itself, a copy into a managed texture, stays on the render thread).
+struct Ready {
+    Encoded e;          // pixels ready to upload
+    bool ok = false;
+    DWORD when = 0;
+};
+std::unordered_map<uint32_t, Ready> g_ready;  // hash -> worker result (g_lock)
+std::unordered_map<uint32_t, bool> g_queued;  // hash -> asked for, not uploaded yet (g_lock)
+std::vector<uint32_t> g_jobs;                 // waiting for the worker (g_lock)
+HANDLE g_jobEvent = nullptr;
+bool g_background = false;
+volatile LONG g_bgLoaded = 0, g_bgMs = 0;
+
+bool ParseDds(const std::vector<uint8_t>& f, Encoded& e) {
+    if (f.size() < sizeof(DdsHeader)) return false;
+    DdsHeader h;
+    std::memcpy(&h, f.data(), sizeof(h));
+    if (h.magic != 0x20534444) return false;
+    e.fmt = FromPixelFormat(h.pf);
+    if (!Bpp(e.fmt)) return false;
+    e.w = h.width, e.h = h.height, e.levels = h.mips ? h.mips : 1;
+    e.data.assign(f.begin() + sizeof(h), f.end());
+    return true;
+}
+// the worker's part: everything but the upload
+bool Prepare(uint32_t hash, const std::string& file, Encoded& e) {
+    const bool png = IsPng(file);
+    const std::string cp = png && g_cfg.texCache ? CachePath(hash, file) : std::string();
+    if (!cp.empty() && ParseDds(ReadFile(cp), e)) return true;
+    if (!png) return ParseDds(ReadFile(file), e);
+    std::vector<uint8_t> rgba;
+    int w = 0, h = 0;
+    if (!DecodePng(file, rgba, w, h)) return false;
+    EncodeRgba(std::move(rgba), w, h, e);
+    if (!cp.empty()) {
+        CreateDirectoryA((g_dir + "cache").c_str(), nullptr);
+        WriteDds(cp, e);
+    }
+    return true;
+}
+DWORD WINAPI LoadWorker(void*) {
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+    for (;;) {
+        WaitForSingleObject(g_jobEvent, INFINITE);
+        for (;;) {
+            uint32_t hash = 0;
+            std::string file;
+            EnterCriticalSection(&g_lock);
+            while (!g_jobs.empty() && !hash) {
+                const uint32_t h = g_jobs.back();
+                g_jobs.pop_back();
+                auto f = g_files.find(h);
+                if (f != g_files.end() && g_queued.count(h)) hash = h, file = f->second;
+            }
+            LeaveCriticalSection(&g_lock);
+            if (!hash) break;
+            const DWORD t0 = GetTickCount();
+            Ready r;
+            r.ok = Prepare(hash, file, r.e);
+            r.when = GetTickCount();
+            InterlockedExchangeAdd(&g_bgMs, static_cast<LONG>(r.when - t0));
+            EnterCriticalSection(&g_lock);
+            if (g_queued.count(hash)) g_ready[hash] = std::move(r);
+            LeaveCriticalSection(&g_lock);
+            if (verbose::On()) verbose::Log("textures", "prepared %08X in %lu ms: %s", hash, static_cast<unsigned long>(r.when - t0), file.c_str());
+        }
+    }
+}
+// lock held. The replacement of `hash` if it is ready (uploaded now), else nullptr after asking
+// the worker for it
+IDirect3DTexture9* TakeReady(uint32_t hash) {
+    auto it = g_loaded.find(hash);
+    if (it != g_loaded.end()) return it->second;
+    auto r = g_ready.find(hash);
+    if (r == g_ready.end()) {
+        if (!g_queued.count(hash) && g_files.count(hash)) {
+            g_queued[hash] = true;
+            g_jobs.push_back(hash);
+            SetEvent(g_jobEvent);
+        }
+        return nullptr;
+    }
+    IDirect3DTexture9* t = r->second.ok ? Upload(r->second.e.w, r->second.e.h, r->second.e.levels, r->second.e.fmt, r->second.e.data.data(), r->second.e.data.size()) : nullptr;
+    if (!t) LOG("textures: could not load %s", g_files[hash].c_str());
+    g_ready.erase(r);
+    g_queued.erase(hash);
+    g_loaded[hash] = t;
+    InterlockedIncrement(&g_bgLoaded);
+    return t;
+}
+
 IDirect3DTexture9* Replacement(uint32_t hash) {
     auto it = g_loaded.find(hash);
     if (it != g_loaded.end()) return it->second;
+    if (g_background) return TakeReady(hash);
     IDirect3DTexture9* t = nullptr;
     auto f = g_files.find(hash);
     if (f != g_files.end()) {
@@ -577,6 +676,10 @@ HRESULT STDMETHODCALLTYPE UnlockRect_H(IDirect3DTexture9* t, UINT level) {
             i.bits = nullptr;
             Drop(i);
             Use(i, gen ? gen : g_replace ? Replacement(crc) : nullptr);
+            i.want = !i.repl && g_background && g_files.count(crc) != 0;
+            if (verbose::On())
+                verbose::Log("texture", "%08X %ux%u %s%s", crc, i.w, i.h, FmtName(i.fmt),
+                             i.repl ? (gen ? "  [generated]" : "  [replaced]") : i.want ? "  [replacement queued]" : g_files.count(crc) ? "  [replacement failed]" : "");
             if (i.repl) ++g_stats[3];
         }
         LeaveCriticalSection(&g_lock);
@@ -633,6 +736,10 @@ HRESULT STDMETHODCALLTYPE SetTexture_H(IDirect3DDevice9* d, DWORD stage, IDirect
     if (t && g_replace) {
         EnterCriticalSection(&g_lock);
         auto it = g_tex.find(static_cast<IDirect3DTexture9*>(t));
+        if (it != g_tex.end() && it->second.want) {  // its replacement may be ready by now
+            if (IDirect3DTexture9* n = TakeReady(it->second.hash)) Use(it->second, n), it->second.want = false;
+            else if (g_loaded.count(it->second.hash)) it->second.want = false;  // failed to load
+        }
         IDirect3DTexture9* r = it != g_tex.end() ? it->second.repl : nullptr;
         LeaveCriticalSection(&g_lock);
         if (r) t = r;
@@ -684,6 +791,14 @@ void OnDevice(IDirect3DDevice9* dev) {
         HANDLE t = CreateThread(nullptr, 0, WarmCache, nullptr, 0, nullptr);
         if (t) CloseHandle(t);
     }
+    g_background = g_cfg.texBackground && !g_files.empty();
+    if (g_background) {
+        g_jobEvent = CreateEventA(nullptr, FALSE, FALSE, nullptr);
+        HANDLE t = g_jobEvent ? CreateThread(nullptr, 0, LoadWorker, nullptr, 0, nullptr) : nullptr;
+        if (t) CloseHandle(t);
+        else g_background = false;
+    }
+    LOG("textures: replacements load %s", g_background ? "in the background" : "with the textures");
     patch::DeviceHook(dev, 23, reinterpret_cast<void*>(&CreateTexture_H), &oCreateTexture);
     patch::DeviceHook(dev, 31, reinterpret_cast<void*>(&UpdateTexture_H), &oUpdateTexture);
     if (g_replace) patch::DeviceHook(dev, 65, reinterpret_cast<void*>(&SetTexture_H), &oSetTexture);

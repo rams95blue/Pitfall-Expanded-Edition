@@ -34,6 +34,7 @@
 
 #include "../core/config.h"
 #include "../core/log.h"
+#include "../core/verbose.h"
 #include "../core/patch.h"
 
 namespace dsmix {
@@ -50,6 +51,7 @@ IDirectSoundBuffer* g_out = nullptr;
 using CreateBuffer_t = HRESULT(STDMETHODCALLTYPE*)(IDirectSound8*, LPCDSBUFFERDESC, LPDIRECTSOUNDBUFFER*, LPUNKNOWN);
 CreateBuffer_t g_realCreate = nullptr;
 IDirectSound8* g_ds = nullptr;
+volatile bool g_stop = false;
 
 struct Guard {
     Guard() { EnterCriticalSection(&g_cs); }
@@ -65,6 +67,12 @@ float DbToLin(LONG hundredths) {
 class Buf;
 std::vector<Buf*> g_bufs;
 int g_peak = 0;
+// A released buffer is kept for a while before it is freed: the engine can still touch one it has
+// just released (a voice's volume through the voice table, a streaming voice writing into the
+// region it locked). With DirectSound's own buffers that went unnoticed; with ours, freed at once,
+// those writes landed in whatever the heap gave out next (the mixer's output buffer: a crash in
+// the mixer thread at a level load).
+void Retire(Buf* b);
 
 class Buf final : public IDirectSoundBuffer8 {
 public:
@@ -94,13 +102,7 @@ public:
     STDMETHOD_(ULONG, AddRef)() override { return static_cast<ULONG>(InterlockedIncrement(&ref)); }
     STDMETHOD_(ULONG, Release)() override {
         const LONG r = InterlockedDecrement(&ref);
-        if (r == 0) {
-            {
-                Guard l;
-                g_bufs.erase(std::remove(g_bufs.begin(), g_bufs.end(), this), g_bufs.end());
-            }
-            delete this;
-        }
+        if (r == 0) Retire(this);
         return static_cast<ULONG>(r < 0 ? 0 : r);
     }
     // IDirectSoundBuffer
@@ -167,6 +169,7 @@ public:
         return DS_OK;
     }
     STDMETHOD(Play)(DWORD, DWORD, DWORD fl) override {
+        if (verbose::On() && !playing) verbose::Log("sound", "play %p%s (vol %ld, pan %ld, freq %lu)", static_cast<void*>(this), (fl & DSBPLAY_LOOPING) ? " looping" : "", static_cast<long>(vol), static_cast<long>(pan), static_cast<unsigned long>(freq));
         Guard l;
         if (!playing) fresh = true;
         playing = true;
@@ -233,6 +236,23 @@ public:
         }
     }
 };
+
+std::vector<std::pair<DWORD, Buf*>> g_retired;  // (when, buffer), guarded by g_cs
+void Retire(Buf* b) {
+    std::vector<Buf*> drop;
+    {
+        Guard l;
+        g_bufs.erase(std::remove(g_bufs.begin(), g_bufs.end(), b), g_bufs.end());
+        b->playing = false;
+        const DWORD now = GetTickCount();
+        for (size_t i = 0; i < g_retired.size();) {
+            if (now - g_retired[i].first > 10000) drop.push_back(g_retired[i].second), g_retired.erase(g_retired.begin() + static_cast<std::ptrdiff_t>(i));
+            else ++i;
+        }
+        g_retired.push_back({now, b});
+    }
+    for (Buf* d : drop) delete d;
+}
 
 // ---------------------------------------------------------------- reverb (Freeverb: 8 combs + 4 allpasses a side)
 struct Comb {
@@ -494,6 +514,10 @@ DWORD WINAPI MixThread(void*) {
     QueryPerformanceFrequency(&qf);
     QueryPerformanceCounter(&q0);
     for (;;) {
+        if (g_stop) {  // the game is quitting
+            g_out->Stop();
+            return 0;
+        }
         DWORD play = 0, wcur = 0;
         const HRESULT hr = g_out->GetCurrentPosition(&play, &wcur);
         if (hr == DSERR_BUFFERLOST) {
@@ -642,6 +666,9 @@ HRESULT Create(IDirectSound8* ds, LPCDSBUFFERDESC desc, LPDIRECTSOUNDBUFFER* out
                 Guard l;
                 g_bufs.push_back(b);
             }
+            verbose::Log("sound", "buffer %p: %u Hz, %u ch, %u bit, %lu bytes, flags %08lX", static_cast<void*>(b), static_cast<unsigned>(b->fmt.nSamplesPerSec),
+                         static_cast<unsigned>(b->fmt.nChannels), static_cast<unsigned>(b->fmt.wBitsPerSample), static_cast<unsigned long>(desc->dwBufferBytes),
+                         static_cast<unsigned long>(desc->dwFlags));
             *out = reinterpret_cast<IDirectSoundBuffer*>(b);  // IDirectSoundBuffer8 extends it (same vtable start)
             *handled = true;
             return DS_OK;
@@ -659,6 +686,10 @@ HRESULT Create(IDirectSound8* ds, LPCDSBUFFERDESC desc, LPDIRECTSOUNDBUFFER* out
     return DS_OK;
 }
 
+void Shutdown() {
+    g_stop = true;
+    Sleep(20);  // the mixer checks every couple of ms
+}
 bool Active() { return g_on; }
 int Peak() { return g_peak; }
 const char* EnvName() { return kEnvs[g_override >= 0 ? g_override : g_mapEnv].name; }

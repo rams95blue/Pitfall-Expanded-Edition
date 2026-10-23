@@ -354,18 +354,11 @@ void Tab() {
         for (int i = 0; i < 5; ++i)
             if (g_cfg.vineClimbButton == bits[i]) cur = i;
         ImGui::SetNextItemWidth(260 * menu::Scale());
-        if (ImGui::Combo("Vine climb button", &cur, names, 5)) g_cfg.vineClimbButton = bits[cur];
-        menu::Help("Any of the game's own actions, so it follows your key / pad bindings (Controls tab).");
+        if (ImGui::Combo("Vine climb button (controller)", &cur, names, 5)) g_cfg.vineClimbButton = bits[cur];
+        menu::Help("For a controller: any of the game's own actions. On the keyboard the climb key\n"
+                   "(Controls tab > Vines) does this too.");
     }
-    ImGui::Checkbox("Slide up / down vines with keys", &g_cfg.ropeKeys);
-    menu::Help("Vines are climbed with Harry's hands (the item keys / right stick). These keys slide him\n"
-               "up and down too. While the vine swings they still pump it, unless the vine climb button is held.");
-    if (g_cfg.ropeKeys) {
-        ImGui::SameLine();
-        menu::KeyButton("ropeup", &g_cfg.ropeUpKey, "Rope up");
-        ImGui::SameLine();
-        menu::KeyButton("ropedown", &g_cfg.ropeDownKey, "Rope down");
-    }
+    ImGui::TextDisabled("Climbing keys (hold a key + W / S): Controls tab > Vines.");
 
     ImGui::SeparatorText("Water");
     ImGui::Checkbox("Keep momentum in water", &g_cfg.waterMomentum);

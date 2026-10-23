@@ -17,10 +17,12 @@
 #include "diag.h"
 #include "resmod.h"
 #include "../core/patch.h"
+#include "../core/verbose.h"
 
 namespace bookmenu { bool FrontEndNewGame(const char* level); }
 
 namespace levels {
+const char* NameOf(uint32_t hash);
 bool InLevel();
 namespace {
 
@@ -42,11 +44,14 @@ char g_name[32];
 volatile LONG g_redirect = 0;  // front end: the next level the game asks for becomes g_name
 Request_t oRequest;
 
+DWORD g_loadStart = 0;
+uint32_t g_loadHash = 0;
 void __fastcall Request_H(void* self, void*, uint32_t hash, int flag) {
     if (InterlockedExchange(&g_redirect, 0)) {
         LOG("levels: new game: %08X -> \"%s\"", static_cast<unsigned>(hash), g_name);
         hash = Crc32Upper(g_name);
     }
+    verbose::Log("level", "request %08X %s (flag %d)", static_cast<unsigned>(hash), NameOf(hash), flag);
     oRequest(self, hash, flag);
 }
 
@@ -58,8 +63,14 @@ void __fastcall WorldLoad_H(void* self, void*, uint32_t hash, int flag) {
         LOG("levels: new game: first map %08X -> \"%s\"", static_cast<unsigned>(hash), g_name);
         hash = Crc32Upper(g_name);
     }
+    const DWORD t0 = GetTickCount();
     resmod::PrepareLevel(hash);
+    const DWORD t1 = GetTickCount();
+    verbose::Log("level", "load %08X %s (flag %d); dataset copies %lu ms", static_cast<unsigned>(hash), NameOf(hash), flag,
+                 static_cast<unsigned long>(t1 - t0));
     oWorldLoad(self, hash, flag);
+    g_loadStart = t0;
+    g_loadHash = hash;
 }
 
 }  // namespace
@@ -122,6 +133,12 @@ extern const char* const kTitle[] = {"a02  Ruins of El Dorado (opening)",
     "gym  Test map (developers)"};
 extern const int kKnownCount = sizeof(kKnown) / sizeof(kKnown[0]);
 
+const char* NameOf(uint32_t hash) {
+    for (int i = 0; i < kKnownCount; ++i)
+        if (Crc32Upper(kKnown[i]) == hash) return kTitle[i];
+    return "?";
+}
+
 void Request(const char* name) {
     if (!name || !*name) return;
     lstrcpynA(g_name, name, sizeof(g_name));
@@ -152,8 +169,27 @@ void Install() {
     LOG("levels: level requests %s, world loads %s", oRequest ? "hooked" : "NOT hooked", oWorldLoad ? "hooked" : "NOT hooked");
 }
 
+// how long a level load took: from World::LoadLevel until the game's loading flag (0x923735, the
+// one the speedrun autosplitter reads) has been set and cleared again
+void WatchLoad() {
+    static bool sawLoading = false;
+    if (!g_loadStart) return;
+    const bool loading = *reinterpret_cast<const volatile uint8_t*>(0x923735) != 0;
+    if (loading) {
+        sawLoading = true;
+        return;
+    }
+    if (!sawLoading && GetTickCount() - g_loadStart < 3000) return;
+    const DWORD ms = GetTickCount() - g_loadStart;
+    LOG("levels: %s loaded in %.1f s", NameOf(g_loadHash), ms / 1000.0);
+    verbose::Log("level", "loaded %08X %s in %lu ms", static_cast<unsigned>(g_loadHash), NameOf(g_loadHash), static_cast<unsigned long>(ms));
+    g_loadStart = 0;
+    sawLoading = false;
+}
+
 // game thread (input poll)
 void Tick() {
+    WatchLoad();
     if (!InterlockedExchange(&g_pending, 0)) return;
     if (!InLevel()) {  // front end: start a new game into it
         if (!bookmenu::FrontEndNewGame(g_name)) LOG("levels: \"%s\": open the book menu once first (no front end seen yet)", g_name);

@@ -23,6 +23,7 @@
 #include "../core/config.h"
 #include "../core/log.h"
 #include "../core/patch.h"
+#include "../core/verbose.h"
 
 extern "C" void __cdecl PtleEngineMsg(const uint32_t* frame);
 // called in place of the empty function: the caller's frame is ret, arg0, arg1...
@@ -153,6 +154,7 @@ extern "C" void __cdecl PtleEngineMsg(const uint32_t* frame) {
                      fmt == reinterpret_cast<const char*>(a1) ? "assert: " : "", msg);
         if (n > 20) std::fprintf(g_f, "  (x%u)", static_cast<unsigned>(n));
         std::fputc('\n', g_f);
+        verbose::Log("engine", "%08X %s%s", static_cast<unsigned>(ret - 5), fmt == reinterpret_cast<const char*>(a1) ? "assert: " : "", msg);
         std::fflush(g_f);
     }
     LeaveCriticalSection(&g_cs);
@@ -161,7 +163,7 @@ extern "C" void __cdecl PtleEngineMsg(const uint32_t* frame) {
 
 namespace enginelog {
 void Install() {
-    if (!GetPrivateProfileIntA("Debug", "EngineLog", 0, ConfigPath())) return;
+    if (!GetPrivateProfileIntA("Debug", "EngineLog", 0, ConfigPath()) && !verbose::On()) return;
     // .rdata and .data of the unpacked exe (the shipped exe is one packed section, 0x401000-0x95B000)
     g_lo = 0x869000;
     g_hi = 0x8E4000 + 0x77000;

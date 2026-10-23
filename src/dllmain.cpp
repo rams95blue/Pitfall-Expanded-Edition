@@ -18,6 +18,7 @@
 #include "core/log.h"
 #include "core/patch.h"
 #include "core/reimpl.h"
+#include "core/verbose.h"
 #include "game/addresses.h"
 
 #include "input/input.h"
@@ -89,6 +90,7 @@ void Init() {
     const std::string dir = ExeDir();
     LoadConfig((dir + "ptlefix.ini").c_str());
     if (g_cfg.log) ptlelog::Open((dir + "ptlefix.log").c_str());
+    verbose::Open((dir + "ptlefix_verbose.log").c_str());
     LOG("ptlefix %s loaded into %p", PTLEFIX_VERSION, static_cast<void*>(GetModuleHandleA(nullptr)));
     LOG("config: %dx%d window=%d hz=%d msaa=%d af=%d widescreen=%d desktopFriendly=%d", g_cfg.width, g_cfg.height,
         g_cfg.windowMode, g_cfg.refreshRate, g_cfg.msaa, g_cfg.anisotropy, g_cfg.widescreen, g_cfg.desktopFriendly);
@@ -103,6 +105,7 @@ void Init() {
     const int n = reimpl::InstallAll();
     LOG("reimpl: %d functions replaced", n);
     mapedit::DropTemporary("start");  // before the overlay is read
+    verbose::HookScriptNatives();
     resmod::Install();
     branding::Install();  // its title-screen provider runs when the index is built
     testscene::Install();

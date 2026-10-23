@@ -160,6 +160,7 @@ struct FixConfig {
     bool ropeKeys = true;         // RopeUpKey / RopeDownKey slide Harry up and down vines (bhop.cpp)
     uint8_t ropeUpKey = 0x11;     // W (DIK)
     uint8_t ropeDownKey = 0x1F;   // S
+    uint8_t ropeModKey = 0x1D;    // LCtrl: held on a vine, RopeUp/DownKey climb (0 = they always do)
     bool waterMomentum = true;    // keep the speed Harry hits the water with (bhop.cpp)
     float waterGlide = 1.5f;      // seconds for the carried speed to halve
     bool bhopAirDash = true;      // the shaman's Super Run, pressed in the air: a dash (once per jump)
@@ -186,6 +187,8 @@ struct FixConfig {
     int debugDumpStart = 0;       // skip this many frames first
     bool debugInputLog = false;
     bool debugTrace = false;      // [Debug] Trace: diagnostic trace to ptlefix_trace.log (diag.cpp)
+    bool verbose = false;         // [Debug] Verbose: everything to ptlefix_verbose.log (verbose.cpp)
+    bool texBackground = true;    // [Textures] Background: replacements read on a worker thread
     bool debugDumpKey = false;    // F11 dumps the current frame   // log mouse message counts + ImGui io state once per second
 };
 

@@ -351,16 +351,17 @@ void TabGraphics() {
     Help("With Detailed shadows on, characters cast a shadow drawn into a small texture (64x64 originally, "
          "hence the soft blob). Higher values make it sharper.");
 
-    static const char* wrItems[] = {"Original (64)", "256", "512", "1024"};
-    static const int wrVals[] = {0, 256, 512, 1024};
+    static const char* wrItems[] = {"Original (64)", "256 (4x)", "512 (8x)", "1024 (16x)", "2048 (32x)", "4096 (64x)"};
+    static const int wrVals[] = {0, 256, 512, 1024, 2048, 4096};
     int wr = 0;
-    for (int i = 0; i < 4; ++i)
+    for (int i = 0; i < 6; ++i)
         if (g_cfg.waterReflectionSize == wrVals[i]) wr = i;
     ImGui::SetNextItemWidth(220 * g_scale);
-    if (ImGui::Combo("Water reflection resolution", &wr, wrItems, 4)) g_cfg.waterReflectionSize = wrVals[wr];
+    if (ImGui::Combo("Water reflection resolution", &wr, wrItems, 6)) g_cfg.waterReflectionSize = wrVals[wr];
     RESTART(waterReflectionSize);
     Help("With hi-res water, the scene is mirrored into a texture that the water surface reflects: 64x64 originally, "
-         "which is why the reflection is a blur. It is drawn a second time, so higher sizes cost some speed.");
+         "which is why the reflection is a blur. It is drawn a second time, so higher sizes cost some speed.\n"
+         "2048 or more keeps the reflection's edges sharp at 1080p and above.");
 
     if (ImGui::Checkbox("Ambient occlusion (SSAO)", &g_cfg.ao)) ssao::Refresh();
     Help("Contact shadows where surfaces meet: corners, under plants, around Harry. Computed from the depth buffer; "
@@ -460,6 +461,11 @@ void TabGraphics() {
     ImGui::SeparatorText("Texture packs");
     ImGui::TextWrapped("Replacement textures (DDS or PNG named after a dumped texture's hash, any size) load "
                        "with the other mods: textures\\replace and each mod pack's textures folder.");
+    ImGui::Checkbox("Load replacements in the background", &g_cfg.texBackground);
+    Help("Replacements are read while you play instead of during the loading screen: levels load as fast as\n"
+         "without them, and each replacement appears a moment after its level does. Off: all of them are in\n"
+         "place when the level starts.");
+    RESTART(texBackground);
     ImGui::Checkbox("Compress PNG replacements (DXT)", &g_cfg.texCompress);
     RESTART(texCompress);
     Help("PNGs are converted to DXT1/DXT5 when loaded: 4-8x less memory, needed for large upscaled packs.");
@@ -627,6 +633,26 @@ void TabControls() {
     if (ImGui::Combo("Zoom steps", &zs, zsItems, 4)) g_cfg.zoomStep = zsVals[zs];
     Help("Smooth: the camera moves while the key is held (a wheel notch is a 12% step).\n"
          "Steps: each press (or wheel notch) moves it by that much; holding a key repeats.");
+
+    ImGui::SeparatorText("Vines");
+    ImGui::Checkbox("Climb vines with a key held", &g_cfg.ropeKeys);
+    Help("Vines are climbed with Harry's hands (the item keys / right stick). Holding the climb key, the up / down\n"
+         "keys climb instead: up and down the vine, and on a swinging vine it stops the swing first. The game\n"
+         "doesn't see the climb key's own action while Harry is on a vine (Ctrl doesn't crouch there).\n"
+         "Climb key \"none\": the up / down keys always climb on a hanging vine.");
+    if (g_cfg.ropeKeys) {
+        ImGui::Text("Climb key");
+        ImGui::SameLine(140 * g_scale);
+        KeyButton("ropemod", &g_cfg.ropeModKey, "Climb key");
+        ImGui::SameLine();
+        ImGui::Text("Up");
+        ImGui::SameLine();
+        KeyButton("ropeup", &g_cfg.ropeUpKey, "Climb up");
+        ImGui::SameLine();
+        ImGui::Text("Down");
+        ImGui::SameLine();
+        KeyButton("ropedown", &g_cfg.ropeDownKey, "Climb down");
+    }
 
     ImGui::SeparatorText("Items with the mouse");
     ImGui::Checkbox("Hold a key: mouse buttons use the item", &g_cfg.itemMouse);
@@ -889,9 +915,10 @@ void TabSystem() {
     {
         bool beta = g_cfg.titleScreen == 1;
         if (ImGui::Checkbox("Title screen from the Xbox prototype (\"Pitfall Harry\")", &beta)) g_cfg.titleScreen = beta ? 1 : 0;
-        Help("The title movie (and still) of the November 2003 Xbox build, with the earlier \"Pitfall Harry\" logo.\n"
-             "Needs the Xbox prototype imported once (Launcher > Mods > From the Xbox prototype), which\n"
-             "writes Game\\mods\\ports\\003_xbox.avi; a 003_xbox.mp4 placed there is preferred.");
+        Help("The intro reel, title movie and title still of the November 2003 Xbox build, with the earlier\n"
+             "\"Pitfall Harry\" logo. Needs the Xbox prototype imported once (Launcher > Mods > From the Xbox\n"
+             "prototype), which writes intro_xbox.avi and title_xbox.avi to Game\\mods\\ports; .mp4 files of\n"
+             "the same names there are preferred.");
         RESTART(titleScreen);
     }
     LargeAddressAware();
@@ -901,6 +928,12 @@ void TabSystem() {
     Help("Records what the game and the mod do while you play: frame rate, Harry's states and animations, map loads,\n"
          "cutscenes, controller input, what the graphics effects did, Direct3D hook health. Send it together with\n"
          "ptlefix.log when reporting a problem. Starts and stops right away; a few MB per hour of play.");
+    ImGui::Checkbox("Verbose debug log (ptlefix_verbose.log)", &g_cfg.verbose);
+    Help("Everything the mod sees the game do: level loads and their times, each resource read from the archives,\n"
+         "textures and their replacements, sound buffers, movies, Harry's state changes, the script natives the\n"
+         "levels call (counted), and the engine's own messages. For troubleshooting and for finding what to\n"
+         "decompile next. Grows quickly (tens of MB per hour).");
+    RESTART(verbose);
     ImGui::Separator();
     ImGui::TextDisabled("Settings file: %s", ConfigPath());
 }

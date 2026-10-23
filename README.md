@@ -38,6 +38,19 @@ folder). It has the same settings as the F1 menu plus a Legacy tab with everythi
 launcher stored (resolution preset, all option bits including the hidden ones, clip distance,
 original keyboard and gamepad tables, gamepad device), and a Play button.
 
+**0.25.6:** **Fixed: the Xbox prototype's title screen** played its title loop in place of the intro
+reel. Data\Smo\003 is the intro reel (it ends on the logo) and 004 the title loop: both now come from
+the prototype (intro_xbox.avi, title_xbox.avi in Game\mods\ports; import the prototype again).
+**Vines: a climb key** (Controls > Vines): hold it (default Ctrl) and W / S climb up and down a vine, also
+stopping a swing first; the game no longer sees Ctrl as Crouch while Harry is on a vine. **Verbose debug
+log** (System, [Debug] Verbose): ptlefix_verbose.log with level loads and their times, every resource
+read, textures and replacements, sound buffers, movies, Harry's state changes, the script natives the
+levels call (counted per minute) and the engine's own messages. **Level load times** in ptlefix.log
+("a03 Crash Site loaded in 12.3 s"). **Replacement textures load in the background** (Graphics, on by
+default): the loading screen no longer waits for them. **Water reflection** up to 4096. **Fixed: a
+crash in the sound mixer** at level loads (a released sound buffer was freed while the game could still
+touch it) and when quitting.
+
 **0.25.5:** **One switch for mods**: replacement textures (textures\replace and the packs' textures
 folders) load with everything else under System > Load mods; the separate "Use replacement textures"
 toggle ([Textures] Replace) is gone. Packs are still switched one by one in the launcher's Mods tab.

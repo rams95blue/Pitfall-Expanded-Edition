@@ -41,6 +41,7 @@
 
 #include "../core/config.h"
 #include "../core/log.h"
+#include "../core/verbose.h"
 #include "../core/patch.h"
 #include "../core/modroots.h"
 #include "cinema.h"
@@ -580,11 +581,13 @@ std::string FindReplacement(const char* name, bool* isBink) {
     const std::string base = dot == std::string::npos ? file : file.substr(0, dot);
     const bool music = ext == ".dee";
     const std::string dir = music ? "music\\" : "movies\\";
-    // the Xbox prototype's title ([System] TitleScreen=1; the launcher's Xbox import makes it)
-    if (!music && base == "003" && g_cfg.titleScreen == 1) {
-        static const char* kTitle[] = {"003_xbox.mp4", "003_xbox.avi"};
-        for (const char* f : kTitle)
-            if (Exists(g_gameDir + "mods\\ports\\" + f)) return *isBink = false, g_gameDir + "mods\\ports\\" + f;
+    // the Xbox prototype's intro reel and title loop ([System] TitleScreen=1; the launcher's Xbox
+    // import makes them): Data\Smo\003 is the reel that ends on the logo, 004 the title loop behind
+    // "Press ... to begin"
+    if (!music && (base == "003" || base == "004") && g_cfg.titleScreen == 1) {
+        const std::string stem = base == "003" ? "intro_xbox" : "title_xbox";
+        for (const char* e : {".mp4", ".avi"})
+            if (Exists(g_gameDir + "mods\\ports\\" + stem + e)) return *isBink = false, g_gameDir + "mods\\ports\\" + stem + e;
     }
     static const char* kBink[] = {".bik", ".smo", ".dee"};
     static const char* kMovie[] = {".mp4", ".m4v", ".mov", ".wmv", ".avi", ".webm", ".mkv"};
@@ -636,6 +639,7 @@ void* OpenPicture(const char* name, unsigned flags, bool ownTrack);
 void* OpenInner(const char* name, unsigned flags) {
     if (!LoadBink()) return nullptr;
     if (g_cfg.debugTrace) LOG("movies: BinkOpen %s", name ? name : "(null)");
+    verbose::Log("movie", "BinkOpen %s (flags %08X)", name ? name : "(null)", flags);
     const std::string track = FindSoundtrack(name);
     Player* tp = nullptr;
     if (!track.empty()) {

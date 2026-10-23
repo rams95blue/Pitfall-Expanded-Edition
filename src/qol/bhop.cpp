@@ -503,7 +503,7 @@ Fn_t oVineSwing = nullptr;
 void __fastcall VineSwing_Hook(void* h) {
     if (g_cfg.vineClimb && F(h, 0x3D0) > 1.0f) tutorials::Show("vineclimb");
     const uint32_t bit = static_cast<uint32_t>(g_cfg.vineClimbButton);
-    const bool mod = bit == 0 || (input::GetMonitor().buttons & bit) != 0;
+    const bool mod = bit == 0 || (input::GetMonitor().buttons & bit) != 0 || input::RopeHeld();
     if (g_cfg.vineClimb && mod) FeedRope(h);  // rope keys climb only with the climb button while swinging
     if (g_cfg.vineClimb && mod && std::fabs(F(h, 0xB88)) > 0.2f && F(h, 0x3D0) > 0.1f) F(h, 0x18A8) = 0.0f;
     oVineSwing(h);
@@ -517,7 +517,8 @@ void __fastcall VineSwing_Hook(void* h) {
 // (then they stop the swing and climb, like the stick).
 Fn_t oVineClimb = nullptr, oVineToIdle = nullptr, oVineIdle = nullptr;
 float RopeAxis() {
-    if (!g_cfg.ropeKeys || overlay::IsOpen()) return 0.0f;
+    // with a modifier set, input.cpp feeds the hands axis while it is held (RopeModifier)
+    if (!g_cfg.ropeKeys || g_cfg.ropeModKey || overlay::IsOpen()) return 0.0f;
     return (input::RawDown(g_cfg.ropeUpKey) ? 1.0f : 0.0f) - (input::RawDown(g_cfg.ropeDownKey) ? 1.0f : 0.0f);
 }
 void FeedRope(void* h) {

@@ -230,6 +230,7 @@ void LoadConfig(const char* ini) {
     c.ropeKeys = GetBool("Movement", "RopeKeys", c.ropeKeys);
     c.ropeUpKey = GetKey("Controls", "RopeUpKey", c.ropeUpKey);
     c.ropeDownKey = GetKey("Controls", "RopeDownKey", c.ropeDownKey);
+    c.ropeModKey = GetKey("Controls", "RopeModKey", c.ropeModKey);
     c.waterMomentum = GetBool("Movement", "WaterMomentum", c.waterMomentum);
     c.waterGlide = GetFloat("Movement", "WaterGlide", c.waterGlide);
     c.bhopAirDashBoost = GetFloat("Movement", "AirDashBoost", c.bhopAirDashBoost);
@@ -247,6 +248,8 @@ void LoadConfig(const char* ini) {
     c.debugDumpStart = GetInt("Debug", "DumpStart", c.debugDumpStart);
     c.debugInputLog = GetBool("Debug", "InputLog", c.debugInputLog);
     c.debugTrace = GetBool("Debug", "Trace", c.debugTrace);
+    c.verbose = GetBool("Debug", "Verbose", c.verbose);
+    c.texBackground = GetBool("Textures", "Background", c.texBackground);
     c.debugDumpKey = GetBool("Debug", "DumpKey", c.debugDumpKey);
 
     bindings::Load(g_path);
@@ -288,6 +291,8 @@ bool SaveConfig() {
     ok &= PutInt("Graphics", "Sharpen", c.sharpen);
     ok &= PutFloat("Graphics", "SharpenStrength", c.sharpenStrength);
     ok &= PutInt("Debug", "Trace", c.debugTrace);
+    ok &= PutInt("Debug", "Verbose", c.verbose);
+    ok &= PutInt("Textures", "Background", c.texBackground);
     ok &= PutInt("Graphics", "DepthOfField", c.dof);
     ok &= PutInt("Graphics", "RenderTargetDepthFix", c.rtDepthFix);
     ok &= PutInt("Graphics", "WaterReflectionSize", c.waterReflectionSize);
@@ -410,6 +415,7 @@ bool SaveConfig() {
     ok &= PutInt("Movement", "RopeKeys", c.ropeKeys);
     ok &= PutStr("Controls", "RopeUpKey", keys::Name(c.ropeUpKey));
     ok &= PutStr("Controls", "RopeDownKey", keys::Name(c.ropeDownKey));
+    ok &= PutStr("Controls", "RopeModKey", keys::Name(c.ropeModKey));
     ok &= PutInt("Movement", "WaterMomentum", c.waterMomentum);
     ok &= PutFloat("Movement", "WaterGlide", c.waterGlide);
     ok &= PutFloat("Movement", "AirDashBoost", c.bhopAirDashBoost);

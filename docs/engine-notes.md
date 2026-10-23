@@ -474,7 +474,8 @@ numbers.
 
 Xbox prototype movies (movies.arc, XMV: "xobX", WMV2 video with little-endian 32-bit words, audio
 Xbox ADPCM or PCM): 4F0C862C the title loop ("Pitfall Harry", 640x448, 30 s; the PC's
-Data\Smo\003.smo), 82922BAC the attract reel (62 s), BE464F2D and DFC2895E the Edge of Reality and
+Data\Smo\004.smo), 82922BAC the intro reel (62 s; the PC's 003.smo, the same edit ending on the
+"Pitfall Harry" logo instead of "PITFALL The Lost Expedition"), BE464F2D and DFC2895E the Edge of Reality and
 Activision logos. The PC's movies.arc has the same four hashes, empty (its movies are the Bink files
 in Data\Smo). src/launcher/xmv.cpp rewrites one as AVI (see FFmpeg's libavformat/xmv.c for the layout;
 each packet's video header is 8 bytes, only its first word used). Textures 12D1A370

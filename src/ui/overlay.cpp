@@ -30,6 +30,7 @@
 #include "../input/bindings.h"
 #include "../input/input.h"
 
+namespace dsmix { void Shutdown(); }
 namespace objedit {
 bool LabelsWanted();
 void DrawClosedLabels();
@@ -549,6 +550,9 @@ LRESULT CALLBACK WndProc_Hook(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             break;
         case WM_SYSKEYDOWN:
             if (wp == VK_F4 && g_cfg.altF4Quits) Quit();
+            break;
+        case WM_DESTROY:
+            dsmix::Shutdown();  // the game is quitting: DirectSound goes away with it
             break;
         case WM_ACTIVATE:
             // Original: deactivation posts WM_CLOSE to itself, i.e. Alt+Tab quits the game.

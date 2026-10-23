@@ -318,6 +318,34 @@ void UpdateZoom() {
     }
 }
 
+// ---- climbing vines with a key held ([Controls] RopeModKey, default LCtrl; bhop.cpp has the rest)
+// Vines are climbed with Harry's hands (the right stick; on a keyboard the item keys). While the
+// modifier is held and Harry is on a vine, RopeUpKey / RopeDownKey (W / S) drive the hands axis
+// instead of the movement stick (so they climb rather than pump the swing), and the game doesn't see
+// the actions bound to the modifier key itself (Ctrl is Crouch, which on a vine would act too).
+// Vine states: 57 swinging, 73 climbing, 97 to idle, 98 hanging still.
+bool g_ropeHeld = false;
+bool OnVine() {
+    const uintptr_t h = *reinterpret_cast<const volatile uintptr_t*>(0x917034);
+    if (!h || IsBadReadPtr(reinterpret_cast<void*>(h + 0x3DC), 2)) return false;
+    const int16_t st = *reinterpret_cast<const int16_t*>(h + 0x3DC);
+    return st == 57 || st == 73 || st == 97 || st == 98;
+}
+void RopeModifier(void* self) {
+    g_ropeHeld = false;
+    if (!g_cfg.ropeKeys || !g_cfg.ropeModKey || !Down(g_cfg.ropeModKey) || !OnVine()) return;
+    g_ropeHeld = true;
+    const float a = (Down(g_cfg.ropeUpKey) ? 1.0f : 0.0f) - (Down(g_cfg.ropeDownKey) ? 1.0f : 0.0f);
+    F(self, 0x5C) = F(self, 0x60) = F(self, 0x70) = F(self, 0x74) = 0.0f;  // W/S don't move / pump
+    if (a != 0.0f) F(self, 0x68) = F(self, 0x7C) = a;
+    static const uint32_t kSlotBit[bindings::kSlots] = {0, 0, 0, 0, 0, 0, 0, 0, 0x40, 0x10, 0x80, 0x20, 0x01, 0x02, 0x04, 0x08, 0, 0x100, 0x200, 0x400};
+    uint32_t mask = 0;
+    for (int s = 0; s < bindings::kSlots; ++s)
+        if (bindings::g_binds[s].primary == g_cfg.ropeModKey || bindings::g_binds[s].secondary == g_cfg.ropeModKey) mask |= kSlotBit[s];
+    U(self, 0x58) &= ~mask;
+    U(self, 0x6C) &= ~mask;
+}
+
 void __fastcall PCController_Update_Hook(void* self, void* /*edx*/) {
     Update_Orig(self);
     tuning::OnGameFrame();  // game thread, once per frame
@@ -437,6 +465,7 @@ void __fastcall PCController_Update_Hook(void* self, void* /*edx*/) {
             LOG("input: right stick %.2f %.2f (raw %.2f %.2f) left %.2f %.2f buttons %08X %08X", F(self, 0x78), F(self, 0x7C), F(self, 0x64), F(self, 0x68), F(self, 0x70), F(self, 0x74), U(self, 0x58), U(self, 0x6C));
         }
     }
+    RopeModifier(self);
     g_mon.buttons = U(self, 0x6C);
     g_mon.lx = F(self, 0x70);
     g_mon.ly = F(self, 0x74);
@@ -448,6 +477,7 @@ void __fastcall PCController_Update_Hook(void* self, void* /*edx*/) {
 }  // namespace
 
 bool RawDown(uint8_t code) { return Down(code); }
+bool RopeHeld() { return g_ropeHeld; }
 bool Steering() { return g_steering; }
 
 uint8_t CapturePress() {
