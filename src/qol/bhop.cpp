@@ -1,43 +1,43 @@
 // Momentum movement ("bunnyhopping") built on Harry's own movement code.
 //
-// How Harry moves (harrymove.cpp, see docs/engine-notes.md "Harry movement"):
+// How Harry moves (see docs/engine-notes.md "Harry movement"):
 //   state       +0x3DC int16 (previous +0x3DE), time in state +0x3D0; state table 0x8EAB38
 //               (0x30 per state: +4 name, +0x10 logic, +0x14 animation, +0x18 exit, +0x1C next)
 //   velocity    +0x330/+0x334 (ground plane X/Y, world Z is up), speed |v| +0x344
 //   stick       +0xB80 forward, +0xB84 sideways; camera axes +0x440 (A) and +0x44C (B):
-//               wanted velocity = max * (side*A - forward*B)
-//   position    +0x870
-//   On the ground (DoMoveWalkRun 0x4D2260) v eases toward stick*_maxGroundSpeed at rate 4/s
-//   (8-20 with no input); in the air (0x4CF440, called by jumping/double jump/falling) v eases
-//   toward stick*_maxAirSpeed at rate 20/s. So the air is fully steerable but has no momentum:
-//   whatever the speed at take-off, Harry is at 22 units/s a few frames later.
-//   The jump itself (0x4D0FD0) keeps v and the take-off speed; jumpintro (state 26) only plays
-//   the crouch animation. Ball roll (state 99) is a Havok ball started at
-//   min(speed, _maxRollSpeed); walkrun starts from v = 0 after it.
+//               wanted velocity +0x8EC = max * (side*A - forward*B)
+//   On the ground (DoMoveWalkRun 0x4D2260, states 8 walkrun, 100 shield walk) v eases toward the
+//   wanted velocity at 4/s (8-20 with no input); in the air (MoveInAir 0x4CF440: jumping, double jump,
+//   falling, jump attack 49, double jump attack 90, shield jump 104, knockback 139) it eases at 20/s
+//   (8/s, 5/s and a 10 cap in the double jump attack). JumpSetup (0x4D0FD0) keeps v and only sets the
+//   height. So the game has no momentum: whatever the speed at take-off, Harry is back at 22 a few
+//   frames later, and attacking in the air stops him.
 //
-// What this adds (all optional, [Movement]):
-//   - Air momentum: above the normal air speed nothing slows Harry in the air; below it the
-//     original air control is kept, so ordinary platforming feels the same.
-//   - Air strafing (Source style): holding a sideways direction while turning the camera adds
-//     speed along the wish direction up to AirCap, so S-shaped strafing gains speed.
-//   - Hops: jumping again within a few frames of landing keeps the speed (the ground only eases
-//     velocity toward the run speed at 4/s); AutoHop re-jumps while Jump is held, JumpBuffer
-//     accepts a press shortly before landing.
-//   - Speed jumps: extra jump height for speed above running speed.
-//   - Rolls keep momentum: the ball roll starts at the current speed (not capped at 27) and the
-//     roll's speed is handed back to walkrun at its end, so roll -> jump chains carry speed.
-//   - Super Run (the shaman's upgrade; heroic slot +0x191C, its button sets +0xBE4 and the ground
-//     move then runs at _maxSuperRunSpeed while the gauge +0x1618 lasts, +0x704 = running) carries
-//     into hops like any other speed, and pressed in the air it is an air dash: once per jump,
-//     the velocity turns to the wanted direction at Super Run speed or more, and the next hop
-//     counts as a combo.
-// Everything is applied by feeding Harry's original functions different inputs (stick, speed
-// caps), never by moving him directly, so collision, animation and state logic stay the game's.
+// What this does (all optional, [Movement]): the two easing calls of each move are redirected to the
+// Quake 3 / CPMA formulas (Source's air formula as an option), the same ones as the reference
+// (github.com/alpharaoh/SourceMovement, a port of CPMA's bg_pmove.c):
+//   ground   PM_Friction then PM_Accelerate toward the game's own wanted velocity (so walking, Super
+//            Run, the shield, slopes and the speed keys all still set the wish speed). No friction on
+//            the frame Harry jumps: a hop on the landing frame keeps everything, every frame later on
+//            the ground costs speed like Quake.
+//   air      CPMA PM_AirMove: acceleration only along the wish direction up to the wish speed (strafe
+//            jumping with forward + side), sideways keys alone strafe Source-style (wish speed capped,
+//            high acceleration), forward alone turns the velocity toward the camera (air control),
+//            pulling back brakes. Below run speed the game's own air control fades back in so standing
+//            and walking jumps platform as before.
+//   jump     a press in the air that is not a double jump is queued for the landing; a press just
+//            before landing counts (JumpBuffer); holding Jump hops at run speed or faster (HoldToHop).
+// Abilities on top: every air state uses the air formulas (attacks and the shield jump keep the
+// speed), every landing state can hop, the double jump turns the whole speed toward the direction
+// held, the ball roll starts at and hands back the speed, the Super Run is an air dash, water keeps
+// the dive's speed, and HopBoost (default 0) adds optional arcade combos.
+// Harry is never moved directly: collision, gravity, animation and state logic stay the game's.
 #include <windows.h>
 
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstring>
 
 #include "../core/config.h"
 #include "../core/log.h"
@@ -47,6 +47,7 @@
 
 namespace tutorials { bool Show(const char* id); }
 namespace overlay { bool IsOpen(); }
+namespace dev { int StateDepth(); }
 
 namespace bhop {
 namespace {
@@ -81,6 +82,7 @@ float TopSpeed() { return (g_cfg.bhopMaxSpeed > 0.5f ? g_cfg.bhopMaxSpeed : 60.0
 struct Track {
     int16_t lastState = -1;
     double landedAt = -1;     // time of the last air -> ground transition
+    int groundFrames = 0;     // hop checks since then (the window is at least two frames at any frame rate)
     double jumpPressedAt = -1;
     bool jumpWasDown = false;
     float landV[2] = {0, 0};  // horizontal velocity on the last air frame
@@ -101,8 +103,13 @@ struct Track {
     bool dashUsed = false;    // air dash spent this air phase
     bool dashWasDown = false;
     bool fromDash = false;    // the air phase that just ended had an air dash (combo boost)
+    bool queued = false;      // a Jump press in the air that was not a double jump: hop on landing
 };
 Track g_t;
+// the wish direction of the previous air frame: substeps turn it smoothly toward this frame's, so a
+// long frame turns like many short ones (the camera moved during it, not all at its start)
+float g_prevWishAng = 0;
+bool g_prevWishValid = false;
 
 double Now() {
     static LARGE_INTEGER f = {};
@@ -121,7 +128,9 @@ bool JumpDown() {
     return input::RawDown(b.primary) || input::RawDown(b.secondary);
 }
 
-bool InAirState(int16_t s) { return s == kJumping || s == kDoubleJump || s == kFalling; }
+// Air states (the air move runs in them) and the ground states a landing ends in.
+bool InAirState(int16_t s) { return s == kJumping || s == kDoubleJump || s == kFalling || s == 49 || s == 90 || s == 104; }
+bool LandState(int16_t s) { return s == kWalkRun || s == kLanding || s == 100 || s == 91 || s == 105; }
 
 void SwitchState(void* h, int state) {
     using Switch_t = void(__thiscall*)(void*, int, char);
@@ -129,10 +138,13 @@ void SwitchState(void* h, int state) {
     reinterpret_cast<Switch_t>(vt[0x198 / 4])(h, state, 1);
 }
 
-// Call at the top of every hooked state logic; returns true on the first frame of a state.
+// Call at the top of every hooked state logic; returns true on the first frame of a state (the
+// game's own flag +0x3D9, cleared by SwitchState, set after the state's first logic run). A landing
+// is an air state followed directly by a landing state: +0x3DE is the state SwitchState left, so a
+// jump that ends in a hit, a ledge grab or a cutscene and only later reaches walkrun is no landing.
 bool TrackFrame(void* h) {
     const int16_t s = S16(h, 0x3DC);
-    bool entered = false;
+    const bool entered = *reinterpret_cast<uint8_t*>(static_cast<char*>(h) + 0x3D9) == 0;
     const double now = Now();
     const bool down = JumpDown();
     if (down && !g_t.jumpWasDown) g_t.jumpPressedAt = now;
@@ -142,56 +154,288 @@ bool TrackFrame(void* h) {
         if (b != lastB) LOG("bhop: state %d buttons %08X", S16(h, 0x3DC), static_cast<unsigned>(b)), lastB = b;
     }
     g_t.jumpWasDown = down;
-    if (s != g_t.lastState) {
-        if (InAirState(g_t.lastState) && (s == kWalkRun || s == kLanding)) {
+    if (entered) {  // (in air states twice per first frame: Air_Hook too; nothing here minds)
+        const int16_t prev = S16(h, 0x3DE);
+        if (InAirState(prev) && LandState(s)) {
             g_t.landedAt = now;
+            g_t.groundFrames = 0;
             const float vx = g_t.landV[0], vy = g_t.landV[1];
+            if (g_cfg.debugInputLog) LOG("bhop: landed in %d from %d at %.2f", s, prev, std::sqrt(vx * vx + vy * vy));
             if (g_cfg.bhop && std::sqrt(vx * vx + vy * vy) > 0.95f * G(g_maxGround)) tutorials::Show("bhop");
         }
         if (s == kBallRoll && g_cfg.bhopRollJump) tutorials::Show("rolljump");
         if (!InAirState(s)) g_t.dashUsed = false;
-        g_t.lastState = s;
-        entered = true;
+        if (InAirState(s) && !InAirState(prev)) g_t.queued = false, g_prevWishValid = false;  // a new air phase
     }
+    g_t.lastState = s;
     return entered;
 }
 
-// ------------------------------------------------------------------ air
-// Runs the original air move with a stick/speed cap that makes it produce `v` exactly.
-void RunAirWith(void* h, float vx, float vy, uintptr_t capGlobal) {
-    float& f0 = F(h, 0xB80);
-    float& f1 = F(h, 0xB84);
-    const float s0 = f0, s1 = f1, cap = G(capGlobal);
-    const float ax = F(h, 0x440), ay = F(h, 0x444), bx = F(h, 0x44C), by = F(h, 0x450);
-    // v = m * (s1*A - s0*B)  ->  solve [A  -B] [s1 s0]^T = v/m with m = |v|
-    const float m = std::sqrt(vx * vx + vy * vy);
-    float n1 = 0, n0 = 0;
-    const float det = ax * (-by) - (-bx) * ay;
-    if (m > 1e-4f && std::fabs(det) > 1e-4f) {
-        const float ux = vx / m, uy = vy / m;
-        n1 = (ux * (-by) - (-bx) * uy) / det;
-        n0 = (ax * uy - ay * ux) / det;
+// ------------------------------------------------------------------ movement formulas
+// Quake 3 / CPMA (bg_pmove.c: PM_Friction, PM_Accelerate, PM_AirMove, CPM_PM_Aircontrol) and Source
+// (gamemovement.cpp: AirAccelerate), unchanged except for units: Quake's 320 run speed is Harry's 22.
+// They run in steps of at most 1/125 s (Quake's classic frame) so the result does not depend on the
+// frame rate.
+float Run() { return G(g_maxGround); }
+float Q(float quakeUnits) { return quakeUnits * Run() / 320.0f; }  // Quake speed units -> Harry's
+
+int Steps(float dt, float& step) {
+    if (!(dt > 0.0f) || dt > 0.25f) dt = 1.0f / 60.0f;
+    int n = static_cast<int>(std::ceil(dt * 125.0f - 1e-3f));
+    if (n < 1) n = 1;
+    if (n > 8) n = 8;
+    step = dt / static_cast<float>(n);
+    return n;
+}
+
+// PM_Friction (ground): control = max(speed, stopspeed); speed -= control * friction * dt
+void Friction(float& vx, float& vy, float dt) {
+    const float sp = std::sqrt(vx * vx + vy * vy);
+    if (sp < 1e-4f) { vx = vy = 0; return; }
+    const float stop = g_cfg.bhopStopSpeed * Run();
+    const float control = sp < stop ? stop : sp;
+    float ns = sp - control * g_cfg.bhopFriction * dt;
+    if (ns < 0) ns = 0;
+    vx *= ns / sp;
+    vy *= ns / sp;
+}
+
+// PM_Accelerate: only the part of the velocity along the wish direction is limited (this is what
+// makes strafing gain speed). `accelWish` is the wish speed the acceleration scales with: Quake
+// passes the capped one, Source's AirAccelerate the uncapped one.
+void Accelerate(float& vx, float& vy, float wx, float wy, float wishspeed, float accel, float accelWish, float dt) {
+    const float add = wishspeed - (vx * wx + vy * wy);
+    if (add <= 0) return;
+    float acc = accel * dt * accelWish;
+    if (acc > add) acc = add;
+    vx += acc * wx;
+    vy += acc * wy;
+}
+
+// CPM_PM_Aircontrol: holding only forward (or back), the velocity turns toward the wish direction
+// without changing speed: k = 32 * aircontrol * dot^2 * dt (Quake units)
+void AirControl(float& vx, float& vy, float wx, float wy, float dt) {
+    const float sp = std::sqrt(vx * vx + vy * vy);
+    if (sp < 1e-4f) return;
+    float ux = vx / sp, uy = vy / sp;
+    const float dot = ux * wx + uy * wy;
+    if (dot > 0) {
+        const float k = Q(32.0f) * g_cfg.bhopQAirControl * dot * dot * dt;
+        ux = ux * sp + wx * k;
+        uy = uy * sp + wy * k;
+        const float n = std::sqrt(ux * ux + uy * uy);
+        if (n > 1e-6f) ux /= n, uy /= n;
     }
-    f1 = n1;
-    f0 = n0;
-    G(capGlobal) = m > 1e-4f ? m : cap;
-    F(h, 0x330) = vx;
-    F(h, 0x334) = vy;
-    oAir(h);
-    f0 = s0;
-    f1 = s1;
-    G(capGlobal) = cap;
+    vx = ux * sp;
+    vy = uy * sp;
+}
+
+float Clamp01(float x) { return x < 0 ? 0 : (x > 1 ? 1 : x); }
+
+void ClampTop(float& vx, float& vy) {
+    const float n = std::sqrt(vx * vx + vy * vy), limit = TopSpeed();
+    if (n > limit && n > 1e-4f) vx *= limit / n, vy *= limit / n;
+}
+
+// ------------------------------------------------------------------ air
+// The air move (0x4CF440) eases each axis toward the wanted velocity +0x8EC (stick turned by the
+// camera, times the state's air speed) with two calls to the easing function (0x4CF6B1 for X,
+// 0x4CF700 for Y). Those two calls are redirected here: X computes the whole new velocity and keeps
+// Y for the second call. Collision, gravity, landing and animation stay the game's.
+// Air states that get the movement formulas: jumping, double jump, falling, the jump attack (49),
+// the double jump attack (90) and the shield jump (104). Knockback (139) stays the game's.
+bool AirModelState(int16_t s) {
+    return s == kJumping || s == kDoubleJump || s == kFalling || s == 49 || s == 90 || s == 104;
+}
+bool GroundModelState(int16_t s) { return s == kWalkRun || s == 100; }
+
+struct Stash {
+    bool valid = false;
+    uint32_t cur = 0;  // the Y "current" the second call will pass (checked bit for bit)
+    float y = 0;
+};
+Stash g_airY, g_groundY;
+bool g_inAirMove = false;
+// SwitchState(state, 1) runs the new state's logic at once (RunStateLogic 0x4B1D20, counted by dev.cpp):
+// a landing found by the air move or by jumping's own ground check runs the landing state's logic
+// inside the old state's. Hopping from there starts a jump while the old state is still finishing,
+// and the jump fails a frame later; the hop waits for the landing state's own frame instead.
+bool Nested(void*) { return dev::StateDepth() > 1; }
+
+void* Harry() { return *reinterpret_cast<void**>(0x917034); }
+uint32_t Bits(float f) {
+    uint32_t u;
+    std::memcpy(&u, &f, 4);
+    return u;
+}
+
+void AirVelocity(void* h, float tx, float ty, float vx, float vy, float ox, float oy, float& nx, float& ny) {
+    const int16_t s = S16(h, 0x3DC);
+    const float fwd = F(h, 0xB80), side = F(h, 0xB84);
+    const float wish = std::sqrt(tx * tx + ty * ty);
+    const float wx = wish > 1e-4f ? tx / wish : 0, wy = wish > 1e-4f ? ty / wish : 0;
+    const float sp = std::sqrt(vx * vx + vy * vy);
+    nx = vx, ny = vy;
+    if (g_cfg.bhopAirStrafe) {
+        float step;
+        const int n = Steps(G(g_dt), step);
+        const bool pureSide = std::fabs(side) > 0.1f && std::fabs(fwd) < 0.25f * std::fabs(side);
+        const bool pureFwd = std::fabs(fwd) > 0.1f && std::fabs(side) < 0.25f * std::fabs(fwd);
+        const float ang1 = std::atan2(wy, wx);
+        float dAng = 0;
+        if (g_prevWishValid && wish > 1e-3f) {
+            dAng = ang1 - g_prevWishAng;
+            while (dAng > 3.14159265f) dAng -= 6.2831853f;
+            while (dAng < -3.14159265f) dAng += 6.2831853f;
+            if (std::fabs(dAng) > 1.6f) dAng = 0;  // a new direction, not a turn
+        }
+        g_prevWishAng = ang1;
+        g_prevWishValid = wish > 1e-3f;
+        for (int i = 0; i < n && wish > 1e-3f; ++i) {
+            const float a = ang1 - dAng * (1.0f - static_cast<float>(i + 1) / static_cast<float>(n));
+            const float wx = std::cos(a), wy = std::sin(a);
+            if (g_cfg.bhopAirModel == 0) {
+                // Source AirAccelerate: wish speed capped at the air speed cap, acceleration scaled by
+                // the uncapped wish speed
+                const float capped = wish < g_cfg.bhopAirCap ? wish : g_cfg.bhopAirCap;
+                Accelerate(nx, ny, wx, wy, capped, g_cfg.bhopAirAccel, wish, step);
+            } else {
+                // CPMA PM_AirMove
+                float accel = (nx * wx + ny * wy) < 0 ? g_cfg.bhopQAirStop : g_cfg.bhopQAirAccel;
+                float ws = wish;
+                if (pureSide) {
+                    if (ws > g_cfg.bhopAirCap) ws = g_cfg.bhopAirCap;
+                    accel = g_cfg.bhopQStrafeAccel;
+                }
+                Accelerate(nx, ny, wx, wy, ws, accel, ws, step);
+                if (pureFwd && g_cfg.bhopQAirControl > 0) AirControl(nx, ny, wx, wy, step);
+            }
+        }
+        // Slower than a run (a standing or walking jump) the game's own air control fades in, so
+        // ordinary platforming still reaches its ledges and can stop in the air; from a run up it is
+        // the formulas alone.
+        if (g_cfg.bhopAirControl) {
+            const float w = Clamp01((Run() - sp) / (0.35f * Run()));
+            nx += (ox - nx) * w;
+            ny += (oy - ny) * w;
+        }
+    } else if (sp > G(g_maxAir) * 1.01f) {
+        // momentum only: no drag above the air speed; the velocity follows the wanted direction
+        if (wish > 1e-3f && g_cfg.bhopAirTurn > 0) {
+            const float a0 = std::atan2(ny, nx), a1 = std::atan2(ty, tx);
+            float da = a1 - a0;
+            while (da > 3.14159265f) da -= 6.2831853f;
+            while (da < -3.14159265f) da += 6.2831853f;
+            if (std::fabs(da) < 2.4f) {  // not when pulling back (that brakes)
+                const float st = g_cfg.bhopAirTurn * G(g_dt);
+                const float ang = a0 + (da > st ? st : (da < -st ? -st : da));
+                nx = sp * std::cos(ang);
+                ny = sp * std::sin(ang);
+            }
+        }
+    } else {
+        nx = ox, ny = oy;
+    }
+    ClampTop(nx, ny);
+    if (g_cfg.debugInputLog) {
+        static DWORD next = 0;
+        if (GetTickCount() >= next) {
+            next = GetTickCount() + 200;
+            LOG("bhop: air st %d speed %.2f -> %.2f wish %.2f (fwd %.2f side %.2f) heading %.0f wish %.0f", s, sp, std::sqrt(nx * nx + ny * ny), wish,
+                fwd, side, std::atan2(ny, nx) * 57.3f, std::atan2(ty, tx) * 57.3f);
+        }
+    }
+}
+
+float __cdecl AirEaseX(float target, float current, float rate, float eps) {
+    g_airY.valid = false;
+    void* h = Harry();
+    if (!On() || !h || Bits(F(h, 0x8EC)) != Bits(target) || Bits(F(h, 0x330)) != Bits(current) || !AirModelState(S16(h, 0x3DC)))
+        return Ease(target, current, rate, eps);
+    const float ty = F(h, 0x8F0), vy = F(h, 0x334);
+    const float ox = Ease(target, current, rate, eps), oy = Ease(ty, vy, rate, eps);
+    float nx, ny;
+    AirVelocity(h, target, ty, current, vy, ox, oy, nx, ny);
+    g_airY = {true, Bits(vy), ny};
+    return nx;
+}
+float __cdecl AirEaseY(float target, float current, float rate, float eps) {
+    if (g_airY.valid && g_airY.cur == Bits(current)) {
+        g_airY.valid = false;
+        return g_airY.y;
+    }
+    return Ease(target, current, rate, eps);
+}
+
+// ------------------------------------------------------------------ ground
+// DoMoveWalkRun (0x4D2260) eases v toward the wanted velocity +0x8EC (stick times the run speed of the
+// moment: walk 7, run 22, Super Run 50, shield 14, slopes) at 4/s, 8-20/s when the stick is let go
+// (calls at 0x4D2EF7 / 0x4D2F4D). With QuakeGround it is Quake's PM_WalkMove instead: friction, then
+// PM_Accelerate toward the same wanted velocity. The hop happens before the move on the frame it is
+// pressed (WalkRun_Hook), so a jump on the landing frame skips the friction like Quake's jump does.
+// Slippery ground (+0x16A0) keeps the game's own sliding.
+float __cdecl GroundEaseX(float target, float current, float rate, float eps) {
+    g_groundY.valid = false;
+    void* h = Harry();
+    if (!On() || !g_cfg.bhopGroundModel || !h || Bits(F(h, 0x8EC)) != Bits(target) || Bits(F(h, 0x330)) != Bits(current) ||
+        !GroundModelState(S16(h, 0x3DC)) || *reinterpret_cast<uint8_t*>(static_cast<char*>(h) + 0x16A0))
+        return Ease(target, current, rate, eps);
+    const float ty = F(h, 0x8F0);
+    float vx = current, vy = F(h, 0x334);
+    const uint32_t cy = Bits(vy);
+    if (g_inAirMove || Nested(h)) {
+        // walkrun's first frame run by the landing itself (SwitchState runs the new state's logic at
+        // once): this is still the landing frame, no friction yet (the hop comes on the next frame)
+        g_groundY = {true, cy, vy};
+        return vx;
+    }
+    const float wish = std::sqrt(target * target + ty * ty);
+    const float wx = wish > 1e-4f ? target / wish : 0, wy = wish > 1e-4f ? ty / wish : 0;
+    float step;
+    const int n = Steps(G(g_dt), step);
+    for (int i = 0; i < n; ++i) {
+        Friction(vx, vy, step);
+        if (wish > 1e-4f) Accelerate(vx, vy, wx, wy, wish, g_cfg.bhopGroundAccel, wish, step);
+    }
+    ClampTop(vx, vy);
+    if (g_cfg.debugInputLog) {
+        static DWORD next = 0;
+        if (GetTickCount() >= next) {
+            next = GetTickCount() + 200;
+            LOG("bhop: ground st %d speed %.2f -> %.2f wish %.2f", S16(h, 0x3DC), std::sqrt(current * current + F(h, 0x334) * F(h, 0x334)),
+                std::sqrt(vx * vx + vy * vy), wish);
+        }
+    }
+    g_groundY = {true, cy, vy};
+    return vx;
+}
+float __cdecl GroundEaseY(float target, float current, float rate, float eps) {
+    if (g_groundY.valid && g_groundY.cur == Bits(current)) {
+        g_groundY.valid = false;
+        return g_groundY.y;
+    }
+    return Ease(target, current, rate, eps);
+}
+
+// Wish direction from the stick and camera (what the air and ground moves aim for), unit length.
+bool WishDir(void* h, float& dx, float& dy) {
+    const float s0 = F(h, 0xB80), s1 = F(h, 0xB84);
+    dx = s1 * F(h, 0x440) - s0 * F(h, 0x44C);
+    dy = s1 * F(h, 0x444) - s0 * F(h, 0x450);
+    const float n = std::sqrt(dx * dx + dy * dy);
+    if (n < 0.2f) return false;
+    dx /= n, dy /= n;
+    return true;
 }
 
 void __fastcall Air_Hook(void* h) {
     const int16_t s = S16(h, 0x3DC);
-    if (!On() || (s != kJumping && s != kDoubleJump && s != kFalling)) {
+    if (!On() || !AirModelState(s)) {
         oAir(h);
         return;
     }
-    const uintptr_t capG = s == kDoubleJump ? g_maxSuperJump : g_maxAir;
-    const float maxA = G(capG);
-    const float dt = G(g_dt);
+    TrackFrame(h);  // the attack and shield air states have no hook of their own
+    const float maxA = G(g_maxAir);
     // tips: the Super Run (heroic slot +0x191C owned) can dash in the air; strafing at speed
     if (g_cfg.bhopAirDash && *reinterpret_cast<uint8_t*>(static_cast<char*>(h) + 0x191C)) tutorials::Show("airdash");
     else if (g_cfg.bhopAirStrafe && F(h, 0x344) > maxA * 1.05f) tutorials::Show("strafe");
@@ -201,11 +445,11 @@ void __fastcall Air_Hook(void* h) {
         if (down && !g_t.dashWasDown && g_cfg.bhopAirDash && !g_t.dashUsed) {
             float vx = F(h, 0x330), vy = F(h, 0x334);
             const float sp = std::sqrt(vx * vx + vy * vy);
-            const float s0 = F(h, 0xB80), s1 = F(h, 0xB84);
-            float dx = s1 * F(h, 0x440) - s0 * F(h, 0x44C), dy = s1 * F(h, 0x444) - s0 * F(h, 0x450);
-            float n = std::sqrt(dx * dx + dy * dy);
-            if (n < 1e-3f) dx = vx, dy = vy, n = sp;                          // no stick: keep going
-            if (n < 1e-3f) dx = -F(h, 0x850), dy = -F(h, 0x854), n = std::sqrt(dx * dx + dy * dy);  // standing: facing
+            float dx, dy, n = 1.0f;
+            if (!WishDir(h, dx, dy)) {
+                dx = vx, dy = vy, n = sp;                                                        // no stick: keep going
+                if (n < 1e-3f) dx = -F(h, 0x850), dy = -F(h, 0x854), n = std::sqrt(dx * dx + dy * dy);  // standing: facing
+            }
             if (n > 1e-3f) {
                 float ns = sp * (1.0f + g_cfg.bhopAirDashBoost);
                 if (ns < G(g_maxSuperRun)) ns = G(g_maxSuperRun);
@@ -235,135 +479,92 @@ void __fastcall Air_Hook(void* h) {
         if (g_cfg.debugInputLog) LOG("bhop: roll -> air at %.1f", ns);
     }
     g_t.rollHandoff = false;
-    const float vx = F(h, 0x330), vy = F(h, 0x334);
-    const float sp = std::sqrt(vx * vx + vy * vy);
-    // the original wanted velocity (stick in camera space times the air speed) and its easing
-    const float s0 = F(h, 0xB80), s1 = F(h, 0xB84);
-    const float tx = maxA * (s1 * F(h, 0x440) - s0 * F(h, 0x44C));
-    const float ty = maxA * (s1 * F(h, 0x444) - s0 * F(h, 0x450));
-    const float rate = (s == kJumping) ? 20.0f : (F(h, 0x3D0) < 1.0f ? F(h, 0x3D0) * 8.0f : 8.0f);
-    const float v1x = Ease(tx, vx, rate, 0.01f), v1y = Ease(ty, vy, rate, 0.01f);
-    const float wish = std::sqrt(tx * tx + ty * ty);
-    const float limit = TopSpeed();
-    float nx = v1x, ny = v1y;
-    bool strafing = false;
-    if (g_cfg.bhopAirStrafe) {
-        // Source's PM_AirAccelerate, exactly: the wish direction (any mix of keys, turned by the
-        // camera) may only add speed along itself up to AirStrafeCap, at AirAccelerate * wishspeed
-        // per second; nothing else changes the velocity in the air (no drag, no steering).
-        float ax = vx, ay = vy;
-        if (wish > 1e-3f) {
-            const float wx = tx / wish, wy = ty / wish;
-            const float capped = wish < g_cfg.bhopAirCap ? wish : g_cfg.bhopAirCap;
-            const float add = capped - (vx * wx + vy * wy);
-            if (add > 0) {
-                float acc = g_cfg.bhopAirAccel * wish * dt;
-                if (acc > add) acc = add;
-                ax += acc * wx;
-                ay += acc * wy;
-            }
-            strafing = true;
-        }
-        // Slower than a run (a standing or walking jump), the game's own air control fades in so
-        // ordinary platforming still reaches its ledges; from a run upward it is pure Source.
-        float w = 0;
-        if (g_cfg.bhopAirControl) {
-            w = (maxA - sp) / (0.35f * maxA);
-            w = w < 0 ? 0 : (w > 1 ? 1 : w);
-        }
-        nx = ax + (v1x - ax) * w;
-        ny = ay + (v1y - ay) * w;
-    } else if (sp > maxA * 1.01f) {
-        // momentum only: no drag above the air speed; the velocity follows the wanted direction
-        nx = vx, ny = vy;
-        if (wish > 1e-3f && g_cfg.bhopAirTurn > 0) {
-            const float n = sp;
-            const float a0 = std::atan2(ny, nx), a1 = std::atan2(ty, tx);
-            float da = a1 - a0;
-            while (da > 3.14159265f) da -= 6.2831853f;
-            while (da < -3.14159265f) da += 6.2831853f;
-            if (std::fabs(da) < 2.4f) {  // not when pulling back (that brakes)
-                const float step = g_cfg.bhopAirTurn * dt;
-                const float ang = a0 + (da > step ? step : (da < -step ? -step : da));
-                nx = n * std::cos(ang);
-                ny = n * std::sin(ang);
-            }
-        }
-    }
-    {
-        const float n2 = std::sqrt(nx * nx + ny * ny);
-        if (n2 > limit && n2 > 1e-4f) nx *= limit / n2, ny *= limit / n2;
-    }
-    if (g_cfg.debugInputLog) {
-        static DWORD next = 0;
-        if (GetTickCount() >= next) {
-            next = GetTickCount() + 200;
-            LOG("bhop: st %d v %.2f %.2f wish %.2f %.2f source %d -> %.2f %.2f", s, vx, vy, tx, ty, strafing ? 1 : 0, nx, ny);
-        }
-    }
-    RunAirWith(h, nx, ny, capG);
+    g_t.airborne = true;
     g_t.landV[0] = F(h, 0x330);
     g_t.landV[1] = F(h, 0x334);
-    g_t.airborne = true;
+    // The air move switches to the landing state itself, and the switch runs the new state's logic
+    // at once, inside this call: a hop from there would start while MoveInAir is still finishing its
+    // landing. TryHop waits for the landing state's own next frame instead (no friction is lost: the
+    // first landing frame and walkrun before its move both hop first).
+    g_inAirMove = true;
+    oAir(h);  // the velocity itself: AirEaseX / AirEaseY
+    g_inAirMove = false;
 }
 
 // ------------------------------------------------------------------ states
-// Re-jump right after landing: the landing speed is restored (the ground only had a frame or two
-// to slow Harry down), each chained hop adds HopBoost, and the crouch before the jump is skipped.
+// The jump state for the ground Harry is on: jumpintro (26), or shieldjump (103) with the shield
+// (0x4CC660, the game's own choice).
+int JumpState(void* h) {
+    using Fn = int16_t(__thiscall*)(void*);
+    return reinterpret_cast<Fn>(0x4CC660)(h);
+}
+
+// Jump again after landing. Quake's rules: the speed is whatever the ground left (nothing on the
+// landing frame itself, see GroundEaseX), the press may come early (a press in the air that was not
+// a double jump is queued, like the reference's JumpQueue; JumpBuffer covers presses just before
+// landing) or be held (HoldToHop, at run speed or faster). HopBoost (default 0) and its combos are
+// optional extras on top.
 bool TryHop(void* h) {
-    const double now = Now();
-    if (g_t.landedAt <= 0 || now - g_t.landedAt > g_cfg.bhopWindow) {
-        if (g_t.landedAt > 0 && now - g_t.landedAt > g_cfg.bhopWindow) g_t.chain = 0;
+    if (g_inAirMove || Nested(h)) {
+        if (g_cfg.debugInputLog) LOG("bhop: landing inside the air move (state %d): hop next frame", S16(h, 0x3DC));
         return false;
     }
-    const bool buffered = g_t.jumpPressedAt > 0 && now - g_t.jumpPressedAt < g_cfg.bhopJumpBuffer + g_cfg.bhopWindow &&
-                          g_t.jumpPressedAt >= g_t.landedAt - g_cfg.bhopJumpBuffer;
-    if (!((g_cfg.bhopAutoHop && JumpDown()) || buffered)) return false;
+    const double now = Now();
+    if (g_t.landedAt <= 0) return false;
+    // past the window (and at least two frames, for low frame rates), or Harry did something else on
+    // the ground in between (an attack, a crouch: no hop checks ran for a while)
+    if ((now - g_t.landedAt > g_cfg.bhopWindow && g_t.groundFrames >= 2) || now - g_t.landedAt > g_cfg.bhopWindow + 0.4) {
+        g_t.landedAt = -1;
+        g_t.chain = 0;
+        g_t.queued = false;
+        return false;
+    }
+    ++g_t.groundFrames;
+    float vx = F(h, 0x330), vy = F(h, 0x334);
+    float sp = std::sqrt(vx * vx + vy * vy);
+    const bool buffered = g_t.queued || (g_t.jumpPressedAt > 0 && g_t.jumpPressedAt >= g_t.landedAt - g_cfg.bhopJumpBuffer &&
+                                         now - g_t.jumpPressedAt < g_cfg.bhopJumpBuffer + g_cfg.bhopWindow);
+    const bool held = g_cfg.bhopAutoHop && JumpDown() && (sp >= 0.95f * Run() || g_t.chain > 0);
+    if (!buffered && !held) {
+        if (g_cfg.debugInputLog && g_t.groundFrames == 1)
+            LOG("bhop: no hop yet in %d (%.0f ms after landing, speed %.2f, jump %d, chain %d)", S16(h, 0x3DC), (now - g_t.landedAt) * 1000.0,
+                sp, JumpDown() ? 1 : 0, g_t.chain);
+        return false;
+    }
     const double landed = g_t.landedAt;
     g_t.landedAt = -1;
     g_t.jumpPressedAt = -1;
-    float vx = g_t.landV[0], vy = g_t.landV[1];
-    float sp = std::sqrt(vx * vx + vy * vy);
-    const float maxG = G(g_maxGround), limit = TopSpeed();
-    // Source's ground friction (adrianb.io/2015/02/14/bunnyhop.html): each ground frame takes
-    // speed * friction * dt off, except the landing frame itself, so only a jump on that frame keeps
-    // everything. Per-frame drops over the time on the ground are exp(-friction * t); the ground
-    // acceleration still brings Harry back up to a run, so never below what he has now.
-    if (g_cfg.bhopFriction > 0 && sp > 1e-3f) {
-        const float onGround = static_cast<float>(now - landed) - G(g_dt);
-        if (onGround > 0) {
-            const float cur = std::sqrt(F(h, 0x330) * F(h, 0x330) + F(h, 0x334) * F(h, 0x334));
-            float ns = sp * std::exp(-g_cfg.bhopFriction * onGround);
-            if (ns < cur) ns = cur;
-            if (ns < sp) vx *= ns / sp, vy *= ns / sp, sp = ns;
-        }
-    }
-    if (sp > 0.8f * maxG && g_t.airborne) {
+    g_t.queued = false;
+    const float limit = TopSpeed();
+    if (sp > 0.8f * Run() && g_t.airborne) {
         g_t.airborne = false;
         ++g_t.chain;
-        // combo: a hop right after a double jump (or out of a roll-jump) is worth more
+        // optional: a boost per hop, more right after a double jump, roll-jump or air dash
         float boost = g_cfg.bhopHopBoost;
         if (g_t.usedDouble) boost *= g_cfg.bhopDoubleBoost;
         if (g_t.fromRoll) boost *= g_cfg.bhopRollBoost;
-        if (g_t.fromDash) boost *= g_cfg.bhopRollBoost;  // a dash in the air before this hop: combo
+        if (g_t.fromDash) boost *= g_cfg.bhopRollBoost;
         g_t.comboShown = boost;
-        float ns = sp * (1.0f + boost);
-        if (ns > limit) ns = limit;
-        vx *= ns / sp;
-        vy *= ns / sp;
-        sp = ns;
-        F(h, 0x330) = vx;
-        F(h, 0x334) = vy;
+        if (boost > 0 && sp > 1e-3f) {
+            float ns = sp * (1.0f + boost);
+            if (ns > limit) ns = limit;
+            vx *= ns / sp;
+            vy *= ns / sp;
+            sp = ns;
+            F(h, 0x330) = vx;
+            F(h, 0x334) = vy;
+        }
         F(h, 0x344) = sp;
     }
-    if (g_cfg.debugInputLog) LOG("bhop: hop %d speed %.1f (boost %.2f%s%s)", g_t.chain, sp, g_t.comboShown,
-                                 g_t.usedDouble ? ", after double jump" : "", g_t.fromRoll ? ", after roll-jump" : "");
+    if (g_cfg.debugInputLog)
+        LOG("bhop: hop %d at %.2f (%.0f ms after landing, %s, boost %.2f)", g_t.chain, sp,
+            (now - landed) * 1000.0, held && !buffered ? "held" : "pressed", g_t.comboShown);
     g_t.usedDouble = false;
     g_t.fromDash = false;
     g_t.fromRoll = g_t.pendingFromRoll;  // the hop after a roll-jump gets the roll combo
     g_t.pendingFromRoll = false;
     g_t.hopIntro = true;
-    SwitchState(h, kJumpIntro);
+    SwitchState(h, JumpState(h));
     return true;
 }
 
@@ -383,6 +584,7 @@ void __fastcall WalkRun_Hook(void* h) {
                 F(h, 0x334) = g_t.rollDir[1] * g_t.rollSpeed;
                 F(h, 0x344) = g_t.rollSpeed;
                 g_t.landedAt = Now();  // a hop window after a roll as well
+                g_t.groundFrames = 0;
             }
         }
         if (TryHop(h)) return;
@@ -390,17 +592,28 @@ void __fastcall WalkRun_Hook(void* h) {
     oWalkRun(h);
 }
 
-void __fastcall JumpIntro_Hook(void* h) {
-    const bool first = TrackFrame(h);
-    oJumpIntro(h);
+void IntroDone(void* h, bool first, int16_t state) {
     // the crouch before a jump stands Harry still; with speed, make it short
-    if (On() && first && S16(h, 0x3DC) == kJumpIntro) {
+    if (On() && first && S16(h, 0x3DC) == state) {
         if (g_t.hopIntro && g_cfg.bhopInstantHop)
             F(h, 0x3D4) = 0.0f;  // hop: no crouch, jump on the next frame
         else if (F(h, 0x344) > G(g_maxGround) * 1.05f)
             F(h, 0x3D4) *= 0.35f;
+        if (g_cfg.debugInputLog) LOG("bhop: jump crouch %d: %.3f s (speed %.2f, hop %d)", state, F(h, 0x3D4), F(h, 0x344), g_t.hopIntro ? 1 : 0);
         g_t.hopIntro = false;
     }
+}
+void __fastcall JumpIntro_Hook(void* h) {
+    const bool first = TrackFrame(h);
+    oJumpIntro(h);
+    IntroDone(h, first, kJumpIntro);
+}
+// the shield's jump (103: JumpSetup, then shieldjumploop 104 when its length is up)
+Fn_t oShieldJump = nullptr;
+void __fastcall ShieldJump_Hook(void* h) {
+    const bool first = TrackFrame(h);
+    oShieldJump(h);
+    IntroDone(h, first, 103);
 }
 
 void SpeedJump(void* h, Fn_t orig, bool first) {
@@ -429,8 +642,9 @@ void AirPress(void* h, bool canDouble) {
     const bool descending = len > 0.0f && t > 0.5f * len;
     const bool nearGround = g_cfg.bhopLateWindow > 0 && descending && len - t < g_cfg.bhopLateWindow;
     if (!canDouble || nearGround) {
-        pressed = 0;  // no double jump: remember the press for the landing
+        pressed = 0;  // no double jump: queue the hop for the landing
         g_t.jumpPressedAt = Now();
+        g_t.queued = true;
     }
 }
 
@@ -442,18 +656,52 @@ void __fastcall Jumping_Hook(void* h) {
 }
 void __fastcall DoubleJump_Hook(void* h) {
     const bool first = TrackFrame(h);
-    if (first) g_t.usedDouble = true;
-    else AirPress(h, false);
+    if (first) {
+        g_t.usedDouble = true;
+        // DoubleJumpRedirect: the double jump turns the whole horizontal speed toward the direction
+        // held (camera-relative), so it doubles as a sharp turn mid-hop without losing speed
+        float dx, dy;
+        const float vx = F(h, 0x330), vy = F(h, 0x334), sp = std::sqrt(vx * vx + vy * vy);
+        if (On() && g_cfg.bhopDoubleRedirect && sp > 0.5f * Run() && WishDir(h, dx, dy)) {
+            F(h, 0x330) = dx * sp;
+            F(h, 0x334) = dy * sp;
+            if (g_cfg.debugInputLog) LOG("bhop: double jump turns %.0f deg at %.1f", std::acos(std::max(-1.0f, std::min(1.0f, (vx * dx + vy * dy) / sp))) * 57.3f, sp);
+        }
+    } else {
+        AirPress(h, false);
+    }
     SpeedJump(h, oDoubleJump, first);
 }
 void __fastcall Falling_Hook(void* h) {
     TrackFrame(h);
     oFalling(h);
 }
-void __fastcall Landing_Hook(void* h) {
+// Landing states (10 landing, 91 double jump attack landing, 105 shield jump landing): a hop is
+// possible from the first frame on; after it the ground's friction applies (the landing animations
+// leave v alone, so without it a late hop would keep everything).
+void LandingFrame(void* h, Fn_t orig, int16_t state) {
+    const bool first = TrackFrame(h);
+    if (On() && S16(h, 0x3DC) == state) {
+        if (TryHop(h)) return;
+        if (!first && g_cfg.bhopGroundModel) {
+            float vx = F(h, 0x330), vy = F(h, 0x334), step;
+            const int n = Steps(G(g_dt), step);
+            for (int i = 0; i < n; ++i) Friction(vx, vy, step);
+            F(h, 0x330) = vx, F(h, 0x334) = vy;
+        }
+    }
+    orig(h);
+}
+Fn_t oDubLand = nullptr, oShieldLand = nullptr;
+void __fastcall Landing_Hook(void* h) { LandingFrame(h, oLanding, kLanding); }
+void __fastcall DubLand_Hook(void* h) { LandingFrame(h, oDubLand, 91); }
+void __fastcall ShieldLand_Hook(void* h) { LandingFrame(h, oShieldLand, 105); }
+// shield walk (100) uses the same ground move as walkrun; hops from it too
+Fn_t oShieldWalk = nullptr;
+void __fastcall ShieldWalk_Hook(void* h) {
     TrackFrame(h);
-    if (On() && S16(h, 0x3DC) == kLanding && TryHop(h)) return;
-    oLanding(h);
+    if (On() && S16(h, 0x3DC) == 100 && TryHop(h)) return;
+    oShieldWalk(h);
 }
 
 void __fastcall BallRoll_Hook(void* h) {
@@ -600,10 +848,25 @@ void Install() {
     n += HookState(kBallRoll, BallRoll_Hook, &oBallRoll);
     n += HookState(kFalling, Falling_Hook, &oFalling);
     n += HookState(kLanding, Landing_Hook, &oLanding);
-    LOG("bhop: air move %s, %d/7 states hooked (%s)", oAir ? "hooked" : "NOT hooked", n, g_cfg.bhop ? "on" : "off");
+    auto at = [](int st) { return *reinterpret_cast<uint32_t*>(kStateTable + st * 0x30 + 0x10); };
+    if (at(91) && at(100) && at(103) == 0x4E7E00 && at(105) == 0x4E81C0) {
+        n += HookState(91, DubLand_Hook, &oDubLand);
+        n += HookState(100, ShieldWalk_Hook, &oShieldWalk);
+        n += HookState(103, ShieldJump_Hook, &oShieldJump);
+        n += HookState(105, ShieldLand_Hook, &oShieldLand);
+    }
+    // the velocity formulas: the easing calls of the air move and of DoMoveWalkRun
+    auto redirect = [](uintptr_t site, const void* to) {
+        const uint8_t* p = reinterpret_cast<const uint8_t*>(site);
+        const uintptr_t target = site + 5 + *reinterpret_cast<const int32_t*>(p + 1);
+        return p[0] == 0xE8 && target == 0x650240 && patch::RedirectCall(site, to);
+    };
+    const int calls = redirect(0x4CF6B1, reinterpret_cast<const void*>(&AirEaseX)) + redirect(0x4CF700, reinterpret_cast<const void*>(&AirEaseY)) +
+                      redirect(0x4D2EF7, reinterpret_cast<const void*>(&GroundEaseX)) + redirect(0x4D2F4D, reinterpret_cast<const void*>(&GroundEaseY));
+    LOG("bhop: air move %s, %d/11 states hooked, %d/4 velocity calls (%s; air %s, ground %s)", oAir ? "hooked" : "NOT hooked", n, calls,
+        g_cfg.bhop ? "on" : "off", g_cfg.bhopAirModel == 0 ? "Source" : "Quake/CPMA", g_cfg.bhopGroundModel ? "Quake" : "game's");
     if (*reinterpret_cast<uint32_t*>(kStateTable + 57 * 0x30 + 0x10) == 0x4DA780 && HookState(57, VineSwing_Hook, &oVineSwing))
         LOG("bhop: vine climbing button hooked (button bit %02X)", static_cast<unsigned>(g_cfg.vineClimbButton));
-    auto at = [](int st) { return *reinterpret_cast<uint32_t*>(kStateTable + st * 0x30 + 0x10); };
     if (at(73) == 0x4DD630 && at(97) == 0x4DDE60 && at(98) == 0x4DE210) {
         int r = HookState(73, VineClimb_Hook, &oVineClimb) + HookState(97, VineToIdle_Hook, &oVineToIdle) + HookState(98, VineIdle_Hook, &oVineIdle);
         LOG("bhop: rope keys %s (%d/3 vine states)", g_cfg.ropeKeys ? "on" : "off", r);

@@ -23,7 +23,7 @@ which also has a CD check) is no longer needed. Press **F1** in game for the set
 | Graphics | Screen-space ambient occlusion (with or without MSAA), bloom, sun shafts, per-map colour grading, sharpening, depth of field in cutscenes, SMAA / FXAA, MSAA 2/4/8x, higher-resolution water reflections, anisotropic filtering up to 16x, plus the launcher's options, including 4 it hides (fog, particles, high-quality models, distance clipping) |
 | Controls | Mouse look, XInput controllers, rebindable keys **and mouse buttons**, primary + secondary per action, modern preset (WASD / Space / Shift / Ctrl / F / mouse), walk toggle or hold (CapsLock), quick items on 1–4, experimental mouse camera, input monitor |
 | Gameplay | Live editing of the developers' 70 tuning values (run/jump/super-run speed, jump height, falling damage, ...), camera distance |
-| Movement | Optional momentum / bunnyhopping: speed is kept in the air, Source-style air strafing, auto-hop, speed jumps, rolls that keep momentum; hold the middle mouse button to steer Harry with the mouse (ledges, vines, grabs) |
+| Movement | Optional momentum / bunnyhopping with Quake 3 / CPMA movement: ground friction and acceleration, strafe jumping, air control, hold-to-hop, and every move (attacks, shield, double jump, roll, Super Run, water) keeps your speed; hold the middle mouse button to steer Harry with the mouse (ledges, vines, grabs) |
 | Engine | Frame-rate limit up to 360, VSync switch, Vulkan renderer (DXVK), draw distance |
 | Modding | **Plugin DLLs** (`Game\mods\plugins`, C SDK in `sdk/`), mod overlay folder, archive repacker, script disassembler/assembler, script API reference, in-game object editor (F1 > Objects) |
 | Cheats | All 12 console cheats as toggles (play as Nicole / the Native / 1982 Harry, slow/fast motion, bottomless canteen, hyper punch, Pitfall! and Pitfall II unlocks, ...) |
@@ -37,6 +37,27 @@ DLL only acts as a dinput8 passthrough. `ptlefix.log` shows what was applied.
 folder). It has the same settings as the F1 menu plus a Legacy tab with everything the original
 launcher stored (resolution preset, all option bits including the hidden ones, clip distance,
 original keyboard and gamepad tables, gamepad device), and a Play button.
+
+**0.26.0:** **Bunnyhopping rebuilt on Quake 3 / CPMA movement** (the formulas the SourceMovement
+reference ports, bg_pmove.c). The game moves Harry by easing his velocity toward the stick (slowly on
+the ground, at 20/s in the air); the four easing calls now run Quake's instead, in 1/125 s steps so
+the frame rate doesn't change the result. **Ground**: friction (6) then acceleration (10) toward the
+game's own target speed, so walking, Super Run, the shield and slopes are unchanged in top speed but
+start and stop crisply, and a jump on the landing frame skips the friction like Quake's: hop on time
+and you keep everything, each frame late costs a little. **Air** (CPMA): forward + side while turning
+strafe-jumps, side alone strafes like Source, forward alone turns your speed toward the camera (air
+control), pulling back brakes; slower than a run, the game's own air steering still fades in so
+ordinary platforming is the same. **Hops**: hold Jump to hop on every landing at run speed or faster
+(tapping Jump in the air is still the double jump), a press after the double jump is queued for the
+landing, and a hop from a landing waits for the landing's own frame (the game runs the new state's
+first frame inside the old one, which made some hops fail into a second landing). **Every move keeps
+the speed**: the jump attack, the double jump attack (it used to brake to 10) and the shield jump use
+the same air movement, shield walk the same ground, every landing state (landing, attack landing,
+shield landing) can hop, and the **double jump turns your whole speed toward the direction held**.
+Rolls, the air dash and water momentum carry speed as before. The old per-hop boost and combos stay
+as optional arcade extras (off). [Movement]: QuakeGround, GroundFriction, GroundAccelerate,
+StopSpeed, AirModel (0 Source, 1 Quake/CPMA), QuakeAirAccelerate, QuakeAirStopAccelerate,
+QuakeStrafeAccelerate, QuakeAirControl, HoldToHop (replaces AutoHop, now on), DoubleJumpRedirect.
 
 **0.25.7:** **Fixed: the water reflection resolution did nothing.** The setting enlarged the hi-res
 water's texture layer (a 64x64 render surface the water's own textures are tiled into), not the

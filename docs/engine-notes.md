@@ -258,6 +258,27 @@ State table `0x8EAB38`, 0x30 bytes per state: `+0` id, `+4` name, `+8` anim, `+0
   (`_maxSuperJumpSpeed` for the double jump) at rate 20, integrates, orients, checks landing: back to
   walkrun if the air time is short or speed is high, else `landing` (10).
 - Ball roll: initial speed min(speed, `_maxRollSpeed`), Havok drives it; walkrun restarts at v = 0.
+- Ground move details: the wanted velocity is `max * stick` with max = `_maxGroundSpeed` 22,
+  `_maxSuperRunSpeed` 50 (`+0x704`), `_maxRollSpeed` 27
+  (`+0xBBC`), 7 with `+0xBCC` (walk), 9 in state 16, 14 in shield walk (100), times `1 - 0.75*slope`
+  (`+0x1274`). The two easing calls are at 0x4D2EF7 (X) / 0x4D2F4D (Y); slippery ground (`+0x16A0`,
+  surface 0x5DE8C684) first eases a separate slide velocity `+0x15F4`.
+- Air move details: max speed 22 (`_maxAirSpeed`), `_maxSuperJumpSpeed` in 27, **10 in the double
+  jump attack (90)**, 100 in knockback (139); rate 20 in 9 and 103, 5 in 90, else 8 (x time in state
+  under 1 s). Easing calls 0x4CF6B1 (X) / 0x4CF700 (Y). Callers: 9, 11, 27, 49 (jump attack), 90,
+  104 (shield jump loop), 139.
+- The jump: jumpintro (26; 103 with the shield, chosen by 0x4CC660) crouches for its length, then
+  jumping (9) calls JumpSetup every frame (first frame only does anything) and MoveInAir until its
+  length is up, then casts a ray down (0x6291A0): ground -> walkrun/landing, none -> falling (11,
+  or 104 with the shield, 0x4CC620). A Jump press while jumping is the double jump (27).
+- Landing (10, 0x4D1860): leaves v alone; with stick input goes straight to walkrun (0x4CC640: 8,
+  or 100 with the shield), otherwise plays out and goes idle (0x4CC6D0).
+- SwitchState(state, 1) runs the new state's logic at once (RunStateLogic 0x4B1D20: sets `+0x1A15`
+  while it runs, then `+0x3D9` = 1, the "not the first frame" flag). So a landing found inside
+  MoveInAir or jumping's ray runs the landing state's first frame inside the air state's frame.
+- Momentum (bhop.cpp) redirects the four easing calls to the Quake 3 / CPMA formulas (PM_Friction,
+  PM_Accelerate, PM_AirMove with CPM_PM_Aircontrol; Source's AirAccelerate as an option), in
+  1/125 s substeps, for the air states 9/11/27/49/90/104 and the ground states 8/100.
 
 ## Skinned characters (chest.cpp)
 

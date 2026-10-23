@@ -157,7 +157,8 @@ void ToIdle(void* h) {
     g_allowSwitch = false;
 }
 
-// Test hook: a file "ptlefix_cmd.txt" next to the ini with "map <name>" or "pos <x> <y> <z>" is run
+// Test hook: a file "ptlefix_cmd.txt" next to the ini with "map <name>", "pos <x> <y> <z>", "save" or
+// "reload" (read the ini again) is run
 // once and deleted (used to script tests; nothing happens without the file).
 void PollCommandFile(void* h) {
     static DWORD last = 0;
@@ -177,7 +178,10 @@ void PollCommandFile(void* h) {
     DeleteFileA(path);
     char map[32];
     float p[3];
-    if (std::strncmp(line, "save", 4) == 0) {
+    if (std::strncmp(line, "reload", 6) == 0) {  // re-read the ini (tests switch settings without a restart)
+        LoadConfig(ConfigPath());
+        LOG("dev: command: reload (settings read again)");
+    } else if (std::strncmp(line, "save", 4) == 0) {
         LOG("dev: command: save here");
         InterlockedExchange(&g_saveHere, 1);
     } else if (std::sscanf(line, "map %31s", map) == 1) {
@@ -257,7 +261,15 @@ void PollCommandFileFromFrame() {
     levels::Request(map);
 }
 
+// How deep Harry's state logic runs: 1 for the frame's own call, 2 and more for the new state's
+// logic that SwitchState(state, 1) runs inside the old one's (bhop.cpp waits for the real frame).
+int g_stateDepth = 0;
+struct DepthGuard {
+    DepthGuard() { ++g_stateDepth; }
+    ~DepthGuard() { --g_stateDepth; }
+};
 void __fastcall RunState_H(void* h) {
+    DepthGuard depth;
     g_lastHarryPoll = GetTickCount();
     tutorials::FeatureTick();
     SaveHereTick(h);
@@ -416,5 +428,7 @@ void Install() {
     LOG("dev: Harry's state logic %s, state switch %s (noclip key %s)", oRunState ? "hooked" : "NOT hooked", oSwitch ? "hooked" : "NOT hooked",
         KeyName(g_keyNoclip));
 }
+
+int StateDepth() { return g_stateDepth; }
 
 }  // namespace dev

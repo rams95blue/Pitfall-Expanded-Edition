@@ -262,77 +262,115 @@ void Tab() {
 
     ImGui::SeparatorText("Momentum movement");
     ImGui::Checkbox("Momentum and bunnyhopping", &g_cfg.bhop);
-    menu::Help("Speed above a normal run is kept in the air (the original air control snaps every jump back to\n"
-               "run speed). Jump again right after landing to keep it; rolls start at and hand back your speed.\n"
-               "Normal platforming below run speed is unchanged.");
+    menu::Help("Quake / CPMA movement on Harry's own movement code: speed is kept in the air, strafing builds it,\n"
+               "jumping on landing keeps it, and every move (attacks, shield, double jump, roll, Super Run, water)\n"
+               "carries it. Standing and walking jumps still platform like the original.");
     if (g_cfg.bhop) {
+        const float w = 200 * menu::Scale();
         ImGui::Indent();
-        ImGui::Checkbox("Source air movement (air strafing)", &g_cfg.bhopAirStrafe);
-        menu::Help("Source's air acceleration, exactly: in the air your direction keys (any mix, turned by the camera)\n"
-                   "only add speed along themselves up to the strafe cap. Hold a sideways key and turn the camera the\n"
-                   "same way to gain speed. Source's own values: accelerate 10, cap about 2 (30 of 320).");
-        ImGui::Checkbox("Game air control below run speed", &g_cfg.bhopAirControl);
-        menu::Help("Standing and walking jumps keep the game's own air steering (fading out toward run speed), so\n"
-                   "ordinary platforming still reaches its ledges. Off: pure Source in the air at every speed.");
-        ImGui::SetNextItemWidth(200 * menu::Scale());
-        ImGui::SliderFloat("Air accelerate", &g_cfg.bhopAirAccel, 1.0f, 50.0f, "%.0f");
-        ImGui::SetNextItemWidth(200 * menu::Scale());
-        ImGui::SliderFloat("Strafe cap (units/s)", &g_cfg.bhopAirCap, 1.0f, 15.0f, "%.1f");
-        ImGui::SetNextItemWidth(200 * menu::Scale());
+        ImGui::Checkbox("Quake ground movement", &g_cfg.bhopGroundModel);
+        menu::Help("Quake's PM_Friction + PM_Accelerate on the ground instead of the game's slow easing: snappier\n"
+                   "starts and stops, and the friction that a jump on the landing frame skips.");
+        if (g_cfg.bhopGroundModel) {
+            ImGui::SetNextItemWidth(w);
+            ImGui::SliderFloat("Ground accelerate", &g_cfg.bhopGroundAccel, 1.0f, 20.0f, "%.1f");
+            menu::Help("pm_accelerate: Quake 10, CPMA 15, CS:GO 5.5.");
+            ImGui::SetNextItemWidth(w);
+            ImGui::SliderFloat("Ground friction", &g_cfg.bhopFriction, 0.0f, 10.0f, "%.1f");
+            menu::Help("pm_friction: Quake 6, Source 4. Only the frames Harry stands on the ground pay it.");
+            ImGui::SetNextItemWidth(w);
+            ImGui::SliderFloat("Stop speed (x run)", &g_cfg.bhopStopSpeed, 0.0f, 1.0f, "%.3f");
+            menu::Help("pm_stopspeed: below this speed friction works as if at this speed (100 of 320 = 0.3125).");
+        }
+        ImGui::Checkbox("Air strafing", &g_cfg.bhopAirStrafe);
+        menu::Help("The air formulas below. Off: speed is only kept, and steering follows the direction held.");
+        if (g_cfg.bhopAirStrafe) {
+            const char* models[] = {"Source (strafe only)", "Quake / CPMA"};
+            ImGui::SetNextItemWidth(w);
+            ImGui::Combo("Air movement", &g_cfg.bhopAirModel, models, 2);
+            menu::Help("Quake / CPMA (the reference's): forward + side and turning strafe-jumps, side alone strafes like\n"
+                       "Source, forward alone turns your speed toward the camera (air control), back brakes.\n"
+                       "Source: only side + turning gains speed, nothing else steers above run speed.");
+            if (g_cfg.bhopAirModel == 0) {
+                ImGui::SetNextItemWidth(w);
+                ImGui::SliderFloat("Air accelerate", &g_cfg.bhopAirAccel, 1.0f, 100.0f, "%.0f");
+                menu::Help("sv_airaccelerate: Source 10, bunnyhop servers 100.");
+            } else {
+                ImGui::SetNextItemWidth(w);
+                ImGui::SliderFloat("Air accelerate", &g_cfg.bhopQAirAccel, 0.0f, 10.0f, "%.1f");
+                menu::Help("pm_airaccelerate (Quake and CPMA 1).");
+                ImGui::SetNextItemWidth(w);
+                ImGui::SliderFloat("Air brake", &g_cfg.bhopQAirStop, 0.0f, 10.0f, "%.1f");
+                menu::Help("cpm_airstopaccelerate (2.5): acceleration when pulling against your motion.");
+                ImGui::SetNextItemWidth(w);
+                ImGui::SliderFloat("Side strafe accelerate", &g_cfg.bhopQStrafeAccel, 0.0f, 150.0f, "%.0f");
+                menu::Help("cpm_strafeaccelerate (70): sideways keys alone.");
+                ImGui::SetNextItemWidth(w);
+                ImGui::SliderFloat("Air control", &g_cfg.bhopQAirControl, 0.0f, 300.0f, "%.0f");
+                menu::Help("cpm_aircontrol (150): forward alone turns the velocity toward the camera. 0 = off.");
+            }
+            ImGui::SetNextItemWidth(w);
+            ImGui::SliderFloat("Strafe wish speed", &g_cfg.bhopAirCap, 0.5f, 15.0f, "%.1f");
+            menu::Help("The air speed cap of side strafing (Source and CPMA: 30 of 320 = 2.06 here).");
+            ImGui::Checkbox("Game air control below run speed", &g_cfg.bhopAirControl);
+            menu::Help("Standing and walking jumps keep the game's own air steering (fading out toward run speed), so\n"
+                       "ordinary platforming still reaches its ledges. Off: the formulas at every speed.");
+        } else {
+            ImGui::SetNextItemWidth(w);
+            ImGui::SliderFloat("Air steering at speed", &g_cfg.bhopAirTurn, 0.0f, 6.0f, "%.1f rad/s");
+        }
         {
             bool unlimited = g_cfg.bhopMaxSpeed <= 0.5f;
             if (ImGui::Checkbox("No top speed", &unlimited)) g_cfg.bhopMaxSpeed = unlimited ? 0.0f : 3.0f;
-            menu::Help("Like Source: air strafing can build speed without limit (default).");
+            menu::Help("Like Quake and Source: strafing can build speed without limit (default).");
             if (!unlimited) {
-                ImGui::SetNextItemWidth(200 * menu::Scale());
+                ImGui::SetNextItemWidth(w);
                 ImGui::SliderFloat("Top speed (x run)", &g_cfg.bhopMaxSpeed, 1.0f, 20.0f, "%.1f");
             }
         }
-        ImGui::Checkbox("Auto-hop while Jump is held", &g_cfg.bhopAutoHop);
-        menu::Help("Off (default): press Jump as you land, like Source (a press shortly before landing counts too).\n"
-                   "On: hold Jump and every landing re-jumps.");
-        ImGui::SetNextItemWidth(200 * menu::Scale());
-        ImGui::SliderFloat("Ground friction", &g_cfg.bhopFriction, 0.0f, 10.0f, g_cfg.bhopFriction > 0 ? "%.1f" : "off");
-        menu::Help("Source's sv_friction (4; CS:GO 5.2): a jump on the landing frame keeps all your speed, every\n"
-                   "moment longer on the ground costs speed * friction per second. 0: any hop in the window keeps it all.");
-        ImGui::SetNextItemWidth(200 * menu::Scale());
+        ImGui::SeparatorText("Hops");
+        ImGui::Checkbox("Hold Jump to hop", &g_cfg.bhopAutoHop);
+        menu::Help("Holding Jump through a landing at run speed or faster jumps again on the landing frame (CPMA's\n"
+                   "auto-hop). Tapping Jump in the air is still the double jump.");
+        ImGui::SetNextItemWidth(w);
+        ImGui::SliderFloat("Jump buffer", &g_cfg.bhopJumpBuffer, 0.0f, 0.4f, "%.2f s");
+        menu::Help("A Jump press this long before landing re-jumps on the landing frame. Presses in the air after the\n"
+                   "double jump are always queued for the landing.");
+        ImGui::SetNextItemWidth(w);
         ImGui::SliderFloat("Hop window", &g_cfg.bhopWindow, 0.05f, 0.6f, "%.2f s");
-        menu::Help("How long after landing a jump still counts as a hop (speed fully kept).");
-        ImGui::SetNextItemWidth(200 * menu::Scale());
-        ImGui::SliderFloat("Speed gained per hop", &g_cfg.bhopHopBoost, 0.0f, 0.25f, "%.2f");
+        menu::Help("How long after landing a jump is still a hop (no crouch; queued presses still count). The speed\n"
+                   "is what the ground friction left.");
         ImGui::Checkbox("Skip the crouch before hops", &g_cfg.bhopInstantHop);
-        ImGui::SetNextItemWidth(200 * menu::Scale());
+        ImGui::SetNextItemWidth(w);
         ImGui::SliderFloat("Hop press window", &g_cfg.bhopLateWindow, 0.0f, 0.3f, g_cfg.bhopLateWindow > 0 ? "%.2f s" : "off");
         menu::Help("Off (default): a Jump press in the air is always the double jump when one is left. Above 0: a press\n"
-                   "this close to the jump's expected end is saved for the hop instead (the end is estimated from the jump\n"
-                   "animation, so landing higher or lower can swallow a double jump). Presses after a double jump are\n"
-                   "always saved for the hop.");
-        ImGui::SetNextItemWidth(200 * menu::Scale());
-        ImGui::SliderFloat("Double-jump combo", &g_cfg.bhopDoubleBoost, 1.0f, 5.0f, "x%.1f");
-        menu::Help("Speed gained by a hop right after a double jump, as a multiple of the normal hop gain.");
+                   "this close to the jump's expected end is saved for the hop instead (estimated from the animation).");
+        ImGui::SeparatorText("Abilities");
+        ImGui::Checkbox("Double jump redirects", &g_cfg.bhopDoubleRedirect);
+        menu::Help("The double jump turns your whole speed toward the direction you hold: a sharp turn mid-hop.");
+        ImGui::Checkbox("Rolls keep momentum", &g_cfg.bhopRollMomentum);
         ImGui::Checkbox("Roll-jumps", &g_cfg.bhopRollJump);
         menu::Help("Jump while ball-rolling is the game's own ball hop (you stay in the roll until you let go of\n"
-                   "Crouch). With this on, letting go of Crouch in the air after a ball hop leaves the roll with its\n"
-                   "speed plus the boost, and the next hop gets the roll combo.");
-        ImGui::SetNextItemWidth(200 * menu::Scale());
+                   "Crouch). Letting go of Crouch in the air after a ball hop leaves the roll with its speed plus the\n"
+                   "boost.");
+        ImGui::SetNextItemWidth(w);
         ImGui::SliderFloat("Roll-jump boost", &g_cfg.bhopRollJumpBoost, 0.0f, 0.5f, "%.2f");
-        ImGui::SetNextItemWidth(200 * menu::Scale());
-        ImGui::SliderFloat("Roll-jump combo", &g_cfg.bhopRollBoost, 1.0f, 5.0f, "x%.1f");
-        menu::Help("Hop gain multiplier for the first hop after a roll-jump.");
-        ImGui::SetNextItemWidth(200 * menu::Scale());
-        if (!g_cfg.bhopAirStrafe) {
-            ImGui::SetNextItemWidth(200 * menu::Scale());
-            ImGui::SliderFloat("Air steering at speed", &g_cfg.bhopAirTurn, 0.0f, 6.0f, "%.1f rad/s");
-            menu::Help("Without Source air movement: above run speed the jump follows your direction keys / camera this\n"
-                       "fast without losing speed.");
-        }
-        ImGui::SetNextItemWidth(200 * menu::Scale());
-        ImGui::SliderFloat("Jump buffer", &g_cfg.bhopJumpBuffer, 0.0f, 0.4f, "%.2f s");
-        menu::Help("A Jump press this long before landing still re-jumps on touchdown.");
-        ImGui::SetNextItemWidth(200 * menu::Scale());
+        ImGui::Checkbox("Air dash (Super Run in the air)", &g_cfg.bhopAirDash);
+        ImGui::SetNextItemWidth(w);
+        ImGui::SliderFloat("Air dash boost", &g_cfg.bhopAirDashBoost, 0.0f, 1.0f, "%.2f");
+        ImGui::SetNextItemWidth(w);
         ImGui::SliderFloat("Speed jump height", &g_cfg.bhopSpeedJump, 0.0f, 2.0f, "%.2f");
         menu::Help("Extra jump height per run speed of extra speed (0.5: twice run speed = 1.5x height).");
-        ImGui::Checkbox("Rolls keep momentum", &g_cfg.bhopRollMomentum);
+        ImGui::SeparatorText("Arcade extras (not Quake)");
+        ImGui::SetNextItemWidth(w);
+        ImGui::SliderFloat("Speed gained per hop", &g_cfg.bhopHopBoost, 0.0f, 0.25f, "%.2f");
+        menu::Help("0 (default): speed only comes from strafing, like Quake.");
+        if (g_cfg.bhopHopBoost > 0) {
+            ImGui::SetNextItemWidth(w);
+            ImGui::SliderFloat("Double-jump combo", &g_cfg.bhopDoubleBoost, 1.0f, 5.0f, "x%.1f");
+            ImGui::SetNextItemWidth(w);
+            ImGui::SliderFloat("Roll / dash combo", &g_cfg.bhopRollBoost, 1.0f, 5.0f, "x%.1f");
+        }
         ImGui::Unindent();
     }
 

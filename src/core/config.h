@@ -140,11 +140,21 @@ struct FixConfig {
     float bhopAirAccel = 10.0f;   // Source sv_airaccelerate-like
     float bhopAirCap = 2.0f;      // units/s gained per strafe direction (Source: 30 of 320 = 2.06 of 22)
     float bhopMaxSpeed = 0.0f;    // x run speed; 0 = no limit
-    bool bhopAutoHop = false;      // holding Jump re-jumps on landing
+    bool bhopAutoHop = true;       // holding Jump through a landing at run speed or faster hops (HoldToHop)
     float bhopJumpBuffer = 0.15f; // seconds a Jump press before landing still counts
     float bhopSpeedJump = 0.0f;   // extra jump height per run speed above running speed
     bool bhopRollMomentum = true; // ball roll starts at and hands back the current speed
-    float bhopFriction = 4.0f;    // Source sv_friction: speed lost per second on the ground after the landing frame (0 = none)
+    // ground and air formulas (Quake 3 / CPMA bg_pmove.c, Source gamemovement.cpp)
+    bool bhopGroundModel = true;  // walkrun uses Quake friction + acceleration instead of the game's easing
+    float bhopFriction = 6.0f;    // pm_friction (Quake 6, Source sv_friction 4)
+    float bhopGroundAccel = 10.0f; // pm_accelerate (Quake 10, CPMA 15, Source 10 / CS:GO 5.5)
+    float bhopStopSpeed = 0.3125f; // pm_stopspeed as a fraction of run speed (100 of 320)
+    int bhopAirModel = 1;         // 0 Source (strafe cap only), 1 Quake/CPMA (+air control and A/D strafe)
+    float bhopQAirAccel = 1.0f;   // pm_airaccelerate
+    float bhopQAirStop = 2.5f;    // cpm_airstopaccelerate (pulling against the motion)
+    float bhopQStrafeAccel = 70.0f; // cpm_strafeaccelerate (sideways keys only, wish speed capped at AirStrafeCap)
+    float bhopQAirControl = 150.0f; // cpm_aircontrol (forward/back only: turn the velocity toward the camera)
+    bool bhopDoubleRedirect = true; // the double jump turns the whole speed toward the direction held
     float bhopWindow = 0.25f;     // seconds after landing a jump still counts as a hop
     float bhopHopBoost = 0.0f;    // speed added per chained hop (fraction)
     bool bhopInstantHop = true;   // hops skip the crouch-before-jump animation
