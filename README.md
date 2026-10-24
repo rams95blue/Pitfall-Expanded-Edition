@@ -39,6 +39,19 @@ folder). It has the same settings as the F1 menu plus a Legacy tab with everythi
 launcher stored (resolution preset, all option bits including the hidden ones, clip distance,
 original keyboard and gamepad tables, gamepad device), and a Play button.
 
+**0.28.1:** **Upscaled voices at the wrong pitch: fixed, at full quality.** The PC port keeps every
+sample a second time as a plain WAV in Data\Geb (same hash), and loads it into a buffer made with the
+original's rate and length, so a 48 kHz .geb played at 16 kHz (or 11 kHz): three times too low and
+cut short. A replacement .geb at another rate is now left to ptlefix's mixer, which plays it at its
+own rate in place of the sample (the engine gets the original .geb), and the import writes upscaled
+voices to mods\sounds\<HASH>.wav at their own rate. Resampling to the game's rates (the import's
+checkbox) still exists but throws away everything the upscale added above 8 kHz; it is only for
+playing without the mixer. Voices imported with 0.28.0 need nothing: they play correctly now (with
+[Audio] Mixer=1 and HiResSounds=1). **Ambient occlusion with MSAA on DXVK**: DXVK only offers the
+depth resolve AO needs to keep MSAA on AMD GPUs; it is now told the GPU is AMD's ([Graphics]
+DxvkResolveZ=1; nothing in the game reads the vendor), so NVIDIA and Intel keep 8x MSAA with AO
+instead of falling back to SMAA (the log says whether the resolve works).
+
 **0.28.0:** **Crash on a level change after a long session: its likely cause addressed.** The engine runs everything a
 level needs out of one 92 MB block it allocates at start-up, and the mod's replacements (the Wii and
 Xbox textures, the mods\res files copied into every level's dataset) make levels bigger than that

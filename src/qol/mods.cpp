@@ -7,12 +7,14 @@
 #include <windows.h>
 
 #include <cctype>
+#include <cstdint>
 #include <cstring>
 #include <string>
 
 #include "../core/config.h"
 #include "../core/log.h"
 #include "../core/patch.h"
+#include "../core/verbose.h"
 #include "modcheck.h"
 #include "resmod.h"
 #include "../core/modroots.h"
@@ -26,6 +28,34 @@ CreateFileA_t oCreateFileA = nullptr;
 std::string g_gameDir;  // with trailing backslash
 bool g_overlay = false;  // Game\mods\data exists
 
+// the "fmt " chunk of a WAV file (rate, channels, bits); false if unreadable
+bool WavFmt(const std::string& path, uint32_t& rate, uint16_t& ch, uint16_t& bits) {
+    HANDLE f = oCreateFileA(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+    if (f == INVALID_HANDLE_VALUE) return false;
+    uint8_t b[256];
+    DWORD got = 0;
+    ReadFile(f, b, sizeof(b), &got, nullptr);
+    CloseHandle(f);
+    for (DWORD p = 12; p + 24 <= got;) {
+        uint32_t len;
+        std::memcpy(&len, b + p + 4, 4);
+        if (!std::memcmp(b + p, "fmt ", 4)) {
+            std::memcpy(&ch, b + p + 10, 2);
+            std::memcpy(&rate, b + p + 12, 4);
+            std::memcpy(&bits, b + p + 22, 2);
+            return true;
+        }
+        p += 8 + len + (len & 1);
+    }
+    return false;
+}
+bool SameFormat(const std::string& alt, const std::string& orig) {
+    uint32_t r1 = 0, r2 = 0;
+    uint16_t c1 = 0, c2 = 0, b1 = 0, b2 = 0;
+    if (!WavFmt(orig, r2, c2, b2)) return true;  // can't tell: as before
+    return WavFmt(alt, r1, c1, b1) && r1 == r2 && c1 == c2 && b1 == b2;
+}
+
 HANDLE WINAPI CreateFileA_Hook(LPCSTR name, DWORD access, DWORD share, LPSECURITY_ATTRIBUTES sa, DWORD disp, DWORD flags, HANDLE tmpl) {
     if (g_cfg.debugInputLog && name) LOG("mods: open %s", name);
     if (name && !(access & GENERIC_WRITE)) {
@@ -35,7 +65,15 @@ HANDLE WINAPI CreateFileA_Hook(LPCSTR name, DWORD access, DWORD share, LPSECURIT
         for (char& c : low) c = static_cast<char>(tolower(static_cast<unsigned char>(c))), c = c == '/' ? '\\' : c;
         size_t i = low.find("data\\");
         if (g_overlay && i != std::string::npos && (i == 0 || low[i - 1] == '\\' || low[i - 1] == '.')) {
-            const std::string alt = modroots::Find(low.substr(i));  // loose mods\data, then the packs'
+            std::string alt = modroots::Find(low.substr(i));  // loose mods\data, then the packs'
+            // a voice / effect .geb at another rate or channel count than the game's own: the engine
+            // would play it at the original's rate and length (wrong pitch, cut short). It keeps the
+            // original and the mixer plays the replacement at its own rate (hisound.cpp).
+            if (!alt.empty() && low.find("\\geb\\") != std::string::npos && !SameFormat(alt, p)) {
+                if (g_cfg.audioMixer && g_cfg.hiresSounds) verbose::Log("sound", "%s: other rate than the game's, played by the mixer at its own", alt.c_str());
+                else LOG("mods: %s has another rate than the game's; it needs [Audio] Mixer=1 and HiResSounds=1 (the original plays)", alt.c_str());
+                alt.clear();
+            }
             if (!alt.empty()) {
                 HANDLE h = oCreateFileA(alt.c_str(), access, share, sa, disp, flags, tmpl);
                 if (h != INVALID_HANDLE_VALUE) {

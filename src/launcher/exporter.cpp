@@ -1469,9 +1469,32 @@ DWORD WINAPI ImportWorker(void*) {
                 continue;
             }
             Remix(pcm, ch);
+            std::vector<int16_t> s16;
+            auto to16 = [&] {
+                s16.resize(pcm.s.size());
+                for (size_t k = 0; k < s16.size(); ++k) s16[k] = To16(pcm.s[k]);
+            };
+            // The game loads a .geb into a buffer made with the original's rate and length, so a .geb
+            // at another rate plays at the wrong pitch and cut short. At its own rate (the upscale
+            // kept whole) the file goes to sounds\<HASH>.wav, which ptlefix's mixer plays in place of
+            // the sample at any rate (the .geb names are the samples' hashes); with "game's own rates"
+            // it is resampled to the original's and goes to data\Geb as before.
+            if (!g_keepRates && pcm.rate != rate) {
+                to16();
+                std::string hx = it->second;
+                for (char& c : hx) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+                makeDirs(tgt + "sounds\\");
+                const std::string dst = tgt + "sounds\\" + hx + ".wav";
+                if (!WriteWav(g_game + dst, s16.data(), pcm.Frames(), pcm.ch, pcm.rate)) continue;
+                ++n[3], wrote(dst);
+                // an earlier import of this voice as a .geb at the new rate (up to 0.28) played wrong
+                const std::string old = tgt + "data\\Geb\\" + it->second + ".geb";
+                const size_t at = manifest.find(old + "\r\n");
+                if (at != std::string::npos && DeleteFileA((g_game + old).c_str())) manifest.erase(at, old.size() + 2);
+                continue;
+            }
             if (g_keepRates) Resample(pcm, rate);
-            std::vector<int16_t> s16(pcm.s.size());
-            for (size_t k = 0; k < s16.size(); ++k) s16[k] = To16(pcm.s[k]);
+            to16();
             makeDirs(tgt + "data\\Geb\\");
             const std::string dst = tgt + "data\\Geb\\" + it->second + ".geb";
             if (WriteWav(g_game + dst, s16.data(), pcm.Frames(), pcm.ch, pcm.rate)) ++n[3], wrote(dst);
@@ -1897,10 +1920,11 @@ void Tab() {
         }
     }
     TargetLine();
-    ImGui::Checkbox("Sound effects and voices at the game's own sample rates", &g_keepRates);
+    ImGui::Checkbox("Resample effects and voices to the game's own rates (loses the upscale)", &g_keepRates);
     if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("Off: kept at the file's rate (e.g. AudioSR's 48 kHz, the full upscale).\n"
-                          "On: resampled to the original's rate, if a sound plays at the wrong pitch.");
+        ImGui::SetTooltip("Off (recommended): kept at the file's rate (e.g. AudioSR's 48 kHz) and played by ptlefix's mixer at\n"
+                          "the right pitch. On: resampled down to the original's rate (16 kHz for most), which throws away\n"
+                          "everything above 8 kHz the upscale added; only for playing without the mixer ([Audio] Mixer=0).");
     if (ImGui::Button("Import", ImVec2(140 * s, 0)) && g_importDir[0]) {
         g_cancel = 0;
         InterlockedExchange(&g_running, 1);

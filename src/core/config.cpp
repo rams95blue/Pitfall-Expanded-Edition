@@ -89,6 +89,7 @@ void LoadConfig(const char* ini) {
     c.waterReflectionSize = GetInt("Graphics", "WaterReflectionSize", c.waterReflectionSize);
     c.aoDepthCopy = GetInt("Graphics", "AODepthCopy", c.aoDepthCopy);
     c.aoWithMsaa = GetInt("Graphics", "AOWithMSAA", c.aoWithMsaa);
+    c.dxvkResolveZ = GetBool("Graphics", "DxvkResolveZ", c.dxvkResolveZ);
     c.aoDistance = GetFloat("Graphics", "AODistance", c.aoDistance);
     c.aoQuality = GetInt("Graphics", "AOQuality", c.aoQuality);
     if (c.aoQuality < 0 || c.aoQuality > 2) c.aoQuality = 1;
@@ -317,6 +318,7 @@ bool SaveConfig() {
     ok &= PutInt("Graphics", "WaterReflectionSize", c.waterReflectionSize);
     ok &= PutInt("Graphics", "AODepthCopy", c.aoDepthCopy);
     ok &= PutInt("Graphics", "AOWithMSAA", c.aoWithMsaa);
+    ok &= PutInt("Graphics", "DxvkResolveZ", c.dxvkResolveZ);
     ok &= PutFloat("Graphics", "AODistance", c.aoDistance);
     ok &= PutInt("Graphics", "AOQuality", c.aoQuality);
 

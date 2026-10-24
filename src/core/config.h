@@ -41,6 +41,7 @@ struct FixConfig {
     bool ao = true;           // screen-space ambient occlusion (ssao.cpp)
     float aoDistance = 140.0f;  // AO fades out by this distance (units); pixels past it skip the pass
     int aoWithMsaa = 0;       // AO + MSAA without a depth resolve: 0 use SMAA instead of MSAA (fast), 1 keep MSAA (depth copy pass)
+    bool dxvkResolveZ = true;     // [Graphics] DxvkResolveZ: DXVK reports an AMD GPU so its RESZ depth resolve works (AO + MSAA)
     int aoDepthCopy = 0;      // with MSAA: 0 auto (resolve if supported), 1 resolve (RESZ), 2 redraw
     float aoStrength = 1.0f;  // 0..2
     float aoRadius = 1.5f;    // world units (Harry is about 6 tall)

@@ -30,25 +30,36 @@ std::map<uint32_t, Entry> g_cache;
 size_t g_bytes = 0;
 uint64_t g_clock = 0;
 
+int ScanDir(const std::string& dir, const char* pattern) {
+    int n = 0;
+    WIN32_FIND_DATAA fd;
+    HANDLE f = FindFirstFileA((dir + pattern).c_str(), &fd);
+    if (f == INVALID_HANDLE_VALUE) return 0;
+    do {
+        if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue;
+        const char* name = fd.cFileName;
+        char* end = nullptr;
+        char hex[9] = {};
+        std::memcpy(hex, name, 8);
+        const unsigned long h = std::strtoul(hex, &end, 16);
+        if (std::strlen(name) < 12 || end != hex + 8 || (name[8] != '.' && name[8] != '_')) continue;
+        n += g_files.insert({static_cast<uint32_t>(h), dir + name}).second;  // the first one found wins
+    } while (FindNextFileA(f, &fd));
+    FindClose(f);
+    return n;
+}
+
+// mods\sounds\<HASH>.wav first (every root in its order), then mods\data\Geb\<hash>.geb: the PC
+// port keeps every sample a second time as a plain WAV in Data\Geb, under the same hash, and loads
+// that into the voice's buffer, but with the original's rate and length (the sample header's), so
+// a replacement .geb at another rate played at the wrong pitch and cut short. Through the mixer
+// it plays at its own rate (mods.cpp hands the engine the original .geb in that case).
 void Scan() {
-    for (const modroots::Root& r : modroots::Roots()) {
-        const std::string dir = r.mods + "sounds\\";
-        WIN32_FIND_DATAA fd;
-        HANDLE f = FindFirstFileA((dir + "*.wav").c_str(), &fd);
-        if (f == INVALID_HANDLE_VALUE) continue;
-        do {
-            if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue;
-            const char* n = fd.cFileName;
-            char* end = nullptr;
-            char hex[9] = {};
-            std::memcpy(hex, n, 8);
-            const unsigned long h = std::strtoul(hex, &end, 16);
-            if (std::strlen(n) < 12 || end != hex + 8 || (n[8] != '.' && n[8] != '_')) continue;
-            g_files.insert({static_cast<uint32_t>(h), dir + n});  // the first root's wins
-        } while (FindNextFileA(f, &fd));
-        FindClose(f);
-    }
-    if (!g_files.empty()) LOG("hisound: %u hi-res sound effect(s) in the mods' sounds folders", static_cast<unsigned>(g_files.size()));
+    int sounds = 0, gebs = 0;
+    for (const modroots::Root& r : modroots::Roots()) sounds += ScanDir(r.mods + "sounds\\", "*.wav");
+    for (const modroots::Root& r : modroots::Roots()) gebs += ScanDir(r.mods + "data\\Geb\\", "*.geb");
+    if (!g_files.empty())
+        LOG("hisound: %d hi-res sound effect(s) in the mods' sounds folders, %d from data\\Geb", sounds, gebs);
 }
 
 uint16_t U16(const uint8_t* p) { return static_cast<uint16_t>(p[0] | p[1] << 8); }
