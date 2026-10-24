@@ -311,10 +311,11 @@ void AirVelocity(void* h, float tx, float ty, float vx, float vy, float ox, floa
                 if (pureFwd && g_cfg.bhopQAirControl > 0) AirControl(nx, ny, wx, wy, step);
             }
         }
-        // Slower than a run (a standing or walking jump) the game's own air control fades in, so
-        // ordinary platforming still reaches its ledges and can stop in the air; from a run up it is
-        // the formulas alone.
-        if (g_cfg.bhopAirControl) {
+        // Slower than a run (a standing or walking jump) the game's own air control fades in while
+        // the stick is held, so ordinary platforming still reaches its ledges and can stop in the air;
+        // from a run up it is the formulas alone. With the stick let go Harry keeps his velocity, like
+        // Source (the game's own air move would brake him to a stop).
+        if (g_cfg.bhopAirControl && wish > 1e-3f) {
             const float w = Clamp01((Run() - sp) / (0.35f * Run()));
             nx += (ox - nx) * w;
             ny += (oy - ny) * w;
@@ -676,6 +677,12 @@ void __fastcall Falling_Hook(void* h) {
     TrackFrame(h);
     oFalling(h);
 }
+// Moving faster than a walk on the ground (coasting keeps walkrun instead of idle).
+bool Coasting(void* h) {
+    const float vx = F(h, 0x330), vy = F(h, 0x334);
+    return g_cfg.bhopGroundModel && std::sqrt(vx * vx + vy * vy) > 0.35f * Run();
+}
+
 // Landing states (10 landing, 91 double jump attack landing, 105 shield jump landing): a hop is
 // possible from the first frame on; after it the ground's friction applies (the landing animations
 // leave v alone, so without it a late hop would keep everything).
@@ -683,6 +690,17 @@ void LandingFrame(void* h, Fn_t orig, int16_t state) {
     const bool first = TrackFrame(h);
     if (On() && S16(h, 0x3DC) == state) {
         if (TryHop(h)) return;
+        // Landing with the stick let go: the game plays the landing out on the spot and goes idle,
+        // which stops Harry dead. Moving faster than a walk, he coasts in walkrun instead and the
+        // ground's friction slows him (Source / Quake: momentum is lost only to friction).
+        float dx, dy;
+        if (Coasting(h) && !WishDir(h, dx, dy) && !g_inAirMove && !Nested(h)) {
+            using Walk_t = int16_t(__thiscall*)(void*);
+            const int16_t walk = reinterpret_cast<Walk_t>(0x4CC640)(h);  // walkrun, or shield walk
+            if (g_cfg.debugInputLog) LOG("bhop: landed without the stick at %.2f: coasting in %d", F(h, 0x344), walk);
+            SwitchState(h, walk);
+            return;
+        }
         if (!first && g_cfg.bhopGroundModel) {
             float vx = F(h, 0x330), vy = F(h, 0x334), step;
             const int n = Steps(G(g_dt), step);
@@ -876,5 +894,15 @@ void Install() {
 }
 
 int Chain() { return g_t.chain; }
+
+// dev.cpp's SwitchState hook asks before every switch of Harry's state: -1 refuses it. Walkrun (or
+// shield walk) going idle while Harry still coasts faster than a walk with the stick let go is
+// refused, so friction, not the idle state, stops him.
+int FilterSwitch(void* h, int from, int to) {
+    if (!On() || to != 0 || (from != kWalkRun && from != 100)) return to;
+    float dx, dy;
+    if (WishDir(h, dx, dy) || !Coasting(h)) return to;
+    return -1;
+}
 
 }  // namespace bhop

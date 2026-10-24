@@ -285,12 +285,13 @@ void Tab() {
         ImGui::Checkbox("Air strafing", &g_cfg.bhopAirStrafe);
         menu::Help("The air formulas below. Off: speed is only kept, and steering follows the direction held.");
         if (g_cfg.bhopAirStrafe) {
-            const char* models[] = {"Source (strafe only)", "Quake / CPMA"};
+            const char* models[] = {"Source", "Quake / CPMA"};
             ImGui::SetNextItemWidth(w);
             ImGui::Combo("Air movement", &g_cfg.bhopAirModel, models, 2);
-            menu::Help("Quake / CPMA (the reference's): forward + side and turning strafe-jumps, side alone strafes like\n"
-                       "Source, forward alone turns your speed toward the camera (air control), back brakes.\n"
-                       "Source: only side + turning gains speed, nothing else steers above run speed.");
+            menu::Help("Source (Half-Life 2 / Counter-Strike AirAccelerate): nothing slows you in the air and no key\n"
+                       "needs holding to keep going; hold a side key and turn the camera the same way to gain speed.\n"
+                       "Quake / CPMA: forward + side while turning strafe-jumps, forward alone turns your speed toward\n"
+                       "the camera (air control), back brakes.");
             if (g_cfg.bhopAirModel == 0) {
                 ImGui::SetNextItemWidth(w);
                 ImGui::SliderFloat("Air accelerate", &g_cfg.bhopAirAccel, 1.0f, 100.0f, "%.0f");

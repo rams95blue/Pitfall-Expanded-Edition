@@ -687,6 +687,13 @@ HRESULT STDMETHODCALLTYPE UnlockRect_H(IDirect3DTexture9* t, UINT level) {
     return oUnlockRect(t, level);
 }
 
+}  // namespace
+void Counts(int& available, int& replaced) {
+    available = static_cast<int>(g_files.size());
+    replaced = g_stats[3];
+}
+namespace {
+
 // the game's last reference to a texture: stop counting it as a user of its replacement
 ULONG STDMETHODCALLTYPE Release_H(IDirect3DTexture9* t) {
     const ULONG r = oRelease(t);

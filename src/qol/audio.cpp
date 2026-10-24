@@ -9,6 +9,7 @@
 #include <mmdeviceapi.h>
 
 #include "../core/config.h"
+#include "musicfx.h"
 #include "../core/log.h"
 #include "../core/patch.h"
 #include "../game/addresses.h"
@@ -49,6 +50,7 @@ HRESULT STDMETHODCALLTYPE CreateSoundBuffer_Hook(IDirectSound8* ds, LPCDSBUFFERD
         hr = g_origCreateBuffer(ds, d, out, outer);
         if (FAILED(hr) && d != desc) hr = g_origCreateBuffer(ds, desc, out, outer);
     }
+    if (SUCCEEDED(hr) && out && *out && !handled) *out = musicfx::Wrap(d, *out);  // Bink's music: the underwater muffle
     if (SUCCEEDED(hr) && out && desc) dsprobe::OnBuffer(desc, *out);
     return hr;
 }

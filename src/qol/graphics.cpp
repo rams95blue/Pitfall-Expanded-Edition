@@ -343,6 +343,11 @@ IDirect3D9* WINAPI Direct3DCreate9_Hook(UINT sdk) {
     if (g_cfg.renderer == 1)
         if (Direct3DCreate9_t vk = VulkanCreate()) real = vk;
     IDirect3D9* d3d = real(sdk);
+    if (d3d && real != *reinterpret_cast<Direct3DCreate9_t*>(addr::iat_Direct3DCreate9) && d3d->GetAdapterCount() == 0) {
+        LOG("d3d: DXVK found no Vulkan GPU it can use (it needs Vulkan 1.3)");
+        d3d->Release();
+        d3d = nullptr;
+    }
     if (!d3d && real != *reinterpret_cast<Direct3DCreate9_t*>(addr::iat_Direct3DCreate9)) {
         LOG("d3d: DXVK could not start (no Vulkan driver?), falling back to Direct3D 9");
         real = *reinterpret_cast<Direct3DCreate9_t*>(addr::iat_Direct3DCreate9);

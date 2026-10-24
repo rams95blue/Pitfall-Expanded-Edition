@@ -469,6 +469,14 @@ LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             mm->ptMinTrackSize.y = static_cast<LONG>(560 * g_scale);
             return 0;
         }
+        case WM_DROPFILES: {  // folders and files dropped on the window: the Mods tab's import
+            HDROP d = reinterpret_cast<HDROP>(w);
+            char path[MAX_PATH];
+            const UINT n = DragQueryFileA(d, 0xFFFFFFFF, nullptr, 0);
+            if (n && DragQueryFileA(d, 0, path, MAX_PATH)) exporter::Drop(path);  // the first one (one job at a time)
+            DragFinish(d);
+            return 0;
+        }
         case WM_DESTROY:
             PostQuitMessage(0);
             return 0;
@@ -596,6 +604,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR, int show) {
     menu::AddTab("Legacy", TabLegacy);
     exporter::SetGameDir(g_gameDir);
     menu::AddTab("Mods", exporter::Tab);
+    DragAcceptFiles(g_hwnd, TRUE);
     LoadBanner();
 
     // test hook: "--shot N file.bmp" selects tab N, renders a few frames, saves the back buffer, exits

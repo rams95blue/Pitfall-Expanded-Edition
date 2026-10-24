@@ -13,6 +13,7 @@
 #include "../core/config.h"
 #include "../core/log.h"
 #include "../core/patch.h"
+#include "modcheck.h"
 #include "resmod.h"
 #include "../core/modroots.h"
 
@@ -39,6 +40,8 @@ HANDLE WINAPI CreateFileA_Hook(LPCSTR name, DWORD access, DWORD share, LPSECURIT
                 HANDLE h = oCreateFileA(alt.c_str(), access, share, sa, disp, flags, tmpl);
                 if (h != INVALID_HANDLE_VALUE) {
                     LOG("mods: %s -> %s", name, alt.c_str());
+                    const bool geb = low.find("\\geb\\") != std::string::npos;
+                    modcheck::Used(geb ? modcheck::kVoice : modcheck::kData, low.substr(low.find_last_of('\\') + 1), alt);
                     resmod::OnOpen(name, h);
                     return h;
                 }
@@ -46,7 +49,13 @@ HANDLE WINAPI CreateFileA_Hook(LPCSTR name, DWORD access, DWORD share, LPSECURIT
         }
     }
     HANDLE h = oCreateFileA(name, access, share, sa, disp, flags, tmpl);
-    if (h != INVALID_HANDLE_VALUE && name && !(access & GENERIC_WRITE)) resmod::OnOpen(name, h);
+    if (h != INVALID_HANDLE_VALUE && name && !(access & GENERIC_WRITE)) {
+        resmod::OnOpen(name, h);
+        std::string low(name);
+        for (char& c : low) c = static_cast<char>(tolower(static_cast<unsigned char>(c))), c = c == '/' ? '\\' : c;
+        const size_t g = low.find("\\geb\\");
+        if (g != std::string::npos) modcheck::Original(modcheck::kVoice, low.substr(g + 5));
+    }
     return h;
 }
 

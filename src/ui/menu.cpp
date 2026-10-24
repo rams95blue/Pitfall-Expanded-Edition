@@ -273,9 +273,9 @@ void TabDisplay() {
         static const char* renderers[] = {"Direct3D 9", "Vulkan (DXVK)"};
         ImGui::SetNextItemWidth(220 * g_scale);
         ImGui::Combo("Renderer", &g_cfg.renderer, renderers, 2);
-        Help("Vulkan runs the game's Direct3D 9 through DXVK (needs the dxvk folder next to the game exe\n"
-             "and a Vulkan driver). Often smoother frame pacing, and needed for some overlays/tools. Falls\n"
-             "back to Direct3D 9 if it cannot start.");
+        Help("Vulkan (default) runs the game's Direct3D 9 through DXVK (Game\\dxvk\\d3d9.dll, included): faster\n"
+             "level loads, multisampled ambient occlusion and smoother frame pacing. Needs a Vulkan driver; the\n"
+             "game falls back to Direct3D 9 by itself if it cannot start.");
         RESTART(renderer);
     }
     {
@@ -867,6 +867,10 @@ void TabSystem() {
     Help("Effects in Game\\mods\\sounds (or a mod pack's sounds folder), named <hash>.wav, play instead of the game's\n"
          "own 16 kHz ADPCM copies, at their own quality. The launcher's Mods > Import puts upscaled effects there.");
     ImGui::EndDisabled();
+    ImGui::Checkbox("Music muffled underwater", &g_cfg.underwaterMusic);
+    Help("While Harry dives, the music goes through the same underwater filter as the effects (the game's own\n"
+         "tracks and replacement music alike; works without the sound mixer too). Applies to music that\n"
+         "starts after the change.");
     if (g_host == Host::Game && dsmix::Active()) {
         const char* m = dsmix::MapName();
         ImGui::TextDisabled("Now: %s%s%s%s, %d sounds at most at once so far", m[0] ? m : "menu", m[0] ? " - " : "", m[0] ? dsmix::EnvName() : "",

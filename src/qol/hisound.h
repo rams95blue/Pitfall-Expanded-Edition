@@ -14,6 +14,7 @@
 #pragma once
 #include <cstdint>
 #include <memory>
+#include <string>
 #include <vector>
 
 namespace hisound {
@@ -27,6 +28,7 @@ struct Pcm {
 bool Has(uint32_t hash);                           // is there a replacement (no file access)
 std::shared_ptr<const Pcm> Get(uint32_t hash);     // loaded (or from the cache); null if unreadable
 int Count();                                       // replacements found
+std::string PathOf(uint32_t hash);                 // the file for a hash ("" if none)
 size_t CachedBytes();
 
 }  // namespace hisound

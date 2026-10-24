@@ -280,6 +280,17 @@ State table `0x8EAB38`, 0x30 bytes per state: `+0` id, `+4` name, `+8` anim, `+0
   PM_Accelerate, PM_AirMove with CPM_PM_Aircontrol; Source's AirAccelerate as an option), in
   1/125 s substeps, for the air states 9/11/27/49/90/104 and the ground states 8/100.
 
+## Engine heap and string reader
+
+- 0x64FDF3: `malloc(0x5C00000)` (92 MB) at start-up, handed to the engine heap 0x917848 (init 0x6167E0 ->
+  0x700660: fills it with 0xCC, one free block; headers keep size << 1 | used, so any size works).
+  0x6179B0 thiscall(&total, &largest) gives its free space ("TOTAL FREE::%d LARGEST FREE::%d" at
+  0x690736). enginemem.cpp makes it [System] EngineHeapMB and logs it at each level load.
+- 0x6EB250 EStream >> char* (thiscall(buffer, max), ret 8): reads a byte at a time (stream virtual
+  +8) until NUL; a failed read keeps the previous byte, so a stream out of data loops until the
+  counter wraps and writes far outside the buffer (seen as a 14 s loading-screen hang, then a crash at
+  0x6EB282 from 0x6F187D, operator>>(EString)). Replaced by enginemem.cpp.
+
 ## Render thread: screen table, reflection pass
 
 - The viewport of most passes comes from a screen table at `[0x920ED4]` (16-byte entries: width,

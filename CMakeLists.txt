@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(ptlefix VERSION 0.27.1 LANGUAGES C CXX RC)
+project(ptlefix VERSION 0.28.0 LANGUAGES C CXX RC)
 option(PTLE_FINAL "Final build: cheats and developer tools locked by default" OFF)
 if(PTLE_FINAL)
   add_compile_definitions(PTLE_FINAL=1)
@@ -34,6 +34,8 @@ add_library(ptlefix SHARED
   src/qol/graphics.cpp
   src/qol/widescreen.cpp
   src/qol/audio.cpp
+  src/qol/musicfx.cpp
+  src/qol/enginemem.cpp
   src/qol/soundsafe.cpp
   src/qol/cutscenes.cpp
   src/qol/cinema.cpp
@@ -70,6 +72,7 @@ add_library(ptlefix SHARED
   src/qol/branding.cpp
   src/qol/water.cpp
   src/qol/mods.cpp
+  src/qol/modcheck.cpp
   src/qol/movies.cpp
   src/game/anim.cpp
   src/input/keys.cpp

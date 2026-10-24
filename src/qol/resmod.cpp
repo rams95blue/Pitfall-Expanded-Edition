@@ -23,6 +23,7 @@
 // registered by other modules (saved and new maps, the test-map scene). A replaced level file
 // also replaces the copy embedded in the level's dataset, which is the one the game loads.
 #include "resmod.h"
+#include "modcheck.h"
 #include "../core/verbose.h"
 
 #include <windows.h>
@@ -419,6 +420,7 @@ void LoadLooseFrom(const std::string& root, const std::string& pack) {
             const bool isNew = g_cur[SecIndex(g_cur, s.name.c_str())].Find(h) < 0;
             SetEntry(s.name.c_str(), h, b, true);
             if (s.name != "Datasets") g_loose.insert({s.name, h});
+            modcheck::Used(modcheck::kRes, s.name + "/" + stem, root + s.name + "\\" + fd.cFileName);
             LOG("resmod: %s/%s (%08X, %u bytes)%s%s%s", s.name.c_str(), fd.cFileName, static_cast<unsigned>(h), static_cast<unsigned>(b.size()),
                 isNew ? " new" : "", pack.empty() ? "" : ", pack ", pack.c_str());
             if (s.name == "Levels") SyncDataset(h, &b);

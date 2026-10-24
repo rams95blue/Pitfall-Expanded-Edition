@@ -44,6 +44,8 @@
 #include "../core/verbose.h"
 #include "../core/patch.h"
 #include "../core/modroots.h"
+#include "modcheck.h"
+#include "musicfx.h"
 #include "cinema.h"
 #include "diag.h"
 
@@ -169,6 +171,7 @@ struct Player {
     // audio
     HWAVEOUT wo = nullptr;
     WAVEFORMATEX wf = {};
+    musicfx::State muffle;  // the underwater filter (musicfx.cpp)
     std::deque<WAVEHDR*> headers;
     std::atomic<int> volume{32768};  // Bink's: 32768 = normal
     LONGLONG audioBase = 0;          // stream time of the first byte sent to waveOut since the last seek
@@ -232,6 +235,7 @@ struct Player {
             const float v = in[i] * g;
             out[i] = static_cast<int16_t>(v > 32767 ? 32767 : v < -32768 ? -32768 : v);
         }
+        musicfx::Process(muffle, out, n / wf.nBlockAlign, wf.nChannels, static_cast<int>(wf.nSamplesPerSec));  // underwater
         waveOutPrepareHeader(wo, hd, sizeof(*hd));
         waveOutWrite(wo, hd, sizeof(*hd));
         headers.push_back(hd);
@@ -569,6 +573,17 @@ std::string Lower(std::string s) {
     return s;
 }
 
+// for F1 > Mods: music (Data\Dee) or a movie, and the file's name without its folder
+modcheck::Kind Kind(const char* name) {
+    const std::string n = Lower(name);
+    return n.size() > 4 && n.compare(n.size() - 4, 4, ".dee") == 0 ? modcheck::kMusic : modcheck::kMovie;
+}
+std::string ShortName(const char* name) {
+    std::string n = name;
+    const size_t s = n.find_last_of("\\/");
+    return s == std::string::npos ? n : n.substr(s + 1);
+}
+
 // -> replacement path (empty: none)
 std::string FindReplacement(const char* name, bool* isBink) {
     if (!name || !g_cfg.mods) return {};
@@ -664,6 +679,7 @@ void* OpenInner(const char* name, unsigned flags) {
         g_tracks[h] = tp;
     }
     LOG("movies: %s plays with the soundtrack %s", name, track.c_str());
+    modcheck::Used(modcheck::kMovie, ShortName(name) + " (soundtrack)", track);
     return h;
 }
 void* OpenPicture(const char* name, unsigned flags, bool ownTrack) {
@@ -672,6 +688,7 @@ void* OpenPicture(const char* name, unsigned flags, bool ownTrack) {
     if (!rep.empty() && bink) {
         void* h = g_bink.Open(rep.c_str(), flags);
         if (h) {
+            modcheck::Used(Kind(name), ShortName(name), rep);
             LOG("movies: %s -> %s (Bink %ux%u, %u frames)", name, rep.c_str(), static_cast<const uint32_t*>(h)[0],
                 static_cast<const uint32_t*>(h)[1], static_cast<const uint32_t*>(h)[2]);
             return h;
@@ -698,11 +715,13 @@ void* OpenPicture(const char* name, unsigned flags, bool ownTrack) {
             LOG("movies: %s -> %s (%ux%u, %.3f fps, %.1f s, %s)", name, rep.c_str(), f->width, f->height, p->fps, secs,
                 p->hasVideo ? (p->hasAudio ? "video + audio" : "video") : "audio");
             diag::Event("movie replacement %s", rep.c_str());
+            modcheck::Used(Kind(name), ShortName(name), rep);
             return f;
         }
         delete p;
         LOG("movies: playing the original %s", name);
     }
+    if (name) modcheck::Original(Kind(name), ShortName(name));
     return g_bink.Open(name, flags);
 }
 

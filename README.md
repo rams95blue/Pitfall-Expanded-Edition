@@ -39,6 +39,32 @@ folder). It has the same settings as the F1 menu plus a Legacy tab with everythi
 launcher stored (resolution preset, all option bits including the hidden ones, clip distance,
 original keyboard and gamepad tables, gamepad device), and a Play button.
 
+**0.28.0:** **Crash on a level change after a long session: its likely cause addressed.** The engine runs everything a
+level needs out of one 92 MB block it allocates at start-up, and the mod's replacements (the Wii and
+Xbox textures, the mods\res files copied into every level's dataset) make levels bigger than that
+budget allowed for; after many levels a big one (Twin Villages to Flooded Monkey Courtyard) hung on
+the loading screen and crashed in the engine's string reader, which is what a resource read that ran
+out of data does (the same level loads fine at the start of a session). The block is now 192 MB ([System]
+EngineHeapMB; the exe is large-address-aware), the string reader stops at the end of its data instead
+of looping until it writes out of bounds, and every level load writes the engine heap's free space to
+ptlefix.log. **Bunnyhopping, Source-style**: the air model defaults to Source's AirAccelerate (the old
+default, Quake/CPMA, is AirModel=1); with no key held Harry keeps his speed in the air (the game's own
+air steering only helps slow jumps while the stick is held), and landing with no key held he no
+longer stops dead: he coasts in walkrun and the ground's friction slows him, so a chain needs only
+the side keys and the camera. Hold-to-hop is off by default. **F1 > Mods**: what the installed mods
+do in this session: the music track playing now (replacement or the game's own, from which pack, and
+where it came from: the Wii version, the Xbox prototype, or the folder it was imported from), voices,
+hi-res effects playing, movies, textures drawn, data files and resources, plus a count of every
+mod folder's files; also written to ptlefix.log at start-up. **Import, improved**: drop a folder, a
+.zip or a file on the launcher window and it is imported at once; a mod pack's own layout is taken as
+it is (data\Geb voices, data overlays, res files by name, ports, plugins), downloaded mod zips are
+unpacked, readmes ignored, copies of the original data skipped, and Game\mods\import.log lists every
+file and where it went. **Music muffled underwater** ([Audio] UnderwaterMusic=1, also without the
+mixer): the game's Bink music and replacement tracks go through the same underwater filter as the
+effects. **DXVK included**: Game\dxvk\d3d9.dll (DXVK 3.1.1, built by tools/release/build_dxvk.sh) and
+Vulkan is the default renderer, falling back to Direct3D 9 by itself without a usable Vulkan GPU.
+Walk defaults to hold at 0.70 of the stick; the map loader in Post FX is gone (Gameplay > Maps has it).
+
 **0.27.1:** **Export sorts the sound effects into voice and effects.** The sound effects archive
 holds the cutscene lines, Harry's quips ("yeah-gotchya"), the hints and every character's grunts and
 screams next to the footsteps and explosions; Export now writes them to export\sounds\voice (887

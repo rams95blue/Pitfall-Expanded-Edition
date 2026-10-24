@@ -5,6 +5,7 @@ usage: package.py <build dir> <out dir> [--final] [--src]
 
 The zip holds what goes into the Game folder:
     dinput8.dll, PTLE Launcher.exe, ptlefix.ini (dist/, CRLF),
+    dxvk/d3d9.dll + LICENSE.txt (third_party/dxvk: DXVK for [Display] Renderer=1),
     mods/plugins-examples/harry_info.dll, tools/{arc,level,mapc,media} (the Python modding tools)
 --final  ships DebugFeatures=0 (cheats and developer tools locked; build with -DPTLE_FINAL=ON too)
 --src    also writes ptle-pc-src-<version>.zip from git HEAD
@@ -40,6 +41,11 @@ def main():
         z.write(os.path.join(build, 'dinput8.dll'), 'dinput8.dll')
         z.write(os.path.join(build, 'PTLE Launcher.exe'), 'PTLE Launcher.exe')
         z.write(os.path.join(build, 'harry_info.dll'), 'mods/plugins-examples/harry_info.dll')
+        dxvk = os.path.join(ROOT, 'third_party', 'dxvk')
+        if not os.path.exists(os.path.join(dxvk, 'd3d9.dll')):
+            sys.exit('third_party/dxvk/d3d9.dll missing (tools/release/build_dxvk.sh)')
+        z.write(os.path.join(dxvk, 'd3d9.dll'), 'dxvk/d3d9.dll')
+        z.write(os.path.join(dxvk, 'LICENSE'), 'dxvk/LICENSE.txt')
         for sub in ('arc', 'level', 'mapc', 'media'):
             base = os.path.join(ROOT, 'tools', sub)
             for dp, dn, fn in os.walk(base):

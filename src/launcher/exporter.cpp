@@ -1180,7 +1180,22 @@ std::string PortsText(const ports::Result& r) {
 DWORD WINAPI ImportWorker(void*) {
     std::string src = g_importDir;
     while (!src.empty() && (src.back() == '\\' || src.back() == '/')) src.pop_back();
+    // a single file dropped (a .zip mod, a WAV...): its folder, with only that file
+    const DWORD srcAttr = GetFileAttributesA(src.c_str());
+    std::string single;
+    if (srcAttr != INVALID_FILE_ATTRIBUTES && !(srcAttr & FILE_ATTRIBUTE_DIRECTORY)) {
+        const size_t sl = src.find_last_of("\\/");
+        single = src.substr(sl + 1);
+        src = src.substr(0, sl);
+    }
     src += "\\";
+    // where it came from, for F1 > Mods (mods\origins.txt): the folder or file dropped
+    std::string label;
+    {
+        const std::string nm = single.empty() ? src.substr(0, src.size() - 1) : single;
+        const size_t sl = nm.find_last_of("\\/");
+        label = "imported from " + (sl == std::string::npos ? nm : nm.substr(sl + 1));
+    }
     const std::string data = g_game + "data\\", mods = g_game + "mods\\";
     // where the files go (relative to Game\): the loose folders, or a mod pack's
     const std::string pack = g_importPack;
@@ -1190,7 +1205,29 @@ DWORD WINAPI ImportWorker(void*) {
         for (size_t i = rel.find('\\'); i != std::string::npos; i = rel.find('\\', i + 1)) MakeDir(g_game + rel.substr(0, i));
     };
     std::vector<std::string> files;
-    Walk(src, "", files);
+    if (single.empty()) Walk(src, "", files);
+    else files.push_back(single);
+    std::vector<std::string> bases(files.size(), src);
+    // .zip files (a downloaded mod as it is): unpacked into Game\mods\_import\ and imported like a folder
+    // (the Xbox prototype's zip, with default.xbe in it, has its own button)
+    const std::string unzipRoot = g_game + "mods\\_import\\";
+    int zips = 0;
+    for (size_t i = 0, count = files.size(); i < count && !g_cancel; ++i) {
+        const std::string lf = Lower(files[i]);
+        if (lf.size() < 4 || lf.compare(lf.size() - 4, 4, ".zip") != 0) continue;
+        if (zipread::Has(bases[i] + files[i], "default.xbe")) continue;
+        std::string stem = files[i].substr(files[i].find_last_of('\\') == std::string::npos ? 0 : files[i].find_last_of('\\') + 1);
+        stem = stem.substr(0, stem.size() - 4);
+        Status("Import: unpacking %s...", files[i].c_str());
+        MakeDir(g_game + "mods");
+        MakeDir(unzipRoot);
+        std::string err;
+        if (zipread::ExtractAll(bases[i] + files[i], unzipRoot + stem + "\\", &err) <= 0) continue;
+        std::vector<std::string> sub;
+        Walk(unzipRoot + stem + "\\", "", sub);
+        for (const std::string& f : sub) files.push_back(stem + "\\" + f), bases.push_back(unzipRoot);
+        ++zips;
+    }
     Status("Import: %u file(s) found, reading the game's names...", static_cast<unsigned>(files.size()));
     // what the export named things
     std::map<std::string, std::string> music, movies, voices;  // lower stem -> stem
@@ -1212,61 +1249,93 @@ DWORD WINAPI ImportWorker(void*) {
     std::string manifest;
     Bytes old;
     if (ReadFile(mods + "imported.txt", old)) manifest.assign(old.begin(), old.end());
+    // what went where (mods\import.log) and where it came from (mods\origins.txt, F1 > Mods)
+    std::string report, curLabel = label, curSrc;
+    std::map<std::string, std::string> origins;  // lower game-relative path -> its line
+    {
+        Bytes o;
+        if (ReadFile(mods + "origins.txt", o)) {
+            const std::string t(o.begin(), o.end());
+            for (size_t i = 0; i < t.size();) {
+                size_t e = t.find('\n', i);
+                if (e == std::string::npos) e = t.size();
+                std::string line = t.substr(i, e - i);
+                i = e + 1;
+                if (!line.empty() && line.back() == '\r') line.pop_back();
+                const size_t tab = line.find('\t');
+                if (tab != std::string::npos) origins[Lower(line.substr(0, tab))] = line;
+            }
+        }
+    }
     auto wrote = [&](const std::string& rel) {
         if (manifest.find(rel + "\r\n") == std::string::npos) manifest += rel + "\r\n";
+        origins[Lower(rel)] = rel + "\t" + curLabel;
+        report += "  " + rel + (curSrc.empty() ? "" : "  <-  " + curSrc) + "\r\n";
     };
-    int n[6] = {}, skipped = 0;
+    int n[6] = {}, skipped = 0, other = 0;
     std::string firstSkip;
     auto skip = [&](const std::string& f, const char* why) {
         if (!skipped++) firstSkip = f + " (" + why + ")";
+        report += "  skipped " + f + ": " + why + "\r\n";
     };
     // the Wii disc image (RVZ): its music, read straight from the image
     std::string wiiErr;
+    curLabel = "Wii version";
     ports::Result ported;
-    for (const std::string& f : files) {
+    for (size_t fi = 0; fi < files.size(); ++fi) {
+        const std::string& f = files[fi];
+        const std::string& base = bases[fi];
         const std::string lf = Lower(f);
         if (lf.size() < 4 || lf.compare(lf.size() - 4, 4, ".rvz") != 0) continue;
         makeDirs(tgt + "music\\");
-        const int k = WiiMusicImage(src + f, g_game + tgt + "music\\", [&](const std::string& name) { wrote(tgt + "music\\" + name); }, wiiErr);
+        const int k = WiiMusicImage(base + f, g_game + tgt + "music\\", [&](const std::string& name) { wrote(tgt + "music\\" + name); }, wiiErr);
         n[1] += k;
-        if (k) wiiMusic = true, ported = PortsFromImage(src + f, tgt + "res\\", wrote);
+        if (k) wiiMusic = true, ported = PortsFromImage(base + f, tgt + "res\\", wrote);
         else skip(f, wiiErr.c_str());
     }
     // a Wii disc's files (Dolphin: right-click > Extract Entire Disc): its music first
-    for (const std::string& f : files) {
+    for (size_t fi = 0; fi < files.size(); ++fi) {
+        const std::string& f = files[fi];
+        const std::string& base = bases[fi];
         const std::string lf = Lower(f);
         if (lf.size() < 12 || lf.compare(lf.size() - 12, 12, "audiostr.arc") != 0) continue;
         const std::string d = f.substr(0, f.size() - 12);
-        if (GetFileAttributesA((src + d + "index.ind").c_str()) == INVALID_FILE_ATTRIBUTES) continue;
+        if (GetFileAttributesA((base + d + "index.ind").c_str()) == INVALID_FILE_ATTRIBUTES) continue;
         Bytes head;
-        HANDLE h = CreateFileA((src + d + "index.ind").c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+        HANDLE h = CreateFileA((base + d + "index.ind").c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
         uint8_t four[4] = {};
         DWORD got = 0;
         if (h != INVALID_HANDLE_VALUE) ::ReadFile(h, four, 4, &got, nullptr), CloseHandle(h);
         if (got != 4 || BE32(four) > 256) continue;  // little-endian: the PC's or the Xbox's own
         makeDirs(tgt + "music\\");
-        const int k = WiiMusicFolder(src + d, g_game + tgt + "music\\", [&](const std::string& name) { wrote(tgt + "music\\" + name); });
+        const int k = WiiMusicFolder(base + d, g_game + tgt + "music\\", [&](const std::string& name) { wrote(tgt + "music\\" + name); });
         n[1] += k;
         if (k) {
             wiiMusic = true;
             Bytes ind;
-            if (ReadFile(src + d + "index.ind", ind)) ported = PortsImport(ind, true, FolderReader(src + d), tgt + "res\\", wrote);
+            if (ReadFile(base + d + "index.ind", ind)) ported = PortsImport(ind, true, FolderReader(base + d), tgt + "res\\", wrote);
         }
     }
     // the Xbox prototype's files (default.xbe beside a little-endian index.ind): its larger textures
     bool xbox = false;
-    for (const std::string& f : files) {
+    curLabel = "Xbox prototype";
+    for (size_t fi = 0; fi < files.size(); ++fi) {
+        const std::string& f = files[fi];
+        const std::string& base = bases[fi];
         const std::string lf = Lower(f);
         if (lf.size() < 11 || lf.compare(lf.size() - 11, 11, "default.xbe") != 0) continue;
         const std::string d = f.substr(0, f.size() - 11);
         Bytes ind;
-        if (!ReadFile(src + d + "index.ind", ind) || ind.size() < 4 || U32(&ind[0]) > 256) continue;
-        const ports::Result r = PortsImport(ind, false, FolderReader(src + d), tgt + "res\\", wrote);
+        if (!ReadFile(base + d + "index.ind", ind) || ind.size() < 4 || U32(&ind[0]) > 256) continue;
+        const ports::Result r = PortsImport(ind, false, FolderReader(base + d), tgt + "res\\", wrote);
         ported.textures += r.textures;
         xbox = true;
     }
     for (size_t i = 0; i < files.size() && !g_cancel; ++i) {
         const std::string& rel = files[i];
+        const std::string& base = bases[i];
+        curSrc = rel;
+        curLabel = base == unzipRoot ? "imported from " + rel.substr(0, rel.find('\\')) + ".zip" : label;
         if (i % 20 == 0) Status("Import %u / %u: %s", static_cast<unsigned>(i + 1), static_cast<unsigned>(files.size()), rel.c_str());
         const std::string low = Lower(rel);
         const size_t slash = low.find_last_of('\\'), dot = low.find_last_of('.');
@@ -1275,6 +1344,7 @@ DWORD WINAPI ImportWorker(void*) {
         const std::string stem = file.substr(0, file.size() - ext.size());
         const std::string dirs = "\\" + (slash == std::string::npos ? "" : low.substr(0, slash + 1));
         auto in = [&](const char* d) { return dirs.find(std::string("\\") + d + "\\") != std::string::npos; };
+        if (ext == ".zip") continue;  // unpacked above (or the Xbox prototype's)
         if (ext == ".rvz" || (HasExt(ext, {".arc", ".ind", ".tpl", ".bnr", ".dol", ".bin", ".img", ".brsar", ".csv", ".txt", ".bmp"}) && wiiMusic) ||
             (HasExt(ext, {".arc", ".ind", ".xbe", ".xwb", ".xsb", ".bin", ".txt"}) && xbox))
             continue;  // a Wii disc or the Xbox prototype's files (done above) and the rest of their files
@@ -1293,7 +1363,7 @@ DWORD WINAPI ImportWorker(void*) {
                     if (Lower(o) != file && manifest.find(texRel + o + "\r\n") != std::string::npos)
                         DeleteFileA((g_game + texRel + o).c_str());
                 const std::string dst = texRel + rel.substr(slash == std::string::npos ? 0 : slash + 1);
-                if (CopyFileA((src + rel).c_str(), (g_game + dst).c_str(), FALSE)) ++n[0], wrote(dst);
+                if (CopyFileA((base + rel).c_str(), (g_game + dst).c_str(), FALSE)) ++n[0], wrote(dst);
                 continue;
             }
             skip(rel, "image without the texture's 8-digit hash in front");
@@ -1303,10 +1373,10 @@ DWORD WINAPI ImportWorker(void*) {
         if (ext == ".bin" && slash != std::string::npos) {
             const std::string parent = rel.substr(0, slash);
             const std::string sec = parent.substr(parent.find_last_of('\\') + 1);
-            if (ArcStem(sec) && stem.size() == 8) {
+            if (ArcStem(sec)) {  // <hash>.bin, or <name>.bin (the game hashes the name)
                 makeDirs(tgt + "res\\" + sec + "\\");
-                const std::string dst = tgt + "res\\" + sec + "\\" + stem + ".bin";
-                if (CopyFileA((src + rel).c_str(), (g_game + dst).c_str(), FALSE)) ++n[5], wrote(dst);
+                const std::string dst = tgt + "res\\" + sec + "\\" + rel.substr(slash + 1);
+                if (CopyFileA((base + rel).c_str(), (g_game + dst).c_str(), FALSE)) ++n[5], wrote(dst);
                 continue;
             }
         }
@@ -1317,9 +1387,13 @@ DWORD WINAPI ImportWorker(void*) {
             if (it != music.end()) {
                 makeDirs(tgt + "music\\");
                 const std::string dst = tgt + "music\\" + it->second + ext;
-                if (CopyFileA((src + rel).c_str(), (g_game + dst).c_str(), FALSE)) ++n[1], wrote(dst);
+                if (CopyFileA((base + rel).c_str(), (g_game + dst).c_str(), FALSE)) ++n[1], wrote(dst);
                 continue;
             }
+        }
+        if (audio && in("music")) {
+            skip(rel, "not one of the music tracks (the names of Game\\data\\Dee, e.g. 486ad460)");
+            continue;
         }
         if (in("movies") || (anyKind && Longest(movies, stem) != movies.end() && (video || audio))) {
             auto it = Longest(movies, stem);
@@ -1328,12 +1402,52 @@ DWORD WINAPI ImportWorker(void*) {
                 // audio file is the movie's soundtrack, played over whatever shows the picture
                 makeDirs(tgt + "movies\\");
                 const std::string dst = tgt + "movies\\" + it->second + ext;
-                if (CopyFileA((src + rel).c_str(), (g_game + dst).c_str(), FALSE)) ++n[2], wrote(dst);
+                if (CopyFileA((base + rel).c_str(), (g_game + dst).c_str(), FALSE)) ++n[2], wrote(dst);
             } else {
                 skip(rel, "not one of the movies");
             }
             continue;
         }
+        // a mod folder's own layout, taken as it is: data\Geb\<voice>.geb (16-bit WAV voices),
+        // data\*.arc + index.ind (an archive overlay from tools/arc/modpack.py), ports\ (the Xbox / Wii
+        // intro and title), plugins\*.dll
+        if (ext == ".geb") {
+            auto it = voices.find(stem);
+            if (it == voices.end()) {
+                skip(rel, "not one of the voices");
+                continue;
+            }
+            makeDirs(tgt + "data\\Geb\\");
+            const std::string dst = tgt + "data\\Geb\\" + it->second + ".geb";
+            if (CopyFileA((base + rel).c_str(), (g_game + dst).c_str(), FALSE)) ++n[3], wrote(dst);
+            continue;
+        }
+        const std::string name = rel.substr(slash == std::string::npos ? 0 : slash + 1);
+        if (HasExt(ext, {".arc", ".ind"}) && in("data")) {
+            WIN32_FILE_ATTRIBUTE_DATA a = {}, g = {};
+            if (GetFileAttributesExA((base + rel).c_str(), GetFileExInfoStandard, &a) &&
+                GetFileAttributesExA((data + name).c_str(), GetFileExInfoStandard, &g) && a.nFileSizeLow == g.nFileSizeLow && a.nFileSizeHigh == g.nFileSizeHigh) {
+                skip(rel, "the same size as the game's own file (a copy of the original data, not a mod)");
+                continue;
+            }
+            makeDirs(tgt + "data\\");
+            const std::string dst = tgt + "data\\" + name;
+            if (CopyFileA((base + rel).c_str(), (g_game + dst).c_str(), FALSE)) ++other, wrote(dst);
+            continue;
+        }
+        if (in("ports") && (video || ext == ".bin")) {
+            makeDirs("mods\\ports\\");
+            const std::string dst = "mods\\ports\\" + name;
+            if (CopyFileA((base + rel).c_str(), (g_game + dst).c_str(), FALSE)) ++other, wrote(dst);
+            continue;
+        }
+        if (ext == ".dll" && in("plugins")) {
+            makeDirs("mods\\plugins\\");
+            const std::string dst = "mods\\plugins\\" + name;
+            if (CopyFileA((base + rel).c_str(), (g_game + dst).c_str(), FALSE)) ++other, wrote(dst);
+            continue;
+        }
+        if (HasExt(ext, {".txt", ".md", ".ini", ".url", ".nfo", ".jpg", ".log", ".csv"})) continue;  // readme and the like
         if (ext != ".wav") {
             if (audio) skip(rel, "sound effects and voices are taken as WAV");
             else skip(rel, "not a kind of file the import knows");
@@ -1341,7 +1455,7 @@ DWORD WINAPI ImportWorker(void*) {
         }
         Bytes wav;
         Pcm pcm;
-        if (!ReadFile(src + rel, wav) || !ReadWav(wav, pcm)) {
+        if (!ReadFile(base + rel, wav) || !ReadWav(wav, pcm)) {
             skip(rel, "WAV not readable (PCM 8/16/24/32-bit or float expected)");
             continue;
         }
@@ -1390,11 +1504,35 @@ DWORD WINAPI ImportWorker(void*) {
         }
     }
     if (!manifest.empty()) MakeDir(mods), WriteFile(mods + "imported.txt", manifest.data(), manifest.size());
+    {
+        std::string o;
+        for (const auto& it : origins) o += it.second + "\r\n";
+        if (!o.empty()) WriteFile(mods + "origins.txt", o.data(), o.size());
+    }
+    if (zips) {  // the unpacked copies are no longer needed
+        std::string from = unzipRoot.substr(0, unzipRoot.size() - 1);
+        from.push_back('\0');
+        SHFILEOPSTRUCTA op = {};
+        op.wFunc = FO_DELETE;
+        op.pFrom = from.c_str();
+        op.fFlags = FOF_NO_UI;
+        SHFileOperationA(&op);
+    }
     std::string extra = skipped ? " | " + std::to_string(skipped) + " skipped, e.g. " + firstSkip : "";
     const std::string fromPorts = PortsText(ported);
     if (!fromPorts.empty()) extra = " | from the " + std::string(wiiMusic && xbox ? "Wii and Xbox versions" : wiiMusic ? "Wii version" : "Xbox prototype") + ": " + fromPorts + extra;
+    if (other) extra = " | " + std::to_string(other) + " other mod file(s) (data overlay, ports, plugins)" + extra;
+    if (zips) extra = " | " + std::to_string(zips) + " zip(s) unpacked" + extra;
     Status("%s%s: %d texture(s), %d music, %d movie file(s), %d voice(s), %d sound effect(s), %d raw resource(s)%s",
            g_cancel ? "Import stopped" : "Imported", wiiMusic ? " (the Wii disc's music)" : "", n[0], n[1], n[2], n[3], n[4], n[5], extra.c_str());
+    {
+        EnterCriticalSection(&g_cs);
+        const std::string st = g_status;
+        LeaveCriticalSection(&g_cs);
+        const std::string log = st + "\r\n\r\nfrom " + src + single + " into Game\\" + tgt + "\r\n" + report;
+        MakeDir(mods);
+        WriteFile(mods + "import.log", log.data(), log.size());
+    }
     InterlockedExchange(&g_running, 0);
     return 0;
 }
@@ -1546,7 +1684,7 @@ std::string ImportBlocking(const std::string& dir, bool keepRates, const std::st
         WriteFile(g_game + "mods\\import.log", log.data(), log.size());
         return st;
     }
-    if (dir.size() > 4 && _stricmp(dir.c_str() + dir.size() - 4, ".zip") == 0) {  // the Xbox prototype's zip: its textures
+    if (dir.size() > 4 && _stricmp(dir.c_str() + dir.size() - 4, ".zip") == 0 && zipread::Has(dir, "default.xbe")) {  // the Xbox prototype's zip: its textures
         std::snprintf(g_xboxPath, sizeof(g_xboxPath), "%s", dir.c_str());
         g_cancel = 0;
         InterlockedExchange(&g_running, 1);
@@ -1562,14 +1700,42 @@ std::string ImportBlocking(const std::string& dir, bool keepRates, const std::st
     g_keepRates = keepRates;
     g_cancel = 0;
     InterlockedExchange(&g_running, 1);
-    ImportWorker(nullptr);
+    ImportWorker(nullptr);  // writes mods\import.log itself (every file)
     EnterCriticalSection(&g_cs);
     const std::string st = g_status;
     LeaveCriticalSection(&g_cs);
-    const std::string log = st + "\r\n";
-    CreateDirectoryA((g_game + "mods").c_str(), nullptr);
-    WriteFile(g_game + "mods\\import.log", log.data(), log.size());
     return st;
+}
+
+// A folder or file dropped on the launcher window: imported at once, by kind (a Wii disc image, the
+// Xbox prototype's zip, or anything else: a mod folder, a mod's zip, upscaled exports, single files).
+bool Drop(const std::string& path) {
+    if (g_running) {
+        Status("Busy: drop it again when the current job is done");
+        return false;
+    }
+    auto ends = [&](const char* e) { return path.size() > 4 && _stricmp(path.c_str() + path.size() - 4, e) == 0; };
+    g_cancel = 0;
+    InterlockedExchange(&g_running, 1);
+    LPTHREAD_START_ROUTINE worker = ImportWorker;
+    if (ends(".rvz")) {
+        std::snprintf(g_wiiPath, sizeof(g_wiiPath), "%s", path.c_str());
+        worker = WiiWorker;
+    } else if (ends(".zip") && zipread::Has(path, "default.xbe")) {
+        std::snprintf(g_xboxPath, sizeof(g_xboxPath), "%s", path.c_str());
+        worker = XboxWorker;
+    } else {
+        std::snprintf(g_importDir, sizeof(g_importDir), "%s", path.c_str());
+    }
+    Status("Import: starting (%s)...", path.c_str());
+    HANDLE t = CreateThread(nullptr, 0, worker, nullptr, 0, nullptr);
+    if (!t) {
+        InterlockedExchange(&g_running, 0);
+        Status("Could not start the import");
+        return false;
+    }
+    CloseHandle(t);
+    return true;
 }
 
 // ---- mod packs: Game\mods\packs\<name>\, in the [Mods] Packs order (modroots.h)
@@ -1710,11 +1876,13 @@ void Tab() {
     // ---- import
     ImGui::Spacing();
     ImGui::SeparatorText("Import replacements");
-    ImGui::TextWrapped("Pick a folder of edited or upscaled exports (e.g. what AudioSR Studio or TextureSR Studio made from "
-                       "Game\\export). Files are recognised by the export's names, suffixes like _AudioSR_48k or _x4 "
-                       "are fine, and copied or converted to where the game picks them up: textures, music, movies (video "
-                       "files, or a soundtrack alone), voices and sound effects (WAV, any rate or bit depth; converted to the game's "
-                       "format). The game's own files are never changed.");
+    ImGui::TextWrapped("Drop a folder, a .zip or single files on this window (or pick a folder below): upscaled or edited "
+                       "exports (AudioSR / TextureSR output, any suffix like _AudioSR_48k or _x4), a mod pack's folder "
+                       "(music, movies, sounds, data\\Geb, data overlays, res, textures, ports, plugins), a downloaded mod's zip "
+                       "as it is, the Wii disc image (.rvz) or the Xbox prototype's zip. Every file is recognised by its name and "
+                       "folder and copied or converted to where the game picks it up; readmes are ignored. Game\\mods\\import.log "
+                       "lists what went where and what was skipped, and F1 > Mods in game shows what is in use. The game's own "
+                       "files are never changed.");
     ImGui::BeginDisabled(busy);
     ImGui::SetNextItemWidth(420 * s);
     ImGui::InputText("##importdir", g_importDir, sizeof(g_importDir));

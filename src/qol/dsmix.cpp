@@ -46,6 +46,7 @@
 #include "../core/verbose.h"
 #include "../core/patch.h"
 #include "hisound.h"
+#include "modcheck.h"
 #include "resample.h"
 #include "reverb.h"
 
@@ -658,6 +659,11 @@ void AttachHiRes(IDirectSoundBuffer* ib, const uint8_t* voice) {
     b->repRatio = std::fabs(byLen / byRate - 1) < 0.03 ? byLen : byRate;
     b->rep = pcm;
     ++g_hiresPlaying;
+    {
+        char what[16];
+        std::snprintf(what, sizeof(what), "%08X", hash);
+        modcheck::Used(modcheck::kSound, what, hisound::PathOf(hash));
+    }
     verbose::Log("sound", "hi-res %08X on %p (%u -> %u Hz, x%.4f)", hash, static_cast<void*>(b), static_cast<unsigned>(b->fmt.nSamplesPerSec), static_cast<unsigned>(pcm->rate), b->repRatio);
 }
 
@@ -755,6 +761,8 @@ int EnvCount() { return kEnvCount; }
 const char* EnvNameAt(int i) { return i >= 0 && i < kEnvCount ? kEnvs[i].name : "?"; }
 int& Override() { return g_override; }
 bool IsUnderwater() { return g_uw > 0.5f; }
+// Harry diving in a level, read straight from his state (musicfx.cpp: any thread, mixer on or off)
+bool HarryUnderwater() { return Underwater() && !LoadedMap().empty(); }
 int HiResFound() { return g_on && g_cfg.hiresSounds ? hisound::Count() : 0; }
 int HiResActive() { return g_hiresPlaying; }
 float HiResMB() { return static_cast<float>(hisound::CachedBytes() / 1048576.0); }

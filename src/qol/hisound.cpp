@@ -172,6 +172,11 @@ std::shared_ptr<const Pcm> Get(uint32_t hash) {
     return p;
 }
 
+std::string PathOf(uint32_t hash) {
+    if (!Has(hash)) return {};
+    return g_files[hash];
+}
+
 int Count() {
     std::call_once(g_scanOnce, Scan);
     return static_cast<int>(g_files.size());

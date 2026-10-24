@@ -23,6 +23,8 @@
 
 namespace bookmenu { bool FrontEndNewGame(const char* level); }
 
+namespace enginemem { void Log(const char* when); }
+
 namespace levels {
 const char* NameOf(uint32_t hash);
 bool InLevel();
@@ -65,6 +67,7 @@ void __fastcall WorldLoad_H(void* self, void*, uint32_t hash, int flag) {
         LOG("levels: new game: first map %08X -> \"%s\"", static_cast<unsigned>(hash), g_name);
         hash = Crc32Upper(g_name);
     }
+    enginemem::Log(NameOf(hash));
     const DWORD t0 = GetTickCount();
     resmod::PrepareLevel(hash);
     const DWORD t1 = GetTickCount();

@@ -36,6 +36,8 @@ void Request(const char* name);
 bool InLevel();
 }
 
+namespace bhop { int FilterSwitch(void* h, int from, int to); }
+
 namespace dev {
 namespace {
 
@@ -149,6 +151,7 @@ bool __fastcall Switch_H(void* h, void* edx, int state, int run) {
         if (g_blocked++ < 5) LOG("dev: noclip blocked state %d", state);
         return false;
     }
+    if (harry && !g_allowSwitch && bhop::FilterSwitch(h, State(h), state) < 0) return false;  // coasting (bhop.cpp)
     return oSwitch(h, edx, state, run);
 }
 void ToIdle(void* h) {

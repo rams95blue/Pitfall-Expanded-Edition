@@ -54,6 +54,8 @@ namespace bookmenu { void Install(); }
 namespace levels { void Install(); }
 namespace objedit { void Install(); }
 namespace dev { void Install(); }
+namespace modcheck { void Install(); }
+namespace enginemem { void Install(); }
 
 namespace {
 
@@ -106,6 +108,7 @@ void Init() {
     LOG("reimpl: %d functions replaced", n);
     mapedit::DropTemporary("start");  // before the overlay is read
     verbose::HookScriptNatives();
+    enginemem::Install();  // before the engine allocates its heap
     resmod::Install();
     branding::Install();  // its title-screen provider runs when the index is built
     testscene::Install();
@@ -132,6 +135,7 @@ void Init() {
     levels::Install();
     objedit::Install();
     dev::Install();
+    modcheck::Install();
     cutscenes::Install();
     cinema::Install();
 }

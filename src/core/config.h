@@ -19,7 +19,7 @@ struct FixConfig {
     int windowMode = 1;       // 0 fullscreen, 1 borderless window
     float objectDistance = 4.0f; // multiplies the culling frustum's far plane (objects, enemies), up to drawDistance
     float drawDistance = 4.0f; // multiplies the 3D camera's far clip plane (1 = original, max 4)
-    int renderer = 0;         // 0 = Direct3D 9, 1 = Vulkan (DXVK, dxvk\\d3d9.dll)
+    int renderer = 1;         // 0 = Direct3D 9, 1 = Vulkan (DXVK, dxvk\\d3d9.dll, shipped; falls back to 0)
     int fpsLimit = 75;        // frame rate cap (original 60)
     bool vsync = true;        // present interval one (off = immediate)
     bool vsyncCompositor = true; // [Display] WindowedVSync: in a window, wait for the compositor after Present instead of inside it (graphics.cpp)
@@ -78,8 +78,8 @@ struct FixConfig {
     bool grabSteer = true;         // hold steerKey: mouse motion steers Harry (ledges, vines, grabs)
     uint8_t steerKey = 0xF3;       // Mouse3 (middle)
     int steerTarget = 0;           // 0 = Harry's hands (right stick), 1 = movement (left stick)
-    int walkMode = 0;              // 0 toggle, 1 hold
-    float walkSpeed = 0.45f;       // stick magnitude while walking
+    int walkMode = 1;              // 0 toggle, 1 hold
+    float walkSpeed = 0.70f;       // stick magnitude while walking
     bool speedWheel = true;      // speed keys set the movement speed (Splinter Cell style)
     float speedWheelStep = 0.1f;   // per press / wheel notch
     uint8_t speedUpKey = 0xF6;     // WheelUp
@@ -113,6 +113,8 @@ struct FixConfig {
     float reverbLevel = 1.0f;     // [Audio] ReverbLevel 0..2
     bool stereoPan = true;        // [Audio] StereoPan: left/right placement the PC port averaged away
     bool underwaterFilter = true; // [Audio] Underwater: muffled sound while Harry dives (needs Mixer)
+    bool underwaterMusic = true;  // [Audio] UnderwaterMusic: the music muffled too (musicfx.cpp)
+    int engineHeapMB = 192;       // [System] EngineHeapMB: the engine's own memory block (original 92; enginemem.cpp)
     bool hiresSounds = true;      // [Audio] HiResSounds: mods\sounds\<hash>.wav replace effects (needs Mixer, hisound.cpp)
     int soundCacheMB = 160;       // [Audio] SoundCacheMB: memory kept for hi-res effects
     bool altF4Quits = true;
@@ -143,7 +145,7 @@ struct FixConfig {
     float bhopAirAccel = 10.0f;   // Source sv_airaccelerate-like
     float bhopAirCap = 2.0f;      // units/s gained per strafe direction (Source: 30 of 320 = 2.06 of 22)
     float bhopMaxSpeed = 0.0f;    // x run speed; 0 = no limit
-    bool bhopAutoHop = true;       // holding Jump through a landing at run speed or faster hops (HoldToHop)
+    bool bhopAutoHop = false;      // holding Jump through a landing at run speed or faster hops (HoldToHop)
     float bhopJumpBuffer = 0.15f; // seconds a Jump press before landing still counts
     float bhopSpeedJump = 0.0f;   // extra jump height per run speed above running speed
     bool bhopRollMomentum = true; // ball roll starts at and hands back the current speed
@@ -152,7 +154,7 @@ struct FixConfig {
     float bhopFriction = 6.0f;    // pm_friction (Quake 6, Source sv_friction 4)
     float bhopGroundAccel = 10.0f; // pm_accelerate (Quake 10, CPMA 15, Source 10 / CS:GO 5.5)
     float bhopStopSpeed = 0.3125f; // pm_stopspeed as a fraction of run speed (100 of 320)
-    int bhopAirModel = 1;         // 0 Source (strafe cap only), 1 Quake/CPMA (+air control and A/D strafe)
+    int bhopAirModel = 0;         // 0 Source (AirAccelerate), 1 Quake/CPMA (+air control and A/D strafe)
     float bhopQAirAccel = 1.0f;   // pm_airaccelerate
     float bhopQAirStop = 2.5f;    // cpm_airstopaccelerate (pulling against the motion)
     float bhopQStrafeAccel = 70.0f; // cpm_strafeaccelerate (sideways keys only, wish speed capped at AirStrafeCap)
