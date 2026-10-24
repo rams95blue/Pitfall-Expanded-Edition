@@ -5,7 +5,9 @@
 
 #include <cstdio>
 #include <cstring>
+#include <deque>
 #include <map>
+#include <unordered_map>
 #include <mutex>
 #include <string>
 
@@ -16,6 +18,7 @@
 #include "resample.h"
 
 namespace hisound {
+std::shared_ptr<const Pcm> LoadAndCache(uint32_t hash);  // (below)
 namespace {
 
 std::once_flag g_scanOnce;
@@ -49,6 +52,118 @@ int ScanDir(const std::string& dir, const char* pattern) {
     return n;
 }
 
+// ---------------------------------------------------------------- recognising a sample by its sound
+// The mixer finds most voices' samples through the engine's structures (dsmix.cpp SampleOf), but
+// some (ambience loops, sounds of some objects) keep their data elsewhere. Those are recognised by
+// what the engine put in the buffer: the game's own Data\Geb\<hash>.geb, whose PCM it copies in
+// whole. Each original with a replacement gets a fingerprint (rate, channels, length, the first
+// 4 KB and 1 KB from the middle), read on a thread of its own after the scan.
+struct Print {
+    uint32_t hash;
+    uint64_t mid;
+};
+std::unordered_multimap<uint64_t, Print> g_prints;  // written by the indexer, read once g_printsReady
+volatile LONG g_printsReady = 0;
+
+uint64_t Fnv(const uint8_t* p, size_t n, uint64_t h = 1469598103934665603ull) {
+    for (size_t i = 0; i < n; ++i) h = (h ^ p[i]) * 1099511628211ull;
+    return h;
+}
+uint64_t Key(int rate, int ch, size_t bytes, const uint8_t* head, size_t headLen) {
+    const uint64_t meta[3] = {static_cast<uint64_t>(rate), static_cast<uint64_t>(ch), static_cast<uint64_t>(bytes)};
+    return Fnv(head, headLen, Fnv(reinterpret_cast<const uint8_t*>(meta), sizeof(meta)));
+}
+constexpr size_t kHead = 4096, kMid = 1024;
+size_t MidAt(size_t bytes) { return bytes > kMid ? (bytes / 2) & ~static_cast<size_t>(3) : 0; }
+
+bool ReadAt(HANDLE h, size_t at, uint8_t* p, size_t n) {
+    LARGE_INTEGER o;
+    o.QuadPart = static_cast<LONGLONG>(at);
+    DWORD got = 0;
+    return SetFilePointerEx(h, o, nullptr, FILE_BEGIN) && ::ReadFile(h, p, static_cast<DWORD>(n), &got, nullptr) && got == n;
+}
+
+uint16_t U16(const uint8_t* p);
+uint32_t U32(const uint8_t* p);
+
+// a PCM WAV's rate, channels, data offset and length (from its first bytes)
+bool WavLayout(const uint8_t* b, size_t n, int& rate, int& ch, size_t& at, size_t& len) {
+    if (n < 12 || std::memcmp(b, "RIFF", 4) || std::memcmp(b + 8, "WAVE", 4)) return false;
+    rate = ch = 0;
+    for (size_t p = 12; p + 8 <= n;) {
+        const uint32_t l = U32(b + p + 4);
+        if (!std::memcmp(b + p, "fmt ", 4) && p + 24 <= n) {
+            if (U16(b + p + 8) != 1 || U16(b + p + 22) != 16) return false;  // the engine's: 16-bit PCM
+            ch = U16(b + p + 10), rate = static_cast<int>(U32(b + p + 12));
+        } else if (!std::memcmp(b + p, "data", 4)) {
+            at = p + 8, len = l;
+            return rate > 0 && ch > 0;
+        }
+        p += 8 + l + (l & 1);
+    }
+    return false;
+}
+
+DWORD WINAPI Indexer(void*) {
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+    char exe[MAX_PATH];
+    GetModuleFileNameA(nullptr, exe, MAX_PATH);
+    std::string dir(exe);
+    dir = dir.substr(0, dir.find_last_of("\\/") + 1) + "Data\\Geb\\";
+    const DWORD t0 = GetTickCount();
+    int n = 0;
+    std::vector<uint8_t> b(kHead + 256), mid(kMid);
+    for (const auto& f : g_files) {
+        char name[16];
+        std::snprintf(name, sizeof(name), "%08x.geb", f.first);
+        HANDLE h = CreateFileA((dir + name).c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+        if (h == INVALID_HANDLE_VALUE) continue;
+        DWORD got = 0;
+        int rate, ch;
+        size_t at = 0, len = 0;
+        if (::ReadFile(h, b.data(), static_cast<DWORD>(b.size()), &got, nullptr) && WavLayout(b.data(), got, rate, ch, at, len) && len) {
+            const size_t head = len < kHead ? len : kHead;
+            std::vector<uint8_t> hb(head);
+            const size_t m = MidAt(len);
+            if (ReadAt(h, at, hb.data(), head) && (!m || ReadAt(h, at + m, mid.data(), kMid))) {
+                g_prints.insert({Key(rate, ch, len, hb.data(), head), {f.first, m ? Fnv(mid.data(), kMid) : 0}});
+                ++n;
+            }
+        }
+        CloseHandle(h);
+    }
+    InterlockedExchange(&g_printsReady, 1);
+    if (verbose::On()) verbose::Log("sound", "hi-res: %d of the game's samples fingerprinted in %lu ms", n, GetTickCount() - t0);
+    return 0;
+}
+
+// ---------------------------------------------------------------- loading off the game's thread
+std::deque<uint32_t> g_queue;  // guarded by g_mu
+HANDLE g_wake = nullptr;
+void (*g_onLoaded)(uint32_t, std::shared_ptr<const Pcm>) = nullptr;
+std::map<uint32_t, bool> g_queued;  // guarded by g_mu
+
+DWORD WINAPI Loader(void*) {
+    for (;;) {
+        WaitForSingleObject(g_wake, INFINITE);
+        for (;;) {
+            uint32_t hash;
+            {
+                std::lock_guard<std::mutex> l(g_mu);
+                if (g_queue.empty()) break;
+                hash = g_queue.front();
+                g_queue.pop_front();
+            }
+            std::shared_ptr<const Pcm> p = LoadAndCache(hash);
+            {
+                std::lock_guard<std::mutex> l(g_mu);
+                g_queued.erase(hash);
+            }
+            if (p && g_onLoaded) g_onLoaded(hash, p);
+        }
+    }
+}
+
 // mods\sounds\<HASH>.wav first (every root in its order), then mods\data\Geb\<hash>.geb: the PC
 // port keeps every sample a second time as a plain WAV in Data\Geb, under the same hash, and loads
 // that into the voice's buffer, but with the original's rate and length (the sample header's), so
@@ -58,8 +173,12 @@ void Scan() {
     int sounds = 0, gebs = 0;
     for (const modroots::Root& r : modroots::Roots()) sounds += ScanDir(r.mods + "sounds\\", "*.wav");
     for (const modroots::Root& r : modroots::Roots()) gebs += ScanDir(r.mods + "data\\Geb\\", "*.geb");
-    if (!g_files.empty())
+    if (!g_files.empty()) {
         LOG("hisound: %d hi-res sound effect(s) in the mods' sounds folders, %d from data\\Geb", sounds, gebs);
+        g_wake = CreateEventA(nullptr, FALSE, FALSE, nullptr);
+        if (HANDLE t = CreateThread(nullptr, 0, Indexer, nullptr, 0, nullptr)) CloseHandle(t);
+        if (HANDLE t = CreateThread(nullptr, 0, Loader, nullptr, 0, nullptr)) CloseHandle(t);
+    }
 }
 
 uint16_t U16(const uint8_t* p) { return static_cast<uint16_t>(p[0] | p[1] << 8); }
@@ -147,8 +266,7 @@ bool Has(uint32_t hash) {
     return g_files.count(hash) != 0;
 }
 
-std::shared_ptr<const Pcm> Get(uint32_t hash) {
-    if (!Has(hash)) return nullptr;
+std::shared_ptr<const Pcm> LoadAndCache(uint32_t hash) {
     {
         std::lock_guard<std::mutex> l(g_mu);
         auto it = g_cache.find(hash);
@@ -181,6 +299,41 @@ std::shared_ptr<const Pcm> Get(uint32_t hash) {
         g_cache.erase(old);
     }
     return p;
+}
+
+std::shared_ptr<const Pcm> Get(uint32_t hash) {
+    if (!Has(hash)) return nullptr;
+    return LoadAndCache(hash);
+}
+
+std::shared_ptr<const Pcm> Cached(uint32_t hash, bool load) {
+    if (!Has(hash)) return nullptr;
+    std::lock_guard<std::mutex> l(g_mu);
+    auto it = g_cache.find(hash);
+    if (it != g_cache.end()) {
+        it->second.used = ++g_clock;
+        return it->second.pcm;
+    }
+    if (load && g_wake && !g_queued.count(hash)) {
+        g_queued[hash] = true;
+        g_queue.push_back(hash);
+        SetEvent(g_wake);
+    }
+    return nullptr;
+}
+
+bool Ready() { return g_printsReady != 0; }
+
+void OnLoaded(void (*f)(uint32_t, std::shared_ptr<const Pcm>)) { g_onLoaded = f; }
+
+uint32_t Identify(int rate, int ch, const uint8_t* pcm, size_t bytes) {
+    if (!g_printsReady || !pcm || !bytes) return 0;
+    const size_t head = bytes < kHead ? bytes : kHead, m = MidAt(bytes);
+    const uint64_t mid = m ? Fnv(pcm + m, kMid) : 0;
+    auto range = g_prints.equal_range(Key(rate, ch, bytes, pcm, head));
+    for (auto i = range.first; i != range.second; ++i)
+        if (i->second.mid == mid) return i->second.hash;
+    return 0;
 }
 
 std::string PathOf(uint32_t hash) {

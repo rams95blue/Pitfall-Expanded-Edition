@@ -80,6 +80,7 @@ float DbToLin(LONG hundredths) {
 class Buf;
 std::vector<Buf*> g_bufs;
 int g_peak = 0;
+constexpr int kXfade = 480;  // hi-res crossfade: 10 ms at the mixer's rate
 int g_hiresPlaying = 0;  // buffers reading a hi-res replacement (guarded by g_cs)
 // A released buffer is kept for a while before it is freed: the engine can still touch one it has
 // just released (a voice's volume through the voice table, a streaming voice writing into the
@@ -104,7 +105,13 @@ public:
     // hi-res replacement: read at pos * repRatio instead of data
     std::shared_ptr<const hisound::Pcm> rep;
     uint32_t repHash = 0;  // the sample last identified on this buffer (0: none)
+    uint32_t repWait = 0;  // its replacement is being read (hisound's loader thread)
     double repRatio = 1;
+    int xfade = 0;  // frames left of the crossfade from the game's copy into the replacement
+    // recognised by its contents (hisound::Identify): tried for these contents
+    bool idTried = false;
+    uint32_t idFirst = 0;
+    size_t idBytes = 0;
 
     // IUnknown
     STDMETHOD(QueryInterface)(REFIID riid, void** out) override {
@@ -233,11 +240,11 @@ public:
 
     // the source frames i0 .. i0+kTaps-1 (both channels; mono copies left), wrapping when looping,
     // silent outside otherwise; from the hi-res replacement when there is one
-    void Gather(long i0, float* l, float* r, bool& stereo) const {
+    void Gather(long i0, float* l, float* r, bool& stereo, bool fromRep) const {
         const uint8_t* base;
         long n;
         int ch, bits;
-        if (rep) base = reinterpret_cast<const uint8_t*>(rep->s.data()), n = static_cast<long>(rep->frames), ch = rep->ch, bits = 16;
+        if (fromRep && rep) base = reinterpret_cast<const uint8_t*>(rep->s.data()), n = static_cast<long>(rep->frames), ch = rep->ch, bits = 16;
         else base = data.data(), n = static_cast<long>(frames), ch = fmt.nChannels, bits = fmt.wBitsPerSample;
         stereo = ch > 1;
         const int k = resample::kTaps;
@@ -430,18 +437,30 @@ void MixBlock(int16_t* out) {
             float gl = b->gl, gr = b->gr;
             float sl[resample::kTaps], sr[resample::kTaps], c[resample::kTaps];
             for (int i = 0; i < kBlock; ++i) {
-                const double at = b->rep ? b->pos * b->repRatio : b->pos;  // where in the source
-                const long p0 = static_cast<long>(at);
-                g_kernel.At(static_cast<float>(at - p0), c);
-                bool stereo;
-                b->Gather(p0 - (resample::kTaps / 2 - 1), sl, sr, stereo);
                 float l = 0, r = 0;
-                if (stereo) {
-                    for (int j = 0; j < resample::kTaps; ++j) l += sl[j] * c[j], r += sr[j] * c[j];
-                } else {
-                    for (int j = 0; j < resample::kTaps; ++j) l += sl[j] * c[j];
-                    r = l;
+                // the replacement, the game's copy, or (just after a replacement arrived) both, crossfading
+                for (int src = b->rep ? 1 : 0; src >= 0; --src) {
+                    if (src == 0 && b->rep && b->xfade <= 0) break;
+                    const double at = src ? b->pos * b->repRatio : b->pos;  // where in the source
+                    const long p0 = static_cast<long>(at);
+                    g_kernel.At(static_cast<float>(at - p0), c);
+                    bool stereo;
+                    b->Gather(p0 - (resample::kTaps / 2 - 1), sl, sr, stereo, src == 1);
+                    float sl0 = 0, sr0 = 0;
+                    if (stereo) {
+                        for (int j = 0; j < resample::kTaps; ++j) sl0 += sl[j] * c[j], sr0 += sr[j] * c[j];
+                    } else {
+                        for (int j = 0; j < resample::kTaps; ++j) sl0 += sl[j] * c[j];
+                        sr0 = sl0;
+                    }
+                    float w = 1;
+                    if (b->rep && b->xfade > 0) {
+                        const float t = static_cast<float>(b->xfade) / kXfade;  // 1 -> 0
+                        w = src ? 1 - t : t;
+                    }
+                    l += sl0 * w, r += sr0 * w;
                 }
+                if (b->xfade > 0) --b->xfade;
                 g_mix[i * 2] += l * gl;
                 g_mix[i * 2 + 1] += r * gr;
                 send[i] += (l + r) * 0.5f * std::sqrt(std::max(gl, gr));
@@ -623,48 +642,83 @@ bool SampleOf(const uint8_t* voice, uint32_t& hash, uint32_t& rate, size_t& fram
     return true;
 }
 
-void AttachHiRes(IDirectSoundBuffer* ib, const uint8_t* voice) {
-    if (!g_on || !g_cfg.hiresSounds) return;
-    uint32_t hash = 0, rate = 0;
-    size_t want = 0;
-    if (!SampleOf(voice, hash, rate, want)) return;  // not a sample (a voice line, music) or gone
-    Buf* b = nullptr;
-    {
-        Guard l;
-        for (Buf* x : g_bufs)
-            if (reinterpret_cast<IDirectSoundBuffer*>(x) == ib) b = x;
-        if (!b || b->repHash == hash) return;  // not ours, or already settled for this sample
-        // a new sample on this buffer: the game's own until a replacement is found below
-        b->repHash = hash;
-        if (b->rep) b->rep.reset(), --g_hiresPlaying;
-        if (!hisound::Has(hash)) return;
-        // the game's decoded copy has to be this sample, whole (not a stream fed in pieces)
-        const size_t have = b->frames;
-        if (b->fmt.nSamplesPerSec != rate || have + 64 < want || have > want + 64) {
-            verbose::Log("sound", "hi-res %08X not used: buffer %u Hz %u frames, sample %u Hz %u frames", hash, static_cast<unsigned>(b->fmt.nSamplesPerSec),
-                         static_cast<unsigned>(have), static_cast<unsigned>(rate), static_cast<unsigned>(want));
-            return;
-        }
-    }
-    std::shared_ptr<const hisound::Pcm> pcm = hisound::Get(hash);  // may read the file: outside the lock
-    if (!pcm || !pcm->frames) return;
-    Guard l;
-    if (std::find(g_bufs.begin(), g_bufs.end(), b) == g_bufs.end() || b->repHash != hash) return;
-    // switching mid-sound would be heard: only within its first 50 ms
-    if (b->playing && b->pos > b->fmt.nSamplesPerSec * 0.05) return;
+// the replacement takes over (under g_cs); a sound already under way crossfades into it
+void UseHiRes(Buf* b, uint32_t hash, const std::shared_ptr<const hisound::Pcm>& pcm) {
     // the replacement's frames per original frame: its rate's ratio, or its length's when that is
     // within 3% (the upscaler kept the length: both stay in step to the end and around a loop)
     const double byRate = static_cast<double>(pcm->rate) / b->fmt.nSamplesPerSec;
     const double byLen = static_cast<double>(pcm->frames) / std::max<size_t>(1, b->frames);
     b->repRatio = std::fabs(byLen / byRate - 1) < 0.03 ? byLen : byRate;
+    if (byLen < byRate * 0.97) {  // cut short: its end would be silence (said once per file)
+        static std::vector<uint32_t> told;
+        if (std::find(told.begin(), told.end(), hash) == told.end()) {
+            told.push_back(hash);
+            LOG("hisound: %s is %.0f%% shorter than the game's sample (%.2f s against %.2f s): its end is missing", hisound::PathOf(hash).c_str(),
+                (1 - byLen / byRate) * 100, pcm->frames / static_cast<double>(pcm->rate), b->frames / static_cast<double>(b->fmt.nSamplesPerSec));
+        }
+    }
+    b->repWait = 0;
+    b->xfade = b->playing && b->pos > 0 ? kXfade : 0;
+    if (!b->rep) ++g_hiresPlaying;
     b->rep = pcm;
-    ++g_hiresPlaying;
     {
         char what[16];
         std::snprintf(what, sizeof(what), "%08X", hash);
         modcheck::Used(modcheck::kSound, what, hisound::PathOf(hash));
     }
-    verbose::Log("sound", "hi-res %08X on %p (%u -> %u Hz, x%.4f)", hash, static_cast<void*>(b), static_cast<unsigned>(b->fmt.nSamplesPerSec), static_cast<unsigned>(pcm->rate), b->repRatio);
+    verbose::Log("sound", "hi-res %08X on %p (%u -> %u Hz, x%.4f%s)", hash, static_cast<void*>(b), static_cast<unsigned>(b->fmt.nSamplesPerSec),
+                 static_cast<unsigned>(pcm->rate), b->repRatio, b->xfade ? ", faded in" : "");
+}
+
+// the loader thread read a replacement: the buffers waiting for it take it
+void HiResLoaded(uint32_t hash, std::shared_ptr<const hisound::Pcm> pcm) {
+    if (!pcm || !pcm->frames) return;
+    Guard l;
+    for (Buf* b : g_bufs)
+        if (b->repWait == hash && b->repHash == hash) UseHiRes(b, hash, pcm);
+}
+
+void AttachHiRes(IDirectSoundBuffer* ib, const uint8_t* voice) {
+    if (!g_on || !g_cfg.hiresSounds || !hisound::Count()) return;
+    uint32_t hash = 0, rate = 0;
+    size_t want = 0;
+    const bool known = SampleOf(voice, hash, rate, want);  // most samples
+    Guard l;
+    Buf* b = nullptr;
+    for (Buf* x : g_bufs)
+        if (reinterpret_cast<IDirectSoundBuffer*>(x) == ib) b = x;
+    if (!b) return;  // not ours
+    if (!known) {
+        // the rest by what the engine copied into the buffer (once per buffer and sample: the
+        // buffer's first bytes tell when the engine put another sample in it)
+        uint32_t first = 0;
+        if (b->data.size() >= 4) std::memcpy(&first, b->data.data(), 4);
+        if (b->idTried && b->idFirst == first && b->idBytes == b->data.size()) return;
+        if (b->fmt.wBitsPerSample != 16) return;
+        hash = hisound::Identify(static_cast<int>(b->fmt.nSamplesPerSec), b->fmt.nChannels, b->data.data(), b->data.size());
+        if (hash || hisound::Ready()) b->idTried = true, b->idFirst = first, b->idBytes = b->data.size();
+        if (!hash) return;
+        rate = b->fmt.nSamplesPerSec, want = b->frames;
+    }
+    if (b->repHash == hash) return;  // already settled for this sample
+    // a new sample on this buffer: the game's own until a replacement is found below
+    b->repHash = hash;
+    b->repWait = 0;
+    if (b->rep) b->rep.reset(), --g_hiresPlaying;
+    if (!hisound::Has(hash)) return;
+    // the game's decoded copy has to be this sample, whole (not a stream fed in pieces)
+    const size_t have = b->frames;
+    if (b->fmt.nSamplesPerSec != rate || have + 64 < want || have > want + 64) {
+        verbose::Log("sound", "hi-res %08X not used: buffer %u Hz %u frames, sample %u Hz %u frames", hash, static_cast<unsigned>(b->fmt.nSamplesPerSec),
+                     static_cast<unsigned>(have), static_cast<unsigned>(rate), static_cast<unsigned>(want));
+        return;
+    }
+    // from memory now, or read on the loader thread (the game's sound plays until then)
+    if (std::shared_ptr<const hisound::Pcm> pcm = hisound::Cached(hash, true)) {
+        if (pcm->frames) UseHiRes(b, hash, pcm);
+    } else {
+        b->repWait = hash;
+    }
 }
 
 constexpr uintptr_t kVoices = 0x922468;
@@ -691,6 +745,7 @@ void __cdecl VoiceVolume(int v) {
 // ---------------------------------------------------------------- public
 void Install() {
     InitializeCriticalSection(&g_cs);
+    hisound::OnLoaded(&HiResLoaded);
     if (patch::MatchesHex(0x679F50, "55 8B EC 83 EC 08 8B 45 08 6B C0 47") && patch::Jmp(0x679F50, reinterpret_cast<void*>(&VoiceVolume), 6))
         LOG("dsmix: stereo voice volume in place (panning %s)", g_cfg.stereoPan ? "on" : "off");
     else

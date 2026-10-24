@@ -540,3 +540,21 @@ u16 256), u32 flags (0x10 DXT, 0x20 mipmaps, low bits wrap), u16 mip levels, u32
 | ESfxManager +0x1648 | "listener placed" flag: set by the camera (0x46A95D, 0x46AEC8), cleared by init (0x47226A) and StopAll (0x475224, also on cutscene ends and level changes); PlaySfx (0x47348C, 0x4737EF) refuses 3D sounds while it is clear | soundsafe.cpp (StopAll keeps it) |
 | 0x6C0CD0 | script native Print(resource): script debug prints ("onkey.go", ...) arrive through the same stub | enginelog.cpp |
 | 0x513380 | EPitfall::LoadingStateDraw: states 30/31 hit the default branch (nothing drawn for those frames; harmless) | |
+
+## Voice manager lock (0x9231BC)
+
+The voice functions (0x6792A0 allocate, 0x679450 play, 0x6797A0, 0x6798xx, 0x679Axx, 0x679Cxx,
+0x679Dxx) take a lock at 0x9231BC: an engine semaphore object (vtable 0x8B0F60, handle at +4,
+CreateSemaphore with a count of 1, so not recursive), acquired through vtable +4 with an infinite
+wait (0x700270 -> WaitForSingleObjectEx). A call that leaves without releasing it (an exception the
+engine catches) hangs the next sound played on any thread. Seen once under Wine (0.29.0 testing, not
+reproduced in a 1100-sound soak afterwards); ptlefix now logs first-chance faults in the game's code
+as FAULT lines to catch the cause if it comes back.
+
+## Sample fingerprints (hisound)
+
+Most voices lead to their sample through voice +4 (the stream inside the sample resource, vtable
+0x8AF3AC, hash at +0x14). Some do not (ambience loops among them: the dword before the stream is not
+the resource). The engine fills every effect buffer with an exact copy of the PCM in
+Data\Geb\<hash>.geb, so hisound fingerprints those files (rate, channels, length, first 4 KB, 1 KB
+from the middle) and recognises the buffer's contents.

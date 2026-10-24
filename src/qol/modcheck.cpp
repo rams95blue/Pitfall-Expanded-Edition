@@ -27,7 +27,9 @@ void Counts(int& available, int& replaced);
 namespace modcheck {
 namespace {
 
-const char* const kKindName[kKinds] = {"Music", "Movies", "Voices", "Hi-res sound effects", "Data files", "Resources", "Textures"};
+const char* const kKindName[kKinds] = {"Music", "Movies", "Sounds (game's rate)", "Sounds (hi-res)", "Data files", "Resources", "Textures"};
+// the Installed list counts files, not how they play
+const char* const kFolderName[kKinds] = {"Music", "Movies", "Sounds and voices (data\\Geb\\*.geb)", "Sounds and voices (sounds\\*.wav)", "Data files", "Resources", "Textures"};
 
 std::string Lower(std::string s) {
     for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
@@ -189,7 +191,7 @@ void LogSummary() {
     for (const RootInv& v : g_inv) {
         std::string s;
         for (int k = 0; k < kKinds; ++k)
-            if (v.n[k]) s += (s.empty() ? "" : ", ") + std::to_string(v.n[k]) + " " + Lower(kKindName[k]);
+            if (v.n[k]) s += (s.empty() ? "" : ", ") + std::to_string(v.n[k]) + " " + Lower(kFolderName[k]);
         if (s.empty()) continue;
         std::string o;
         for (const auto& it : v.origins) o += (o.empty() ? "" : ", ") + it.first + " " + std::to_string(it.second);
@@ -221,7 +223,7 @@ void DrawTab() {
     {
         std::lock_guard<std::mutex> l(g_mu);
         if (ImGui::BeginTable("used", 3, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp)) {
-            ImGui::TableSetupColumn("Kind", ImGuiTableColumnFlags_WidthFixed, 150 * sc);
+            ImGui::TableSetupColumn("Kind", ImGuiTableColumnFlags_WidthFixed, 170 * sc);
             ImGui::TableSetupColumn("Replacements used");
             ImGui::TableSetupColumn("Latest");
             ImGui::TableHeadersRow();
@@ -257,7 +259,12 @@ void DrawTab() {
     }
     menu::Help("Music and Movies show the track or movie playing last: green = a replacement (which file, which mod\n"
                "folder and, for the launcher's imports, where it came from: the Wii version, the Xbox prototype, or\n"
-               "the folder it was imported from); grey = the game's own file.");
+               "the folder it was imported from); grey = the game's own file.\n\n"
+               "Sounds: the game keeps every sample, voices and effects alike, as Data\\Geb\\<hash>.geb, so a\n"
+               "replacement of either is one kind of file. Sounds (game's rate): .geb files at the original's rate,\n"
+               "loaded by the game itself. Sounds (hi-res): files at any other rate (the upscaled 48 kHz ones) and\n"
+               "mods\\sounds\\*.wav, played by ptlefix's mixer at their own rate; their row in Installed is the\n"
+               "same .geb count, as the game's rate is only known when a sound plays.");
 
     ImGui::SeparatorText("Installed");
     std::unique_lock<std::mutex> inv(g_invMu, std::try_to_lock);
@@ -284,7 +291,7 @@ void DrawTab() {
                     for (const auto& it : v.resBySection) s += (s.empty() ? "" : ", ") + it.first + " " + std::to_string(it.second);
                     ImGui::BulletText("%s: %d (%s)", kKindName[k], v.n[k], s.c_str());
                 } else {
-                    ImGui::BulletText("%s: %d", kKindName[k], v.n[k]);
+                    ImGui::BulletText("%s: %d", kFolderName[k], v.n[k]);
                 }
             }
             for (const auto& it : v.origins) ImGui::BulletText("From %s: %d file(s)", it.first.c_str(), it.second);

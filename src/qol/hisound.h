@@ -6,7 +6,8 @@
 // engine's ~90 MB heap carry the bigger sample. Now the engine keeps its small original (it still
 // decides when, how loud and at what pitch a sound plays) and the mixer reads the replacement instead,
 // at full quality, from memory of its own: files are found once (every mod root, see modroots.h),
-// loaded the first time their sound plays and kept in a cache that drops the least recently played
+// read on a thread of their own the first time their sound plays (the game's copy plays until
+// then, and the mixer fades the replacement in) and kept in a cache that drops the least recently played
 // when it passes [Audio] SoundCacheMB (default 160).
 //
 // <HASH> is the sample's 8-digit resource hash (the launcher's import names the files; a file whose
@@ -28,7 +29,15 @@ struct Pcm {
 bool Has(uint32_t hash);                           // is there a replacement (no file access)
 std::shared_ptr<const Pcm> Get(uint32_t hash);     // loaded (or from the cache); null if unreadable
 int Count();                                       // replacements found
-std::string PathOf(uint32_t hash);                 // the file for a hash ("" if none)
+std::string PathOf(uint32_t hash);
+// from the cache only; with load, a missing one is read on the loader thread and handed to the
+// OnLoaded callback (the game's thread never waits on the disk)
+std::shared_ptr<const Pcm> Cached(uint32_t hash, bool load);
+void OnLoaded(void (*f)(uint32_t hash, std::shared_ptr<const Pcm> pcm));
+// the hash of the game's own sample whose 16-bit PCM this is (an exact copy of its Data\Geb file),
+// 0 if none is known (only samples with a replacement are; ready a moment after the first sound)
+uint32_t Identify(int rate, int ch, const uint8_t* pcm, size_t bytes);
+bool Ready();  // the fingerprints are all read                 // the file for a hash ("" if none)
 size_t CachedBytes();
 
 }  // namespace hisound

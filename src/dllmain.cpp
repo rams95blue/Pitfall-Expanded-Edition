@@ -230,12 +230,50 @@ LONG WINAPI CrashFilter(EXCEPTION_POINTERS* ep) {
     return g_prevFilter ? g_prevFilter(ep) : EXCEPTION_CONTINUE_SEARCH;
 }
 
+// A fault the game catches itself never reaches CrashFilter, but can leave a lock held (a hang
+// later). The first few faults in the game's code or ptlefix's are logged the same way, as
+// "FAULT", whether or not something handles them (IsBadReadPtr's probes fault inside Windows and
+// are not counted).
+LONG WINAPI FaultLogger(EXCEPTION_POINTERS* ep) {
+    static volatile LONG n = 0;
+    if (!ep || !ep->ExceptionRecord) return EXCEPTION_CONTINUE_SEARCH;
+    const DWORD code = ep->ExceptionRecord->ExceptionCode;
+    if (code != EXCEPTION_ACCESS_VIOLATION && code != EXCEPTION_ILLEGAL_INSTRUCTION && code != EXCEPTION_INT_DIVIDE_BY_ZERO &&
+        code != EXCEPTION_PRIV_INSTRUCTION && code != EXCEPTION_STACK_OVERFLOW)
+        return EXCEPTION_CONTINUE_SEARCH;
+    const uintptr_t at = reinterpret_cast<uintptr_t>(ep->ExceptionRecord->ExceptionAddress);
+    const uintptr_t self = reinterpret_cast<uintptr_t>(g_self);
+    MEMORY_BASIC_INFORMATION mbi;
+    const bool ours = VirtualQuery(reinterpret_cast<void*>(at), &mbi, sizeof(mbi)) && mbi.AllocationBase == reinterpret_cast<void*>(self);
+    if (!(at >= 0x401000 && at < 0x880000) && !ours) return EXCEPTION_CONTINUE_SEARCH;
+    if (InterlockedIncrement(&n) > 8 || code == EXCEPTION_STACK_OVERFLOW) return EXCEPTION_CONTINUE_SEARCH;
+    char where[160];
+    ModuleOf(at, where, sizeof(where));
+    const ULONG_PTR* info = ep->ExceptionRecord->ExceptionInformation;
+    LOG("FAULT: %08lX at %s, thread %lu (%s %08lX); stack:", static_cast<unsigned long>(code), where, GetCurrentThreadId(),
+        code == EXCEPTION_ACCESS_VIOLATION ? (info[0] ? "writing" : "reading") : "-", code == EXCEPTION_ACCESS_VIOLATION ? static_cast<unsigned long>(info[1]) : 0ul);
+    const uintptr_t* sp = reinterpret_cast<const uintptr_t*>(ep->ContextRecord->Esp);
+    int shown = 0;
+    for (int i = 0; i < 256 && shown < 8 && !IsBadReadPtr(sp + i, 4); ++i) {
+        const uintptr_t v = sp[i];
+        if (v < 0x401000 || v > 0x7FFF0000) continue;
+        if (!VirtualQuery(reinterpret_cast<void*>(v), &mbi, sizeof(mbi)) || !(mbi.Protect & (PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE)))
+            continue;
+        char m[160];
+        ModuleOf(v, m, sizeof(m));
+        LOG("FAULT:   stack +%03X %s", i * 4, m);
+        ++shown;
+    }
+    return EXCEPTION_CONTINUE_SEARCH;
+}
+
 BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID reserved) {
     if (reason == DLL_PROCESS_ATTACH) {
         g_self = inst;
         DisableThreadLibraryCalls(inst);
         Init();
         g_prevFilter = SetUnhandledExceptionFilter(CrashFilter);
+        AddVectoredExceptionHandler(0, FaultLogger);
     } else if (reason == DLL_PROCESS_DETACH) {
         LOG("process exit%s", reserved ? "" : " (DLL unloaded)");
         if (g_gameAttached) mapedit::DropTemporary("exit");

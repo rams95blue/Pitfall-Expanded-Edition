@@ -15,6 +15,7 @@
 #include "../core/log.h"
 #include "../core/patch.h"
 #include "../core/verbose.h"
+#include "hisound.h"
 #include "modcheck.h"
 #include "resmod.h"
 #include "../core/modroots.h"
@@ -57,6 +58,7 @@ bool SameFormat(const std::string& alt, const std::string& orig) {
 }
 
 HANDLE WINAPI CreateFileA_Hook(LPCSTR name, DWORD access, DWORD share, LPSECURITY_ATTRIBUTES sa, DWORD disp, DWORD flags, HANDLE tmpl) {
+    bool mixerPlays = false;  // a replacement .geb the mixer plays: the original opened below isn't "the game's own" in the Mods tab
     if (g_cfg.debugInputLog && name) LOG("mods: open %s", name);
     if (name && !(access & GENERIC_WRITE)) {
         // find "data\" (or "data/") in the path and look for the same relative path under mods\data
@@ -66,12 +68,20 @@ HANDLE WINAPI CreateFileA_Hook(LPCSTR name, DWORD access, DWORD share, LPSECURIT
         size_t i = low.find("data\\");
         if (g_overlay && i != std::string::npos && (i == 0 || low[i - 1] == '\\' || low[i - 1] == '.')) {
             std::string alt = modroots::Find(low.substr(i));  // loose mods\data, then the packs'
+            mixerPlays = false;
             // a voice / effect .geb at another rate or channel count than the game's own: the engine
             // would play it at the original's rate and length (wrong pitch, cut short). It keeps the
             // original and the mixer plays the replacement at its own rate (hisound.cpp).
             if (!alt.empty() && low.find("\\geb\\") != std::string::npos && !SameFormat(alt, p)) {
-                if (g_cfg.audioMixer && g_cfg.hiresSounds) verbose::Log("sound", "%s: other rate than the game's, played by the mixer at its own", alt.c_str());
+                if (g_cfg.audioMixer && g_cfg.hiresSounds) {
+                    verbose::Log("sound", "%s: other rate than the game's, played by the mixer at its own", alt.c_str());
+                    // the engine is about to play it: start reading the replacement now
+                    const size_t slash = low.find_last_of('\\');
+                    const unsigned long h = std::strtoul(low.c_str() + slash + 1, nullptr, 16);
+                    if (slash != std::string::npos && h) hisound::Cached(static_cast<uint32_t>(h), true);
+                }
                 else LOG("mods: %s has another rate than the game's; it needs [Audio] Mixer=1 and HiResSounds=1 (the original plays)", alt.c_str());
+                mixerPlays = g_cfg.audioMixer && g_cfg.hiresSounds;  // counted by the mixer, as hi-res
                 alt.clear();
             }
             if (!alt.empty()) {
@@ -92,7 +102,7 @@ HANDLE WINAPI CreateFileA_Hook(LPCSTR name, DWORD access, DWORD share, LPSECURIT
         std::string low(name);
         for (char& c : low) c = static_cast<char>(tolower(static_cast<unsigned char>(c))), c = c == '/' ? '\\' : c;
         const size_t g = low.find("\\geb\\");
-        if (g != std::string::npos) modcheck::Original(modcheck::kVoice, low.substr(g + 5));
+        if (g != std::string::npos && !mixerPlays) modcheck::Original(modcheck::kVoice, low.substr(g + 5));
     }
     return h;
 }

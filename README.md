@@ -39,6 +39,25 @@ folder). It has the same settings as the F1 menu plus a Legacy tab with everythi
 launcher stored (resolution preset, all option bits including the hidden ones, clip distance,
 original keyboard and gamepad tables, gamepad device), and a Play button.
 
+**0.29.0:** **Hi-res sounds that fell back to the originals: all of them play now.** The mixer found
+the sample a voice plays through the engine's structures, and about one sound in six (ambience loops,
+some objects' sounds) keeps its data elsewhere, so it played the game's own low-rate copy: a
+remastered sound one moment, the old one the next. Those are now recognised by what the engine
+copied into the buffer (a fingerprint of the game's own Data\Geb file, read once in the background,
+0.3 s for all 2059 samples). Replacements are also read on a thread of their own instead of the
+game's (a first play used to stall the game for up to 20 ms per sound): until one is in memory the
+game's copy plays, and the replacement fades in over 10 ms, usually within the first 10 to 25 ms of
+the sound. A replacement shorter than the original (its end would be silence) is named in
+ptlefix.log. **F1 > Mods**: sounds are labelled by how they play. "Sounds (game's rate)" are .geb
+files the game loads itself; "Sounds (hi-res)" are those the mixer plays (any other rate, and
+mods\sounds). Data\Geb holds every sample, voices and effects alike, so one import fills both, and
+the first row stays at 0 with an upscaled pack: that is expected. **Tips in context**: the first time
+Harry uses quick items, throws, aims the sling, looks around, climbs a vine, hangs on a ledge, swims,
+raises the shield, walks for a while or stands idle, a tip shows the Expanded Edition's keys for it,
+with your actual key bindings (each once; F1 > Gameplay can show them again). **Faults the game
+catches itself** (which can leave a lock held and hang it later) are logged as FAULT lines in
+ptlefix.log.
+
 **0.28.1:** **Upscaled voices at the wrong pitch: fixed, at full quality.** The PC port keeps every
 sample a second time as a plain WAV in Data\Geb (same hash), and loads it into a buffer made with the
 original's rate and length, so a 48 kHz .geb played at 16 kHz (or 11 kHz): three times too low and

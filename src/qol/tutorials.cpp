@@ -20,6 +20,7 @@
 
 #include "../core/config.h"
 #include "../core/log.h"
+#include "../input/bindings.h"
 #include "../input/keys.h"
 #include "diag.h"
 
@@ -119,6 +120,88 @@ const Feature* Features(size_t* n) {
 uint32_t g_featureSeen = 0;
 bool g_featureInit = false;
 
+// ---- tips in context: the first time Harry does something (his state, see docs/harry_states.txt),
+// the Expanded Edition's keys for it, with the keys actually bound. Each shows once ([Tutorials]
+// ctx.<id>), through the same dynamic row as the feature tips.
+std::wstring Act(int slot) {  // a game action's key (bindings), e.g. Look
+    const bindings::Bind& b = bindings::g_binds[slot];
+    return b.primary ? Key(b.primary) : L"?";
+}
+std::wstring MouseFor(int dir) {  // which mouse button does an item direction (ItemMouseButtons)
+    static const wchar_t* kBtn[5] = {L"left click", L"right click", L"middle click", L"Mouse4", L"Mouse5"};
+    for (int i = 0; i < 5; ++i)
+        if (g_cfg.itemMouseDir[i] == dir) return kBtn[i];
+    return L"";
+}
+struct Ctx {
+    const char* id;
+    bool (*when)(int16_t state, float inLevel);  // state now, seconds in this level
+    std::wstring (*text)();
+};
+const Ctx* Contexts(size_t* n) {
+    static const Ctx c[] = {
+        {"ctx.quickitems", [](int16_t s, float) { return g_cfg.quickItems && (s == 23 || s == 24); },
+         [] { return std::wstring(kCenter) + L"Quick items: " + Key(g_cfg.quickItemKeys[0]) + L" " + Key(g_cfg.quickItemKeys[1]) + L" " +
+                     Key(g_cfg.quickItemKeys[2]) + L" " + Key(g_cfg.quickItemKeys[3]) + L" pick an item at once<br>(like " + Act(18) +
+                     L" + a direction)."; }},
+        {"ctx.itemmouse", [](int16_t s, float) { return g_cfg.itemMouse && s == 24 && !MouseFor(1).empty(); },
+         [] { return std::wstring(kCenter) + L"Hold " + Key(g_cfg.itemMouseKey) + L": " + MouseFor(1) + L" uses your item (up)" +
+                     (MouseFor(2).empty() ? L"" : L", " + MouseFor(2) + L" (down)") + L".<br>Hold the button to aim, let go to throw."; }},
+        {"ctx.throw", [](int16_t s, float) { return g_cfg.itemMouse && (s == 74 || s == 75); },
+         [] { return std::wstring(kCenter) + L"Throwing: keep the button held to aim,<br>let go to throw. Hold " + Key(g_cfg.itemMouseKey) +
+                     L" to do it with the mouse."; }},
+        {"ctx.slingaim", [](int16_t s, float) { return g_cfg.mouseInLook && s == 19; },
+         [] { return std::wstring(kCenter) + L"Aim the sling with the mouse,<br>" + Act(10) + L" fires."; }},
+        {"ctx.look", [](int16_t s, float) { return g_cfg.mouseInLook && s == 45; },
+         [] { return std::wstring(kCenter) + L"While " + Act(12) + L" is held,<br>the mouse looks around."; }},
+        {"ctx.icepick", [](int16_t s, float) { return g_cfg.itemMouse && (s == 56 || s == 93) && !MouseFor(5).empty(); },
+         [] { return std::wstring(kCenter) + L"Ice picks: hold " + Key(g_cfg.itemMouseKey) + L" and press " + MouseFor(5) +
+                     L"<br>to spin them."; }},
+        {"ctx.vine", [](int16_t s, float) { return g_cfg.ropeKeys && (s == 57 || s == 73); },
+         [] { return std::wstring(kCenter) + (g_cfg.ropeModKey ? L"Hold " + Key(g_cfg.ropeModKey) + L": " : std::wstring()) + Key(g_cfg.ropeUpKey) +
+                     L" / " + Key(g_cfg.ropeDownKey) + L" climb the vine." +
+                     (g_cfg.grabSteer ? L"<br>Hold " + Key(g_cfg.steerKey) + L" and move the mouse to swing." : L""); }},
+        {"ctx.hanging", [](int16_t s, float) { return g_cfg.grabSteer && (s == 21 || s == 13); },
+         [] { return std::wstring(kCenter) + L"Hanging on: hold " + Key(g_cfg.steerKey) + L" and move the mouse<br>to reach and grab with Harry's hands."; }},
+        {"ctx.swim", [](int16_t s, float) { return g_cfg.waterMomentum && s == 54; },
+         [] { return std::wstring(kCenter) + L"Jump in at speed and Harry glides on<br>before his swim strokes take over."; }},
+        {"ctx.shield", [](int16_t s, float) { return s == 101; },
+         [] { return std::wstring(kCenter) + L"Shield up: " + Act(10) + L" bashes, " + Act(8) + L" jumps with it;<br>with momentum on, the shield jump keeps your speed."; }},
+        {"ctx.walk", [](int16_t s, float t) { return s == 8 && t > 45.0f; },
+         [] { return std::wstring(kCenter) + (g_cfg.walkMode ? L"Hold " : L"Press ") + Key(g_cfg.walkKey) + L" to walk." +
+                     (g_cfg.speedWheel ? L"<br>" + Key(g_cfg.speedUpKey) + L" / " + Key(g_cfg.speedDownKey) + L" set Harry's speed." : L""); }},
+        {"ctx.camera", [](int16_t s, float t) { return s == 0 && t > 90.0f; },
+         [] { return std::wstring(kCenter) + Key(g_cfg.zoomInKey) + L" / " + Key(g_cfg.zoomOutKey) + L" zoom the camera in and out.<br>" +
+                     Key(g_cfg.screenshotKey) + L": screenshot, " + Key(g_cfg.hideHudKey) + L": hide the HUD, F1: the settings."; }},
+    };
+    *n = sizeof(c) / sizeof(c[0]);
+    return c;
+}
+std::vector<bool> g_ctxSeen;
+DWORD g_levelSince = 0;
+uintptr_t g_levelSeen = 0;
+void ContextTick() {
+    size_t n = 0;
+    const Ctx* c = Contexts(&n);
+    if (g_ctxSeen.size() != n) {
+        g_ctxSeen.assign(n, false);
+        for (size_t i = 0; i < n; ++i) g_ctxSeen[i] = GetPrivateProfileIntA("Tutorials", c[i].id, 0, ConfigPath()) != 0;
+    }
+    const uintptr_t h = *reinterpret_cast<const volatile uintptr_t*>(0x917034);
+    if (h < 0x10000 || IsBadReadPtr(reinterpret_cast<void*>(h + 0x3DC), 2)) return;
+    if (h != g_levelSeen) g_levelSeen = h, g_levelSince = GetTickCount();  // a new Harry: a new level
+    const int16_t st = *reinterpret_cast<const int16_t*>(h + 0x3DC);
+    const float t = (GetTickCount() - g_levelSince) / 1000.0f;
+    for (size_t i = 0; i < n; ++i) {
+        if (g_ctxSeen[i] || !c[i].when(st, t)) continue;
+        g_ctxSeen[i] = true;
+        WritePrivateProfileStringA("Tutorials", c[i].id, "1", ConfigPath());
+        g_featureQueue.push_back(c[i].text());
+        LOG("tutorials: %s queued", c[i].id);
+        break;
+    }
+}
+
 }  // namespace
 
 // bookmenu.cpp's FindRow hook: "ee.hint.<id>" in DialogStrings. `templ` is the row of a game hint.
@@ -192,6 +275,7 @@ void FeatureTick() {
         std::snprintf(b, sizeof(b), "%u", static_cast<unsigned>(now));
         WritePrivateProfileStringA("Tutorials", "Features", b, ConfigPath());
     }
+    if (g_cfg.tutorials && levels::InLevel()) ContextTick();
     if (g_featureQueue.empty() || !g_cfg.tutorials || !levels::InLevel() || overlay::IsOpen() || Now() - g_lastShown < 9.0) return;
     const uintptr_t game = *reinterpret_cast<const volatile uintptr_t*>(0x910580);
     if (game < 0x10000 || IsBadReadPtr(reinterpret_cast<void*>(game), 12) || *reinterpret_cast<const int*>(game + 8) != 1) return;
@@ -213,6 +297,10 @@ void ResetSeen() {
         g_seen[i] = false;
         WritePrivateProfileStringA("Tutorials", kTips[i].id, "0", ConfigPath());
     }
+    size_t n = 0;
+    const Ctx* c = Contexts(&n);
+    g_ctxSeen.assign(n, false);
+    for (size_t i = 0; i < n; ++i) WritePrivateProfileStringA("Tutorials", c[i].id, "0", ConfigPath());
 }
 
 }  // namespace tutorials
