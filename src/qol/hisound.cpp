@@ -1,0 +1,185 @@
+// Hi-res sound effects (see hisound.h).
+#include "hisound.h"
+
+#include <windows.h>
+
+#include <cstdio>
+#include <cstring>
+#include <map>
+#include <mutex>
+#include <string>
+
+#include "../core/config.h"
+#include "../core/log.h"
+#include "../core/modroots.h"
+#include "../core/verbose.h"
+#include "resample.h"
+
+namespace hisound {
+namespace {
+
+std::once_flag g_scanOnce;
+std::map<uint32_t, std::string> g_files;  // hash -> path (read-only after the scan)
+
+struct Entry {
+    std::shared_ptr<const Pcm> pcm;  // null: the file could not be read (not tried again)
+    uint64_t used = 0;
+};
+std::mutex g_mu;
+std::map<uint32_t, Entry> g_cache;
+size_t g_bytes = 0;
+uint64_t g_clock = 0;
+
+void Scan() {
+    for (const modroots::Root& r : modroots::Roots()) {
+        const std::string dir = r.mods + "sounds\\";
+        WIN32_FIND_DATAA fd;
+        HANDLE f = FindFirstFileA((dir + "*.wav").c_str(), &fd);
+        if (f == INVALID_HANDLE_VALUE) continue;
+        do {
+            if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue;
+            const char* n = fd.cFileName;
+            char* end = nullptr;
+            char hex[9] = {};
+            std::memcpy(hex, n, 8);
+            const unsigned long h = std::strtoul(hex, &end, 16);
+            if (std::strlen(n) < 12 || end != hex + 8 || (n[8] != '.' && n[8] != '_')) continue;
+            g_files.insert({static_cast<uint32_t>(h), dir + n});  // the first root's wins
+        } while (FindNextFileA(f, &fd));
+        FindClose(f);
+    }
+    if (!g_files.empty()) LOG("hisound: %u hi-res sound effect(s) in the mods' sounds folders", static_cast<unsigned>(g_files.size()));
+}
+
+uint16_t U16(const uint8_t* p) { return static_cast<uint16_t>(p[0] | p[1] << 8); }
+uint32_t U32(const uint8_t* p) { return static_cast<uint32_t>(p[0] | p[1] << 8 | p[2] << 16 | static_cast<uint32_t>(p[3]) << 24); }
+
+bool ReadAll(const std::string& path, std::vector<uint8_t>& b) {
+    HANDLE h = CreateFileA(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return false;
+    LARGE_INTEGER size;
+    bool ok = GetFileSizeEx(h, &size) && size.QuadPart > 44 && size.QuadPart < (256 << 20);
+    if (ok) {
+        b.resize(static_cast<size_t>(size.QuadPart));
+        DWORD got = 0;
+        ok = ::ReadFile(h, b.data(), static_cast<DWORD>(b.size()), &got, nullptr) && got == b.size();
+    }
+    CloseHandle(h);
+    return ok;
+}
+
+// RIFF WAVE -> float, interleaved; PCM 8/16/24/32-bit, float 32/64, WAVE_FORMAT_EXTENSIBLE of those
+bool Decode(const std::vector<uint8_t>& b, std::vector<float>& out, int& rate, int& ch) {
+    if (b.size() < 12 || std::memcmp(&b[0], "RIFF", 4) || std::memcmp(&b[8], "WAVE", 4)) return false;
+    uint16_t tag = 0, bits = 0, align = 0;
+    const uint8_t* data = nullptr;
+    size_t dataLen = 0;
+    ch = 0, rate = 0;
+    for (size_t p = 12; p + 8 <= b.size();) {
+        const uint32_t len = U32(&b[p + 4]);
+        const size_t body = p + 8, avail = len < b.size() - body ? len : b.size() - body;
+        if (!std::memcmp(&b[p], "fmt ", 4) && avail >= 16) {
+            tag = U16(&b[body]), ch = U16(&b[body + 2]), rate = static_cast<int>(U32(&b[body + 4]));
+            align = U16(&b[body + 12]), bits = U16(&b[body + 14]);
+            if (tag == 0xFFFE && avail >= 26) tag = U16(&b[body + 24]);
+        } else if (!std::memcmp(&b[p], "data", 4)) {
+            data = &b[body], dataLen = avail;
+        }
+        p = body + len + (len & 1);
+    }
+    if (!data || ch < 1 || ch > 8 || rate < 1000 || rate > 768000 || !align) return false;
+    const bool pcm = tag == 1 && (bits == 8 || bits == 16 || bits == 24 || bits == 32);
+    const bool flt = tag == 3 && (bits == 32 || bits == 64);
+    if (!pcm && !flt) return false;
+    const size_t frames = dataLen / align, bytes = bits / 8;
+    const int keep = ch > 2 ? 2 : ch;  // more than stereo: the front pair
+    out.resize(frames * keep);
+    for (size_t f = 0; f < frames; ++f)
+        for (int c = 0; c < keep; ++c) {
+            const uint8_t* s = data + f * align + c * bytes;
+            float v = 0;
+            if (flt && bits == 32) std::memcpy(&v, s, 4);
+            else if (flt) { double d; std::memcpy(&d, s, 8); v = static_cast<float>(d); }
+            else if (bits == 8) v = (s[0] - 128) / 128.0f;
+            else if (bits == 16) v = static_cast<int16_t>(U16(s)) / 32768.0f;
+            else if (bits == 24) v = static_cast<float>(static_cast<int32_t>(static_cast<uint32_t>(s[0]) << 8 | static_cast<uint32_t>(s[1]) << 16 | static_cast<uint32_t>(s[2]) << 24)) / 2147483648.0f;
+            else v = static_cast<float>(static_cast<int32_t>(U32(s))) / 2147483648.0f;
+            out[f * keep + c] = v;
+        }
+    ch = keep;
+    return true;
+}
+
+std::shared_ptr<const Pcm> Load(const std::string& path) {
+    std::vector<uint8_t> b;
+    std::vector<float> f;
+    int rate = 0, ch = 0;
+    if (!ReadAll(path, b) || !Decode(b, f, rate, ch)) return nullptr;
+    if (rate > 48000) f = resample::Offline(f, ch, rate, 48000), rate = 48000;  // the mixer's rate
+    auto p = std::make_shared<Pcm>();
+    p->rate = rate, p->ch = ch;
+    p->s.resize(f.size());
+    for (size_t i = 0; i < f.size(); ++i) {
+        const float v = f[i] * 32767.0f;
+        p->s[i] = static_cast<int16_t>(v > 32767 ? 32767 : v < -32768 ? -32768 : std::lround(v));
+    }
+    p->frames = p->s.size() / static_cast<size_t>(ch);
+    return p;
+}
+
+size_t Bytes(const std::shared_ptr<const Pcm>& p) { return p ? p->s.size() * 2 + 64 : 64; }
+
+}  // namespace
+
+bool Has(uint32_t hash) {
+    std::call_once(g_scanOnce, Scan);
+    return g_files.count(hash) != 0;
+}
+
+std::shared_ptr<const Pcm> Get(uint32_t hash) {
+    if (!Has(hash)) return nullptr;
+    {
+        std::lock_guard<std::mutex> l(g_mu);
+        auto it = g_cache.find(hash);
+        if (it != g_cache.end()) {
+            it->second.used = ++g_clock;
+            return it->second.pcm;
+        }
+    }
+    const std::string& path = g_files[hash];
+    const DWORD t0 = GetTickCount();
+    std::shared_ptr<const Pcm> p = Load(path);
+    if (!p) LOG("hisound: %s not readable (PCM 8/16/24/32-bit or float WAV expected), the game's own sound plays", path.c_str());
+    else if (verbose::On()) verbose::Log("sound", "hi-res %08X: %u Hz, %d ch, %.2f s, loaded in %lu ms", hash, static_cast<unsigned>(p->rate), p->ch, p->frames / static_cast<double>(p->rate), GetTickCount() - t0);
+    std::lock_guard<std::mutex> l(g_mu);
+    Entry& e = g_cache[hash];
+    if (e.pcm || (!p && e.used)) {  // another thread loaded it meanwhile
+        e.used = ++g_clock;
+        return e.pcm;
+    }
+    e.pcm = p, e.used = ++g_clock;
+    g_bytes += Bytes(p);
+    // over the budget: drop the least recently played (a sound still playing keeps its copy alive)
+    const size_t cap = static_cast<size_t>(g_cfg.soundCacheMB > 16 ? g_cfg.soundCacheMB : 16) << 20;
+    while (g_bytes > cap && g_cache.size() > 1) {
+        auto old = g_cache.end();
+        for (auto i = g_cache.begin(); i != g_cache.end(); ++i)
+            if (i->first != hash && (old == g_cache.end() || i->second.used < old->second.used)) old = i;
+        if (old == g_cache.end()) break;
+        g_bytes -= Bytes(old->second.pcm);
+        g_cache.erase(old);
+    }
+    return p;
+}
+
+int Count() {
+    std::call_once(g_scanOnce, Scan);
+    return static_cast<int>(g_files.size());
+}
+
+size_t CachedBytes() {
+    std::lock_guard<std::mutex> l(g_mu);
+    return g_bytes;
+}
+
+}  // namespace hisound

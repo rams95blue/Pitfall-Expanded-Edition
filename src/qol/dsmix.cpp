@@ -13,13 +13,21 @@
 //
 // ptlefix replaces 0x679F50 with a volume + pan pair (louder side's volume, the difference as pan),
 // and, with [Audio] Mixer=1, gives the game buffers of its own instead of DirectSound's: they are
-// mixed here (cubic resampling, smoothed gains) into one 48 kHz stereo DirectSound stream, with a
-// reverb send whose room follows the map (a table of environments per level, [Reverb] <map>=<preset>
-// overrides) and an underwater filter while Harry is diving. Bink's movie/music buffers stay
-// DirectSound's, so music and movies are never reverberated.
+// mixed here (band-limited sinc resampling, resample.h; smoothed gains) into one 48 kHz stereo
+// DirectSound stream, with a reverb send whose room follows the map (a table of environments per
+// level, [Reverb] <map>=<preset> overrides; early reflections + FDN tail, reverb.h) and an underwater
+// filter while Harry is diving. Bink's movie/music buffers stay DirectSound's, so music and movies
+// are never reverberated.
 //
-// [Audio] Mixer, Reverb, ReverbLevel (0..2), StereoPan, Underwater. [Debug] MixDump=<seconds> writes
-// the first seconds of the mix in a map to mixdump.wav (to check the mixer without speakers).
+// Hi-res effects (hisound.h): when a voice starts, the sample it plays is identified (the voice's
+// sample stream points back to the resource that owns it, which carries the sample's hash); if
+// mods\sounds\<hash>.wav exists, the mixer reads that file instead of the game's decoded copy, at the
+// same position in time (the game's buffer still runs alongside, silent, for its play cursor, its
+// end and its loops).
+//
+// [Audio] Mixer, Reverb, ReverbLevel (0..2), StereoPan, Underwater, HiResSounds, SoundCacheMB.
+// [Debug] MixDump=<seconds> writes the first seconds of the mix in a map to mixdump.wav (to check the
+// mixer without speakers).
 #include <windows.h>
 #include <mmsystem.h>
 #include <dsound.h>
@@ -29,6 +37,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -36,6 +45,9 @@
 #include "../core/log.h"
 #include "../core/verbose.h"
 #include "../core/patch.h"
+#include "hisound.h"
+#include "resample.h"
+#include "reverb.h"
 
 namespace dsmix {
 namespace {
@@ -67,6 +79,7 @@ float DbToLin(LONG hundredths) {
 class Buf;
 std::vector<Buf*> g_bufs;
 int g_peak = 0;
+int g_hiresPlaying = 0;  // buffers reading a hi-res replacement (guarded by g_cs)
 // A released buffer is kept for a while before it is freed: the engine can still touch one it has
 // just released (a voice's volume through the voice table, a streaming voice writing into the
 // region it locked). With DirectSound's own buffers that went unnoticed; with ours, freed at once,
@@ -87,6 +100,10 @@ public:
     LONG vol = 0, pan = 0;
     float gl = 0, gr = 0;  // gains used last block (ramped)
     bool fresh = true;
+    // hi-res replacement: read at pos * repRatio instead of data
+    std::shared_ptr<const hisound::Pcm> rep;
+    uint32_t repHash = 0;  // the sample last identified on this buffer (0: none)
+    double repRatio = 1;
 
     // IUnknown
     STDMETHOD(QueryInterface)(REFIID riid, void** out) override {
@@ -213,26 +230,40 @@ public:
     STDMETHOD(AcquireResources)(DWORD, DWORD, LPDWORD) override { return DS_OK; }
     STDMETHOD(GetObjectInPath)(REFGUID, DWORD, REFGUID, LPVOID*) override { return DSERR_CONTROLUNAVAIL; }
 
-    // one source frame (both channels; mono copies) at an integer index, wrapping when looping
-    void Frame(long i, float& l, float& r) const {
-        const long n = static_cast<long>(frames);
-        if (i < 0 || i >= n) {
-            if (!looping || !n) {
-                l = r = 0;
-                return;
-            }
-            i = ((i % n) + n) % n;
+    // the source frames i0 .. i0+kTaps-1 (both channels; mono copies left), wrapping when looping,
+    // silent outside otherwise; from the hi-res replacement when there is one
+    void Gather(long i0, float* l, float* r, bool& stereo) const {
+        const uint8_t* base;
+        long n;
+        int ch, bits;
+        if (rep) base = reinterpret_cast<const uint8_t*>(rep->s.data()), n = static_cast<long>(rep->frames), ch = rep->ch, bits = 16;
+        else base = data.data(), n = static_cast<long>(frames), ch = fmt.nChannels, bits = fmt.wBitsPerSample;
+        stereo = ch > 1;
+        const int k = resample::kTaps;
+        if (bits == 16 && i0 >= 0 && i0 + k <= n) {  // the common case: all inside
+            const int16_t* p = reinterpret_cast<const int16_t*>(base) + static_cast<size_t>(i0) * ch;
+            if (ch == 1) for (int j = 0; j < k; ++j) l[j] = p[j] * (1.0f / 32768);
+            else for (int j = 0; j < k; ++j) l[j] = p[j * 2] * (1.0f / 32768), r[j] = p[j * 2 + 1] * (1.0f / 32768);
+            return;
         }
-        const uint8_t* p = data.data() + static_cast<size_t>(i) * fmt.nBlockAlign;
-        if (fmt.wBitsPerSample == 16) {
-            int16_t a, b;
-            std::memcpy(&a, p, 2);
-            l = a / 32768.0f;
-            if (fmt.nChannels > 1) std::memcpy(&b, p + 2, 2), r = b / 32768.0f;
-            else r = l;
-        } else {
-            l = (p[0] - 128) / 128.0f;
-            r = fmt.nChannels > 1 ? (p[1] - 128) / 128.0f : l;
+        for (int j = 0; j < k; ++j) {
+            long i = i0 + j;
+            if (i < 0 || i >= n) {
+                if (!looping || n <= 0) {
+                    l[j] = r[j] = 0;
+                    continue;
+                }
+                i = ((i % n) + n) % n;
+            }
+            if (bits == 16) {
+                const int16_t* p = reinterpret_cast<const int16_t*>(base) + static_cast<size_t>(i) * ch;
+                l[j] = p[0] * (1.0f / 32768);
+                r[j] = ch > 1 ? p[1] * (1.0f / 32768) : l[j];
+            } else {
+                const uint8_t* p = base + static_cast<size_t>(i) * ch;
+                l[j] = (p[0] - 128) / 128.0f;
+                r[j] = ch > 1 ? (p[1] - 128) / 128.0f : l[j];
+            }
         }
     }
 };
@@ -244,6 +275,7 @@ void Retire(Buf* b) {
         Guard l;
         g_bufs.erase(std::remove(g_bufs.begin(), g_bufs.end(), b), g_bufs.end());
         b->playing = false;
+        if (b->rep) b->rep.reset(), --g_hiresPlaying;
         const DWORD now = GetTickCount();
         for (size_t i = 0; i < g_retired.size();) {
             if (now - g_retired[i].first > 10000) drop.push_back(g_retired[i].second), g_retired.erase(g_retired.begin() + static_cast<std::ptrdiff_t>(i));
@@ -254,74 +286,29 @@ void Retire(Buf* b) {
     for (Buf* d : drop) delete d;
 }
 
-// ---------------------------------------------------------------- reverb (Freeverb: 8 combs + 4 allpasses a side)
-struct Comb {
-    std::vector<float> b;
-    size_t i = 0;
-    float store = 0;
-    float Run(float in, float fb, float damp) {
-        const float out = b[i];
-        store = out * (1 - damp) + store * damp;
-        b[i] = in + store * fb;
-        if (++i >= b.size()) i = 0;
-        return out;
-    }
-};
-struct Allpass {
-    std::vector<float> b;
-    size_t i = 0;
-    float Run(float in) {
-        const float bo = b[i];
-        const float out = -in + bo;
-        b[i] = in + bo * 0.5f;
-        if (++i >= b.size()) i = 0;
-        return out;
-    }
-};
-struct Reverb {
-    Comb cl[8], cr[8];
-    Allpass al[4], ar[4];
-    std::vector<float> pre;
-    size_t preI = 0;
-    void Init() {
-        static const int kComb[8] = {1116, 1188, 1277, 1356, 1422, 1491, 1557, 1617};
-        static const int kAll[4] = {556, 441, 341, 225};
-        const double s = kRate / 44100.0;
-        for (int k = 0; k < 8; ++k) {
-            cl[k].b.assign(static_cast<size_t>(kComb[k] * s), 0.0f);
-            cr[k].b.assign(static_cast<size_t>((kComb[k] + 23) * s), 0.0f);
-        }
-        for (int k = 0; k < 4; ++k) {
-            al[k].b.assign(static_cast<size_t>(kAll[k] * s), 0.0f);
-            ar[k].b.assign(static_cast<size_t>((kAll[k] + 23) * s), 0.0f);
-        }
-        pre.assign(kRate / 5, 0.0f);  // up to 200 ms
-    }
-    // mono in -> stereo wet
-    void Run(float in, size_t preFrames, float fb, float damp, float& ol, float& orr) {
-        pre[preI] = in;
-        size_t j = preI + pre.size() - std::min(preFrames, pre.size() - 1);
-        if (j >= pre.size()) j -= pre.size();
-        if (++preI >= pre.size()) preI = 0;
-        const float x = pre[j] * 0.015f;
-        float l = 0, r = 0;
-        for (int k = 0; k < 8; ++k) l += cl[k].Run(x, fb, damp), r += cr[k].Run(x, fb, damp);
-        for (int k = 0; k < 4; ++k) l = al[k].Run(l), r = ar[k].Run(r);
-        ol = l;
-        orr = r;
-    }
-};
-Reverb g_rev;
+// ---------------------------------------------------------------- reverb (reverb.h)
+reverb::Fdn g_rev;
+resample::Table g_kernel;
 
 // ---------------------------------------------------------------- environments
+// rt60: seconds the tail takes to fall 60 dB; hf: high-frequency decay time relative to it (stone and
+// foliage soak up highs, ice reflects them); preMs: gap before the reverb; size: the room's scale
+// (delay lengths, early echo spacing); early: level of the first reflections; wet: the send's level,
+// set so each room is as loud overall as the old reverb's (tools/audio/audiotest.cpp works it out).
 struct Env {
     const char* name;
-    float room, damp, wet, preMs;
+    float rt60, hf, preMs, size, early, wet;
 };
 const Env kEnvs[] = {
-    {"None", 0.0f, 0.5f, 0.0f, 0},         {"Jungle", 0.50f, 0.70f, 0.10f, 18},   {"Village", 0.40f, 0.60f, 0.07f, 12},
-    {"Room", 0.55f, 0.45f, 0.14f, 6},      {"Temple", 0.78f, 0.35f, 0.20f, 22},   {"Cave", 0.88f, 0.30f, 0.26f, 28},
-    {"Ice cave", 0.90f, 0.12f, 0.28f, 26}, {"Canyon", 0.72f, 0.50f, 0.16f, 70},   {"Underwater", 0.82f, 0.90f, 0.35f, 6},
+    {"None", 0.3f, 0.5f, 0, 1.0f, 0.0f, 0.0f},
+    {"Jungle", 1.1f, 0.35f, 18, 1.4f, 0.20f, 0.20f},
+    {"Village", 0.9f, 0.50f, 12, 1.0f, 0.35f, 0.10f},
+    {"Room", 0.6f, 0.60f, 5, 0.5f, 0.55f, 0.16f},
+    {"Temple", 2.4f, 0.55f, 22, 1.6f, 0.45f, 0.25f},
+    {"Cave", 3.0f, 0.45f, 28, 1.9f, 0.50f, 0.38f},
+    {"Ice cave", 3.6f, 0.85f, 26, 1.8f, 0.55f, 0.37f},
+    {"Canyon", 2.2f, 0.50f, 70, 2.4f, 0.70f, 0.22f},
+    {"Underwater", 1.4f, 0.15f, 6, 0.8f, 0.20f, 0.58f},
 };
 constexpr int kEnvCount = sizeof(kEnvs) / sizeof(kEnvs[0]);
 constexpr int kUnderwater = 8;
@@ -341,7 +328,7 @@ const MapEnv kMaps[] = {
 std::string g_map;  // map the environment was picked for
 int g_mapEnv = 0;   // its environment
 int g_override = -1;  // F1: try an environment (-1: the map's)
-float g_cur[4] = {0, 0.5f, 0, 0};  // room, damp, wet, preMs (smoothed)
+float g_cur[6] = {0.3f, 0.5f, 0, 1.0f, 0, 0};  // rt60, hf, preMs, size, early, wet (smoothed)
 float g_lp = 0, g_lpR = 0;          // underwater low-pass state
 float g_uw = 0;                     // 0..1 underwater blend
 
@@ -422,9 +409,10 @@ void MixBlock(int16_t* out) {
     if (uw) env = kUnderwater;
     if (!g_cfg.reverb || g_map.empty()) env = uw ? kUnderwater : 0;
     const Env& e = kEnvs[env];
-    const float target[4] = {e.room, e.damp, e.wet * std::max(0.0f, g_cfg.reverbLevel), e.preMs};
+    const float target[6] = {e.rt60, e.hf, e.preMs, e.size, e.early, e.wet * std::max(0.0f, g_cfg.reverbLevel)};
     const float k = 1.0f - std::exp(-static_cast<float>(kBlock) / (0.25f * kRate));
-    for (int i = 0; i < 4; ++i) g_cur[i] += (target[i] - g_cur[i]) * k;
+    for (int i = 0; i < 6; ++i) g_cur[i] += (target[i] - g_cur[i]) * k;
+    g_rev.Set({g_cur[0], g_cur[1], g_cur[2], g_cur[3], g_cur[4], 1.0f});
     g_uw += ((uw ? 1.0f : 0.0f) - g_uw) * k;
 
     {
@@ -439,18 +427,23 @@ void MixBlock(int16_t* out) {
             const double step = static_cast<double>(b->freq ? b->freq : b->fmt.nSamplesPerSec) / kRate;
             // the reverb hears distant sounds relatively louder than the direct sound (sqrt of the gain)
             float gl = b->gl, gr = b->gr;
+            float sl[resample::kTaps], sr[resample::kTaps], c[resample::kTaps];
             for (int i = 0; i < kBlock; ++i) {
-                const long p0 = static_cast<long>(b->pos);
-                const float t = static_cast<float>(b->pos - p0);
-                float l0, r0, l1, r1, l2, r2, l3, r3;
-                b->Frame(p0 - 1, l0, r0), b->Frame(p0, l1, r1), b->Frame(p0 + 1, l2, r2), b->Frame(p0 + 2, l3, r3);
-                auto cubic = [t](float a, float bb, float c, float d) {  // Catmull-Rom
-                    return bb + 0.5f * t * (c - a + t * (2 * a - 5 * bb + 4 * c - d + t * (3 * (bb - c) + d - a)));
-                };
-                const float sl = cubic(l0, l1, l2, l3), sr = cubic(r0, r1, r2, r3);
-                g_mix[i * 2] += sl * gl;
-                g_mix[i * 2 + 1] += sr * gr;
-                send[i] += (sl + sr) * 0.5f * std::sqrt(std::max(gl, gr));
+                const double at = b->rep ? b->pos * b->repRatio : b->pos;  // where in the source
+                const long p0 = static_cast<long>(at);
+                g_kernel.At(static_cast<float>(at - p0), c);
+                bool stereo;
+                b->Gather(p0 - (resample::kTaps / 2 - 1), sl, sr, stereo);
+                float l = 0, r = 0;
+                if (stereo) {
+                    for (int j = 0; j < resample::kTaps; ++j) l += sl[j] * c[j], r += sr[j] * c[j];
+                } else {
+                    for (int j = 0; j < resample::kTaps; ++j) l += sl[j] * c[j];
+                    r = l;
+                }
+                g_mix[i * 2] += l * gl;
+                g_mix[i * 2 + 1] += r * gr;
+                send[i] += (l + r) * 0.5f * std::sqrt(std::max(gl, gr));
                 gl += dl, gr += dr;
                 b->pos += step;
                 if (b->pos >= static_cast<double>(b->frames)) {
@@ -467,13 +460,11 @@ void MixBlock(int16_t* out) {
         }
     }
     // reverb and the underwater muffle, then 16-bit
-    const float fb = g_cur[0] * 0.28f + 0.7f, damp = g_cur[1] * 0.4f, wet = g_cur[2] * 3.0f;
-    const size_t pre = static_cast<size_t>(g_cur[3] * kRate / 1000.0f);
+    const float wet = g_cur[5];
     const float lpA = 1.0f - std::exp(-2.0f * 3.14159265f * 700.0f / kRate);  // one-pole at 700 Hz
     for (int i = 0; i < kBlock; ++i) {
         float wl = 0, wr = 0;
-        if (wet > 0.0005f) g_rev.Run(send[i], pre, fb, damp, wl, wr);
-        else g_rev.Run(0.0f, pre, fb, damp, wl, wr);  // keeps the tail decaying
+        g_rev.Run(wet > 0.0005f ? send[i] : 0.0f, wl, wr);  // (silence keeps the tail decaying)
         float l = g_mix[i * 2] + wl * wet, r = g_mix[i * 2 + 1] + wr * wet;
         if (g_uw > 0.001f) {
             g_lp += (l - g_lp) * lpA;
@@ -497,7 +488,8 @@ void MixBlock(int16_t* out) {
 DWORD WINAPI MixThread(void*) {
     SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
     g_mix.assign(kBlock * 2, 0.0f);
-    g_rev.Init();
+    g_rev.Init(kRate);
+    g_kernel.Build();
     const DWORD bytesTotal = kOutFrames * 4, blockBytes = kBlock * 4;
     std::vector<int16_t> block(kBlock * 2);
     timeBeginPeriod(1);
@@ -605,6 +597,70 @@ bool StartOutput() {
 // ---------------------------------------------------------------- stereo volume (replaces 0x679F50)
 // cdecl(voice): the port averaged the left/right speaker levels into one volume. Now: the louder
 // side as the volume, the difference as pan.
+// ---------------------------------------------------------------- hi-res effects (hisound.h)
+// A voice's sample stream (voice +0x04) sits inside the resource that loaded it: the dword 8 bytes
+// before the stream points at that resource object, whose vtable at +0x08 is 0x8AF3AC, which points
+// back at the stream at +0x1C and holds the sample's resource hash at +0x14. The stream itself
+// starts with the sample's data size and rate, then its WAVEFORMATEX (Xbox ADPCM 0x69 or PCM).
+bool SampleOf(const uint8_t* voice, uint32_t& hash, uint32_t& rate, size_t& frames) {
+    uint32_t s;
+    std::memcpy(&s, voice + 4, 4);
+    if (s < 0x10000 || IsBadReadPtr(reinterpret_cast<void*>(s - 8), 8 + 0x14)) return false;
+    const uint32_t owner = *reinterpret_cast<const uint32_t*>(s - 8);
+    if (owner < 0x10000 || IsBadReadPtr(reinterpret_cast<void*>(owner), 0x20)) return false;
+    const uint32_t* o = reinterpret_cast<const uint32_t*>(owner);
+    if (o[0x08 / 4] != 0x008AF3AC || o[0x1C / 4] != s) return false;
+    hash = o[0x14 / 4];
+    const uint32_t* h = reinterpret_cast<const uint32_t*>(s);
+    const uint32_t size = h[0];
+    rate = h[1];
+    const uint16_t tag = *reinterpret_cast<const uint16_t*>(s + 8), ch = *reinterpret_cast<const uint16_t*>(s + 10);
+    if (!ch || ch > 2 || !rate) return false;
+    if (tag == 0x69) frames = size / (36u * ch) * 64;
+    else if (tag == 1) frames = size / (2u * ch);
+    else return false;
+    return true;
+}
+
+void AttachHiRes(IDirectSoundBuffer* ib, const uint8_t* voice) {
+    if (!g_on || !g_cfg.hiresSounds) return;
+    uint32_t hash = 0, rate = 0;
+    size_t want = 0;
+    if (!SampleOf(voice, hash, rate, want)) return;  // not a sample (a voice line, music) or gone
+    Buf* b = nullptr;
+    {
+        Guard l;
+        for (Buf* x : g_bufs)
+            if (reinterpret_cast<IDirectSoundBuffer*>(x) == ib) b = x;
+        if (!b || b->repHash == hash) return;  // not ours, or already settled for this sample
+        // a new sample on this buffer: the game's own until a replacement is found below
+        b->repHash = hash;
+        if (b->rep) b->rep.reset(), --g_hiresPlaying;
+        if (!hisound::Has(hash)) return;
+        // the game's decoded copy has to be this sample, whole (not a stream fed in pieces)
+        const size_t have = b->frames;
+        if (b->fmt.nSamplesPerSec != rate || have + 64 < want || have > want + 64) {
+            verbose::Log("sound", "hi-res %08X not used: buffer %u Hz %u frames, sample %u Hz %u frames", hash, static_cast<unsigned>(b->fmt.nSamplesPerSec),
+                         static_cast<unsigned>(have), static_cast<unsigned>(rate), static_cast<unsigned>(want));
+            return;
+        }
+    }
+    std::shared_ptr<const hisound::Pcm> pcm = hisound::Get(hash);  // may read the file: outside the lock
+    if (!pcm || !pcm->frames) return;
+    Guard l;
+    if (std::find(g_bufs.begin(), g_bufs.end(), b) == g_bufs.end() || b->repHash != hash) return;
+    // switching mid-sound would be heard: only within its first 50 ms
+    if (b->playing && b->pos > b->fmt.nSamplesPerSec * 0.05) return;
+    // the replacement's frames per original frame: its rate's ratio, or its length's when that is
+    // within 3% (the upscaler kept the length: both stay in step to the end and around a loop)
+    const double byRate = static_cast<double>(pcm->rate) / b->fmt.nSamplesPerSec;
+    const double byLen = static_cast<double>(pcm->frames) / std::max<size_t>(1, b->frames);
+    b->repRatio = std::fabs(byLen / byRate - 1) < 0.03 ? byLen : byRate;
+    b->rep = pcm;
+    ++g_hiresPlaying;
+    verbose::Log("sound", "hi-res %08X on %p (%u -> %u Hz, x%.4f)", hash, static_cast<void*>(b), static_cast<unsigned>(b->fmt.nSamplesPerSec), static_cast<unsigned>(pcm->rate), b->repRatio);
+}
+
 constexpr uintptr_t kVoices = 0x922468;
 constexpr int kVoiceSize = 0x47;
 void __cdecl VoiceVolume(int v) {
@@ -615,6 +671,7 @@ void __cdecl VoiceVolume(int v) {
     std::memcpy(&l, p + 0x22, 4);
     std::memcpy(&r, p + 0x2A, 4);
     if (!b) return;
+    AttachHiRes(b, p);
     if (!g_cfg.stereoPan) {
         b->SetVolume((l + r) >> 1);  // the port's own behaviour
         return;
@@ -698,5 +755,8 @@ int EnvCount() { return kEnvCount; }
 const char* EnvNameAt(int i) { return i >= 0 && i < kEnvCount ? kEnvs[i].name : "?"; }
 int& Override() { return g_override; }
 bool IsUnderwater() { return g_uw > 0.5f; }
+int HiResFound() { return g_on && g_cfg.hiresSounds ? hisound::Count() : 0; }
+int HiResActive() { return g_hiresPlaying; }
+float HiResMB() { return static_cast<float>(hisound::CachedBytes() / 1048576.0); }
 
 }  // namespace dsmix

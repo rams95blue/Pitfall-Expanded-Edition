@@ -43,6 +43,9 @@ int& Override() {
     return o;
 }
 bool IsUnderwater() { return false; }
+int HiResFound() { return 0; }
+int HiResActive() { return 0; }
+float HiResMB() { return 0; }
 }  // namespace dsmix
 
 namespace postfx {

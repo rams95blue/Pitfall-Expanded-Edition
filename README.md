@@ -27,6 +27,7 @@ which also has a CD check) is no longer needed. Press **F1** in game for the set
 | Engine | Frame-rate limit up to 360, VSync switch, Vulkan renderer (DXVK), draw distance |
 | Modding | **Plugin DLLs** (`Game\mods\plugins`, C SDK in `sdk/`), mod overlay folder, archive repacker, script disassembler/assembler, script API reference, in-game object editor (F1 > Objects) |
 | Cheats | All 12 console cheats as toggles (play as Nicole / the Native / 1982 Harry, slow/fast motion, bottomless canteen, hyper punch, Pitfall! and Pitfall II unlocks, ...) |
+| Audio | Stereo effects, a 48 kHz band-limited mixer, environment reverb per map (early reflections + an 8-line FDN tail with real RT60s), underwater muffle, **hi-res sound effect replacement** (any rate, full quality) |
 | Textures | Texture dumping and replacement packs (DDS/PNG, any resolution) |
 | System | No Kbhook keyboard hook, no global hotkeys, taskbar left alone, **Alt+Tab no longer quits the game**, pause on focus loss, working Alt+F4, master volume, optional background audio |
 
@@ -37,6 +38,30 @@ DLL only acts as a dinput8 passthrough. `ptlefix.log` shows what was applied.
 folder). It has the same settings as the F1 menu plus a Legacy tab with everything the original
 launcher stored (resolution preset, all option bits including the hidden ones, clip distance,
 original keyboard and gamepad tables, gamepad device), and a Play button.
+
+**0.27.0:** **Hi-res sound effects.** `Game\mods\sounds\<hash>.wav` (or a mod pack's sounds folder),
+any rate, 8/16/24/32-bit or float, mono or stereo, now plays in place of that effect at its own
+quality. The launcher's Import used to re-encode upscaled effects to the game's 4-bit Xbox ADPCM in
+mods\res\Samples, which threw most of an upscale away and made the engine's ~90 MB heap carry the
+bigger sample; it now writes them to mods\sounds as 16-bit WAV at the file's own rate (and removes an
+earlier ADPCM import of the same effect). The engine keeps its small original and still decides when,
+how loud and at what pitch an effect plays; when a voice starts, the mixer identifies the sample (the
+voice's stream points back to the resource that loaded it, which carries the hash) and reads the
+replacement in its place, in step with the original to the end and around loops. Loaded files are
+kept in a cache of their own ([Audio] SoundCacheMB=160, least recently played dropped first);
+[Audio] HiResSounds=0 turns it off; F1 > Audio shows how many are found and in use. Needs the mixer
+(on by default). **New reverb**: early reflections and an 8-line feedback delay network
+(Householder matrix, per-line high-frequency damping, two slowly modulated lines) replace Freeverb;
+each room now has a real decay time (Room 0.6 s, Jungle 1.1 s, Temple 2.4 s, Cave 3.0 s, Ice cave
+3.6 s, a far-echoing Canyon), dark or bright tails (stone and foliage soak up highs, ice keeps them)
+and early echoes spaced by the room's size, at the same overall loudness as before
+(tools/audio/audiotest.cpp measures the decay at 1 kHz and works out the levels). **Better
+resampling**: the mixer's cubic interpolation is replaced by a 32-tap windowed sinc: a 16 kHz effect
+is flat to 6.8 kHz (the cubic was -3 dB at 7 kHz) and the metallic images above 8 kHz it left
+(10-30 dB down) are 80 dB or more down. **Defaults** follow the recommended ptlefix.ini: borderless
+window, 75 fps limit, +30 degrees field of view, FPS counter and Harry's info on, object distance
+4x, 2048 shadows and water reflection, water detail 8, the title screen, uncompressed textures loaded
+in the foreground.
 
 **0.26.1:** **Fixed: no water reflection with Water reflection resolution above 512.** The reflection
 target got bigger, but the render thread draws the reflection pass with a viewport it takes from a

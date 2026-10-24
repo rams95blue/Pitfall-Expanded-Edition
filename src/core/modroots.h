@@ -1,7 +1,7 @@
 // Where mods are read from: the loose folders, then the mod packs.
 //
-//   Game\mods\{music,movies,data,res}\  and  Game\textures\replace\        (loose: highest priority)
-//   Game\mods\packs\<name>\{music,movies,data,res,textures}\              (one folder per pack)
+//   Game\mods\{music,movies,sounds,data,res}\  and  Game\textures\replace\  (loose: highest priority)
+//   Game\mods\packs\<name>\{music,movies,sounds,data,res,textures}\        (one folder per pack)
 //
 // [Mods] Packs lists the packs in priority order (first wins), a leading '-' turning one off:
 //   Packs=HD Audio,Upscaled Textures,-Old Test

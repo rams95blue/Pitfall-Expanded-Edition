@@ -35,6 +35,9 @@ int EnvCount();
 const char* EnvNameAt(int i);
 int& Override();
 bool IsUnderwater();
+int HiResFound();
+int HiResActive();
+float HiResMB();
 }
 
 namespace menu {
@@ -860,11 +863,16 @@ void TabSystem() {
     ImGui::SliderFloat("Reverb amount", &g_cfg.reverbLevel, 0.0f, 2.0f, "%.2fx");
     ImGui::Checkbox("Underwater muffle", &g_cfg.underwaterFilter);
     Help("While Harry dives, the world sounds muffled and boomy.");
+    ImGui::Checkbox("Hi-res sound effects", &g_cfg.hiresSounds);
+    Help("Effects in Game\\mods\\sounds (or a mod pack's sounds folder), named <hash>.wav, play instead of the game's\n"
+         "own 16 kHz ADPCM copies, at their own quality. The launcher's Mods > Import puts upscaled effects there.");
     ImGui::EndDisabled();
     if (g_host == Host::Game && dsmix::Active()) {
         const char* m = dsmix::MapName();
         ImGui::TextDisabled("Now: %s%s%s%s, %d sounds at most at once so far", m[0] ? m : "menu", m[0] ? " - " : "", m[0] ? dsmix::EnvName() : "",
                             dsmix::IsUnderwater() ? " (underwater)" : "", dsmix::Peak());
+        if (dsmix::HiResFound())
+            ImGui::TextDisabled("Hi-res effects: %d found, %d in use, %.0f MB loaded", dsmix::HiResFound(), dsmix::HiResActive(), dsmix::HiResMB());
         if (g_cfg.devFeatures) {
             int& o = dsmix::Override();
             const char* cur = o < 0 ? "the map's" : dsmix::EnvNameAt(o);

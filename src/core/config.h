@@ -16,28 +16,28 @@ struct FixConfig {
     // [Display]
     int width = 0;            // 0 = desktop resolution
     int height = 0;
-    int windowMode = 0;       // 0 fullscreen, 1 borderless window
-    float objectDistance = 2.0f; // multiplies the culling frustum's far plane (objects, enemies), up to drawDistance
+    int windowMode = 1;       // 0 fullscreen, 1 borderless window
+    float objectDistance = 4.0f; // multiplies the culling frustum's far plane (objects, enemies), up to drawDistance
     float drawDistance = 4.0f; // multiplies the 3D camera's far clip plane (1 = original, max 4)
     int renderer = 0;         // 0 = Direct3D 9, 1 = Vulkan (DXVK, dxvk\\d3d9.dll)
-    int fpsLimit = 60;        // frame rate cap (original 60)
+    int fpsLimit = 75;        // frame rate cap (original 60)
     bool vsync = true;        // present interval one (off = immediate)
     bool vsyncCompositor = true; // [Display] WindowedVSync: in a window, wait for the compositor after Present instead of inside it (graphics.cpp)
     int refreshRate = 60;     // fullscreen refresh; 0 = driver default
     bool widescreen = true;   // Hor+ aspect correction
-    float fovExtra = 0.0f;    // degrees added to the vertical FOV (live)
+    float fovExtra = 30.0f;    // degrees added to the vertical FOV (live)
     bool cameraFade = false;  // the game fades objects that come between the camera and Harry (0x46D110)
     bool cutsceneFov = false; // cinematics keep the game's own FOV (no FovExtra)
-    bool showFps = false;
+    bool showFps = true;
     bool showTimer = false;   // speedrun-style timer without loads (overlay.cpp)
-    bool showHarry = false;   // Harry's state / speed / position under the FPS counter
+    bool showHarry = true;   // Harry's state / speed / position under the FPS counter
     bool hud43 = true;        // draw the 2D HUD / menu layer in a centred 4:3 area
     bool hudCorners = true;   // HUD pieces keep their 4:3 size but sit at the screen's corners (hud.cpp)
 
     // [Graphics]
     int msaa = 8;             // -1 = launcher's FSAA (2x), 0 off, 2/4/8 (clamped to what the GPU supports)
     int anisotropy = 16;      // 0/1 off
-    int shadowResolution = 1024; // character shadow texture (original 64); 0 = original (shadows.cpp)
+    int shadowResolution = 2048; // character shadow texture (original 64); 0 = original (shadows.cpp)
     bool ao = true;           // screen-space ambient occlusion (ssao.cpp)
     float aoDistance = 140.0f;  // AO fades out by this distance (units); pixels past it skip the pass
     int aoWithMsaa = 0;       // AO + MSAA without a depth resolve: 0 use SMAA instead of MSAA (fast), 1 keep MSAA (depth copy pass)
@@ -53,7 +53,7 @@ struct FixConfig {
     bool sharpen = false;     // contrast-adaptive sharpening
     float sharpenStrength = 0.5f;
     bool dof = false;         // depth of field in cutscenes
-    int waterReflectionSize = 512; // hi-res water reflection target (original 512; water.cpp), texture layer up to 1024 (shadows.cpp)
+    int waterReflectionSize = 2048; // hi-res water reflection target (original 512; water.cpp), texture layer up to 1024 (shadows.cpp)
     bool rtDepthFix = true;   // matching depth buffer for the game's render surfaces (ssao.cpp)
     bool aoDebugView = false; // [Debug] AOView: show the occlusion alone
 
@@ -64,7 +64,7 @@ struct FixConfig {
     bool waterFix = true;     // patches with flowing water / moving ripples fall back to the original water
     bool waterShader = true;  // improved hi-res water pixel shader (sun glint, Schlick Fresnel)
     float waterGlint = 0.2f;
-    int waterDetail = 1;          // hi-res water simulation grid multiplier (1 original, 2 double, up to 1024 cells)      // sun glint strength in the improved water shader (0 = none)
+    int waterDetail = 8;          // hi-res water simulation grid multiplier (1 original, 2 double, up to 1024 cells)      // sun glint strength in the improved water shader (0 = none)
     int fog = 1;              // hidden in the launcher (part of the intended look)
     int particles = 1;        // hidden
     int hqModels = 1;         // hidden "High quality models"
@@ -113,10 +113,12 @@ struct FixConfig {
     float reverbLevel = 1.0f;     // [Audio] ReverbLevel 0..2
     bool stereoPan = true;        // [Audio] StereoPan: left/right placement the PC port averaged away
     bool underwaterFilter = true; // [Audio] Underwater: muffled sound while Harry dives (needs Mixer)
+    bool hiresSounds = true;      // [Audio] HiResSounds: mods\sounds\<hash>.wav replace effects (needs Mixer, hisound.cpp)
+    int soundCacheMB = 160;       // [Audio] SoundCacheMB: memory kept for hi-res effects
     bool altF4Quits = true;
     bool pauseOnFocusLoss = true;
     bool branding = true;         // "Expanded Edition" on the main menu, painted onto the game's texture
-    int titleScreen = 0;          // [System] TitleScreen: 0 the PC's, 1 the Xbox prototype's "Pitfall Harry" (imported)
+    int titleScreen = 1;          // [System] TitleScreen: 0 the PC's, 1 the Xbox prototype's "Pitfall Harry" (imported)
     bool devFeatures = kDevFeaturesDefault;  // cheats and developer tools (noclip, object editor...) (launcher: System)
     bool tempMapEdits = false;    // story map edits (F1 > Objects) are deleted when the game closes
     bool mods = true;             // load Game\\mods\\data overlays (tools/arc/modpack.py)
@@ -185,7 +187,7 @@ struct FixConfig {
     bool bellyJiggle = true;      // subtle: belly, following the lower spine
     float bellyStrength = 1.0f;
     bool texDump = false;         // write new textures to textures\dump
-    bool texCompress = true;      // PNG replacements -> DXT1/5 when loaded
+    bool texCompress = false;      // PNG replacements -> DXT1/5 when loaded
     bool texCache = true;         // keep compressed PNG replacements in textures\cache (modroots / textures.cpp)
     char modPacks[1024] = "";     // [Mods] Packs: pack folders in priority order, "-name" = off (modroots.h)
     char importInto[64] = "";     // [Mods] ImportInto: the pack the launcher's imports write to ("" = the loose folders)
@@ -200,7 +202,7 @@ struct FixConfig {
     bool debugTrace = false;      // [Debug] Trace: diagnostic trace to ptlefix_trace.log (diag.cpp)
     bool verbose = false;         // [Debug] Verbose: everything to ptlefix_verbose.log (verbose.cpp)
     bool debugLoadProfile = false; // [Debug] LoadProfile: sample the threads during level loads (loadprof.cpp; Verbose does too)
-    bool texBackground = true;    // [Textures] Background: replacements read on a worker thread
+    bool texBackground = false;    // [Textures] Background: replacements read on a worker thread
     bool debugDumpKey = false;    // F11 dumps the current frame   // log mouse message counts + ImGui io state once per second
 };
 

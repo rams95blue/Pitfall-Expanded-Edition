@@ -715,7 +715,7 @@ DWORD WINAPI Worker(void*) {
 //   movies     <smo name>*.mp4/.mkv/.bik/...        -> mods\movies\<name>.<ext>
 //              <smo name>*.wav/.flac/...            -> mods\movies\<name>.<ext> (the soundtrack alone)
 //   voices     <geb name>*.wav                      -> mods\data\Geb\<name>.geb  (16-bit PCM WAV)
-//   sounds     <sample name>*.wav                   -> mods\res\Samples\<hash>.bin (Xbox ADPCM .smp)
+//   sounds     <sample name>*.wav                   -> mods\sounds\<hash>.wav (16-bit, its own rate; the mixer plays it)
 //   raw        raw\<Section>\<hash>.bin             -> mods\res\<Section>\<hash>.bin
 // Folder names (music, movies, voices, sounds, textures) settle a file's kind when present.
 // Every file written is listed in mods\imported.txt so "Remove imported files" can take them out.
@@ -891,7 +891,7 @@ Bytes EncodeXboxAdpcm(const Pcm& p) {
 }
 
 // a new .smp: the original's 29-byte header with the new size, rate and channel count
-bool BuildSample(const Bytes& orig, const Pcm& p, Bytes& out) {
+[[maybe_unused]] bool BuildSample(const Bytes& orig, const Pcm& p, Bytes& out) {
     if (orig.size() < 29 || U16(&orig[8]) != 0x69) return false;
     const Bytes data = EncodeXboxAdpcm(p);
     out.assign(orig.begin(), orig.begin() + 29);
@@ -1338,24 +1338,31 @@ DWORD WINAPI ImportWorker(void*) {
             if (WriteWav(g_game + dst, s16.data(), pcm.Frames(), pcm.ch, pcm.rate)) ++n[3], wrote(dst);
             continue;
         }
-        // sound effects: Xbox ADPCM, the original's channel count (3D sounds must stay mono)
+        // sound effects: a 16-bit WAV at the file's own rate, the original's channel count (3D sounds
+        // stay mono), named by the sample's hash; ptlefix's mixer plays it in place of the game's ADPCM
+        // copy (hisound.cpp), so nothing is lost to re-encoding and the engine's memory is untouched
         auto it = Longest(sounds, stem);
-        Bytes orig, smpBytes;
+        Bytes orig;
         if (!smp || it == sounds.end() || !ReadEntry(*smp, smp->entries[it->second], orig) || orig.size() < 29) {
             skip(rel, "not one of the sound effects");
             continue;
         }
         Remix(pcm, std::max<int>(1, U16(&orig[10])));
         if (g_keepRates) Resample(pcm, static_cast<int>(U32(&orig[12])));
-        if (!BuildSample(orig, pcm, smpBytes)) {
-            skip(rel, "the original isn't Xbox ADPCM");
-            continue;
-        }
-        makeDirs(tgt + "res\\Samples\\");
+        std::vector<int16_t> s16(pcm.s.size());
+        for (size_t k = 0; k < s16.size(); ++k) s16[k] = To16(pcm.s[k]);
         char hx[16];
         std::snprintf(hx, sizeof(hx), "%08X", sampleNames[it->second].first);
-        const std::string dst = tgt + "res\\Samples\\" + hx + ".bin";
-        if (WriteFile(g_game + dst, smpBytes.data(), smpBytes.size())) ++n[4], wrote(dst);
+        makeDirs(tgt + "sounds\\");
+        const std::string dst = tgt + "sounds\\" + hx + ".wav";
+        if (!WriteWav(g_game + dst, s16.data(), pcm.Frames(), pcm.ch, pcm.rate)) continue;
+        ++n[4], wrote(dst);
+        // an earlier import of this effect as ADPCM (up to 0.26) would still load into the engine
+        const std::string old = tgt + "res\\Samples\\" + hx + ".bin";
+        if (manifest.find(old + "\r\n") != std::string::npos && DeleteFileA((g_game + old).c_str())) {
+            const size_t at = manifest.find(old + "\r\n");
+            manifest.erase(at, old.size() + 2);
+        }
     }
     if (!manifest.empty()) MakeDir(mods), WriteFile(mods + "imported.txt", manifest.data(), manifest.size());
     std::string extra = skipped ? " | " + std::to_string(skipped) + " skipped, e.g. " + firstSkip : "";

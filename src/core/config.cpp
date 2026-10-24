@@ -173,6 +173,9 @@ void LoadConfig(const char* ini) {
     if (!(c.reverbLevel >= 0 && c.reverbLevel <= 2)) c.reverbLevel = 1.0f;
     c.stereoPan = GetBool("Audio", "StereoPan", c.stereoPan);
     c.underwaterFilter = GetBool("Audio", "Underwater", c.underwaterFilter);
+    c.hiresSounds = GetBool("Audio", "HiResSounds", c.hiresSounds);
+    c.soundCacheMB = GetInt("Audio", "SoundCacheMB", c.soundCacheMB);
+    if (c.soundCacheMB < 16 || c.soundCacheMB > 1024) c.soundCacheMB = 160;
     c.altF4Quits = GetBool("System", "AltF4Quits", c.altF4Quits);
     c.pauseOnFocusLoss = GetBool("System", "PauseOnFocusLoss", c.pauseOnFocusLoss);
     c.skipIntros = GetBool("System", "SkipIntroMovies", c.skipIntros);
@@ -379,6 +382,7 @@ bool SaveConfig() {
     ok &= PutFloat("Audio", "ReverbLevel", c.reverbLevel);
     ok &= PutInt("Audio", "StereoPan", c.stereoPan);
     ok &= PutInt("Audio", "Underwater", c.underwaterFilter);
+    ok &= PutInt("Audio", "HiResSounds", c.hiresSounds);
     ok &= PutInt("System", "AltF4Quits", c.altF4Quits);
     ok &= PutInt("System", "PauseOnFocusLoss", c.pauseOnFocusLoss);
     ok &= PutInt("System", "SkipIntroMovies", c.skipIntros);
