@@ -39,6 +39,17 @@ folder). It has the same settings as the F1 menu plus a Legacy tab with everythi
 launcher stored (resolution preset, all option bits including the hidden ones, clip distance,
 original keyboard and gamepad tables, gamepad device), and a Play button.
 
+**0.27.1:** **Export sorts the sound effects into voice and effects.** The sound effects archive
+holds the cutscene lines, Harry's quips ("yeah-gotchya"), the hints and every character's grunts and
+screams next to the footsteps and explosions; Export now writes them to export\sounds\voice (887
+files, for a speech upscaling model) and export\sounds\effects (1197), with export\sounds\sorting.csv
+giving each file's kind and the reason. The kind comes from the name ("vo-", "...line3",
+"scene54harryline2", "hint_", "78_harry_238e", a character's name with "grunt", "scream", "vo"...)
+and, where the name names a character but gives no other clue, from the sound itself (pitched like
+a voice most of the time it is audible). Off with the "Sort into voice / effects folders" box;
+`--export --only=sounds [--no-sort]` does it from the command line. Import takes the files back from
+either folder (they still go to mods\sounds by name).
+
 **0.27.0:** **Hi-res sound effects.** `Game\mods\sounds\<hash>.wav` (or a mod pack's sounds folder),
 any rate, 8/16/24/32-bit or float, mono or stereo, now plays in place of that effect at its own
 quality. The launcher's Import used to re-encode upscaled effects to the game's 4-bit Xbox ADPCM in

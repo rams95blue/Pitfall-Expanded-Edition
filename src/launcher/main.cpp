@@ -512,10 +512,13 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR, int show) {
         const bool on = strstr(GetCommandLineA(), "--set-laa=1") != nullptr;
         return laa::Set(laa::GameExe(), on, err, sizeof(err)) ? 0 : 1;
     }
-    // "--export [--raw]": the Export tab's export without a window (result in Game\export\export.log)
+    // "--export [--raw] [--only=music,movies,voices,sounds,textures,models] [--no-sort]": the Export
+    // tab's export without a window (result in Game\export\export.log)
     if (strstr(GetCommandLineA(), "--export")) {
         exporter::SetGameDir(g_gameDir);
-        exporter::RunBlocking(strstr(GetCommandLineA(), "--raw") != nullptr);
+        std::string only;
+        if (const char* o = strstr(GetCommandLineA(), "--only=")) only = std::string(o + 7).substr(0, std::string(o + 7).find(' '));
+        exporter::RunBlocking(strstr(GetCommandLineA(), "--raw") != nullptr, only.c_str(), strstr(GetCommandLineA(), "--no-sort") == nullptr);
         return 0;
     }
     // "--import <folder> [--keep-rates] [--pack <name>]": the Export tab's import (result in Game\mods\import.log)

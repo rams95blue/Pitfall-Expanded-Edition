@@ -5,7 +5,9 @@
 //                                                       Tools play it) + movies\<name>.wav (its audio)
 //   voices     data\Geb\<name>.geb (16-bit WAV)      -> voices\<name>.wav
 //   effects    Samples archive (Xbox ADPCM / PCM)    -> sounds\<name>.wav   (named after the Sounds
-//                                                       entries that use them, else by hash)
+//                                                       entries that use them, else by hash; sorted
+//                                                       into sounds\voice and sounds\effects, see
+//                                                       soundkind.h, with sounds\sorting.csv)
 //   textures   Textures archive (DXT1 / P8 / 32-bit, -> textures\<name>.png
 //              swizzled)
 //   models     Models archive                        -> models\<name>.obj   (render meshes, UVs, one
@@ -15,6 +17,7 @@
 // The archives are read the same way tools/arc/extract.py does: data\index.ind lists, per section,
 // the hashes with their offset and size in the section's .arc file.
 #include "exporter.h"
+#include "soundkind.h"
 
 #include <windows.h>
 #include <shellapi.h>
@@ -53,6 +56,7 @@ std::string g_status = "";
 volatile LONG g_running = 0;
 volatile LONG g_cancel = 0;
 bool g_music = true, g_movies = true, g_voices = true, g_sfx = true, g_tex = true, g_models = true, g_raw = false;
+bool g_sfxSort = true;  // sound effects into sounds\voice and sounds\effects (soundkind.h)
 
 void Status(const char* fmt, ...) {
     char b[512];
@@ -305,19 +309,19 @@ std::vector<int16_t> XboxAdpcm(const uint8_t* d, size_t n, int ch) {
     return out;
 }
 // .smp: u32 data size, u32 ?, WAVEFORMATEX at 8, the data at the end
-bool SampleToWav(const Bytes& raw, const std::string& out) {
+// a sample (.smp) decoded to 16-bit PCM
+bool DecodeSample(const Bytes& raw, std::vector<int16_t>& pcm, int& ch, int& rate) {
     if (raw.size() < 24) return false;
     const uint32_t size = U32(&raw[0]);
-    const uint16_t tag = U16(&raw[8]), ch = U16(&raw[10]);
-    const uint32_t rate = U32(&raw[12]);
+    const uint16_t tag = U16(&raw[8]);
+    ch = U16(&raw[10]);
+    rate = static_cast<int>(U32(&raw[12]));
     if (!size || size > raw.size() || ch < 1 || ch > 8 || rate < 1000 || rate > 192000) return false;
     const uint8_t* data = raw.data() + raw.size() - size;
-    if (tag == 0x69) {
-        const std::vector<int16_t> pcm = XboxAdpcm(data, size, ch);
-        return WriteWav(out, pcm.data(), pcm.size() / ch, ch, static_cast<int>(rate));
-    }
-    if (tag == 1) return WriteWav(out, reinterpret_cast<const int16_t*>(data), size / 2 / ch, ch, static_cast<int>(rate));
-    return false;
+    if (tag == 0x69) pcm = XboxAdpcm(data, size, ch);
+    else if (tag == 1) pcm.assign(reinterpret_cast<const int16_t*>(data), reinterpret_cast<const int16_t*>(data) + size / 2);
+    else return false;
+    return true;
 }
 
 // ---------------------------------------------------------------- textures -> PNG
@@ -645,10 +649,31 @@ DWORD WINAPI Worker(void*) {
         const std::vector<std::pair<uint32_t, std::string>> names = SampleNames();
         const Section* smp = Find("Samples");
         Bytes b;
+        std::vector<int16_t> pcm;
+        // sorted: voice lines and character sounds apart from the rest, for a speech model
+        std::string csv = "file,kind,why,voiced,pitch_hz\r\n";
+        if (g_sfxSort) MakeDir(out + "sounds\\voice"), MakeDir(out + "sounds\\effects");
+        int voices = 0;
         for (size_t i = 0; smp && i < smp->entries.size() && !g_cancel; ++i) {
             const Entry& e = smp->entries[i];
             if (i % 50 == 0) Status("Sound effects %u / %u", static_cast<unsigned>(i + 1), static_cast<unsigned>(smp->entries.size()));
-            if (ReadEntry(*smp, e, b) && SampleToWav(b, out + "sounds\\" + names[i].second + ".wav")) ++done[3];
+            int ch = 0, rate = 0;
+            if (!ReadEntry(*smp, e, b) || !DecodeSample(b, pcm, ch, rate)) continue;
+            std::string dir = out + "sounds\\";
+            if (g_sfxSort) {
+                const soundkind::Voicing v = soundkind::Measure(pcm.data(), pcm.size() / ch, ch, rate);
+                const soundkind::Result k = soundkind::Classify(names[i].second, v);
+                dir += k.voice ? "voice\\" : "effects\\";
+                voices += k.voice;
+                char line[96];
+                std::snprintf(line, sizeof(line), ",%.2f,%.0f\r\n", v.voiced, v.f0);
+                csv += names[i].second + (k.voice ? ",voice," : ",effect,") + k.why + line;
+            }
+            if (WriteWav(dir + names[i].second + ".wav", pcm.data(), pcm.size() / ch, ch, rate)) ++done[3];
+        }
+        if (g_sfxSort) {
+            WriteFile(out + "sounds\\sorting.csv", csv.data(), csv.size());
+            Status("Sound effects: %d voice, %d effects", voices, done[3] - voices);
         }
     }
     // textures
@@ -1483,10 +1508,17 @@ void SetGameDir(const std::string& dir) {
     if (!g_csInit) InitializeCriticalSection(&g_cs), g_csInit = true;
 }
 
-// "PTLE Launcher.exe --export [--raw]": the same export without the window; the result goes to
-// Game\export\export.log
-std::string RunBlocking(bool raw) {
+// "PTLE Launcher.exe --export [--raw] [--only=music,movies,voices,sounds,textures,models] [--no-sort]":
+// the same export without the window; the result goes to Game\export\export.log
+std::string RunBlocking(bool raw, const char* only, bool sort) {
     g_raw = raw;
+    g_sfxSort = sort;
+    if (only && *only) {
+        const std::string o = std::string(",") + only + ",";
+        auto has = [&](const char* k) { return o.find(std::string(",") + k + ",") != std::string::npos; };
+        g_music = has("music"), g_movies = has("movies"), g_voices = has("voices"), g_sfx = has("sounds");
+        g_tex = has("textures"), g_models = has("models");
+    }
     g_cancel = 0;
     InterlockedExchange(&g_running, 1);
     Worker(nullptr);
@@ -1633,6 +1665,17 @@ void Tab() {
     ImGui::Checkbox("Story movies (Bink .bik, plays in VLC, + their audio as WAV)", &g_movies);
     ImGui::Checkbox("Voices (WAV)", &g_voices);
     ImGui::Checkbox("Sound effects (WAV, decoded from Xbox ADPCM)", &g_sfx);
+    ImGui::Indent();
+    ImGui::BeginDisabled(!g_sfx);
+    ImGui::Checkbox("Sort into voice / effects folders", &g_sfxSort);
+    menu::Help("The sound effects hold the cutscene lines, Harry's quips, hints and every character's grunts and\n"
+               "screams next to footsteps and explosions. Sorted, the voices land in sounds\\voice (for a speech\n"
+               "upscaling model) and the rest in sounds\\effects. The kind comes from the name (\"vo-\", \"...line3\",\n"
+               "\"scene54harry...\", a character's name with \"grunt\" or \"scream\"...) and, when the name has a\n"
+               "character but no clue, from whether the sound is pitched like a voice. sounds\\sorting.csv lists\n"
+               "each file's kind and why; move a file to the other folder if it's wrong. Import takes both folders.");
+    ImGui::EndDisabled();
+    ImGui::Unindent();
     ImGui::Checkbox("Textures (PNG)", &g_tex);
     ImGui::Checkbox("Models (OBJ: meshes and UVs, one group per material)", &g_models);
     ImGui::Checkbox("Raw resources (every archive entry as it is; large)", &g_raw);
