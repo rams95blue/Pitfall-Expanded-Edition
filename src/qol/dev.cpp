@@ -31,6 +31,7 @@
 
 namespace overlay { bool IsOpen(); }
 namespace tutorials { void FeatureTick(); }
+namespace tutorials { void QueueTest(const char* id); }
 namespace levels {
 void Request(const char* name);
 bool InLevel();
@@ -188,6 +189,8 @@ void PollCommandFile(void* h) {
     } else if (std::strncmp(line, "save", 4) == 0) {
         LOG("dev: command: save here");
         InterlockedExchange(&g_saveHere, 1);
+    } else if (std::sscanf(line, "tip %31s", map) == 1) {
+        tutorials::QueueTest(map);
     } else if (std::sscanf(line, "map %31s", map) == 1) {
         LOG("dev: command: map %s", map);
         levels::Request(map);

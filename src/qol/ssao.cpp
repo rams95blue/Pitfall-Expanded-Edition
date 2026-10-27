@@ -509,6 +509,12 @@ void RunBody() {
     ds->Release();
 }
 
+// ---------------------------------------------------------------- the main camera, for other threads
+CRITICAL_SECTION g_camCs;
+struct CamCsInit { CamCsInit() { InitializeCriticalSection(&g_camCs); } } g_camCsInit;
+float g_cam[6] = {};
+DWORD g_camTick = 0;
+
 // ---------------------------------------------------------------- hooks
 HRESULT STDMETHODCALLTYPE VSC_H(IDirect3DDevice9* d, UINT r, const float* f, UINT n) {
     // the 3D windows upload their projection to c24..c27 (render 0x6A0762)
@@ -524,6 +530,14 @@ HRESULT STDMETHODCALLTYPE VSC_H(IDirect3DDevice9* d, UINT r, const float* f, UIN
     if (r == 36 && n >= 4 && f && g_pending && !g_done && (!g_bb || g_curRT == g_bb)) {
         std::memcpy(g_view, f, sizeof(g_view));
         g_viewOk = true;
+        // the main camera, kept for the game thread (headlook.cpp): position = -R^T t, forward = -row 2
+        float cam[6];
+        for (int j = 0; j < 3; ++j) cam[j] = -(f[0 * 4 + j] * f[3] + f[1 * 4 + j] * f[7] + f[2 * 4 + j] * f[11]);
+        cam[3] = -f[8], cam[4] = -f[9], cam[5] = -f[10];
+        EnterCriticalSection(&g_camCs);
+        std::memcpy(g_cam, cam, sizeof(g_cam));
+        g_camTick = GetTickCount();
+        LeaveCriticalSection(&g_camCs);
     }
     return oVSC(d, r, f, n);
 }
@@ -829,6 +843,14 @@ void AfterReset() {
 // menu toggles: create the resources on demand (they are only made when AO or FXAA is on)
 void Refresh() {
     if (g_dev && !g_active && g_supported && Wanted()) CreateDefault();
+}
+
+bool MainCamera(float* pos, float* fwd) {
+    EnterCriticalSection(&g_camCs);
+    const bool ok = g_camTick && GetTickCount() - g_camTick < 500;
+    if (ok) std::memcpy(pos, g_cam, 12), std::memcpy(fwd, g_cam + 3, 12);
+    LeaveCriticalSection(&g_camCs);
+    return ok;
 }
 
 }  // namespace ssao

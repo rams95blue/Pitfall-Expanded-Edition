@@ -76,6 +76,7 @@ struct FixConfig {
     bool overrideBindings = true;  // use the [Keyboard] section instead of the launcher's keys
     uint8_t menuKey = 0x3B;        // F1
     uint8_t walkKey = 0x3A;        // CapsLock
+    bool escBack = true;           // [Controls] EscBack: Esc goes Back in the book menus (input.cpp BookKeys)
     bool grabSteer = true;         // hold steerKey: mouse motion steers Harry (ledges, vines, grabs)
     uint8_t steerKey = 0xF3;       // Mouse3 (middle)
     int steerTarget = 0;           // 0 = Harry's hands (right stick), 1 = movement (left stick)
@@ -136,6 +137,8 @@ struct FixConfig {
     uint8_t skipCutsceneKey = 0x39; // key (DIK) that skips the current cutscene / story movie (Space; 0 = none)
     bool jiggle = true;           // secondary motion on hair / backpack flap / sling
     float jiggleStrength = 1.0f;  // scales the maximum sway
+    bool headLook = true;         // [Jiggle] HeadLook: Harry turns his head where the camera looks (headlook.cpp)
+    float headLookStrength = 1.0f; // [Jiggle] HeadLookStrength 0..1
     float jiggleStiffness = 55.0f; // spring constant (live)
     float jiggleDamping = 5.0f;   // (live)
     bool jiggleView = false;      // draw every spring on screen (not saved)

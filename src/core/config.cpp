@@ -129,6 +129,7 @@ void LoadConfig(const char* ini) {
     c.hideHudKey = GetKey("Controls", "HideHudKey", c.hideHudKey);
     c.steerTarget = GetInt("Controls", "MouseSteerTarget", c.steerTarget);
     c.walkMode = GetInt("Controls", "WalkMode", c.walkMode);
+    c.escBack = GetBool("Controls", "EscBack", c.escBack);
     c.walkSpeed = GetFloat("Controls", "WalkSpeed", c.walkSpeed);
     c.quickItems = GetBool("Controls", "QuickItems", c.quickItems);
     for (int i = 0; i < 4; ++i) {
@@ -205,6 +206,8 @@ void LoadConfig(const char* ini) {
     if (c.skipCutscenes < 0 || c.skipCutscenes > 2) c.skipCutscenes = 0;
     c.jiggle = GetBool("Jiggle", "Enabled", c.jiggle);
     c.jiggleStrength = GetFloat("Jiggle", "Strength", c.jiggleStrength);
+    c.headLook = GetBool("Jiggle", "HeadLook", c.headLook);
+    c.headLookStrength = GetFloat("Jiggle", "HeadLookStrength", c.headLookStrength);
     c.jiggleStiffness = GetFloat("Jiggle", "Stiffness", c.jiggleStiffness);
     c.jiggleDamping = GetFloat("Jiggle", "Damping", c.jiggleDamping);
     c.chestJiggle = GetBool("Jiggle", "Chest", c.chestJiggle);
@@ -351,6 +354,7 @@ bool SaveConfig() {
     ok &= PutStr("Controls", "HideHudKey", keys::Name(c.hideHudKey));
     ok &= PutInt("Controls", "MouseSteerTarget", c.steerTarget);
     ok &= PutInt("Controls", "WalkMode", c.walkMode);
+    ok &= PutInt("Controls", "EscBack", c.escBack);
     ok &= PutFloat("Controls", "WalkSpeed", c.walkSpeed);
     ok &= PutInt("Controls", "QuickItems", c.quickItems);
     for (int i = 0; i < 4; ++i) {
@@ -407,6 +411,8 @@ bool SaveConfig() {
     ok &= PutInt("System", "SkipCutscenes", c.skipCutscenes);
     ok &= PutInt("Jiggle", "Enabled", c.jiggle);
     ok &= PutFloat("Jiggle", "Strength", c.jiggleStrength);
+    ok &= PutInt("Jiggle", "HeadLook", c.headLook);
+    ok &= PutFloat("Jiggle", "HeadLookStrength", c.headLookStrength);
     ok &= PutFloat("Jiggle", "Stiffness", c.jiggleStiffness);
     ok &= PutFloat("Jiggle", "Damping", c.jiggleDamping);
     ok &= PutInt("Jiggle", "Chest", c.chestJiggle);

@@ -39,6 +39,29 @@ folder). It has the same settings as the F1 menu plus a Legacy tab with everythi
 launcher stored (resolution preset, all option bits including the hidden ones, clip distance,
 original keyboard and gamepad tables, gamepad device), and a Play button.
 
+**0.30.0:** **Esc goes Back in the book menus** (main menu and pause book; [Controls] EscBack=1): the
+game's Back was the Run key (LShift). In the pause book that key now closes the book (the game's
+EXIT), and the prompts at the bottom of the page show the swapped keys. **Tips that showed an empty
+box: fixed.** Every tip after the first pointed at text that had already been freed (the hint box
+kept the old pointer); the text now lives in a buffer that never moves. All 24 were checked on
+screen, a few long ones were shortened, and the bunny-hop tip no longer says "hold Jump" unless
+HoldToHop is on. **New tips for the alternative controls**: the double jump's redirect, the roll's
+momentum, the cutscene skip key and the F1 / book settings, alongside the earlier ones (quick items,
+mouse item use, throwing, sling aim, look, ice picks, vines, hanging, swimming, shield, walking,
+camera keys). **Flowing water keeps hi-res water.** Root cause: with hi-res water on, the game stops
+moving the water texture of currents (its update skips the scroll) and the hi-res surface takes
+the texture's coordinates straight from its mesh, so up to 0.29 those patches fell back to the
+original water and lost the reflection. The scroll now advances as the game's own code does it and
+is added in the hi-res water's vertex shader, so currents flow under the reflection (if a
+machine's draws can't be matched, it falls back to the old behaviour on its own). **Natural motion:
+Harry looks where the camera looks** ([Jiggle] HeadLook=1, F1 > Graphics > Natural motion): his head
+and neck turn toward the camera's direction (up to 70 degrees, less while running or jumping) and
+tilt with the view; cutscenes, climbing, swimming and attacks keep the animation's own head.
+**Freeze after a sound (seen under Wine): self-heals.** The engine's voice lock was found at zero
+with every take released (4727 / 4727); the two locks the sound system shares are now waited on
+without APCs, and if one is free by every count but can't be taken for 4 s it is released and the
+game goes on (logged as HANG lines in ptlefix.log, with who took it last).
+
 **0.29.0:** **Hi-res sounds that fell back to the originals: all of them play now.** The mixer found
 the sample a voice plays through the engine's structures, and about one sound in six (ambience loops,
 some objects' sounds) keeps its data elsewhere, so it played the game's own low-rate copy: a

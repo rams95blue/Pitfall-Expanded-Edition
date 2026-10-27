@@ -14,6 +14,7 @@
 #include "input.h"
 
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 #include <windows.h>
 
@@ -346,8 +347,72 @@ void RopeModifier(void* self) {
     U(self, 0x6C) &= ~mask;
 }
 
+// ---- Esc goes Back in the book menus ([Controls] EscBack). The book's Back is the B / "cancel"
+// button (0x20, on the keyboard the Run key, LShift by default), and Esc is Start (0x800: pause, and in
+// the pause book "exit"). While a book is open (the front end's menu: EFrontEndGame +0x10 == 7; in a
+// level: EMainGame display mode +0x28 == 2, the pause book) Esc presses Back instead, and in the
+// pause book the Back key takes over "exit". The footer prompts follow: the game formats them once
+// into fixed buffers (0x6659A0: prompt index 3 = the Back key's name at 0x920620, index 8 = Esc's at
+// 0x920260, 0x78 bytes each), which are swapped while the book is open and put back after.
+namespace {
+constexpr uintptr_t kPromptBack = 0x920620, kPromptStart = 0x920260;
+constexpr size_t kPromptBytes = 0x78;
+uint8_t g_promptBack[kPromptBytes], g_promptStart[kPromptBytes];
+int g_bookMode = 0;  // 0 none, 1 front-end book, 2 pause book (prompts swapped while non-zero)
+bool g_backKeyWas = false;
+
+int BookOpen() {
+    const uintptr_t g = *reinterpret_cast<const volatile uintptr_t*>(0x910580);
+    if (g < 0x10000 || IsBadReadPtr(reinterpret_cast<void*>(g), 0x30)) return 0;
+    const uint32_t vt = *reinterpret_cast<const uint32_t*>(g);
+    if (vt == 0x877444) return *reinterpret_cast<const int32_t*>(g + 0x10) == 7 ? 1 : 0;  // EFrontEndGame: the book
+    if (vt == 0x888E80) return *reinterpret_cast<const int32_t*>(g + 0x28) == 2 ? 2 : 0;  // EMainGame: pause book
+    return 0;
+}
+void SwapPrompts(int mode) {
+    if (mode == g_bookMode) return;
+    uint8_t* back = reinterpret_cast<uint8_t*>(kPromptBack);
+    uint8_t* start = reinterpret_cast<uint8_t*>(kPromptStart);
+    if (g_bookMode) {  // put the game's own text back
+        std::memcpy(back, g_promptBack, kPromptBytes);
+        std::memcpy(start, g_promptStart, kPromptBytes);
+    }
+    if (mode) {
+        std::memcpy(g_promptBack, back, kPromptBytes);
+        std::memcpy(g_promptStart, start, kPromptBytes);
+        std::memcpy(back, g_promptStart, kPromptBytes);                // BACK shows [Esc]
+        if (mode == 2) std::memcpy(start, g_promptBack, kPromptBytes);  // EXIT shows the old Back key
+    }
+    g_bookMode = mode;
+}
+}  // namespace
+
+void BookKeys(void* self) {
+    const int mode = g_cfg.escBack ? BookOpen() : 0;
+    SwapPrompts(mode);
+    if (!mode) {
+        g_backKeyWas = false;
+        return;
+    }
+    const bindings::Bind& run = bindings::g_binds[11];  // the Back key (Run)
+    const bool backKey = (run.primary && Down(run.primary)) || (run.secondary && Down(run.secondary));
+    const bool esc = Down(0x01);
+    const bool exitPress = mode == 2 && backKey && !g_backKeyWas;
+    g_backKeyWas = backKey;
+    // +0x58 collects this poll's buttons, +0x6C is what the game reads (its previous frame at +0x80)
+    for (int off : {0x58, 0x6C}) {
+        uint32_t& b = U(self, off);
+        if (mode == 2 && backKey) {  // pause book: the old Back key is "exit" (Start, on its press only)
+            b &= ~0x20u;
+            if (exitPress) b |= 0x800;
+        }
+        if (esc) b = (b & ~0x800u) | 0x20;
+    }
+}
+
 void __fastcall PCController_Update_Hook(void* self, void* /*edx*/) {
     Update_Orig(self);
+    BookKeys(self);
     tuning::OnGameFrame();  // game thread, once per frame
     if (!g_blocked) UpdateZoom();
     if (g_blocked) {

@@ -438,6 +438,16 @@ void TabGraphics() {
         gfx::RefreshAnisotropy();
     }
 
+    ImGui::SeparatorText("Natural motion");
+    ImGui::Checkbox("Harry looks where the camera looks", &g_cfg.headLook);
+    Help("Harry turns his head and neck toward the camera's direction (up to 70 degrees, less while\n"
+         "running or jumping) and tilts it up and down with the view. Cutscenes, climbing, swimming and\n"
+         "attacks keep the animation's own head. Applies live.");
+    if (g_cfg.headLook) {
+        ImGui::SetNextItemWidth(220 * g_scale);
+        ImGui::SliderFloat("Head turn", &g_cfg.headLookStrength, 0.0f, 1.0f, "%.2f");
+    }
+
     ImGui::SeparatorText("Character physics (experimental)");
     ImGui::Checkbox("Jiggle bones (hair, backpack flap, sling)", &g_cfg.jiggle);
     Help("Adds spring motion to bones the game only animates by hand. Applies live.");
@@ -494,7 +504,8 @@ void TabGraphics() {
     ImGui::Checkbox("Fix hi-res water effects", &g_cfg.waterFix);
     RESTART(waterFix);
     Help("Hi-res water skips the original water's flowing textures and moving ripples (currents, some\n"
-         "creature effects). With this on, any water surface that uses them keeps the original water.");
+         "creature effects). With this on they come back on the hi-res surface: the current's texture\n"
+         "scrolls in its shader, under the reflection, and moving ripples are drawn into the wave simulation.");
     ImGui::Checkbox("Improved water shader", &g_cfg.waterShader);
     RESTART(waterShader);
     if (g_cfg.waterShader) {
@@ -580,6 +591,11 @@ void TabControls() {
         }
         ImGui::EndTable();
     }
+
+    ImGui::Checkbox("Esc goes Back in the book menus", &g_cfg.escBack);
+    Help("In the main menu and the pause book, Esc turns the page back (the game used the Run key, LShift).\n"
+         "In the pause book the Run key then closes the book (the game's EXIT). The prompts at the bottom of\n"
+         "the page show the keys as they are.");
 
     ImGui::SeparatorText("Walk");
     ImGui::Text("Walk key");

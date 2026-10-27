@@ -12,8 +12,15 @@
 //     ripple's velocity and lifetime.
 // That is what breaks the special water effects. Each patch has a "classic water" switch at
 // +0x2B0 +0x1FA (getter 0x680A60, setter 0x680AA0) which the game itself uses for quicksand and the
-// well. ptlefix flips it for any patch that uses a flowing texture or gets a moving ripple, the
-// first time it does: those patches get the original water back, still water keeps hi-res.
+// well. Up to 0.29 ptlefix flipped it for every patch with a flowing texture: currents kept moving
+// but lost the hi-res surface and its reflection.
+//
+// 0.30: flowing water stays hi-res. The water texture's coordinates in the hi-res surface come
+// straight from the mesh (vs_3_0 at 0x8FE3D8: o2.zw = v3.zw), so the scroll the classic path adds
+// (+0x18C = -size/2 + scroll) is added in the vertex shader instead: o2.zw = v3.zw + c66.xy. The
+// scroll advances here as the game's own code does it (+0x1B4 += speed / 60, wrapped to 0..1), and
+// at each draw of the water shader c66 gets the scroll of the patch being drawn, recognised by the
+// wave simulation texture bound to the vertex sampler (each patch has its own).
 //
 // The shader: the original pixel shaders mix the reflection, the water texture and a Fresnel term
 // (R0 in c22) but have no highlight. The improved ones add a sun glint (Blinn-Phong on the
@@ -24,9 +31,11 @@
 //
 // [Game] HiResWater=1, [Graphics] WaterFix=1, WaterShader=1, WaterGlint=0.2 (0 = no glint)
 #include <windows.h>
+#include <d3d9.h>
 
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <string>
 #include <vector>
 
@@ -79,12 +88,72 @@ double Seconds() {
     return static_cast<double>(t.QuadPart) / static_cast<double>(f.QuadPart);
 }
 
+// ---- flowing water on the hi-res surface (see the top)
+struct Flow {
+    void* patch;
+    volatile float scroll[2];
+    volatile DWORD seen;        // GetTickCount of its last update
+    void* tex;                  // the wave texture the render thread found for it (0: not yet)
+    DWORD since;                // registered at
+};
+Flow g_flow[32];
+volatile LONG g_flowCount = 0;
+bool g_flowShader = false;      // the water vertex shader takes the scroll (c66)
+IDirect3DVertexShader9* volatile g_waterVS = nullptr;
+volatile bool g_anyMatch = false;   // a flowing patch's draw has been recognised this session
+volatile LONG g_waterDraws = 0;     // draws with the hi-res water shader
+
+Flow* FlowOf(void* patch, bool add) {
+    const LONG n = g_flowCount;
+    for (LONG i = 0; i < n; ++i)
+        if (g_flow[i].patch == patch) return &g_flow[i];
+    if (!add) return nullptr;
+    // a free slot: an unused one, or one not updated for 3 s (its level is gone)
+    for (LONG i = 0; i < n; ++i)
+        if (GetTickCount() - g_flow[i].seen > 3000) {
+            g_flow[i].tex = nullptr, g_flow[i].scroll[0] = g_flow[i].scroll[1] = 0, g_flow[i].patch = patch;
+            g_flow[i].since = g_flow[i].seen = GetTickCount();
+            LOG("water: patch %p has flowing water: kept hi-res, its texture scrolls in the shader", patch);
+            return &g_flow[i];
+        }
+    if (n >= 32) return nullptr;
+    LOG("water: patch %p has flowing water: kept hi-res, its texture scrolls in the shader", patch);
+    g_flow[n].patch = patch;
+    g_flow[n].tex = nullptr;
+    g_flow[n].since = g_flow[n].seen = GetTickCount();
+    InterlockedIncrement(&g_flowCount);
+    return &g_flow[n];
+}
+
 void __fastcall Update_H(void* self, void*) {
-    if (g_cfg.waterFix && HiResOn() && !Classic(self)) {
-        const float* sp = reinterpret_cast<const float*>(static_cast<uint8_t*>(self) + kScrollSpeed);
-        if (sp[0] != 0.0f || sp[1] != 0.0f) MakeClassic(self, "a flowing texture");
-    }
+    const float* sp = reinterpret_cast<const float*>(static_cast<uint8_t*>(self) + kScrollSpeed);
+    const bool flowing = sp[0] != 0.0f || sp[1] != 0.0f;
+    static bool once = false;
+    if (!once) once = true, LOG("water: first wave patch update: hi-res water %s, classic switch %d", HiResOn() ? "on" : "off", Classic(self) ? 1 : 0);
+    if (g_cfg.waterFix && HiResOn() && !Classic(self) && flowing && !g_flowShader) MakeClassic(self, "a flowing texture");
     oUpdate(self);
+    if (g_cfg.waterFix && g_flowShader && HiResOn() && !Classic(self) && flowing) {
+        // what the classic path does each update (0x66D9EC..): scroll += speed / 60, kept in 0..1
+        float* sc = reinterpret_cast<float*>(static_cast<uint8_t*>(self) + 0x1B4);
+        if (Flow* f = FlowOf(self, true)) {
+            for (int i = 0; i < 2; ++i) {
+                float v = sc[i] + sp[i] * (1.0f / 60.0f);
+                while (v > 1.0f) v -= 1.0f;
+                while (v < 0.0f) v += 1.0f;
+                sc[i] = v;
+                f->scroll[i] = v;
+            }
+            f->seen = GetTickCount();
+            // no flowing patch's draw recognised 15 s into this one while hi-res water was being drawn
+            // (the shader or the texture lookup doesn't work out on this machine): the original
+            // water for it, as before 0.30. Once one has been recognised, the others just haven't
+            // been on screen yet.
+            if (!f->tex && !g_anyMatch && (!g_waterVS || g_waterDraws > 0) && GetTickCount() - f->since > 15000) {
+                MakeClassic(self, "a flowing texture (its hi-res draw not recognised)");
+                f->patch = nullptr;
+            }
+        }
+    }
     if (g_moving.empty()) return;
     const double now = Seconds();
     for (size_t i = 0; i < g_moving.size();) {
@@ -254,7 +323,97 @@ void PatchShader(uintptr_t pushSite, uintptr_t original, const char* replacement
     patch::Write(pushSite + 1, &p, 4);
 }
 
+// ---- render thread: the water vertex shader and its draws
+constexpr DWORD kMarker = 0x449A5000;  // 1234.5f: "def c67, 1234.5, ..." marks our shader's bytecode
+std::string g_vsText;
+using CreateVS_t = HRESULT(STDMETHODCALLTYPE*)(IDirect3DDevice9*, const DWORD*, IDirect3DVertexShader9**);
+using SetVS_t = HRESULT(STDMETHODCALLTYPE*)(IDirect3DDevice9*, IDirect3DVertexShader9*);
+using SetTex_t = HRESULT(STDMETHODCALLTYPE*)(IDirect3DDevice9*, DWORD, IDirect3DBaseTexture9*);
+using DIP_t = HRESULT(STDMETHODCALLTYPE*)(IDirect3DDevice9*, D3DPRIMITIVETYPE, INT, UINT, UINT, UINT, UINT);
+using DP_t = HRESULT(STDMETHODCALLTYPE*)(IDirect3DDevice9*, D3DPRIMITIVETYPE, UINT, UINT);
+CreateVS_t oCreateVS = nullptr;
+SetVS_t oSetVS = nullptr;
+SetTex_t oSetTex = nullptr;
+DIP_t oDIP = nullptr;
+DP_t oDP = nullptr;
+IDirect3DVertexShader9* g_curVS = nullptr;
+IDirect3DBaseTexture9* g_vtex = nullptr;  // vertex sampler 0 (D3DVERTEXTEXTURESAMPLER0)
+
+HRESULT STDMETHODCALLTYPE CreateVS_H(IDirect3DDevice9* d, const DWORD* fn, IDirect3DVertexShader9** out) {
+    const HRESULT hr = oCreateVS(d, fn, out);
+    if (SUCCEEDED(hr) && fn && out && *out) {
+        for (int i = 0; i < 2048 && fn[i] != 0x0000FFFF; ++i)
+            if (fn[i] == kMarker) {
+                g_waterVS = *out;
+                LOG("water: hi-res water vertex shader with the texture scroll in use");
+                break;
+            }
+    }
+    return hr;
+}
+HRESULT STDMETHODCALLTYPE SetVS_H(IDirect3DDevice9* d, IDirect3DVertexShader9* vs) {
+    g_curVS = vs;
+    return oSetVS(d, vs);
+}
+HRESULT STDMETHODCALLTYPE SetTex_H(IDirect3DDevice9* d, DWORD stage, IDirect3DBaseTexture9* t) {
+    if (stage == D3DVERTEXTEXTURESAMPLER0) g_vtex = t;
+    return oSetTex(d, stage, t);
+}
+
+// Is `tex` this patch's: its pointer in the patch object, or one level down (the engine's texture
+// objects keep the D3D texture in their first bytes)?
+bool PatchHas(const void* patch, const void* tex) {
+    const uintptr_t want = reinterpret_cast<uintptr_t>(tex);
+    if (IsBadReadPtr(patch, 0x800)) return false;
+    const uintptr_t* p = static_cast<const uintptr_t*>(patch);
+    for (int i = 0; i < 0x800 / 4; ++i) {
+        if (p[i] == want) return true;
+        if (p[i] < 0x10000 || (p[i] & 3) || IsBadReadPtr(reinterpret_cast<void*>(p[i]), 0x40)) continue;
+        const uintptr_t* q = reinterpret_cast<const uintptr_t*>(p[i]);
+        for (int k = 0; k < 0x40 / 4; ++k)
+            if (q[k] == want) return true;
+    }
+    return false;
+}
+void BeforeDraw(IDirect3DDevice9* d) {
+    if (!g_waterVS || g_curVS != g_waterVS) return;
+    if (g_waterDraws < 1000000) ++g_waterDraws;
+    float c[4] = {0, 0, 0, 0};
+    if (g_vtex) {
+        const LONG n = g_flowCount;
+        Flow* hit = nullptr;
+        for (LONG i = 0; i < n && !hit; ++i)
+            if (g_flow[i].tex == g_vtex && GetTickCount() - g_flow[i].seen < 3000) hit = &g_flow[i];
+        for (LONG i = 0; i < n && !hit; ++i)
+            if (!g_flow[i].tex && GetTickCount() - g_flow[i].seen < 3000 && PatchHas(g_flow[i].patch, g_vtex)) {
+                g_flow[i].tex = g_vtex;
+                hit = &g_flow[i];
+                static int logged = 0;
+                if (logged++ < 8) LOG("water: flowing patch %p found by its wave texture %p", g_flow[i].patch, static_cast<void*>(g_vtex));
+            }
+        if (hit) c[0] = hit->scroll[0], c[1] = hit->scroll[1], g_anyMatch = true;
+    }
+    d->SetVertexShaderConstantF(66, c, 1);  // every draw: c66 may hold another shader's value
+}
+HRESULT STDMETHODCALLTYPE DIP_H(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, INT base, UINT mn, UINT nv, UINT start, UINT cnt) {
+    BeforeDraw(d);
+    return oDIP(d, t, base, mn, nv, start, cnt);
+}
+HRESULT STDMETHODCALLTYPE DP_H(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, UINT start, UINT cnt) {
+    BeforeDraw(d);
+    return oDP(d, t, start, cnt);
+}
+
 }  // namespace
+
+void OnDevice(IDirect3DDevice9* dev) {
+    if (!g_flowShader || !dev) return;
+    patch::DeviceHook(dev, 91, reinterpret_cast<void*>(&CreateVS_H), &oCreateVS);
+    patch::DeviceHook(dev, 92, reinterpret_cast<void*>(&SetVS_H), &oSetVS);
+    patch::DeviceHook(dev, 65, reinterpret_cast<void*>(&SetTex_H), &oSetTex);
+    patch::DeviceHook(dev, 82, reinterpret_cast<void*>(&DIP_H), &oDIP);
+    patch::DeviceHook(dev, 81, reinterpret_cast<void*>(&DP_H), &oDP);
+}
 
 void Install() {
     if (g_cfg.waterFix) {
@@ -288,6 +447,21 @@ void Install() {
         } else {
             g_reflectionKeep512 = true;
             LOG("water: reflection pass viewport sites not as expected (%d/6): reflection stays 512x512", ok);
+        }
+    }
+    if (g_cfg.waterFix && oUpdate) {
+        // the water vertex shader: the texture coordinates get the scroll (c66), and a marker constant
+        g_vsText = reinterpret_cast<const char*>(0x8FE3D8);
+        const size_t at = g_vsText.find("mov o2.zw, v3.zwzw");
+        const size_t def = g_vsText.find("def c[VS_SCALE_BIAS_CONSTANTS]");
+        if (at != std::string::npos && def != std::string::npos && patch::MatchesHex(0x680F08, "68 D8 E3 8F 00")) {
+            g_vsText.replace(at, std::strlen("mov o2.zw, v3.zwzw"), "add o2.zw, v3.zwzw, c66.xyxy");
+            g_vsText.insert(def, "def c67, 1234.5, 0.0, 0.0, 0.0\n");
+            const uint32_t p = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(g_vsText.c_str()));
+            g_flowShader = patch::Write(0x680F09, &p, 4);
+            LOG("water: flowing water stays hi-res (texture scroll in the vertex shader)%s", g_flowShader ? "" : ": NOT patched");
+        } else {
+            LOG("water: water vertex shader not as expected: flowing water falls back to classic water");
         }
     }
     if (g_cfg.waterShader) {

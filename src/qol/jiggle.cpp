@@ -312,6 +312,7 @@ void Kick(float speed) {
 }  // namespace jiggle
 
 namespace chest { void OnCompute(anim::Controller* c, const float* root); }
+namespace headlook { void Apply(anim::Controller* c, const float* root); }
 
 namespace anim {
 void PostCompute(Controller* c, const float* root) {
@@ -330,6 +331,7 @@ void PostCompute(Controller* c, const float* root) {
         GetPrivateProfileStringA("Debug", "AnimTestAxis", "13", buf, sizeof(buf), ConfigPath());
         jiggle::g_testAxis = atoi(buf);
     }
+    headlook::Apply(c, root);  // first: the hair springs follow the turned head
     jiggle::Apply(c, root);
     chest::OnCompute(c, root);
     if (jiggle::g_testNode.empty() || !c->skeleton) return;

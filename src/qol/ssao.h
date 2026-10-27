@@ -3,6 +3,7 @@ struct IDirect3DDevice9;
 
 namespace ssao {
 void OnDevice(IDirect3DDevice9* dev);
+bool MainCamera(float* pos, float* fwd);  // world position and forward of the main view (last 0.5 s)
 void BeforeReset();
 void AfterReset();
 void Refresh();        // after a menu toggle

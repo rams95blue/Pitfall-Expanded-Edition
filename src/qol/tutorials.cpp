@@ -15,6 +15,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <cwchar>
 #include <string>
 #include <vector>
 
@@ -79,8 +80,16 @@ double Now() { return GetTickCount() / 1000.0; }
 // ---- "feature on" tips: when a feature with its own keys gets turned on (F1, the book, or the
 // launcher before this start), its keys are shown once in the game's hint box. The on/off state the
 // player last saw is kept in [Tutorials] Features, so a feature turned on in the launcher shows too.
-std::wstring g_featureText;
-const wchar_t* FeatureText() { return g_featureText.c_str(); }
+// The row's ELocString points at this buffer, which never moves: the text used to be a std::wstring
+// whose buffer was freed when the next tip replaced it, so every tip after the first could show an
+// empty box (the game kept reading the old pointer).
+wchar_t g_featureText[1024] = L"";
+const wchar_t* FeatureText() { return g_featureText; }
+void SetFeatureText(const std::wstring& t) {
+    const size_t n = t.size() < 1023 ? t.size() : 1023;
+    std::wmemcpy(g_featureText, t.data(), n);
+    g_featureText[n] = 0;
+}
 std::vector<std::wstring> g_featureQueue;
 
 std::wstring W(const char* s) {
@@ -106,13 +115,13 @@ const Feature* Features(size_t* n) {
                                          Vk(dev::SaveKey()) + L": save your spot,  " + Vk(dev::LoadKey()) + L": go back to it."; }},
         {&g_cfg.showTimer, [] { return std::wstring(kCenter) + L"Speedrun timer on.<br>Reset it in the F1 menu > Display."; }},
         {&g_cfg.speedWheel, [] { return std::wstring(kCenter) + L"Speed control on!<br>" + Key(g_cfg.speedUpKey) + L" / " + Key(g_cfg.speedDownKey) +
-                                        L" set how fast Harry moves."; }},
+                                        L" set Harry's speed."; }},
         {&g_cfg.itemMouse, [] { return std::wstring(kCenter) + L"Hold " + Key(g_cfg.itemMouseKey) + L" and click<br>to use your item!"; }},
         {&g_cfg.ropeKeys, [] { return std::wstring(kCenter) + L"On vines and ropes, " + Key(g_cfg.ropeUpKey) + L" and " + Key(g_cfg.ropeDownKey) +
                                       L"<br>slide Harry up and down."; }},
         {&g_cfg.mouseCamera, [] { return std::wstring(kCenter) + L"Mouse look on!<br>Move the mouse to turn the camera."; }},
-        {&g_cfg.grabSteer, [] { return std::wstring(kCenter) + L"Hold " + Key(g_cfg.steerKey) + L" and move the mouse<br>to steer Harry while hanging or swinging."; }},
-        {&g_cfg.waterMomentum, [] { return std::wstring(kCenter) + L"Dive in fast:<br>Harry keeps his speed in the water for a moment."; }},
+        {&g_cfg.grabSteer, [] { return std::wstring(kCenter) + L"Hold " + Key(g_cfg.steerKey) + L" and move the mouse<br>to steer Harry hanging or swinging."; }},
+        {&g_cfg.waterMomentum, [] { return std::wstring(kCenter) + L"Dive in fast:<br>Harry keeps his speed in the water."; }},
     };
     *n = sizeof(f) / sizeof(f[0]);
     return f;
@@ -133,6 +142,8 @@ std::wstring MouseFor(int dir) {  // which mouse button does an item direction (
         if (g_cfg.itemMouseDir[i] == dir) return kBtn[i];
     return L"";
 }
+int16_t g_prevState = -1;
+bool LeftCinematic() { return g_prevState == 118; }  // Harry just came out of a cutscene
 struct Ctx {
     const char* id;
     bool (*when)(int16_t state, float inLevel);  // state now, seconds in this level
@@ -145,11 +156,10 @@ const Ctx* Contexts(size_t* n) {
                      Key(g_cfg.quickItemKeys[2]) + L" " + Key(g_cfg.quickItemKeys[3]) + L" pick an item at once<br>(like " + Act(18) +
                      L" + a direction)."; }},
         {"ctx.itemmouse", [](int16_t s, float) { return g_cfg.itemMouse && s == 24 && !MouseFor(1).empty(); },
-         [] { return std::wstring(kCenter) + L"Hold " + Key(g_cfg.itemMouseKey) + L": " + MouseFor(1) + L" uses your item (up)" +
-                     (MouseFor(2).empty() ? L"" : L", " + MouseFor(2) + L" (down)") + L".<br>Hold the button to aim, let go to throw."; }},
+         [] { return std::wstring(kCenter) + L"Hold " + Key(g_cfg.itemMouseKey) + L": " + MouseFor(1) + L" = item up" +
+                     (MouseFor(2).empty() ? L"" : L", " + MouseFor(2) + L" = down") + L".<br>Hold to aim, let go to throw."; }},
         {"ctx.throw", [](int16_t s, float) { return g_cfg.itemMouse && (s == 74 || s == 75); },
-         [] { return std::wstring(kCenter) + L"Throwing: keep the button held to aim,<br>let go to throw. Hold " + Key(g_cfg.itemMouseKey) +
-                     L" to do it with the mouse."; }},
+         [] { return std::wstring(kCenter) + L"Hold the button to aim, let go to throw<br>(" + Key(g_cfg.itemMouseKey) + L" + mouse works too)."; }},
         {"ctx.slingaim", [](int16_t s, float) { return g_cfg.mouseInLook && s == 19; },
          [] { return std::wstring(kCenter) + L"Aim the sling with the mouse,<br>" + Act(10) + L" fires."; }},
         {"ctx.look", [](int16_t s, float) { return g_cfg.mouseInLook && s == 45; },
@@ -162,17 +172,25 @@ const Ctx* Contexts(size_t* n) {
                      L" / " + Key(g_cfg.ropeDownKey) + L" climb the vine." +
                      (g_cfg.grabSteer ? L"<br>Hold " + Key(g_cfg.steerKey) + L" and move the mouse to swing." : L""); }},
         {"ctx.hanging", [](int16_t s, float) { return g_cfg.grabSteer && (s == 21 || s == 13); },
-         [] { return std::wstring(kCenter) + L"Hanging on: hold " + Key(g_cfg.steerKey) + L" and move the mouse<br>to reach and grab with Harry's hands."; }},
+         [] { return std::wstring(kCenter) + L"Hanging: hold " + Key(g_cfg.steerKey) + L" and move the mouse<br>to reach and grab."; }},
         {"ctx.swim", [](int16_t s, float) { return g_cfg.waterMomentum && s == 54; },
          [] { return std::wstring(kCenter) + L"Jump in at speed and Harry glides on<br>before his swim strokes take over."; }},
         {"ctx.shield", [](int16_t s, float) { return s == 101; },
-         [] { return std::wstring(kCenter) + L"Shield up: " + Act(10) + L" bashes, " + Act(8) + L" jumps with it;<br>with momentum on, the shield jump keeps your speed."; }},
+         [] { return std::wstring(kCenter) + L"Shield up: " + Act(10) + L" bashes, " + Act(8) + L" jumps.<br>The shield jump keeps your speed."; }},
         {"ctx.walk", [](int16_t s, float t) { return s == 8 && t > 45.0f; },
          [] { return std::wstring(kCenter) + (g_cfg.walkMode ? L"Hold " : L"Press ") + Key(g_cfg.walkKey) + L" to walk." +
                      (g_cfg.speedWheel ? L"<br>" + Key(g_cfg.speedUpKey) + L" / " + Key(g_cfg.speedDownKey) + L" set Harry's speed." : L""); }},
+        {"ctx.doublejump", [](int16_t s, float) { return g_cfg.bhop && g_cfg.bhopDoubleRedirect && s == 27; },
+         [] { return std::wstring(kCenter) + L"Double jump: hold a direction<br>and all your speed turns that way."; }},
+        {"ctx.ballroll", [](int16_t s, float) { return g_cfg.bhop && g_cfg.bhopRollMomentum && s == 99; },
+         [] { return std::wstring(kCenter) + (g_cfg.bhopRollJump ? L"The roll keeps your running speed;<br>" + Act(8) + L" jumps out of it." : std::wstring(L"The roll keeps your running speed<br>and hands it back when you stand up.")); }},
+        {"ctx.cutscene", [](int16_t s, float) { return g_cfg.skipCutsceneKey && s != 118 && LeftCinematic(); },
+         [] { return std::wstring(kCenter) + L"Press " + Key(g_cfg.skipCutsceneKey) + L" to skip a cutscene<br>or a story movie."; }},
+        {"ctx.menu", [](int16_t s, float t) { return (s == 0 || s == 8) && t > 20.0f; },
+         [] { return std::wstring(kCenter) + L"F1: the Expanded Edition settings<br>(also Options > EXPANDED EDITION)."; }},
         {"ctx.camera", [](int16_t s, float t) { return s == 0 && t > 90.0f; },
-         [] { return std::wstring(kCenter) + Key(g_cfg.zoomInKey) + L" / " + Key(g_cfg.zoomOutKey) + L" zoom the camera in and out.<br>" +
-                     Key(g_cfg.screenshotKey) + L": screenshot, " + Key(g_cfg.hideHudKey) + L": hide the HUD, F1: the settings."; }},
+         [] { return std::wstring(kCenter) + Key(g_cfg.zoomInKey) + L" / " + Key(g_cfg.zoomOutKey) + L" zoom the camera.<br>" +
+                     Key(g_cfg.screenshotKey) + L" screenshot, " + Key(g_cfg.hideHudKey) + L" hide the HUD."; }},
     };
     *n = sizeof(c) / sizeof(c[0]);
     return c;
@@ -200,6 +218,7 @@ void ContextTick() {
         LOG("tutorials: %s queued", c[i].id);
         break;
     }
+    g_prevState = st;
 }
 
 }  // namespace
@@ -215,6 +234,8 @@ void* ServeRow(const char* name, const void* templ, uint32_t rowSize) {
         r.bytes.assign(static_cast<const uint8_t*>(templ), static_cast<const uint8_t*>(templ) + rowSize);
         r.text = kTips[i].text;
         if (!std::strcmp(kTips[i].id, "feature")) r.text = FeatureText();
+        if (!std::strcmp(kTips[i].id, "bhop") && !g_cfg.bhopAutoHop)  // no hold-to-hop: press each time
+            r.text = L"<justify align = center>Jump right as you land to keep your speed!<br>Press<prompt cmd=JUMP>on each landing to keep hopping.";
         if (!std::strcmp(kTips[i].id, "vineclimb")) {  // the button chosen in Gameplay > Vines
             switch (g_cfg.vineClimbButton) {
                 case 0x20: r.text = L"<justify align = center>Hold<prompt cmd=HEROIC_SHIFT>and push up or down<br>to climb while swinging!"; break;
@@ -282,13 +303,26 @@ void FeatureTick() {
     const uintptr_t vt = *reinterpret_cast<const uintptr_t*>(game);
     const uintptr_t fn = *reinterpret_cast<const uintptr_t*>(vt + 0x1C);
     if (fn < 0x401000 || fn > 0x800000) return;
-    g_featureText = g_featureQueue.front();
+    SetFeatureText(g_featureQueue.front());
     g_featureQueue.erase(g_featureQueue.begin());
     static const char* namePtr = "ee.hint.feature";
     using Queue_t = void(__thiscall*)(void*, const char**, int, int, float);
     reinterpret_cast<Queue_t>(fn)(reinterpret_cast<void*>(game), &namePtr, 1, 1, 7.0f);
     g_lastShown = Now();
     LOG("tutorials: feature tip shown");
+}
+
+// dev.cpp's command file: "tip <ctx id>" or "tip all" queues context tips now (tests their text)
+void QueueTest(const char* id) {
+    size_t n = 0;
+    const Ctx* c = Contexts(&n);
+    for (size_t i = 0; i < n; ++i)
+        if (!std::strcmp(id, "all") || !std::strcmp(id, c[i].id) || !std::strcmp(id, c[i].id + 4)) g_featureQueue.push_back(c[i].text());
+    size_t m = 0;
+    const Feature* f = Features(&m);
+    if (!std::strcmp(id, "features") || !std::strcmp(id, "all"))
+        for (size_t i = 0; i < m; ++i) g_featureQueue.push_back(f[i].text());
+    LOG("tutorials: test: %u tip(s) queued", static_cast<unsigned>(g_featureQueue.size()));
 }
 
 void ResetSeen() {
