@@ -46,6 +46,8 @@
 #include "postfx.h"
 #include "ssao_shaders_bin.h"
 
+namespace headlook { bool Grip(float* pos, float* dir); }
+
 namespace ssao {
 namespace {
 
@@ -92,6 +94,7 @@ IDirect3DVertexShader9* g_vs = nullptr;
 IDirect3DPixelShader9* g_psAO = nullptr;   // the one for the current quality (one of g_psAOq)
 IDirect3DPixelShader9* g_psAOq[3] = {};    // 6, 8, 12 samples
 IDirect3DPixelShader9* g_psComp = nullptr;
+IDirect3DPixelShader9* g_psTorch = nullptr;
 IDirect3DPixelShader9* g_psFxaa = nullptr;
 IDirect3DPixelShader9* g_psProbe = nullptr;
 bool g_reszChecked = false;
@@ -105,6 +108,9 @@ IDirect3DTexture9* g_aoTex = nullptr;
 IDirect3DSurface9* g_aoSurf = nullptr;
 IDirect3DTexture9* g_colorTex = nullptr;
 IDirect3DSurface9* g_colorSurf = nullptr;
+IDirect3DTexture9* g_maskTex = nullptr;   // see-through coverage of the frame (AO skips it)
+IDirect3DSurface9* g_maskSurf = nullptr;
+bool g_maskUsed = false;                  // drawn into this frame (cleared on first use)
 IDirect3DStateBlock9* g_sb = nullptr;
 // render-target depth fix (see FixDepthFor)
 IDirect3DSurface9* g_rtDepth = nullptr;  // D24S8, single-sample, grown to the largest target seen
@@ -215,6 +221,9 @@ void ReleaseDefault() {
     Rel(g_aoTex);
     Rel(g_colorSurf);
     Rel(g_colorTex);
+    Rel(g_maskSurf);
+    Rel(g_maskTex);
+    g_maskUsed = false;
     Rel(g_sb);
     Rel(g_rtDepth);
     g_rtDepthW = g_rtDepthH = 0;
@@ -231,6 +240,7 @@ bool CreateShared() {
         FAILED(g_dev->CreatePixelShader(reinterpret_cast<const DWORD*>(kAO8_bin), &g_psAOq[1])) ||
         FAILED(g_dev->CreatePixelShader(reinterpret_cast<const DWORD*>(kAO_bin), &g_psAOq[2])) ||
         FAILED(g_dev->CreatePixelShader(reinterpret_cast<const DWORD*>(kComposite_bin), &g_psComp)) ||
+        FAILED(g_dev->CreatePixelShader(reinterpret_cast<const DWORD*>(kTorch_bin), &g_psTorch)) ||
         FAILED(g_dev->CreatePixelShader(reinterpret_cast<const DWORD*>(kFXAA_bin), &g_psFxaa)) ||
         FAILED(g_dev->CreatePixelShader(reinterpret_cast<const DWORD*>(kProbe_bin), &g_psProbe))) {
         g_status = "the GPU rejected the shaders (needs shader model 3)";
@@ -260,7 +270,7 @@ bool CreateStateBlock() {
     const float zero[4 * 5] = {};
     d->SetVertexShaderConstantF(0, zero, 2);
     d->SetPixelShaderConstantF(0, zero, 5);
-    for (DWORD s = 0; s < 3; ++s) {
+    for (DWORD s = 0; s < 4; ++s) {
         d->SetTexture(s, nullptr);
         d->SetSamplerState(s, D3DSAMP_ADDRESSU, D3DTADDRESS_CLAMP);
         d->SetSamplerState(s, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP);
@@ -301,7 +311,9 @@ void CreateDefault() {
         FAILED(g_dev->CreateTexture(aw, ah, 1, D3DUSAGE_RENDERTARGET, D3DFMT_A16B16G16R16F, D3DPOOL_DEFAULT, &g_aoTex, nullptr)) ||
         FAILED(g_aoTex->GetSurfaceLevel(0, &g_aoSurf)) ||
         FAILED(g_dev->CreateTexture(g_w, g_h, 1, D3DUSAGE_RENDERTARGET, bd.Format, D3DPOOL_DEFAULT, &g_colorTex, nullptr)) ||
-        FAILED(g_colorTex->GetSurfaceLevel(0, &g_colorSurf)) || !CreateStateBlock()) {
+        FAILED(g_colorTex->GetSurfaceLevel(0, &g_colorSurf)) ||
+        FAILED(g_dev->CreateTexture(g_w, g_h, 1, D3DUSAGE_RENDERTARGET, D3DFMT_A8R8G8B8, D3DPOOL_DEFAULT, &g_maskTex, nullptr)) ||
+        FAILED(g_maskTex->GetSurfaceLevel(0, &g_maskSurf)) || !CreateStateBlock()) {
         if (!strstr(g_status, "shader")) g_status = "off: could not create the render targets";
         LOG("ssao: resource creation failed (%s)", g_status);
         ds->Release();
@@ -419,8 +431,20 @@ void CheckResolve(IDirect3DDevice9* d) {
 }
 
 // passes that read the scene depth (MSAA: they need the resolve / the redraw copy)
-bool DepthUsers() { return g_cfg.ao || g_cfg.sunShafts || g_cfg.dof; }
-bool Wanted() { return g_cfg.ao || postfx::AnyOn(); }
+bool DepthUsers() { return g_cfg.ao || g_cfg.sunShafts || g_cfg.dof || g_cfg.torchLight; }
+bool Wanted() { return g_cfg.ao || g_cfg.torchLight || postfx::AnyOn(); }
+
+// ---- torch light ([Graphics] TorchLight): Harry holds the torch (the item in his hand is the item
+// table's second entry, 0x8EEB94 + 0x1C) -> the flame's position, in the main view's terms
+bool TorchHeld() {
+    const uintptr_t h = *reinterpret_cast<const volatile uintptr_t*>(0x917034);
+    if (h < 0x10000 || IsBadReadPtr(reinterpret_cast<void*>(h + 0x93C), 4)) return false;
+    const uintptr_t inv = *reinterpret_cast<const uintptr_t*>(h + 0x93C);
+    if (inv < 0x10000 || IsBadReadPtr(reinterpret_cast<void*>(inv + 0x10), 4)) return false;
+    const uintptr_t cur = *reinterpret_cast<const uintptr_t*>(inv + 0x10);
+    return cur && cur == *reinterpret_cast<const uintptr_t*>(0x8EEB94 + 0x1C);
+}
+void DrawTorch(IDirect3DDevice9* d, const D3DVIEWPORT9& vp);
 
 void RunBody();
 void Run() {
@@ -502,7 +526,7 @@ void RunBody() {
     d->SetRenderState(D3DRS_FILLMODE, D3DFILL_SOLID);
     d->SetRenderState(D3DRS_CLIPPLANEENABLE, 0);
     d->SetRenderState(D3DRS_COLORWRITEENABLE, 0xF);
-    for (DWORD s = 0; s < 3; ++s) {
+    for (DWORD s = 0; s < 4; ++s) {
         d->SetSamplerState(s, D3DSAMP_ADDRESSU, D3DTADDRESS_CLAMP);
         d->SetSamplerState(s, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP);
         d->SetSamplerState(s, D3DSAMP_MINFILTER, s == 2 ? D3DTEXF_LINEAR : D3DTEXF_POINT);
@@ -541,6 +565,9 @@ void RunBody() {
         d->SetRenderTarget(0, rt);
         SetQuad(vp, 1.0f);
         d->SetTexture(1, g_aoTex);
+        d->SetTexture(3, g_maskUsed ? g_maskTex : nullptr);
+        const float maskOn[4] = {g_maskUsed ? 1.0f : 0.0f, 0, 0, 0};
+        d->SetPixelShaderConstantF(5, maskOn, 1);
         if (!g_cfg.aoDebugView) {
             d->SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
             d->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_ZERO);
@@ -553,6 +580,13 @@ void RunBody() {
         d->SetRenderState(D3DRS_COLORWRITEENABLE, 0xF);
         d->SetTexture(0, nullptr);
         d->SetTexture(1, nullptr);
+        d->SetTexture(3, nullptr);
+    }
+
+    if (g_cfg.torchLight && TorchHeld()) {
+        if (g_viewOk) DrawTorch(d, vp);
+        static int warn = 0;
+        if (!g_viewOk && warn++ == 0) LOG("ssao: torch held but no view matrix this frame");
     }
 
     // anti-aliasing, bloom, shafts, grading... (postfx.cpp), on the finished 3D view
@@ -567,7 +601,7 @@ void RunBody() {
         f.msaa = g_msaa;
         // readable depth this frame: our INTZ buffer itself (no MSAA), the RESZ resolve above, or
         // the redraw copy (only kept while AO or DOF asks for it: it costs a draw per draw)
-        f.depthValid = !g_msaa || g_resz || (g_mirror && (g_cfg.ao || g_cfg.dof));
+        f.depthValid = !g_msaa || g_resz || (g_mirror && (g_cfg.ao || g_cfg.dof || g_cfg.torchLight));
         f.depth = f.depthValid ? g_depthTex : nullptr;
         f.A = g_proj[10];
         f.B = g_proj[11];
@@ -581,6 +615,58 @@ void RunBody() {
     g_sb->Apply();
     rt->Release();
     ds->Release();
+}
+
+void DrawTorch(IDirect3DDevice9* d, const D3DVIEWPORT9& vp) {
+    float grip[3], dir[3];
+    if (!g_psTorch || !headlook::Grip(grip, dir)) {
+        static int warn = 0;
+        if (warn++ == 0) LOG("ssao: torch held, but %s", g_psTorch ? "no grip position from the skeleton" : "no torch shader");
+        return;
+    }
+    // the flame: above the grip along the torch (the hand -> grip line), at least upwards
+    float len = std::sqrt(dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]);
+    float up[3] = {0, 0, 1};
+    if (len > 1e-4f)
+        for (int k = 0; k < 3; ++k) up[k] = 0.5f * dir[k] / len + (k == 2 ? 0.5f : 0.0f);
+    float fl[3];
+    for (int k = 0; k < 3; ++k) fl[k] = grip[k] + up[k] * 1.4f;
+    // world -> view (c36..c39 rows: v = R p + t), then the Pos() convention (z = distance ahead)
+    const float* v = g_view;
+    const float vx = v[0] * fl[0] + v[1] * fl[1] + v[2] * fl[2] + v[3];
+    const float vy = v[4] * fl[0] + v[5] * fl[1] + v[6] * fl[2] + v[7];
+    const float vz = v[8] * fl[0] + v[9] * fl[1] + v[10] * fl[2] + v[11];
+    const float A = g_proj[10], B = g_proj[11], px = g_proj[0], py = g_proj[5];
+    const float farZ = std::fabs(1.0f + A) > 1e-6f ? B / (1.0f + A) : 1e6f;
+    const float wx = static_cast<float>(vp.Width) / g_w, wy = static_cast<float>(vp.Height) / g_h;
+    const float t = static_cast<float>(GetTickCount() % 100000) * 0.001f;
+    const float flicker = 0.88f + 0.07f * std::sin(t * 13.0f) + 0.05f * std::sin(t * 31.0f + 1.3f);
+    const float radius = g_cfg.torchRadius > 1.0f ? g_cfg.torchRadius : 18.0f;
+    const float pc[4 * 8] = {
+        A, B, 1.0f / px, 1.0f / py,
+        1.0f / g_w, 1.0f / g_h, 0, 0,
+        0, farZ * 0.95f, 0, 0,
+        0, 0, 0, 0,
+        static_cast<float>(vp.X) / g_w, static_cast<float>(vp.Y) / g_h, 1.0f / wx, 1.0f / wy,
+        vx, vy, -vz, radius,
+        1.0f, 0.62f, 0.28f, g_cfg.torchStrength,
+        g_cfg.torchShadow, 10, 4.0f, flicker,
+    };
+    d->SetPixelShaderConstantF(0, pc, 8);
+    d->SetDepthStencilSurface(nullptr);
+    d->SetTexture(0, g_depthTex);
+    SetQuad(vp, 1.0f);
+    d->SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
+    d->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_DESTCOLOR);  // dest * rgb + dest * a
+    d->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_SRCALPHA);
+    d->SetRenderState(D3DRS_COLORWRITEENABLE, 7);
+    d->SetPixelShader(g_psTorch);
+    d->DrawPrimitive(D3DPT_TRIANGLESTRIP, 0, 2);
+    d->SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE);
+    d->SetRenderState(D3DRS_COLORWRITEENABLE, 0xF);
+    d->SetTexture(0, nullptr);
+    static bool once = false;
+    if (!once) once = true, LOG("ssao: torch light on (flame at %.1f %.1f %.1f)", fl[0], fl[1], fl[2]);
 }
 
 // ---------------------------------------------------------------- the main camera, for other threads
@@ -617,7 +703,7 @@ HRESULT STDMETHODCALLTYPE VSC_H(IDirect3DDevice9* d, UINT r, const float* f, UIN
 }
 
 // ---- MSAA depth copy: run a draw (or clear) again into the INTZ texture, depth only
-bool Mirroring() { return g_mirror && g_active && (g_cfg.ao || g_cfg.dof) && !g_done && g_curRT == g_bb && g_curDS == g_autoDS; }
+bool Mirroring() { return g_mirror && g_active && (g_cfg.ao || g_cfg.dof || g_cfg.torchLight) && !g_done && g_curRT == g_bb && g_curDS == g_autoDS; }
 
 bool DepthWriting(IDirect3DDevice9* d) {
     DWORD z = 0, zw = 0;
@@ -646,6 +732,65 @@ struct DepthOnly {  // binds the single-sample targets for one call, then puts e
     }
 };
 
+// ---- see-through coverage. Waterfalls, smoke, glass and other blended draws write no depth, so the
+// AO computed from the depth behind them was multiplied over them (dark patches through a
+// waterfall, 0.31 report). Each blended world draw is run a second time into g_maskTex with MAX
+// blending: its alpha (alpha-blended) or colour (additive), depth-tested against the scene where the
+// depth is available. The composite fades the AO out by that coverage.
+bool MaskWanted(IDirect3DDevice9* d) {
+    if (!g_active || !g_cfg.ao || !g_pending || g_done || g_inRun || !g_maskSurf || g_curRT != g_bb) return false;
+    DWORD ab = 0, zw = 0;
+    d->GetRenderState(D3DRS_ALPHABLENDENABLE, &ab);
+    if (!ab) return false;
+    d->GetRenderState(D3DRS_ZWRITEENABLE, &zw);
+    return !zw;
+}
+struct MaskDraw {
+    IDirect3DDevice9* d;
+    D3DVIEWPORT9 vp;
+    DWORD cw = 0xF, op = D3DBLENDOP_ADD, src = D3DBLEND_ONE, dst = D3DBLEND_ZERO, sep = 0, z = 1;
+    IDirect3DSurface9* ds = nullptr;
+    explicit MaskDraw(IDirect3DDevice9* dev) : d(dev) {
+        d->GetViewport(&vp);
+        d->GetRenderState(D3DRS_COLORWRITEENABLE, &cw);
+        d->GetRenderState(D3DRS_BLENDOP, &op);
+        d->GetRenderState(D3DRS_SRCBLEND, &src);
+        d->GetRenderState(D3DRS_DESTBLEND, &dst);
+        d->GetRenderState(D3DRS_SEPARATEALPHABLENDENABLE, &sep);
+        d->GetRenderState(D3DRS_ZENABLE, &z);
+        ds = g_curDS;
+        oSetRT(d, 0, g_maskSurf);
+        // depth: the scene's own (no MSAA), the per-draw copy (MSAA, redraw), none (MSAA, resolve)
+        IDirect3DSurface9* want = g_msaa ? (g_mirror ? g_depthSurf : nullptr) : g_depthSurf;
+        if (want != ds) oSetDS(d, want);
+        if (!want) d->SetRenderState(D3DRS_ZENABLE, FALSE);
+        if (!g_maskUsed) {
+            static bool logged = false;
+            if (!logged) LOG("ssao: see-through draws found, AO kept off them"), logged = true;
+            g_maskUsed = true;
+            oClear(d, 0, nullptr, D3DCLEAR_TARGET, 0, 1.0f, 0);
+        }
+        d->SetViewport(&vp);
+        const bool additive = dst == D3DBLEND_ONE;
+        d->SetRenderState(D3DRS_COLORWRITEENABLE, additive ? 7 : 8);
+        d->SetRenderState(D3DRS_SEPARATEALPHABLENDENABLE, FALSE);
+        d->SetRenderState(D3DRS_BLENDOP, D3DBLENDOP_MAX);
+        d->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_ONE);
+        d->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_ONE);
+    }
+    ~MaskDraw() {
+        oSetRT(d, 0, g_bb);
+        oSetDS(d, ds);
+        d->SetViewport(&vp);
+        d->SetRenderState(D3DRS_COLORWRITEENABLE, cw);
+        d->SetRenderState(D3DRS_BLENDOP, op);
+        d->SetRenderState(D3DRS_SRCBLEND, src);
+        d->SetRenderState(D3DRS_DESTBLEND, dst);
+        d->SetRenderState(D3DRS_SEPARATEALPHABLENDENABLE, sep);
+        d->SetRenderState(D3DRS_ZENABLE, z);
+    }
+};
+
 HRESULT STDMETHODCALLTYPE Clear_H(IDirect3DDevice9* d, DWORD n, const D3DRECT* rc, DWORD flags, D3DCOLOR c, float z, DWORD s) {
     if ((flags & D3DCLEAR_ZBUFFER) && !(flags & D3DCLEAR_TARGET) && g_pending && !g_done) Run();
     if ((flags & D3DCLEAR_ZBUFFER) && Mirroring()) {
@@ -658,6 +803,10 @@ HRESULT STDMETHODCALLTYPE Clear_H(IDirect3DDevice9* d, DWORD n, const D3DRECT* r
 HRESULT STDMETHODCALLTYPE DP_H(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, UINT sv, UINT pc) {
     const HRESULT hr = oDP(d, t, sv, pc);
     if (diag::On()) diag::CountDraw();
+    if (MaskWanted(d)) {
+        MaskDraw md(d);
+        oDP(d, t, sv, pc);
+    }
     if (Mirroring() && DepthWriting(d)) {
         ++g_statMirror;
         DepthOnly dz(d);
@@ -669,6 +818,10 @@ HRESULT STDMETHODCALLTYPE DP_H(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, UINT sv,
 HRESULT STDMETHODCALLTYPE DIP_H(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, INT bv, UINT mi, UINT nv, UINT si, UINT pc) {
     const HRESULT hr = oDIP(d, t, bv, mi, nv, si, pc);
     if (diag::On()) diag::CountDraw();
+    if (MaskWanted(d)) {
+        MaskDraw md(d);
+        oDIP(d, t, bv, mi, nv, si, pc);
+    }
     if (Mirroring() && DepthWriting(d)) {
         ++g_statMirror;
         DepthOnly dz(d);
@@ -680,6 +833,10 @@ HRESULT STDMETHODCALLTYPE DIP_H(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, INT bv,
 HRESULT STDMETHODCALLTYPE DPUP_H(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, UINT pc, const void* v, UINT stride) {
     const HRESULT hr = oDPUP(d, t, pc, v, stride);
     if (diag::On()) diag::CountDraw();
+    if (stride != 28 && MaskWanted(d)) {
+        MaskDraw md(d);
+        oDPUP(d, t, pc, v, stride);
+    }
     if (stride != 28 && Mirroring() && DepthWriting(d)) {
         ++g_statMirror;
         DepthOnly dz(d);
@@ -796,6 +953,7 @@ HRESULT STDMETHODCALLTYPE Present_H(IDirect3DDevice9* d, const RECT* a, const RE
     }
     DebugOverride();
     g_pending = g_done = false;
+    g_maskUsed = false;
 
     return oPresent(d, a, b, w, r);
 }
@@ -851,7 +1009,7 @@ void OnDevice(IDirect3DDevice9* dev) {
             if (g_dev) {
                 ReleaseDefault();
                 g_psAO = nullptr;
-                Rel(g_vs), Rel(g_psAOq[0]), Rel(g_psAOq[1]), Rel(g_psAOq[2]), Rel(g_psComp), Rel(g_psFxaa), Rel(g_psProbe), Rel(g_decl), Rel(g_vb);
+                Rel(g_vs), Rel(g_psAOq[0]), Rel(g_psAOq[1]), Rel(g_psAOq[2]), Rel(g_psComp), Rel(g_psTorch), Rel(g_psFxaa), Rel(g_psProbe), Rel(g_decl), Rel(g_vb);
                 g_reszChecked = false;
             }
             g_dev = dev;

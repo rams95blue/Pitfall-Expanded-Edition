@@ -574,3 +574,16 @@ from the middle) and recognises the buffer's contents.
 | strikespin (41) | from crouch idle 0x4D21D9: +0xBE8 (crouch + heroic) and room overhead (0x4C0480) | input.cpp SpecialMoves |
 | strikerisingkick (47) | from strikecharge (39) 0x4D5D26: Jump (+0xBB4) | input.cpp SpecialMoves |
 | strikedown (48) | from falling after a double jump (previous state 27) with Strike and the air heroic (+0x192C) | |
+
+## Found for 0.33
+
+| Address / field | What | Used by |
+|---|---|---|
+| 0x8F1A90 | the PC controller's action table: 12-byte rows {action, button mask, ?}, an action is held when all its mask bits are; e.g. 5 OK = 0x40, 6 Back = 0x20 / 0x100, 0x24..0x27 TOGGLE_QUICK_ITEM0..3 = 0x1000/0x2000/0x4000/0x8000, 0x28..0x2B grid up/down/left/right = 0x1000/0x4000/0x8000/0x2000 | input.cpp SwapDialogKeys |
+| 0x517786.. | EMainGame update: holding TOGGLE_QUICK_ITEMn 0.5 s opens the item swap dialog for slot n (+0x150), unless 0x9106A2 (SetDisallowInvRemapping, save variable 0x34) is set | |
+| EUIHudInventoryMapping | vtable 0x89FF50, EMainGame +0x13C; +0xB4 state (2 active), +0x114 grid (prev/next repeaters at +0x10C/+0x134 on actions 0x2B/0x2A), +0x13C selected item, OK = SetQuickItem 0x505D40(slot +0xC8, id) | |
+| 0x66C8D0 | EIWavePatch::GetRipple(id): the ripple list at +0x11C, id at ripple +0x38 (ripple 0x44 bytes: +4 life, +8 amp, +0xC/+0x10 start, +0x14/+0x18 position, +0x1C/+0x20 velocity, +0x24 age) | water.cpp stand-ins |
+| 0x4E3AC2 | the raft (raftwater 109) makes a ripple and keeps its id (+0x138C), then moves it to Harry and resets its age | |
+| 0x4B27BE | heroic dive: Jump on the ground with the heroic button (+0xBE4) or super-running (+0x704), heroic +0x1924 owned -> superjumpout (28) | bhop.cpp HeroicHold |
+| Levels | 40 hashes in levels.arc match no level name; by CRC32 of short names: a03b 4A3E4058, s01a 1B11EC74, a202b A85A2793, c01a 4B08BBEB, b01a F3B4DC8E, s58b 5511C46C, m01a ABD7CCD8, a02b 53257119, b52a DE524DA6. World::LoadLevel takes the hash, so they load by it ("#47508760") | levels.cpp kUnused |
+| EIPitfallCloth | +0xBC rows, +0xC0 columns, but the particle count (+0xD0) comes from the model's mesh (+0xCC -> +0x34 -> +0x24): divisions are fixed by the asset | |

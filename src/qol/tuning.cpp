@@ -36,6 +36,9 @@ void TestMap();
 extern const char* const kKnown[];
 extern const char* const kTitle[];
 extern const int kKnownCount;
+extern const char* const kUnused[];
+extern const char* const kUnusedTitle[];
+extern const int kUnusedCount;
 }  // namespace levels
 
 namespace tutorials { void ResetSeen(); }
@@ -253,6 +256,14 @@ void Tab() {
     if (ImGui::Button("Load map")) ::levels::Request(::levels::kKnown[pick]);
     menu::Help("Jumps to any map by its internal name (a03 = the jungle, gym = the test map...). Progress is not\n"
                "saved on the way; story scripts may expect items or states you do not have yet.");
+    static int pickU = 0;
+    ImGui::SetNextItemWidth(300 * menu::Scale());
+    ImGui::Combo("##unused", &pickU, ::levels::kUnusedTitle, ::levels::kUnusedCount);
+    ImGui::SameLine();
+    if (ImGui::Button("Load unused map")) ::levels::Request(::levels::kUnused[pickU]);
+    menu::Help("Levels that ship in the game's files but that no story script loads: development versions of\n"
+               "known areas (a03b, s01a, c01a...) and cut ones (47508760: jungle ruins with plane wreckage).\n"
+               "They are as the developers left them: some may have no start point or crash; save first.");
 
     ImGui::SeparatorText("Camera");
     ImGui::SetNextItemWidth(260 * menu::Scale());

@@ -158,7 +158,7 @@ const Ctx* Contexts(size_t* n) {
         {"ctx.quickitems", [](int16_t s, float) { return g_cfg.quickItems && (s == 23 || s == 24); },
          [] { return std::wstring(kCenter) + L"Quick items: " + Key(g_cfg.quickItemKeys[0]) + L" " + Key(g_cfg.quickItemKeys[1]) + L" " +
                      Key(g_cfg.quickItemKeys[2]) + L" " + Key(g_cfg.quickItemKeys[3]) + L" pick an item at once<br>(like " + Act(18) +
-                     L" + a direction)."; }},
+                     L" + a direction). Hold one to swap<br>the item in that slot (gas mask, shield...)."; }},
         {"ctx.itemmouse", [](int16_t s, float) { return g_cfg.itemMouse && s == 24 && !MouseFor(1).empty(); },
          [] { return std::wstring(kCenter) + L"Hold " + Key(g_cfg.itemMouseKey) + L": " + MouseFor(1) + L" = item up" +
                      (MouseFor(2).empty() ? L"" : L", " + MouseFor(2) + L" = down") + L".<br>Hold to aim, let go to throw."; }},

@@ -417,6 +417,18 @@ void TabGraphics() {
          "which is why the reflected edges are blocky at high resolutions. It is drawn a second time, so higher sizes\n"
          "cost some speed. 2048 or more keeps the edges sharp at 1080p and above.");
 
+    if (ImGui::Checkbox("Torch light and shadows", &g_cfg.torchLight)) ssao::Refresh();
+    Help("The torch Harry holds lights what is near it (on top of the game's own glow) and things between\n"
+         "it and a surface cast shadows, flickering with the flame. Uses the depth buffer like the AO.");
+    if (g_cfg.torchLight) {
+        ImGui::SetNextItemWidth(160 * g_scale);
+        ImGui::SliderFloat("Torch brightness", &g_cfg.torchStrength, 0.0f, 2.0f, "%.2f");
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(160 * g_scale);
+        ImGui::SliderFloat("Torch shadows", &g_cfg.torchShadow, 0.0f, 1.0f, "%.2f");
+        ImGui::SetNextItemWidth(160 * g_scale);
+        ImGui::SliderFloat("Torch reach", &g_cfg.torchRadius, 6.0f, 40.0f, "%.0f");
+    }
     if (ImGui::Checkbox("Ambient occlusion (SSAO)", &g_cfg.ao)) ssao::Refresh();
     Help("Contact shadows where surfaces meet: corners, under plants, around Harry. Computed from the depth buffer; "
          "with MSAA on, the depth is resolved into a readable copy (or, where the driver cannot, opaque geometry is "
@@ -719,6 +731,11 @@ void TabControls() {
     Help("One key for each heroic move the game does as a combination: the breakdance strike is Crouch + Run\n"
          "(crouch, then the heroic button), the rising kick is a charged Strike + Jump. The key crouches or\n"
          "charges, waits for Harry, then adds the second button. Both need the heroic from the shaman.");
+
+    ImGui::SetNextItemWidth(220 * g_scale);
+    ImGui::SliderFloat("Hold Jump for the heroic dive", &g_cfg.heroicHold, 0.0f, 0.6f, g_cfg.heroicHold > 0 ? "%.2f s" : "off");
+    Help("Hold Jump this long from the ground and the jump turns into the heroic dive (the leap the game does\n"
+         "with Run + Jump); a tap stays a plain jump. Needs the heroic from the shaman. 0 = off.");
 
     ImGui::SeparatorText("Vines");
     ImGui::Checkbox("Climb vines with a key held", &g_cfg.ropeKeys);

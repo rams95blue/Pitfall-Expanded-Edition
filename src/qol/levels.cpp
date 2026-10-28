@@ -11,6 +11,7 @@
 #include <cctype>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <string>
 
@@ -38,6 +39,12 @@ uint32_t Crc32Upper(const char* s) {
     }
     return ~c;
 }
+// a level's resource hash: CRC32 of the upper-cased name, or "#47508760" for a level whose name is
+// not known (the unused ones in levels.arc are only there under their hashes)
+uint32_t HashOf(const char* name) {
+    if (name && name[0] == '#') return static_cast<uint32_t>(std::strtoul(name + 1, nullptr, 16));
+    return Crc32Upper(name);
+}
 
 using Request_t = void(__thiscall*)(void*, uint32_t, int);
 const auto RequestLevel_Orig = reinterpret_cast<Request_t>(0x5ED5D0);
@@ -53,7 +60,7 @@ uint32_t g_loadHash = 0;
 void __fastcall Request_H(void* self, void*, uint32_t hash, int flag) {
     if (InterlockedExchange(&g_redirect, 0)) {
         LOG("levels: new game: %08X -> \"%s\"", static_cast<unsigned>(hash), g_name);
-        hash = Crc32Upper(g_name);
+        hash = HashOf(g_name);
     }
     verbose::Log("level", "request %08X %s (flag %d)", static_cast<unsigned>(hash), NameOf(hash), flag);
     oRequest(self, hash, flag);
@@ -65,7 +72,7 @@ Request_t oWorldLoad;
 void __fastcall WorldLoad_H(void* self, void*, uint32_t hash, int flag) {
     if (InterlockedExchange(&g_redirect, 0)) {
         LOG("levels: new game: first map %08X -> \"%s\"", static_cast<unsigned>(hash), g_name);
-        hash = Crc32Upper(g_name);
+        hash = HashOf(g_name);
     }
     enginemem::Log(NameOf(hash));
     const DWORD t0 = GetTickCount();
@@ -141,9 +148,39 @@ extern const char* const kTitle[] = {"a02  Ruins of El Dorado (opening)",
     "gym  Test map (developers)"};
 extern const int kKnownCount = sizeof(kKnown) / sizeof(kKnown[0]);
 
+// Levels in levels.arc that no script loads: development versions and cut areas, found by size;
+// names recovered by trying CRC32s of short names (a03b, s01a...), the rest by hash ("#47508760",
+// HashOf). They are as the developers left them: some have no start point or lack scripts.
+extern const char* const kUnused[] = {"#47508760", "a03b", "s01a", "a202b", "#303e8832", "c01a", "b01a", "#be1eae73", "#050bf177", "s58b", "#619e1126", "#8ca7d952", "#e97cb47c", "m01a", "#720f5230", "#f43b5568", "#b252ee26", "a02b", "#d4e640b8", "#b8dccbfe", "#29c6e554", "b52a"};
+extern const char* const kUnusedTitle[] = {"47508760  (unnamed, 421 KB: jungle ruins with plane wreckage)",
+    "a03b  (286 KB: a cave version of the Crash Site area)",
+    "s01a  (275 KB: Penguin Temple variant)",
+    "a202b  (263 KB)",
+    "303e8832  (unnamed, 213 KB: cliffs and jungle)",
+    "c01a  (164 KB: Scorpion Temple variant)",
+    "b01a  (161 KB: Monkey Temple variant)",
+    "be1eae73  (0-derek: a developer's test area with the plane on ice; crashes after a few seconds)",
+    "050bf177  (unnamed, 123 KB)",
+    "s58b  (82 KB: Sled Run variant)",
+    "619e1126  (unnamed, 76 KB)",
+    "8ca7d952  (unnamed, 62 KB)",
+    "e97cb47c  (unnamed, 47 KB)",
+    "m01a  (43 KB: Hidden Temple variant)",
+    "720f5230  (unnamed, 34 KB)",
+    "f43b5568  (unnamed, 28 KB)",
+    "b252ee26  (unnamed, 27 KB)",
+    "a02b  (27 KB: El Dorado opening variant)",
+    "d4e640b8  (unnamed, 25 KB)",
+    "b8dccbfe  (unnamed, 25 KB)",
+    "29c6e554  (unnamed, 24 KB)",
+    "b52a  (23 KB: Twin Villages variant)"};
+extern const int kUnusedCount = sizeof(kUnused) / sizeof(kUnused[0]);
+
 const char* NameOf(uint32_t hash) {
     for (int i = 0; i < kKnownCount; ++i)
         if (Crc32Upper(kKnown[i]) == hash) return kTitle[i];
+    for (int i = 0; i < kUnusedCount; ++i)
+        if (HashOf(kUnused[i]) == hash) return kUnusedTitle[i];
     return "?";
 }
 
@@ -219,7 +256,7 @@ void Tick() {
         if (!bookmenu::FrontEndNewGame(g_name)) LOG("levels: \"%s\": open the book menu once first (no front end seen yet)", g_name);
         return;
     }
-    const uint32_t h = Crc32Upper(g_name);
+    const uint32_t h = HashOf(g_name);
     // the game drops a request for the level it's in (0x5ECC54 compares with +0x60): reloading the
     // current map (after saving it) goes straight to the world load the request would have made
     const uint32_t cur = *reinterpret_cast<const volatile uint32_t*>(static_cast<char*>(kGame) + 0x60);

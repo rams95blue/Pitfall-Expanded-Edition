@@ -606,9 +606,36 @@ void IntroDone(void* h, bool first, int16_t state) {
         g_t.hopIntro = false;
     }
 }
+// [Movement] HeroicHold: the heroic dive (superjumpout 28) is Jump with the heroic button held, or
+// Jump while super-running (0x4B27BE: +0xBB4 with +0xBE4 or +0x704, and the heroic +0x1924 owned).
+// Holding Jump from a standing / running jump for HeroicHold seconds turns that jump into it; a tap
+// stays a plain jump. Hops (Jump still held from the air) never count.
+double g_heroicPressAt = -1;
+void HeroicHoldTick(void* h, bool introFirst) {
+    if (g_cfg.heroicHold <= 0.0f) return;
+    if (introFirst) g_heroicPressAt = (!g_t.hopIntro && JumpDown()) ? Now() : -1;
+    if (g_heroicPressAt < 0) return;
+    if (!JumpDown() || F(h, 0x3D0) > 0.6f) {
+        g_heroicPressAt = -1;
+        return;
+    }
+    if (Now() - g_heroicPressAt < g_cfg.heroicHold) return;
+    g_heroicPressAt = -1;
+    if (*reinterpret_cast<uint32_t*>(static_cast<char*>(h) + 0x1924) == 0) return;  // the heroic not owned yet
+    if (g_cfg.debugInputLog) LOG("bhop: Jump held %.2f s: heroic dive", g_cfg.heroicHold);
+    SwitchState(h, 28);
+}
+
 void __fastcall JumpIntro_Hook(void* h) {
     const bool first = TrackFrame(h);
+    const bool hop = g_t.hopIntro;
     oJumpIntro(h);
+    if (first) {
+        const bool keep = g_t.hopIntro;
+        g_t.hopIntro = hop;
+        HeroicHoldTick(h, true);
+        g_t.hopIntro = keep;
+    }
     IntroDone(h, first, kJumpIntro);
 }
 // the shield's jump (103: JumpSetup, then shieldjumploop 104 when its length is up)
@@ -656,6 +683,7 @@ void __fastcall Jumping_Hook(void* h) {
     if (first) g_t.usedDouble = false;
     if (!first) AirPress(h, true);
     SpeedJump(h, oJumping, first);
+    if (S16(h, 0x3DC) == kJumping) HeroicHoldTick(h, false);
 }
 void __fastcall DoubleJump_Hook(void* h) {
     const bool first = TrackFrame(h);

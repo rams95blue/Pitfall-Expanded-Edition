@@ -15,7 +15,8 @@ uint8_t CapturePress();
 void SetBlocked(bool blocked);   // block all game input (menu open)
 void AddMouseDelta(int dx, int dy);
 void AddWheel(int delta);         // WM_MOUSEWHEEL delta: queues WheelUp/WheelDown presses
-void TakeMouseDelta(int* dx, int* dy);  // and reset (mouse look)
+void TakeMouseDelta(int* dx, int* dy);
+void InjectButtons(uint32_t mask, int frames);  // dev: OR these controller bits in for a few frames  // and reset (mouse look)
 void PulsePause();                // press Esc for exactly one poll (pause on focus loss)
 
 // Debug/monitor

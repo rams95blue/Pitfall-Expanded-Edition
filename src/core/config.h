@@ -43,6 +43,11 @@ struct FixConfig {
     float hudHideDelay = 4.0f;// [HUD] HideDelay: seconds before an idle HUD slides away (the game's is 5)
     bool hudNotes = true;     // [HUD] Notes: speed / camera notes drawn as part of the HUD (top-left, below the hearts)
 
+    // [Graphics] TorchLight: the torch Harry holds lights what is near and casts shadows (ssao.cpp)
+    bool torchLight = true;
+    float torchStrength = 0.6f;    // [Graphics] TorchStrength: added brightness at the flame (0..2)
+    float torchRadius = 18.0f;     // [Graphics] TorchRadius: reach in world units (Harry is ~5 tall)
+    float torchShadow = 0.35f;     // [Graphics] TorchShadow: how much shadowed spots near it darken (0..1)
     // [Graphics]
     int msaa = 8;             // -1 = launcher's FSAA (2x), 0 off, 2/4/8 (clamped to what the GPU supports)
     int anisotropy = 16;      // 0/1 off
@@ -186,6 +191,7 @@ struct FixConfig {
     float bhopHopBoost = 0.1f;    // speed added per chained hop (mode 1: x run speed, HL2-style; mode 0: fraction of the speed)
     int bhopHopBoostMode = 1;     // [Movement] HopBoostMode
     bool bhopInstantHop = true;   // hops skip the crouch-before-jump animation
+    float heroicHold = 0.22f;     // [Movement] HeroicHold: Jump held this long from the ground = the heroic dive (0 = off)
     float bhopAirTurn = 2.5f;     // rad/s the velocity follows the wanted direction at speed
     float bhopLateWindow = 0.0f;  // a Jump press this close to landing buffers a hop instead of a double jump
     float bhopDoubleBoost = 2.5f; // hop boost multiplier right after a double jump

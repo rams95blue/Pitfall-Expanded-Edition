@@ -39,6 +39,31 @@ folder). It has the same settings as the F1 menu plus a Legacy tab with everythi
 launcher stored (resolution preset, all option bits including the hidden ones, clip distance,
 original keyboard and gamepad tables, gamepad device), and a Play button.
 
+**0.33.0 (round 3 of the playthrough notes):** **Gas mask (and every item past the first row): fixed.**
+The item swap screen ("Map which item to...", hold Toggle Item + a direction) moves its selection
+only with Toggle Item + Left/Right/Up/Down in the port's button table, so on a keyboard only the
+canteen, the sling and the torch could be picked. WASD and the arrows now move it, Esc is Back, and
+holding a quick item key (1-4) opens it for that slot (they only tapped before). **Space at startup:
+fixed.** The skip key also ended the title screen's own movies (the "Press Enter" screen and the
+trailer behind it), after which the title stopped answering; those are left to the game, and one
+press skips one logo movie. **Ambient occlusion**: no more dark specks and half-resolution blocks on
+characters' outlines (a degenerate normal turned NaN; pixels with no matching neighbour took the
+background's occlusion), and waterfalls, smoke and glass no longer show the occlusion of what is
+behind them (blended draws are redrawn into a coverage mask the AO fades out by). **Torch light**:
+the torch Harry holds lights what is near it and casts flickering shadows, from the depth buffer
+([Graphics] TorchLight, TorchStrength, TorchRadius, TorchShadow). **Raft and eels on hi-res water**:
+the raft's bow wave and other ripples their creator steers by id after making them had nothing to
+steer (hi-res water deletes ripples at once); every ripple now has a stand-in that the game can still
+find and move, and it leaves a trail of splashes. **Pink pixel noise**: replacement textures whose
+file has fewer mip levels than it says were created with the missing levels uninitialised; only the
+levels the file holds are made now. **Heroic dive on a held Jump**: hold Jump from the ground and the
+jump becomes the heroic dive (the Run + Jump leap); a tap stays a jump ([Movement] HeroicHold, 0.22 s).
+**Unused levels**: F1 > Tuning > Maps lists 22 levels that ship in the files but no script loads:
+development versions (a03b, s01a, c01a, b01a, s58b, m01a, a02b, b52a, a202b; names found by their
+CRC32) and unnamed ones by hash, like 47508760, jungle ruins with plane wreckage. Not done: walking
+while aiming the sling (the port removed the sling walk) and more cloth divisions (the cloth and web
+meshes come from the models, so it needs new models).
+
 **0.32.0 (round 2 of the playthrough notes):** **HUD size and visibility.** [HUD] Scale (default
 0.45) shrinks the hearts, the item cross and the counters, each towards its own corner, and
 TopLeft .. BottomCentre give every corner its own size and position (F1 > Display > HUD layout).

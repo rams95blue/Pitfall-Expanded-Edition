@@ -85,6 +85,7 @@ int main(int argc, char** argv) {
         {"kAO8_bin", ssao::kAO, "ps_3_0", "8"},
         {"kAO6_bin", ssao::kAO, "ps_3_0", "6"},
         {"kComposite_bin", ssao::kComposite, "ps_3_0"},
+        {"kTorch_bin", ssao::kTorch, "ps_3_0"},
         {"kFXAA_bin", ssao::kFXAA, "ps_3_0"},
         {"kProbe_bin", ssao::kProbe, "ps_3_0"},
     };

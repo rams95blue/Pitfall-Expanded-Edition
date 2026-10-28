@@ -725,10 +725,18 @@ void* OpenPicture(const char* name, unsigned flags, bool ownTrack) {
     return g_bink.Open(name, flags);
 }
 
+// Data\Smo movies the skip key (and SkipCutscenes 2) may end. Not the title screen's two: 004 is the
+// "Press Enter to Begin" screen and 003 the attract trailer it falls back to; ending 004 from here
+// sent the title screen back to the trailer while the same key press was starting the game, and the
+// front end could hang between the two (0.32 report: Space during the startup movies). The game
+// ends both on its own keys.
 bool IsStory(const char* name) {
     if (!name) return false;
     const std::string n = Lower(name);
-    return n.find("smo") != std::string::npos && n.size() > 4 && n.compare(n.size() - 4, 4, ".smo") == 0;
+    if (n.find("smo") == std::string::npos || n.size() <= 4 || n.compare(n.size() - 4, 4, ".smo") != 0) return false;
+    const size_t slash = n.find_last_of("/\\");
+    const std::string base = n.substr(slash == std::string::npos ? 0 : slash + 1);
+    return base != "003.smo" && base != "004.smo";
 }
 void* WINAPI Open_H(const char* name, unsigned flags) {
     void* h = OpenInner(name, flags);
@@ -745,7 +753,11 @@ void MaybeSkip(void* h) {
         std::lock_guard<std::mutex> l(g_handlesMu);
         if (!g_story.count(h)) return;
     }
-    if (!cutscenes::Movies() && !cutscenes::KeyDown()) return;
+    // the key skips on its press, one movie per press (held, it ran through every logo in a row)
+    static bool was = true;
+    const bool down = cutscenes::KeyDown(), press = down && !was;
+    was = down;
+    if (!cutscenes::Movies() && !press) return;
     uint32_t* hb = static_cast<uint32_t*>(h);
     if (hb[3] < hb[2]) {
         LOG("movies: story movie skipped at frame %u of %u", hb[3], hb[2]);

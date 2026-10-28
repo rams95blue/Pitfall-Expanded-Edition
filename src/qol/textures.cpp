@@ -237,8 +237,37 @@ std::vector<uint8_t> ReadFile(const std::string& path) {
 }
 
 // Create a managed texture; levels are filled from `data` (tightly packed, level after level).
+// Only as many levels as the data holds: a DDS whose mip count promises more levels than the file
+// has (or a truncated file) left the rest uninitialised, and the game showed whatever was in that
+// memory where it used the small mips, at a distance (the "pink pixel" noise of a 0.31 report).
+UINT LevelsIn(UINT w, UINT h, UINT levels, D3DFORMAT fmt, size_t size) {
+    size_t off = 0;
+    UINT n = 0;
+    for (UINT l = 0; l < levels; ++l) {
+        Info li;
+        li.w = w > 1 ? w >> l : 1;
+        li.h = h > 1 ? h >> l : 1;
+        if (!li.w) li.w = 1;
+        if (!li.h) li.h = 1;
+        li.fmt = fmt;
+        UINT rows, rowBytes;
+        Layout(li, &rows, &rowBytes);
+        if (off + static_cast<size_t>(rows) * rowBytes > size) break;
+        off += static_cast<size_t>(rows) * rowBytes;
+        ++n;
+    }
+    return n;
+}
+
 IDirect3DTexture9* Upload(UINT w, UINT h, UINT levels, D3DFORMAT fmt, const uint8_t* data, size_t size) {
     IDirect3DTexture9* tex = nullptr;
+    const UINT have = LevelsIn(w, h, levels, fmt, size);
+    if (!have) return nullptr;
+    if (have < levels) {
+        static int n = 0;
+        if (n++ < 20) LOG("textures: %ux%u file has %u of its %u mip levels: using %u", w, h, have, levels, have);
+        levels = have;
+    }
     if (FAILED(oCreateTexture(g_dev, w, h, levels, 0, fmt, D3DPOOL_MANAGED, &tex, nullptr)) || !tex) return nullptr;
     size_t off = 0;
     for (UINT l = 0; l < levels; ++l) {

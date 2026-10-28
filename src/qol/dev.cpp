@@ -214,6 +214,13 @@ void PollCommandFile(void* h) {
             if (n) patch::Write(a, b, n);
             LOG("dev: poke %08X: %d bytes", static_cast<unsigned>(a), n);
         }
+    } else if (std::strncmp(line, "bits ", 5) == 0) {
+        // "bits <hex mask> [frames]": the controller's buttons (+0x58 / +0x6C) pressed for a few frames
+        char* e = nullptr;
+        const unsigned long m = std::strtoul(line + 5, &e, 16);
+        int fr = static_cast<int>(std::strtol(e, nullptr, 10));
+        input::InjectButtons(static_cast<uint32_t>(m), fr > 0 ? fr : 6);
+        LOG("dev: command: bits %08lX for %d frames", m, fr > 0 ? fr : 6);
     } else if (std::strncmp(line, "chain ", 6) == 0) {
         // "chain <hex address> <hex offset> ...": follows pointers ([[addr]+off]+off...) and logs each step
         char* p = line + 6;
@@ -318,8 +325,9 @@ void SaveHereTick(void* h) {
 // the command file's "map" lines also from the render thread: a level whose script holds Harry
 // (his state logic not running) would otherwise never see them (test tours)
 DWORD g_lastHarryPoll = 0;
+void PollCommandFile(void* h);
 void PollCommandFileFromFrame() {
-    if (!g_cfg.devFeatures || GetTickCount() - g_lastHarryPoll < 5000) return;
+    if (!g_cfg.devFeatures || GetTickCount() - g_lastHarryPoll < 1000) return;
     static DWORD last = 0;
     const DWORD now = GetTickCount();
     if (now - last < 1000) return;
@@ -334,6 +342,11 @@ void PollCommandFileFromFrame() {
     char line[128] = "", map[32];
     std::fgets(line, sizeof(line), f);
     std::fclose(f);
+    // memory commands work anywhere (menus, dialogs that pause Harry)
+    if (std::strncmp(line, "peek ", 5) == 0 || std::strncmp(line, "poke ", 5) == 0 || std::strncmp(line, "chain ", 6) == 0 ||
+        std::strncmp(line, "bits ", 5) == 0)
+        return PollCommandFile(nullptr);
+    if (GetTickCount() - g_lastHarryPoll < 5000) return;
     if (std::sscanf(line, "map %31s", map) != 1) return;  // other commands need Harry
     DeleteFileA(path);
     LOG("dev: command (Harry held): map %s", map);

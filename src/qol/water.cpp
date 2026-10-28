@@ -69,17 +69,26 @@ void MakeClassic(void* patch, const char* why) {
     if (n++ < 40) LOG("water: patch %p uses %s: classic water for it (hi-res elsewhere)", patch, why);
 }
 
-// Moving ripples on hi-res water (0.24.1). Up to 0.24 a patch that got one was switched to classic
-// water for good, and Harry makes them as soon as he touches the water (his wake), so the reflection
-// layer vanished the moment he got in. Now the patch stays hi-res and a moving ripple is redrawn as a
-// trail of the simulation's own splashes along its path for its lifetime.
-struct Moving {
+// Ripples on hi-res water. The classic water keeps a list of ripples (0x44 bytes: +4 life, +8 amp,
+// +0x14/+0x18 position, +0x1C/+0x20 velocity, +0x24 age, +0x38 id). Hi-res water drops a splash into
+// its simulation and deletes the ripple at once. 0.24.1 redrew ripples created with a velocity as a
+// trail of splashes, but the raft's bow wave and the eels create a still ripple and then steer it by
+// its id every frame (GetRipple 0x66C8D0: position set to theirs, age reset to keep it alive): with
+// the ripple gone, GetRipple returned nothing and they had no water effect at all (0.31 report).
+// Now every ripple made on hi-res water gets a stand-in kept here: GetRipple hands it out when the
+// game's list no longer has the id, its velocity moves it, and while it moves (or is kept alive) a
+// splash is dropped along its path.
+struct Shadow {
+    uint8_t r[0x44];   // the ripple as its creator sees it
     void* patch;
-    float pos[2], vel[2];
-    float amp, life;
-    double born, last;
+    uint32_t id;
+    float amp;         // AddRipple's amplitude
+    float lastPos[2];  // where the last splash went
+    double last, lastEmit, touched;
 };
-std::vector<Moving> g_moving;
+std::vector<Shadow*> g_shadows;
+volatile LONG g_shadowLookups = 0;
+float& RF(Shadow* sh, int o) { return *reinterpret_cast<float*>(sh->r + o); }
 double Seconds() {
     static LARGE_INTEGER f = {};
     if (!f.QuadPart) QueryPerformanceFrequency(&f);
@@ -154,35 +163,85 @@ void __fastcall Update_H(void* self, void*) {
             }
         }
     }
-    if (g_moving.empty()) return;
+    if (g_shadows.empty()) return;
     const double now = Seconds();
-    for (size_t i = 0; i < g_moving.size();) {
-        Moving& m = g_moving[i];
-        const double age = now - m.born;
-        if (age > m.life || age > 10.0 || age < 0) {  // over (also forgets patches that went away)
-            g_moving[i] = g_moving.back();
-            g_moving.pop_back();
+    for (size_t i = 0; i < g_shadows.size();) {
+        Shadow* sh = g_shadows[i];
+        if (sh->patch != self) {
+            if (now - sh->last > 5.0) {  // its patch stopped updating (level gone)
+                delete sh;
+                g_shadows[i] = g_shadows.back();
+                g_shadows.pop_back();
+                continue;
+            }
+            ++i;
             continue;
         }
-        if (m.patch == self && now - m.last >= 0.05) {
-            const float step = static_cast<float>(now - m.last);
-            m.pos[0] += m.vel[0] * step;
-            m.pos[1] += m.vel[1] * step;
-            m.last = now;
-            const float zero[2] = {0, 0};
-            const float fade = 1.0f - static_cast<float>(age / m.life);
-            if (!Classic(self)) oAddRipple(self, m.pos, zero, m.amp * 0.6f * fade, 0.5f);
+        const float dt = static_cast<float>(now - sh->last);
+        sh->last = now;
+        float& age = RF(sh, 0x24);
+        const float life = RF(sh, 4) > 0.05f ? RF(sh, 4) : 0.05f;
+        if (age < 0.0f || age > life + 0.25f || now - sh->touched > 20.0) {  // over
+            delete sh;
+            g_shadows[i] = g_shadows.back();
+            g_shadows.pop_back();
+            continue;
+        }
+        age += dt;
+        RF(sh, 0x14) += RF(sh, 0x1C) * dt;
+        RF(sh, 0x18) += RF(sh, 0x20) * dt;
+        const float dx = RF(sh, 0x14) - sh->lastPos[0], dy = RF(sh, 0x18) - sh->lastPos[1];
+        // a splash every half unit of travel (at most 20 a second); a still one only while its creator
+        // keeps it alive (age reset), every 0.3 s; one that nobody touches fades with its age
+        const bool moved = dx * dx + dy * dy > 0.25f;
+        const bool kept = now - sh->touched < 0.2 && now - sh->lastEmit > 0.3;
+        if ((moved || kept) && now - sh->lastEmit >= 0.05 && !Classic(self)) {
+            const float pos[2] = {RF(sh, 0x14), RF(sh, 0x18)}, zero[2] = {0, 0};
+            const float fade = 1.0f - age / (life + 0.25f);
+            oAddRipple(self, pos, zero, sh->amp * 0.6f * (fade > 0.2f ? fade : 0.2f), 0.5f);
+            sh->lastPos[0] = pos[0], sh->lastPos[1] = pos[1];
+            sh->lastEmit = now;
         }
         ++i;
     }
 }
 
 uint32_t __fastcall AddRipple_H(void* self, void*, const float* pos, const float* vel, float amp, float life) {
-    if (g_cfg.waterFix && HiResOn() && !Classic(self) && pos && vel && (vel[0] != 0.0f || vel[1] != 0.0f) && g_moving.size() < 256) {
-        const double now = Seconds();
-        g_moving.push_back({self, {pos[0], pos[1]}, {vel[0], vel[1]}, amp, life > 0.05f ? life : 0.05f, now, now});
+    const uint32_t id = oAddRipple(self, pos, vel, amp, life);
+    if (g_cfg.waterFix && HiResOn() && !Classic(self) && pos && id && g_shadows.size() < 512) {
+        Shadow* sh = new Shadow();
+        std::memset(sh->r, 0, sizeof(sh->r));
+        RF(sh, 0) = 0.75f;
+        RF(sh, 4) = life;
+        RF(sh, 8) = amp;
+        RF(sh, 0xC) = RF(sh, 0x14) = pos[0];
+        RF(sh, 0x10) = RF(sh, 0x18) = pos[1];
+        if (vel) RF(sh, 0x1C) = vel[0], RF(sh, 0x20) = vel[1];
+        *reinterpret_cast<uint32_t*>(sh->r + 0x38) = id;
+        sh->patch = self;
+        sh->id = id;
+        sh->amp = amp;
+        sh->lastPos[0] = pos[0], sh->lastPos[1] = pos[1];
+        sh->last = sh->lastEmit = Seconds();
+        sh->touched = sh->last - 1.0;
+        g_shadows.push_back(sh);
     }
-    return oAddRipple(self, pos, vel, amp, life);
+    return id;
+}
+
+// GetRipple(id): the game's list first, then the stand-ins (the creator steering its ripple)
+using GetRipple_t = void*(__thiscall*)(void*, uint32_t);
+GetRipple_t oGetRipple;
+void* __fastcall GetRipple_H(void* self, void*, uint32_t id) {
+    if (void* r = oGetRipple(self, id)) return r;
+    if (!id) return nullptr;
+    for (Shadow* sh : g_shadows)
+        if (sh->patch == self && sh->id == id) {
+            sh->touched = Seconds();
+            if (InterlockedIncrement(&g_shadowLookups) == 1) LOG("water: a ripple steered by its creator (raft, eels) follows on hi-res water");
+            return sh->r;
+        }
+    return nullptr;
 }
 
 // ---- improved pixel shaders (same inputs and constants as the originals; c30/c31 are free)
@@ -419,6 +478,7 @@ void Install() {
     if (g_cfg.waterFix) {
         oUpdate = reinterpret_cast<Update_t>(patch::Detour(kUpdate, "55 8B EC 81 EC 10 01 00 00", reinterpret_cast<void*>(&Update_H)));
         oAddRipple = reinterpret_cast<AddRipple_t>(patch::Detour(kAddRipple, "55 8B EC 83 EC 1C", reinterpret_cast<void*>(&AddRipple_H)));
+        oGetRipple = reinterpret_cast<GetRipple_t>(patch::Detour(0x66C8D0, "55 8B EC 83 EC 08", reinterpret_cast<void*>(&GetRipple_H)));
         LOG("water: hi-res water fix %s", oUpdate && oAddRipple ? "hooked" : "NOT hooked (unknown code)");
     }
     const bool bigReflection = g_cfg.waterReflectionSize >= 128 && g_cfg.waterReflectionSize != 512 && g_cfg.rtDepthFix;

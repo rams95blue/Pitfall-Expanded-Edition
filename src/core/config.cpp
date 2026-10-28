@@ -66,6 +66,10 @@ void LoadConfig(const char* ini) {
     c.showStatus = GetBool("Display", "ShowStatus", c.showStatus);
     c.hud43 = GetBool("Display", "Hud43", c.hud43);
     c.hudCorners = GetBool("Display", "HudCorners", c.hudCorners);
+    c.torchLight = GetBool("Graphics", "TorchLight", c.torchLight);
+    c.torchStrength = GetFloat("Graphics", "TorchStrength", c.torchStrength);
+    c.torchRadius = GetFloat("Graphics", "TorchRadius", c.torchRadius);
+    c.torchShadow = GetFloat("Graphics", "TorchShadow", c.torchShadow);
     c.hudScale = GetFloat("HUD", "Scale", c.hudScale);
     for (int r = 0; r < 6; ++r) {
         char buf[64];
@@ -260,6 +264,7 @@ void LoadConfig(const char* ini) {
     c.bhopHopBoost = GetFloat("Movement", "HopBoost", c.bhopHopBoost);
     c.bhopHopBoostMode = GetInt("Movement", "HopBoostMode", c.bhopHopBoostMode);
     c.bhopInstantHop = GetBool("Movement", "InstantHop", c.bhopInstantHop);
+    c.heroicHold = GetFloat("Movement", "HeroicHold", c.heroicHold);
     c.bhopAirTurn = GetFloat("Movement", "AirTurn", c.bhopAirTurn);
     c.bhopLateWindow = GetFloat("Movement", "HopPressWindow", c.bhopLateWindow);
     c.bhopDoubleBoost = GetFloat("Movement", "DoubleJumpComboBoost", c.bhopDoubleBoost);
@@ -315,6 +320,10 @@ bool SaveConfig() {
     ok &= PutInt("Display", "ShowStatus", c.showStatus);
     ok &= PutInt("Display", "Hud43", c.hud43);
     ok &= PutInt("Display", "HudCorners", c.hudCorners);
+    ok &= PutInt("Graphics", "TorchLight", c.torchLight);
+    ok &= PutFloat("Graphics", "TorchStrength", c.torchStrength);
+    ok &= PutFloat("Graphics", "TorchRadius", c.torchRadius);
+    ok &= PutFloat("Graphics", "TorchShadow", c.torchShadow);
     ok &= PutFloat("HUD", "Scale", c.hudScale);
     for (int r = 0; r < 6; ++r) {
         char b[64];
@@ -485,6 +494,7 @@ bool SaveConfig() {
     ok &= PutFloat("Movement", "HopBoost", c.bhopHopBoost);
     ok &= PutInt("Movement", "HopBoostMode", c.bhopHopBoostMode);
     ok &= PutInt("Movement", "InstantHop", c.bhopInstantHop);
+    ok &= PutFloat("Movement", "HeroicHold", c.heroicHold);
     ok &= PutFloat("Movement", "AirTurn", c.bhopAirTurn);
     ok &= PutFloat("Movement", "HopPressWindow", c.bhopLateWindow);
     ok &= PutFloat("Movement", "DoubleJumpComboBoost", c.bhopDoubleBoost);

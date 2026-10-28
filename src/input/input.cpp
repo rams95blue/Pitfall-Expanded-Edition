@@ -223,12 +223,19 @@ void __cdecl Keyboard_Poll_Hook() {
     if (g_cfg.quickItems) {
         static const int dirSlot[4] = {4, 7, 5, 6};
         const uint8_t toggle = bindings::GameCode(18);
+        // Toggle Item goes down a frame before the direction: both on the same poll read as the
+        // plain item key (the hands), so holding the key never opened the item-swap dialog
+        static int held[4] = {};
         for (int i = 0; i < 4; ++i) {
-            if (!Down(g_cfg.quickItemKeys[i])) continue;
+            if (!Down(g_cfg.quickItemKeys[i])) {
+                held[i] = 0;
+                continue;
+            }
+            ++held[i];
             const uint8_t dir = bindings::GameCode(dirSlot[i]);
             if (toggle && dir) {
                 state[toggle] = 0x80;
-                state[dir] = 0x80;
+                if (held[i] > 1) state[dir] = 0x80;
             }
         }
     }
@@ -371,6 +378,15 @@ bool OnVine() {
 // crouched (22 crouch idle, 52 crouch intro, 50 crouch strike: +0xBE8, 0x4D21D9); the rising kick (47)
 // is Jump while charging a strike (39 strikecharge, 0x4D5D26). The key presses the first part, waits
 // for Harry's state, then adds the second for a few frames.
+// dev: buttons pressed for a few frames from the command file ("bits <hex mask> [frames]")
+volatile LONG g_injectMask = 0, g_injectFrames = 0;
+void Inject(void* self) {
+    if (g_injectFrames <= 0) return;
+    U(self, 0x58) |= static_cast<uint32_t>(g_injectMask);
+    U(self, 0x6C) |= static_cast<uint32_t>(g_injectMask);
+    InterlockedDecrement(&g_injectFrames);
+}
+
 void SpecialMoves(void* self) {
     struct Move {
         uint8_t key;
@@ -484,9 +500,59 @@ void BookKeys(void* self) {
     }
 }
 
+// The item-swap dialog ("Map which item to [Tab+Down]?", EUIHudInventoryMapping, vtable 0x89FF50,
+// EMainGame +0x13C) opens when Toggle Item + a direction is held half a second. Its grid moves with
+// actions 0x2A / 0x2B (left / right) and 0x28 / 0x29 (up / down), which the PC action table
+// (0x8F1A90) binds only to buttons 0x8000 / 0x2000 / 0x1000 / 0x4000: Toggle Item + an arrow.
+// Nothing on the keyboard said so, so only the first row (canteen, sling, torch) could be picked,
+// never the gas mask. While it is open, WASD and the arrows move the selection (one step per
+// press), and Esc is Back like in the books.
+bool SwapDialogOpen() {
+    const uintptr_t g = *reinterpret_cast<const volatile uintptr_t*>(0x910580);
+    if (g < 0x10000 || IsBadReadPtr(reinterpret_cast<void*>(g), 0x140)) return false;
+    if (*reinterpret_cast<const uint32_t*>(g) != 0x888E80) return false;
+    const uintptr_t d = *reinterpret_cast<const uintptr_t*>(g + 0x13C);
+    return d >= 0x10000 && !IsBadReadPtr(reinterpret_cast<void*>(d), 0xB8) && *reinterpret_cast<const uint32_t*>(d) == 0x89FF50 &&
+           *reinterpret_cast<const uint32_t*>(d + 0xB4) == 2;
+}
+void SwapDialogKeys(void* self) {
+    static uint32_t step = 0;  // the grid button being pulsed
+    static int pulse = 0;      // frames into the pulse
+    static uint32_t prevDirs = 0;
+    if (!SwapDialogOpen()) {
+        step = 0, pulse = 0;
+        prevDirs = 0;
+        return;
+    }
+    const uint32_t b = U(self, 0x6C);
+    // directions from the stick bits (WASD) and the right stick bits (arrows), on their press
+    const uint32_t up = 0x10000 | 0x100000, right = 0x20000 | 0x200000, down = 0x40000 | 0x400000, left = 0x80000 | 0x800000;
+    uint32_t dirs = 0;
+    if (b & up) dirs |= 1;
+    if (b & right) dirs |= 2;
+    if (b & down) dirs |= 4;
+    if (b & left) dirs |= 8;
+    const uint32_t pressed = dirs & ~prevDirs;
+    prevDirs = dirs;
+    if (!step) step = (pressed & 2) ? 0x2000 : (pressed & 8) ? 0x8000 : (pressed & 4) ? 0x4000 : (pressed & 1) ? 0x1000 : 0;
+    uint32_t add = 0;
+    if (step) {  // one step = the grid's button down 2 frames (its repeat starts after 0.33 s)
+        add = step;
+        if (++pulse >= 2) pulse = 0, step = 0;
+    }
+    const bool esc = Down(0x01);
+    for (int off : {0x58, 0x6C}) {
+        uint32_t& v = U(self, off);
+        v &= ~(up | right | down | left);
+        v |= add;
+        if (esc) v = (v & ~0x800u) | 0x20;
+    }
+}
+
 void __fastcall PCController_Update_Hook(void* self, void* /*edx*/) {
     Update_Orig(self);
     BookKeys(self);
+    SwapDialogKeys(self);
     tuning::OnGameFrame();  // game thread, once per frame
     if (!g_blocked) UpdateZoom();
     if (g_blocked) {
@@ -630,6 +696,7 @@ void __fastcall PCController_Update_Hook(void* self, void* /*edx*/) {
         }
     }
     SpecialMoves(self);
+    Inject(self);
     RopeModifier(self);
     g_mon.buttons = U(self, 0x6C);
     g_mon.lx = F(self, 0x70);
@@ -642,6 +709,10 @@ void __fastcall PCController_Update_Hook(void* self, void* /*edx*/) {
 }  // namespace
 
 bool RawDown(uint8_t code) { return Down(code); }
+void InjectButtons(uint32_t mask, int frames) {
+    InterlockedExchange(&g_injectMask, static_cast<LONG>(mask));
+    InterlockedExchange(&g_injectFrames, frames);
+}
 bool RopeHeld() { return g_ropeHeld; }
 bool Steering() { return g_steering; }
 

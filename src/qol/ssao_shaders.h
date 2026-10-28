@@ -64,8 +64,18 @@ float4 main(float2 uv : TEXCOORD0, float2 vpos : VPOS) : COLOR0 {
     float3 pu = Pos(uv - float2(0, t.y), Dist(uv - float2(0, t.y)));
     float3 dx = lerp(pc - pl, pr - pc, step(abs(pr.z - pc.z), abs(pc.z - pl.z)));
     float3 dy = lerp(pc - pu, pd - pc, step(abs(pd.z - pc.z), abs(pc.z - pu.z)));
-    float3 n = normalize(cross(dx, dy));
+    // a degenerate normal (both differences parallel or zero) normalized to NaN, and a NaN in the
+    // AO buffer turned into single black pixels on the outlines through the blur
+    float3 cr = cross(dx, dy);
+    float cl = dot(cr, cr);
+    [branch] if (!(cl > 1e-12)) return float4(1, dc, 0, 0);
+    float3 n = cr * rsqrt(cl);
     n *= 1 - 2 * step(0, dot(n, pc));  // face the camera
+    // a silhouette pixel (a depth jump on both sides along x or y: thin parts of characters, hair,
+    // fingers) has no usable normal: the guessed one made isolated dark pixels along characters'
+    // outlines. Leave those unoccluded.
+    float jx = min(abs(pr.z - pc.z), abs(pc.z - pl.z)), jy = min(abs(pd.z - pc.z), abs(pc.z - pu.z));
+    [branch] if (max(jx, jy) > 0.04 * dc + 0.05) return float4(1, dc, 0, 0);
 
     float R = P1.z;
     // radius in uv units at this distance (projX/2 per unit at distance 1, times the window size), capped
@@ -107,6 +117,8 @@ float4 main(float2 uv : TEXCOORD0, float2 vpos : VPOS) : COLOR0 {
 // above and below and left the pattern as thin horizontal / vertical lines.
 inline const char kComposite[] = PTLE_SSAO_COMMON R"(
 sampler2D aoTex : register(s1);
+sampler2D maskTex : register(s3);  // see-through coverage (blended draws), when c5.x = 1
+float4 P5 : register(c5);
 
 float3 Nrm(float2 xy) { return float3(xy, -sqrt(saturate(1 - dot(xy, xy)))); }
 
@@ -136,13 +148,77 @@ float4 main(float2 uv : TEXCOORD0) : COLOR0 {
     wsum += w;
     TAP(0, 0) TAP(1, 0) TAP(2, 0) TAP(3, 0) TAP(0, 1) TAP(1, 1) TAP(2, 1) TAP(3, 1)
     TAP(0, 2) TAP(1, 2) TAP(2, 2) TAP(3, 2) TAP(0, 3) TAP(1, 3) TAP(2, 3) TAP(3, 3)
-    float vis = sum / wsum;
+    // no tap on this pixel's surface (a silhouette against something far behind): averaging the
+    // unrelated taps gave the outline the background's occlusion in half-resolution blocks
+    float sv = sum / wsum;
+    sv = (sv >= 0 && sv <= 1) ? sv : 1;  // a NaN from any tap: leave the pixel alone (it showed black)
+    float vis = lerp(1, sv, saturate(wsum * 8 - 0.1));
     vis = lerp(vis, 1, saturate((dc - P2.x) / (P2.y - P2.x)));
     vis = lerp(1, vis, P3.z);
+    // waterfalls, smoke, glass: nothing behind them shows its occlusion through them
+    [branch] if (P5.x > 0.5) {
+        float4 m = tex2Dlod(maskTex, float4(uv, 0, 0));
+        vis = lerp(vis, 1, saturate(max(m.a, max(m.r, max(m.g, m.b))) * 1.5));
+    }
     // debug (P3.w = 2): the reconstructed view distance as stripes, 1 unit per stripe
     vis = lerp(vis, frac(dc), step(1.5, P3.w));
     clip(0.996 - vis + dbg);  // unoccluded: leave the pixel alone
     return float4(vis, vis, vis, 1);
+}
+)";
+
+// Torch light (ssao.cpp): the torch Harry holds lights what is around it and casts shadows. Per
+// pixel of the 3D window: its position from the depth (as above), the light at c5.xyz (same view
+// space: x right, y up, z = distance ahead), radius c5.w. The normal comes from the depth like the
+// AO's; the shadow from a short march along the ray to the light through the depth buffer (a
+// surface nearer the camera than the ray, but not by more than c7.z: something between them).
+// Output for the blend "dest * src.rgb + dest * src.a": rgb = the light's added brightness, a = 1 -
+// the shadow's darkening.
+inline const char kTorch[] = PTLE_SSAO_COMMON R"(
+float4 L5 : register(c5);  // light position (view space), radius
+float4 L6 : register(c6);  // colour, intensity
+float4 L7 : register(c7);  // shadow darkening, steps (unused), thickness, flicker
+float2 UV(float3 p) {      // view space -> texture uv (the inverse of Pos)
+    float2 ndc = p.xy / p.z / P0.zw;
+    return (ndc * float2(0.5, -0.5) + 0.5) / P4.zw + P4.xy;
+}
+float4 main(float2 uv : TEXCOORD0) : COLOR0 {
+    float dc = Dist(uv);
+    float3 pc = Pos(uv, dc);
+    float3 l = L5.xyz - pc;
+    float d = length(l);
+    [branch] if (d >= L5.w || dc >= P2.y) { clip(-1); return float4(0, 0, 0, 1); }
+    float2 t = P1.xy;
+    float3 pr = Pos(uv + float2(t.x, 0), Dist(uv + float2(t.x, 0)));
+    float3 pl = Pos(uv - float2(t.x, 0), Dist(uv - float2(t.x, 0)));
+    float3 pd = Pos(uv + float2(0, t.y), Dist(uv + float2(0, t.y)));
+    float3 pu = Pos(uv - float2(0, t.y), Dist(uv - float2(0, t.y)));
+    float3 dx = lerp(pc - pl, pr - pc, step(abs(pr.z - pc.z), abs(pc.z - pl.z)));
+    float3 dy = lerp(pc - pu, pd - pc, step(abs(pd.z - pc.z), abs(pc.z - pu.z)));
+    float3 cr = cross(dx, dy);
+    float cl = dot(cr, cr);
+    float3 n = cl > 1e-12 ? cr * rsqrt(cl) : -normalize(pc);
+    n *= 1 - 2 * step(0, dot(n, pc));
+    float3 ld = l / d;
+    float ndl = saturate(dot(n, ld) * 0.85 + 0.15);
+    float att = 1 - d / L5.w;
+    att *= att;
+    // shadow: 10 steps from just off the surface to just short of the light
+    float vis = 1;
+    float3 s0 = pc + n * (0.02 * dc + 0.05);
+    [loop] for (int i = 1; i <= 10; ++i) {
+        float3 q = lerp(s0, L5.xyz, i / 11.0);
+        [branch] if (q.z > 0.5) {
+            float2 suv = UV(q);
+            float sd = Dist(suv);
+            float gap = q.z - sd;  // > 0: the depth buffer has a surface in front of the ray point
+            vis -= 0.22 * step(0.08 + 0.01 * q.z, gap) * step(gap, L7.z);
+        }
+    }
+    vis = saturate(vis);
+    float light = L6.w * att * ndl * vis * L7.w;
+    float dark = L7.x * att * (1 - vis);
+    return float4(L6.rgb * light, 1 - dark);
 }
 )";
 

@@ -35,7 +35,7 @@ namespace {
 
 struct Rig {
     const void* skeleton = nullptr;
-    int neck = -1, head = -1, lcl = -1, rcl = -1, pelvis = -1;
+    int neck = -1, head = -1, lcl = -1, rcl = -1, pelvis = -1, hold = -1, rhand = -1;
     bool harry = false;
     double lastT = 0;
     float yaw = 0, pitch = 0;           // eased angles (radians)
@@ -130,6 +130,8 @@ void Setup(anim::Controller* c, Rig& r) {
     r.lcl = anim::FindNode(c, "Bip01 L Clavicle");
     r.rcl = anim::FindNode(c, "Bip01 R Clavicle");
     r.pelvis = anim::FindNode(c, "Bip01 Pelvis");
+    r.hold = anim::FindNode(c, "R_HandHold");
+    r.rhand = anim::FindNode(c, "Bip01 R Hand");
     r.harry = r.neck >= 0 && r.head > r.neck && r.lcl >= 0 && r.rcl >= 0 && r.pelvis >= 0 && anim::FindNode(c, "BackPackBone") >= 0;
 }
 
@@ -167,12 +169,43 @@ void TrackMud(anim::Controller* c, const Rig& r, const float* root) {
 
 bool HeadUnderMud() { return g_headUnder; }
 
+// ---- the held item's grip (torch light, ssao.cpp): R_HandHold and the hand, world space, game thread
+namespace {
+CRITICAL_SECTION g_handCs;
+bool g_handCsInit = false;
+float g_grip[3], g_gripDir[3];
+DWORD g_gripTick = 0;
+void TrackHand(anim::Controller* c, const Rig& r, const float* root) {
+    const float rt = std::sqrt(root[12] * root[12] + root[13] * root[13] + root[14] * root[14]);
+    if (rt < 5.0f || r.hold < 0 || r.rhand < 0) return;  // world-space computes only
+    float g[3], hnd[3];
+    Joint(c, r.hold, g);
+    Joint(c, r.rhand, hnd);
+    if (!g_handCsInit) InitializeCriticalSection(&g_handCs), g_handCsInit = true;
+    EnterCriticalSection(&g_handCs);
+    for (int k = 0; k < 3; ++k) g_grip[k] = g[k], g_gripDir[k] = g[k] - hnd[k];
+    g_gripTick = GetTickCount();
+    LeaveCriticalSection(&g_handCs);
+}
+}  // namespace
+
+// where Harry's right hand grips its item (world) and the hand -> grip direction; false if stale
+bool Grip(float* pos, float* dir) {
+    if (!g_handCsInit) return false;
+    EnterCriticalSection(&g_handCs);
+    const bool ok = GetTickCount() - g_gripTick < 300;
+    for (int k = 0; k < 3; ++k) pos[k] = g_grip[k], dir[k] = g_gripDir[k];
+    LeaveCriticalSection(&g_handCs);
+    return ok;
+}
+
 void Apply(anim::Controller* c, const float* root) {
     if (!c || !c->skeleton || !root || !c->world) return;
     Rig& r = g_rigs[c];
     if (r.skeleton != c->skeleton) Setup(c, r);
     if (!r.harry) return;
     TrackMud(c, r, root);
+    TrackHand(c, r, root);
     if (!g_cfg.headLook) return;
     // the angles: once per frame, in the level's own terms (Z up): Harry's facing (+0x850)
     // against the camera's forward
