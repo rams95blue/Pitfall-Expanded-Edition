@@ -10,6 +10,7 @@
 #include "../input/xpad.h"
 
 FixConfig g_cfg;
+const char* const kHudRegionKeys[6] = {"TopLeft", "TopRight", "TopCentre", "BottomLeft", "BottomRight", "BottomCentre"};
 bool g_gameAttached = false;
 
 namespace {
@@ -65,6 +66,17 @@ void LoadConfig(const char* ini) {
     c.showStatus = GetBool("Display", "ShowStatus", c.showStatus);
     c.hud43 = GetBool("Display", "Hud43", c.hud43);
     c.hudCorners = GetBool("Display", "HudCorners", c.hudCorners);
+    c.hudScale = GetFloat("HUD", "Scale", c.hudScale);
+    for (int r = 0; r < 6; ++r) {
+        char buf[64];
+        GetPrivateProfileStringA("HUD", kHudRegionKeys[r], "", buf, sizeof(buf), g_path);
+        float v[3];
+        if (buf[0] && std::sscanf(buf, "%f %f %f", &v[0], &v[1], &v[2]) == 3)
+            for (int i = 0; i < 3; ++i) c.hudRegion[r][i] = v[i];
+    }
+    c.hudAutoHide = GetInt("HUD", "AutoHide", c.hudAutoHide);
+    c.hudHideDelay = GetFloat("HUD", "HideDelay", c.hudHideDelay);
+    c.hudNotes = GetBool("HUD", "Notes", c.hudNotes);
     c.fpsLimit = GetInt("Display", "FpsLimit", c.fpsLimit);
     c.renderer = GetInt("Display", "Renderer", c.renderer);
     c.drawDistance = GetFloat("Display", "DrawDistance", c.drawDistance);
@@ -119,6 +131,8 @@ void LoadConfig(const char* ini) {
     if (!(c.speedWheelStep >= 0.02f && c.speedWheelStep <= 0.5f)) c.speedWheelStep = 0.1f;
     c.zoomInKey = GetKey("Controls", "ZoomInKey", c.zoomInKey);
     c.zoomOutKey = GetKey("Controls", "ZoomOutKey", c.zoomOutKey);
+    c.breakdanceKey = GetKey("Controls", "BreakdanceKey", c.breakdanceKey);
+    c.risingKickKey = GetKey("Controls", "RisingKickKey", c.risingKickKey);
     c.speedUpKey = GetKey("Controls", "SpeedUpKey", c.speedUpKey);
     c.speedDownKey = GetKey("Controls", "SpeedDownKey", c.speedDownKey);
     c.zoomStep = GetFloat("Controls", "ZoomStep", c.zoomStep);
@@ -152,8 +166,13 @@ void LoadConfig(const char* ini) {
     c.mouseSens = GetFloat("Controls", "MouseSensitivity", c.mouseSens);
     c.mouseInvertX = GetBool("Controls", "MouseInvertX", c.mouseInvertX);
     c.mouseHold = GetFloat("Controls", "CameraHold", c.mouseHold);
+    c.cameraFreePitch = GetBool("Controls", "CameraFreePitch", c.cameraFreePitch);
+    c.lookUpFov = GetFloat("Display", "LookUpFov", c.lookUpFov);
     c.mouseInLook = GetBool("Controls", "MouseInLookMode", c.mouseInLook);
     c.mouseInvertY = GetBool("Controls", "MouseInvertY", c.mouseInvertY);
+    c.mouseSensY = GetFloat("Controls", "MouseSensY", c.mouseSensY);
+    c.slingMouse = GetBool("Controls", "SlingMouse", c.slingMouse);
+    c.slingSens = GetFloat("Controls", "SlingSens", c.slingSens);
     c.xinput = GetBool("Gamepad", "XInput", c.xinput);
     c.padDeadzone = GetFloat("Gamepad", "Deadzone", c.padDeadzone);
     c.padCameraSpeed = GetFloat("Gamepad", "CameraSpeed", c.padCameraSpeed);
@@ -296,6 +315,15 @@ bool SaveConfig() {
     ok &= PutInt("Display", "ShowStatus", c.showStatus);
     ok &= PutInt("Display", "Hud43", c.hud43);
     ok &= PutInt("Display", "HudCorners", c.hudCorners);
+    ok &= PutFloat("HUD", "Scale", c.hudScale);
+    for (int r = 0; r < 6; ++r) {
+        char b[64];
+        snprintf(b, sizeof(b), "%.2f %.1f %.1f", c.hudRegion[r][0], c.hudRegion[r][1], c.hudRegion[r][2]);
+        ok &= PutStr("HUD", kHudRegionKeys[r], b);
+    }
+    ok &= PutInt("HUD", "AutoHide", c.hudAutoHide);
+    ok &= PutFloat("HUD", "HideDelay", c.hudHideDelay);
+    ok &= PutInt("HUD", "Notes", c.hudNotes);
     ok &= PutInt("Display", "FpsLimit", c.fpsLimit);
     ok &= PutInt("Display", "Renderer", c.renderer);
     ok &= PutFloat("Display", "DrawDistance", c.drawDistance);
@@ -352,6 +380,8 @@ bool SaveConfig() {
     ok &= PutFloat("Controls", "ZoomStep", c.zoomStep);
     ok &= PutStr("Controls", "ZoomInKey", keys::Name(c.zoomInKey));
     ok &= PutStr("Controls", "ZoomOutKey", keys::Name(c.zoomOutKey));
+    ok &= PutStr("Controls", "BreakdanceKey", keys::Name(c.breakdanceKey));
+    ok &= PutStr("Controls", "RisingKickKey", keys::Name(c.risingKickKey));
     ok &= PutInt("Controls", "MouseSteer", c.grabSteer);
     ok &= PutStr("Controls", "MouseSteerKey", keys::Name(c.steerKey));
     ok &= PutStr("Controls", "SkipCutsceneKey", keys::Name(c.skipCutsceneKey));
@@ -380,8 +410,13 @@ bool SaveConfig() {
     ok &= PutFloat("Controls", "MouseSensitivity", c.mouseSens);
     ok &= PutInt("Controls", "MouseInvertX", c.mouseInvertX);
     ok &= PutFloat("Controls", "CameraHold", c.mouseHold);
+    ok &= PutInt("Controls", "CameraFreePitch", c.cameraFreePitch);
+    ok &= PutFloat("Display", "LookUpFov", c.lookUpFov);
     ok &= PutInt("Controls", "MouseInLookMode", c.mouseInLook);
     ok &= PutInt("Controls", "MouseInvertY", c.mouseInvertY);
+    ok &= PutFloat("Controls", "MouseSensY", c.mouseSensY);
+    ok &= PutInt("Controls", "SlingMouse", c.slingMouse);
+    ok &= PutFloat("Controls", "SlingSens", c.slingSens);
     ok &= PutInt("Gamepad", "XInput", c.xinput);
     ok &= PutFloat("Gamepad", "Deadzone", c.padDeadzone);
     ok &= PutFloat("Gamepad", "CameraSpeed", c.padCameraSpeed);

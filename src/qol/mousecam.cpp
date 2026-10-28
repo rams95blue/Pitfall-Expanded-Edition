@@ -32,10 +32,13 @@ namespace {
 using Follow_t = void(__thiscall*)(void*, uint32_t);
 const auto Follow_Orig = reinterpret_cast<Follow_t>(addr::EICameraFollow_UpdateStateFollow);
 
+constexpr float kPitchSign = 1.0f;  // + pitch = the camera looks down (checked in the game)
 inline float& F(void* c, int off) { return *reinterpret_cast<float*>(static_cast<char*>(c) + off); }
 
 int g_logged = 0;
-volatile double g_lastFollow = -100;  // the player's follow camera last ran (postfx: cutscene = it stopped)
+volatile double g_lastFollow = -100;
+volatile float g_pitchNow = 0;      // the player's follow camera's pitch (radians, + = looking down)
+volatile double g_pitchAt = -100;  // the player's follow camera last ran (postfx: cutscene = it stopped)
 
 // Orbit fields of the follow camera (PC offsets):
 //   +0x140 desired yaw   +0x144 desired distance   +0x148 desired pitch
@@ -98,9 +101,20 @@ void __fastcall Follow_Hook(void* self, void* /*edx*/, uint32_t arg) {
         yaw += turn;
         float lo = F(self, 0x3D0), hi = F(self, 0x3B0);
         if (!(lo < hi) || hi - lo > 3.0f) lo = -1.2f, hi = 1.2f;  // sanity
+        // [Controls] CameraFreePitch: past the level's limits, nearly straight up and down (the game's
+        // own collision still keeps the camera out of walls and the ground)
+        // Below the target (pitch < 0) the camera went through the ground (its target is low on Harry),
+        // so only the top is opened: from the level's own lowest point up to nearly overhead.
+        if (g_cfg.cameraFreePitch) hi = std::fmax(hi, 1.45f);
+        // the target is at Harry's feet: level with it (the game's lowest, 0), the camera sat in the
+        // floor and looked at its underside. A few degrees above stays clear of flat ground.
+        lo = std::fmax(lo, 0.12f);
+        if (hi < lo) hi = lo;
         pitch = Clamp(pitch + tilt, lo, hi);
+        // the game eases the pitch back inside its own limits (+0x3B0): widen it too
+        if (g_cfg.cameraFreePitch) F(self, 0x3B0) = std::fmax(F(self, 0x3B0), hi);
     }
-    const bool holding = g_hold.cam == self && now < g_hold.until;
+    const bool holding = g_hold.cam == self && (now < g_hold.until || g_cfg.mouseHold <= 0);  // 0: until moved again
     if (holding) {
         F(self, 0x140) = yaw;    // desired yaw
         F(self, 0x148) = pitch;  // desired pitch
@@ -125,7 +139,11 @@ void __fastcall Follow_Hook(void* self, void* /*edx*/, uint32_t arg) {
         dd->cam = self, dd->base = want, dd->set = -1;
     }
     if (want != dd->set) dd->base = want;  // the game wrote a new one
-    dd->set = dd->base * tuning::g_camDistance;
+    // looking up from below Harry's level (pitch < 0 = the camera under its target): the camera comes
+    // closer as it tilts, keeping the height it had at a slight upward look, so it pivots near the
+    // ground like GTA's instead of sinking through it
+    const float pitchK = 1.0f;
+    dd->set = dd->base * tuning::g_camDistance * pitchK;
     want = dd->set;
     float& distBase = dd->base;
     float& distSet = dd->set;
@@ -148,9 +166,14 @@ void __fastcall Follow_Hook(void* self, void* /*edx*/, uint32_t arg) {
     }
     const float yawIn = yaw, pitchIn = pitch;
     Follow_Orig(self, arg);
+    // the pitch for the look-up FOV (LookUpFov)
+    {
+        const uintptr_t harry = *reinterpret_cast<volatile uintptr_t*>(0x917034);
+        if (harry && *reinterpret_cast<uintptr_t*>(static_cast<char*>(self) + 0x64C) == harry) g_pitchNow = F(self, 0x150), g_pitchAt = Now();
+    }
     if (want != distSet) {  // changed inside the update: new base
         distBase = want;
-        distSet = want = distBase * tuning::g_camDistance;
+        distSet = want = distBase * tuning::g_camDistance * pitchK;
     }
     static int dbg = 0;
     if (g_cfg.debugInputLog && steering && dbg < 200) {
@@ -161,6 +184,19 @@ void __fastcall Follow_Hook(void* self, void* /*edx*/, uint32_t arg) {
 }
 
 }  // namespace
+
+// [Display] LookUpFov: extra vertical FOV as the follow camera comes down to Harry's level and looks
+// up and ahead, for a sense of scale (like GTA IV): nothing from 25 degrees down, all of it level
+float LookUpFov() {
+    if (g_cfg.lookUpFov <= 0 || Now() - g_pitchAt > 0.25) return 0.0f;
+    const float down = g_pitchNow * kPitchSign;  // radians the camera looks down
+    float t = (0.45f - down) / (0.45f - 0.12f);
+    t = t < 0 ? 0 : t > 1 ? 1 : t;
+    return g_cfg.lookUpFov * t * t * (3 - 2 * t);
+}
+
+// the follow camera's pitch in degrees (+ = looking down), or -999 when it is not running
+float PitchDeg() { return Now() - g_pitchAt > 0.25 ? -999.0f : g_pitchNow * kPitchSign * 57.2958f; }
 
 // seconds since the follow camera last updated (large in cutscenes, menus and loading screens)
 double SinceFollow() { return Now() - g_lastFollow; }

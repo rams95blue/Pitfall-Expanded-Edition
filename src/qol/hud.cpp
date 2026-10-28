@@ -60,7 +60,6 @@ bool g_inHud = false;           // the HUD window's projection is the current on
 bool g_bones = false;           // the last world upload was a skinned one (bone palette)
 float g_vp[16], g_p[16];        // its view*projection (c32..c35) and projection (c24..c27) as uploaded
 bool g_haveVp = false, g_haveP = false;
-float g_dxNow = 0;              // shift currently uploaded
 bool g_bookThis = false, g_bookLast = false;  // a menu book's window this / last frame
 
 // HUD widgets. A widget (the hearts and their bar, a boss's health row, the item cross) is several
@@ -68,19 +67,61 @@ bool g_bookThis = false, g_bookLast = false;  // a menu book's window this / las
 // start moved). So the pieces of a frame are grouped into widgets (same row, no wide gap), and the
 // next frame moves every piece of a widget by the widget's anchor: left if it starts in the left
 // third of the 4:3 area and doesn't reach the right third, right in the mirror case, else stays.
+//
+// Size and position ([HUD] Scale, TopLeft..BottomCentre): each widget belongs to a region (its side
+// and its half of the screen); the region's transform scales about the region's screen corner (the
+// top-left HUD shrinks towards the top-left corner, margins included), then moves by the region's
+// offset. In clip space: x' = s*x + tx*w, y' = s*y + ty*w.
 struct Piece {
     float x, y;
 };
-struct Widget {
-    float x0, x1, y0, y1, dx;
+struct Xf {
+    float s = 1, tx = 0, ty = 0;
+    bool operator!=(const Xf& o) const { return s != o.s || tx != o.tx || ty != o.ty; }
 };
+struct Widget {
+    float x0, x1, y0, y1;
+    int region;
+};
+Xf g_xfNow;                     // transform currently uploaded
 std::vector<Piece> g_pieces;    // this frame's (render thread)
 std::vector<Widget> g_widgets;  // from the last frame with a HUD
 bool g_hudThis = false;
+DWORD g_hudSeenAt = 0;          // GetTickCount of the last frame with HUD pieces
+
+// regions: 0 top-left, 1 top-right, 2 top-centre, 3 bottom-left, 4 bottom-right, 5 bottom-centre
+int RegionOf(float x0, float x1, float yc) {
+    const float half = 1.0f - SideShift();
+    const int side = (x0 < -half / 3.0f && x1 < half / 3.0f) ? 0 : (x1 > half / 3.0f && x0 > -half / 3.0f) ? 1 : 2;
+    return side + (yc >= 0 ? 0 : 3);
+}
+
+float Scale() { return g_cfg.hudScale > 0.05f ? g_cfg.hudScale : 1.0f; }
+
+Xf RegionXf(int r) {
+    Xf x;
+    if (r < 0 || r > 5) return x;
+    const float s = SideShift(), half = 1.0f - s;
+    const int side = r % 3;
+    const float dx = side == 0 ? -s : side == 1 ? s : 0.0f;  // corners
+    const float px = side == 0 ? -half : side == 1 ? half : 0.0f, py = r < 3 ? 1.0f : -1.0f;
+    const float* u = g_cfg.hudRegion[r];  // size, x %, y % (down)
+    x.s = Scale() * (u[0] > 0.05f ? u[0] : 1.0f);
+    x.tx = (1 - x.s) * px + dx + u[1] / 50.0f;
+    x.ty = (1 - x.s) * py - u[2] / 50.0f;
+    return x;
+}
+
+bool Active() {  // anything to move or resize
+    if (SideShift() > 0 || Scale() != 1.0f) return true;
+    for (const auto& u : g_cfg.hudRegion)
+        if ((u[0] > 0.05f && u[0] != 1.0f) || u[1] != 0 || u[2] != 0) return true;
+    return false;
+}
 
 void BuildWidgets() {
     std::vector<Widget> out;
-    const float s = SideShift(), half = 1.0f - s;  // half width of the 4:3 area in NDC
+    const float half = 1.0f - SideShift();  // half width of the 4:3 area in NDC
     std::vector<Piece> p = g_pieces;
     std::sort(p.begin(), p.end(), [](const Piece& a, const Piece& b) { return a.y < b.y; });
     size_t i = 0;
@@ -99,8 +140,7 @@ void BuildWidgets() {
                 if (row[m].y > w.y1) w.y1 = row[m].y;
                 ++m;
             }
-            if (w.x0 < -half / 3.0f && w.x1 < half / 3.0f) w.dx = -s;
-            else if (w.x1 > half / 3.0f && w.x0 > -half / 3.0f) w.dx = s;
+            w.region = RegionOf(w.x0, w.x1, (w.y0 + w.y1) * 0.5f);
             out.push_back(w);
             k = m;
         }
@@ -109,10 +149,11 @@ void BuildWidgets() {
     g_widgets.swap(out);
 }
 
-float WidgetShift(float x, float y, float margin) {
+// the region of the widget at (x, y) (NDC of the unmoved HUD), or -1
+int WidgetRegion(float x, float y, float margin) {
     for (const Widget& w : g_widgets)
-        if (x >= w.x0 - margin && x <= w.x1 + margin && y >= w.y0 - margin && y <= w.y1 + margin) return w.dx;
-    return 0;
+        if (x >= w.x0 - margin && x <= w.x1 + margin && y >= w.y0 - margin && y <= w.y1 + margin) return w.region;
+    return -1;
 }
 
 using VSC_t = HRESULT(STDMETHODCALLTYPE*)(IDirect3DDevice9*, UINT, const float*, UINT);
@@ -124,31 +165,44 @@ float SideShift() {  // NDC distance from the 4:3 area's edge to the screen's
     return 1.0f - (4.0f / 3.0f) / D;
 }
 
-void Upload(IDirect3DDevice9* d, float dx) {
+void Apply(float* m, const Xf& x) {
+    for (int k = 0; k < 4; ++k) {
+        m[k] = x.s * m[k] + x.tx * m[12 + k];
+        m[4 + k] = x.s * m[4 + k] + x.ty * m[12 + k];
+    }
+}
+void Upload(IDirect3DDevice9* d, const Xf& x) {
     float m[16];
     if (g_haveP) {
         std::memcpy(m, g_p, sizeof(m));
-        for (int k = 0; k < 4; ++k) m[k] += dx * m[12 + k];
+        Apply(m, x);
         oVSC(d, 24, m, 4);
     }
     if (g_haveVp) {
         std::memcpy(m, g_vp, sizeof(m));
-        for (int k = 0; k < 4; ++k) m[k] += dx * m[12 + k];
+        Apply(m, x);
         oVSC(d, 32, m, 4);
     }
-    g_dxNow = dx;
+    g_xfNow = x;
 }
 
-// skinned piece: right corner when its root projects into the right third of the 4:3 area, else left
+// skinned piece (a widget's bamboo rod): the region its root projects into (a rod's root is near its
+// widget's icons: the hearts' bars left of the centre, the item cross far right)
 float g_boneP[3] = {0, 0, 0};
-float BoneShift() {
-    const float s = SideShift();
-    if (!g_haveVp) return -s;
+Xf BoneXf() {
+    if (!g_haveVp) return RegionXf(0);
     const float* v = g_vp;
     const float cx = v[0] * g_boneP[0] + v[1] * g_boneP[1] + v[2] * g_boneP[2] + v[3];
+    const float cy = v[4] * g_boneP[0] + v[5] * g_boneP[1] + v[6] * g_boneP[2] + v[7];
     const float cw = v[12] * g_boneP[0] + v[13] * g_boneP[1] + v[14] * g_boneP[2] + v[15];
-    if (!(cw > 1e-4f)) return -s;
-    return cx / cw > (1.0f - s) / 3.0f ? s : -s;
+    if (!(cw > 1e-4f)) return RegionXf(0);
+    const float x = cx / cw, y = cy / cw;
+    int r = WidgetRegion(x, y, 0.12f);
+    if (r < 0) {  // off any widget: by its side (never the centre: the rods hang off a side widget)
+        r = RegionOf(x, x, y);
+        if (r % 3 == 2) r -= 2;
+    }
+    return RegionXf(r);
 }
 
 HRESULT STDMETHODCALLTYPE VSC_H(IDirect3DDevice9* d, UINT r, const float* f, UINT n) {
@@ -158,8 +212,9 @@ HRESULT STDMETHODCALLTYPE VSC_H(IDirect3DDevice9* d, UINT r, const float* f, UIN
         if (!g_inHud)
             for (int i = 0; i < g_uiCount; ++i) g_bookThis |= Same(g_uiProj[i], f);
         g_haveVp = false;
-        g_dxNow = 0;
+        g_xfNow = Xf();
         if (g_inHud) {
+            g_hudSeenAt = GetTickCount();
             std::memcpy(g_p, f, sizeof(g_p));
             g_haveP = true;
         } else {
@@ -185,18 +240,21 @@ HRESULT STDMETHODCALLTYPE VSC_H(IDirect3DDevice9* d, UINT r, const float* f, UIN
         std::memcpy(g_vp, f, sizeof(g_vp));
         g_haveVp = true;
         const HRESULT hr = oVSC(d, r, f, n);
-        if (g_bones && SideShift() > 0) Upload(d, BoneShift());
-        else if (g_dxNow != 0) Upload(d, g_dxNow);
+        if (g_bones && Active()) Upload(d, BoneXf());
+        else if (g_xfNow != Xf()) Upload(d, g_xfNow);
         return hr;
     }
     if (g_bones && g_haveVp && (r == 44 || r == 50)) {
         const HRESULT hr = oVSC(d, r, f, n);
-        if (SideShift() > 0 && g_dxNow != BoneShift()) Upload(d, BoneShift());
+        if (Active()) {
+            const Xf x = BoneXf();
+            if (g_xfNow != x) Upload(d, x);
+        }
         return hr;
     }
     if (r == 44 && n >= 3 && g_haveVp) {
-        float dx = 0;
-        if (SideShift() > 0) {
+        Xf xf;
+        if (Active()) {
             const float p[4] = {f[3], f[7], f[11], 1.0f};  // the piece's origin
             const float cx = g_vp[0] * p[0] + g_vp[1] * p[1] + g_vp[2] * p[2] + g_vp[3] * p[3];
             const float cy = g_vp[4] * p[0] + g_vp[5] * p[1] + g_vp[6] * p[2] + g_vp[7] * p[3];
@@ -205,10 +263,11 @@ HRESULT STDMETHODCALLTYPE VSC_H(IDirect3DDevice9* d, UINT r, const float* f, UIN
                 const Piece pc = {cx / cw, cy / cw};
                 if (g_pieces.size() < 512) g_pieces.push_back(pc);
                 g_hudThis = true;
-                dx = WidgetShift(pc.x, pc.y, 0.01f);
+                const int rg = WidgetRegion(pc.x, pc.y, 0.01f);
+                xf = RegionXf(rg >= 0 ? rg : RegionOf(pc.x, pc.x, pc.y));
             }
         }
-        if (dx != g_dxNow) Upload(d, dx);
+        if (xf != g_xfNow) Upload(d, xf);
     }
     return oVSC(d, r, f, n);
 }
@@ -242,45 +301,45 @@ HRESULT STDMETHODCALLTYPE DIPUP_Hook(IDirect3DDevice9* dev, D3DPRIMITIVETYPE typ
                                      const void* idx, D3DFORMAT idxFmt, const void* verts, UINT stride) {
     const uintptr_t ret = reinterpret_cast<uintptr_t>(__builtin_return_address(0));
     if (screenshot::Hidden() && !g_bookLast && From2DLayer(ret)) return D3D_OK;  // HUD hidden (menus still show)
-    if (!g_cfg.hud43 || !g_cfg.widescreen || !verts || stride < 16 || !From2DLayer(ret))
-        return g_orig(dev, type, minIdx, numVerts, primCount, idx, idxFmt, verts, stride);
+    if (!verts || stride < 16 || !From2DLayer(ret)) return g_orig(dev, type, minIdx, numVerts, primCount, idx, idxFmt, verts, stride);
     D3DVIEWPORT9 vp;
     if (FAILED(dev->GetViewport(&vp)) || !vp.Height) return g_orig(dev, type, minIdx, numVerts, primCount, idx, idxFmt, verts, stride);
     const float W = static_cast<float>(vp.Width), H = static_cast<float>(vp.Height);
     const float w43 = H * 4.0f / 3.0f;
-    if (w43 >= W - 0.5f) return g_orig(dev, type, minIdx, numVerts, primCount, idx, idxFmt, verts, stride);
+    const bool squeeze = g_cfg.hud43 && g_cfg.widescreen && w43 < W - 0.5f;
+    const bool move = Active() && !g_bookLast && !g_widgets.empty();
+    if (!squeeze && !move) return g_orig(dev, type, minIdx, numVerts, primCount, idx, idxFmt, verts, stride);
     const UINT n = minIdx + numVerts;
     const auto* src = static_cast<const uint8_t*>(verts);
-    float lo = 1e9f, hi = -1e9f;
+    float lo = 1e9f, hi = -1e9f, ylo = 1e9f, yhi = -1e9f;
     for (UINT i = minIdx; i < n; ++i) {
-        const float x = *reinterpret_cast<const float*>(src + i * stride);
+        const float x = *reinterpret_cast<const float*>(src + i * stride), y = *reinterpret_cast<const float*>(src + i * stride + 4);
         if (x < lo) lo = x;
         if (x > hi) hi = x;
+        if (y < ylo) ylo = y;
+        if (y > yhi) yhi = y;
     }
-    const float x0 = static_cast<float>(vp.X);
+    const float x0 = static_cast<float>(vp.X), y0 = static_cast<float>(vp.Y);
     if (lo <= x0 + 1.0f && hi >= x0 + W - 1.0f)  // full-width background / fade / movie
         return g_orig(dev, type, minIdx, numVerts, primCount, idx, idxFmt, verts, stride);
-    g_buf.assign(src, src + n * stride);
-    const float cx = x0 + W * 0.5f, s = w43 / W;
-    // corners: 2D pieces drawn on a HUD widget (its counters) move with it; everything else
-    // (hint boxes, prompts, menus) stays centred
-    float shift = 0;
-    if (SideShift() > 0 && !g_bookLast && !g_widgets.empty()) {
-        float ylo = 1e9f, yhi = -1e9f;
-        for (UINT i = minIdx; i < n; ++i) {
-            const float y = *reinterpret_cast<const float*>(src + i * stride + 4);
-            if (y < ylo) ylo = y;
-            if (y > yhi) yhi = y;
-        }
-        // the batch's centre in the HUD window's NDC (its 4:3 area spans +-(1 - SideShift))
+    const float k = squeeze ? w43 / W : 1.0f;  // the 2D layer's width in the HUD window's NDC
+    // 2D pieces drawn on a HUD widget (its counters) move and scale with it; everything else (hint
+    // boxes, prompts, menus) stays centred
+    int rg = -1;
+    if (move) {
         const float u = ((lo + hi) * 0.5f - x0) / W * 2.0f - 1.0f;
-        const float yN = 1.0f - ((ylo + yhi) * 0.5f - static_cast<float>(vp.Y)) / H * 2.0f;
-        const float dx = WidgetShift(u * (1.0f - SideShift()), yN, 0.06f);
-        shift = dx * W * 0.5f;
+        const float yN = 1.0f - ((ylo + yhi) * 0.5f - y0) / H * 2.0f;
+        rg = WidgetRegion(u * k, yN, 0.06f);
     }
+    if (!squeeze && rg < 0) return g_orig(dev, type, minIdx, numVerts, primCount, idx, idxFmt, verts, stride);
+    const Xf xf = rg >= 0 ? RegionXf(rg) : Xf();
+    g_buf.assign(src, src + n * stride);
     for (UINT i = minIdx; i < n; ++i) {
         float& x = *reinterpret_cast<float*>(g_buf.data() + i * stride);
-        x = cx + (x - cx) * s + shift;
+        float& y = *reinterpret_cast<float*>(g_buf.data() + i * stride + 4);
+        const float xn = ((x - x0) / W * 2.0f - 1.0f) * k, yn = 1.0f - (y - y0) / H * 2.0f;
+        x = x0 + (xf.s * xn + xf.tx + 1.0f) * 0.5f * W;
+        y = y0 + (1.0f - (xf.s * yn + xf.ty)) * 0.5f * H;
     }
     return g_orig(dev, type, minIdx, numVerts, primCount, idx, idxFmt, g_buf.data(), stride);
 }
@@ -301,8 +360,43 @@ HRESULT STDMETHODCALLTYPE DIP_H(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, INT a, 
     return oDIP(d, t, a, b, c, e, f);
 }
 
+// [HUD] AutoHide / HideDelay. The game's own option (pause book, "HUD"; byte 0x912B2C, 1 = auto)
+// makes each HUD widget slide out with its own animation once it has been idle for 5 s
+// (fcomp [0x86B71C] = 5.0 in every widget's update) and slide back when its value changes.
+// AutoHide=1/2 sets the option; the five comparisons read HideDelay instead of the shared 5.0.
+namespace {
+float g_hideDelay = 5.0f;
+void AutoHideTick() {
+    static int patched = 0;  // 0 not yet, 1 done, -1 unexpected code
+    static int saved = -1;   // the game's option before we first changed it
+    if (patched == 0) {
+        static const uintptr_t kSites[] = {0x49CBE8, 0x5C7416, 0x5C743B, 0x5CF414, 0x5D0DFE};
+        bool ok = true;
+        for (uintptr_t a : kSites) ok &= patch::MatchesHex(a, "D8 1D 1C B7 86 00");
+        if (ok) {
+            const uintptr_t v = reinterpret_cast<uintptr_t>(&g_hideDelay);
+            for (uintptr_t a : kSites) patch::Write(a + 2, &v, 4);
+        }
+        patched = ok ? 1 : -1;
+        LOG("hud: idle delay %s", ok ? "patched" : "not as expected, left at 5 s");
+    }
+    const float d = g_cfg.hudHideDelay;
+    g_hideDelay = d < 0.5f ? 0.5f : d > 120.0f ? 120.0f : d;
+    volatile uint8_t& opt = *reinterpret_cast<volatile uint8_t*>(0x912B2C);
+    if (g_cfg.hudAutoHide == 1 || g_cfg.hudAutoHide == 2) {
+        if (saved < 0) saved = opt;
+        const uint8_t want = g_cfg.hudAutoHide == 1 ? 1 : 0;
+        if (opt != want) opt = want;
+    } else if (saved >= 0) {
+        opt = static_cast<uint8_t>(saved);
+        saved = -1;
+    }
+}
+}  // namespace
+
 // once per frame (overlay Present): the menu-book flag of the frame just drawn
 void EndFrame() {
+    AutoHideTick();
     g_bookLast = g_bookThis;
     g_bookThis = false;
     // the HUD window is the last 3D pass of a frame: its state must not leak into the next frame's
@@ -310,11 +404,30 @@ void EndFrame() {
     // their own projection, and were being shifted like HUD pieces)
     g_inHud = false;
     g_haveVp = g_haveP = false;
-    g_dxNow = 0;
+    g_xfNow = Xf();
     if (g_hudThis) BuildWidgets();
     else g_widgets.clear();
     g_pieces.clear();
     g_hudThis = false;
+}
+
+// The speed / camera notes ([HUD] Notes) sit in the top-left region below the hearts, sized and
+// moved with it. Returns false outside play (no HUD window in the last half second, or a menu book).
+bool NoteAnchor(float w, float h, float& x, float& y, float& scale) {
+    if (!g_cfg.hudNotes || g_bookLast) return false;
+    // in play: the HUD window was drawn lately, or the main game is in its play mode (an idle HUD
+    // slid away draws nothing)
+    const uintptr_t game = *reinterpret_cast<const volatile uintptr_t*>(0x910580);
+    const bool playing = game && !IsBadReadPtr(reinterpret_cast<void*>(game), 0x2C) && *reinterpret_cast<const uintptr_t*>(game) == 0x888E80 &&
+                         *reinterpret_cast<const volatile int32_t*>(game + 0x28) == 0;
+    if (!playing && GetTickCount() - g_hudSeenAt > 500) return false;
+    const Xf xf = RegionXf(0);
+    const float half = 1.0f - SideShift();
+    const float nx = -half + 0.045f, ny = 0.74f;  // the hearts' row is at y 0.80 .. 0.86
+    x = (xf.s * nx + xf.tx + 1.0f) * 0.5f * w;
+    y = (1.0f - (xf.s * ny + xf.ty)) * 0.5f * h;
+    scale = xf.s;
+    return true;
 }
 
 void OnDevice(IDirect3DDevice9* dev) {

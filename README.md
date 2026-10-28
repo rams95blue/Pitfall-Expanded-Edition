@@ -39,6 +39,27 @@ folder). It has the same settings as the F1 menu plus a Legacy tab with everythi
 launcher stored (resolution preset, all option bits including the hidden ones, clip distance,
 original keyboard and gamepad tables, gamepad device), and a Play button.
 
+**0.32.0 (round 2 of the playthrough notes):** **HUD size and visibility.** [HUD] Scale (default
+0.45) shrinks the hearts, the item cross and the counters, each towards its own corner, and
+TopLeft .. BottomCentre give every corner its own size and position (F1 > Display > HUD layout).
+AutoHide=1 (default) uses the game's own HUD option (the pause book's "HUD", which was off): idle
+pieces slide away with their own animation and come back on damage, pickups and item changes;
+HideDelay (4 s) replaces the game's 5 s. **Speed and camera notes in the HUD**: the mouse wheel's
+notes now sit under the hearts in the journal hand, sized with the HUD and sliding in and out like
+its pieces. **Camera**: free pitch stops a few degrees above Harry's feet (level with them, the
+camera sat in the floor), and the wider view looking up ramps from 25 degrees down to level. The
+status panel has a CAMERA row (pitch, FOV, look-up part). **Sling with the mouse**: while aiming
+(the shoulder view with the cross-hair) the mouse turns and raises the aim directly, at its own
+sensitivity ([Controls] SlingMouse=1, SlingSens), and the mouse buttons work the sling without
+holding the item key: hold the left button to charge, let go to shoot (Strike is the sling punch
+there). Throwing works the same. Walking while aiming is not in: the PC port removed the sling walk
+and the aim's movement mode is a standing one (the ground move runs but moves nothing). **Mouse**:
+vertical sensitivity of its own (MouseSensY), for the camera, Look, the sling and steering.
+**Heroic moves in one key**: B = breakdance strike (crouch + the heroic button), G = rising kick
+(charged strike + jump); both rebindable in F1 > Controls. **Body motion**: the chest, belly and
+glute areas now follow the way a model faces in its bind pose (toes ahead of the ankles); a model
+facing the other way had them on its back, which looked like an inverted chest.
+
 **0.31.0 (round 1 of the playthrough notes):** **Keys stuck after Alt-Tab: fixed.** DirectInput stops
 reporting while the window is in the background, so a key held when it lost focus stayed down;
 now nothing is down out of focus, and for a moment after coming back a key only counts if Windows

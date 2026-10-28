@@ -156,6 +156,8 @@ void __cdecl Keyboard_Poll_Hook() {
     g_steering = steer && Down(steer);
     if (steer) state[steer] = 0;
     if (g_cfg.zoomInKey) state[g_cfg.zoomInKey] = 0;  // zoom keys belong to ptlefix too
+    if (g_cfg.breakdanceKey) state[g_cfg.breakdanceKey] = 0;  // and the special-move keys
+    if (g_cfg.risingKickKey) state[g_cfg.risingKickKey] = 0;
     if (g_cfg.zoomOutKey) state[g_cfg.zoomOutKey] = 0;
     if (g_cfg.speedWheel) {  // and the speed keys while speed control is on
         if (g_cfg.speedUpKey) state[g_cfg.speedUpKey] = 0;
@@ -166,9 +168,21 @@ void __cdecl Keyboard_Poll_Hook() {
     // right stick: use, swing or throw what he holds; held = aim, released = throw) instead of
     // their own bindings.
     bool mouseTaken[6] = {};
-    if (g_cfg.itemMouse && g_cfg.itemMouseKey && Down(g_cfg.itemMouseKey)) {
+    // [Controls] SlingMouse: aiming the sling (17 super shot, 18 intro, 19 aim, 20 shot) or a thrown
+    // item (74 intro, 75 aim) needs no item key: the mouse buttons are the item's at once (left =
+    // hands up: hold to charge, let go to shoot). With the sling only in hand, the left button stays
+    // Strike, which is the sling's quick shot there.
+    bool autoItem = false;
+    if (g_cfg.slingMouse && g_cfg.itemMouse) {
+        const uintptr_t h = *reinterpret_cast<const volatile uintptr_t*>(0x917034);
+        if (h >= 0x10000 && !IsBadReadPtr(reinterpret_cast<void*>(h + 0x3DC), 2)) {
+            const int16_t st = *reinterpret_cast<const int16_t*>(h + 0x3DC);
+            autoItem = (st >= 17 && st <= 20) || st == 74 || st == 75;
+        }
+    }
+    if (g_cfg.itemMouse && ((g_cfg.itemMouseKey && Down(g_cfg.itemMouseKey)) || autoItem)) {
         static const int dirSlot[5] = {0, 4, 5, 6, 7};  // up, down, left, right item slots
-        state[g_cfg.itemMouseKey] = 0;
+        if (g_cfg.itemMouseKey) state[g_cfg.itemMouseKey] = 0;
         // 5 = circle: the hands go round (up, up-right, right, ...), a step every 45 ms, for the
         // moves made by turning the stick (the pickaxe spin)
         static const int ring[8][2] = {{1, 0}, {1, 4}, {4, 0}, {2, 4}, {2, 0}, {2, 3}, {3, 0}, {1, 3}};
@@ -352,6 +366,46 @@ bool OnVine() {
     const int16_t st = *reinterpret_cast<const int16_t*>(h + 0x3DC);
     return st == 57 || st == 73 || st == 97 || st == 98;
 }
+// [Controls] BreakdanceKey / RisingKickKey: the heroic moves as one key each. The game reads them as
+// combinations: the breakdance strike (strikespin 41) is the heroic button (Run, HEROIC_SHIFT) while
+// crouched (22 crouch idle, 52 crouch intro, 50 crouch strike: +0xBE8, 0x4D21D9); the rising kick (47)
+// is Jump while charging a strike (39 strikecharge, 0x4D5D26). The key presses the first part, waits
+// for Harry's state, then adds the second for a few frames.
+void SpecialMoves(void* self) {
+    struct Move {
+        uint8_t key;
+        uint32_t hold, add;  // buttons held from the start / added once Harry is ready
+        bool (*ready)(int st);
+    };
+    const Move moves[2] = {
+        {g_cfg.breakdanceKey, 0x10, 0x20, [](int st) { return st == 22 || st == 52 || st == 50; }},
+        {g_cfg.risingKickKey, 0x80, 0x40, [](int st) { return st == 39 || st == 40; }},
+    };
+    static int phase[2] = {}, frames[2] = {};
+    const uintptr_t h = *reinterpret_cast<const volatile uintptr_t*>(0x917034);
+    const int st = (h >= 0x10000 && !IsBadReadPtr(reinterpret_cast<void*>(h + 0x3DC), 2)) ? *reinterpret_cast<const int16_t*>(h + 0x3DC) : -1;
+    for (int i = 0; i < 2; ++i) {
+        const Move& m = moves[i];
+        if (!m.key || !Down(m.key) || st < 0) {
+            phase[i] = frames[i] = 0;
+            continue;
+        }
+        uint32_t bits = 0;
+        if (phase[i] == 0) {  // first part until Harry is ready (at most ~1 s)
+            bits = m.hold;
+            if (m.ready(st)) phase[i] = 1, frames[i] = 0;
+            else if (++frames[i] > 60) phase[i] = 3;
+        }
+        if (phase[i] == 1) {  // both for 4 frames
+            bits = m.hold | m.add;
+            if (++frames[i] >= 4) phase[i] = 2;
+        }
+        // phase 2 / 3: done until the key is let go
+        U(self, 0x58) |= bits;
+        U(self, 0x6C) |= bits;
+    }
+}
+
 void RopeModifier(void* self) {
     g_ropeHeld = false;
     if (!g_cfg.ropeKeys || !g_cfg.ropeModKey || !Down(g_cfg.ropeModKey) || !OnVine()) return;
@@ -471,7 +525,12 @@ void __fastcall PCController_Update_Hook(void* self, void* /*edx*/) {
     {
         static float vx = 0, vy = 0;
         static bool wasLooking = false;
-        const bool looking = g_cfg.mouseCamera && g_cfg.mouseInLook && ((U(self, 0x58) | U(self, 0x6C)) & 0x01);
+        bool slingAim = false;  // the sling's aim takes the mouse itself (sling.cpp)
+        if (g_cfg.slingMouse) {
+            const uintptr_t h = *reinterpret_cast<const volatile uintptr_t*>(0x917034);
+            slingAim = h >= 0x10000 && !IsBadReadPtr(reinterpret_cast<void*>(h + 0x3DC), 2) && *reinterpret_cast<const int16_t*>(h + 0x3DC) == 19;
+        }
+        const bool looking = g_cfg.mouseCamera && g_cfg.mouseInLook && !slingAim && ((U(self, 0x58) | U(self, 0x6C)) & 0x01);
         if (looking) {
             if (!wasLooking) {
                 int ox, oy;
@@ -560,6 +619,17 @@ void __fastcall PCController_Update_Hook(void* self, void* /*edx*/) {
             LOG("input: right stick %.2f %.2f (raw %.2f %.2f) left %.2f %.2f buttons %08X %08X", F(self, 0x78), F(self, 0x7C), F(self, 0x64), F(self, 0x68), F(self, 0x70), F(self, 0x74), U(self, 0x58), U(self, 0x6C));
         }
     }
+    if (g_cfg.debugInputLog) {  // Harry's per-frame button flags (+0xBB0..+0xBE8), to map them
+        const uintptr_t h = *reinterpret_cast<const volatile uintptr_t*>(0x917034);
+        static uint32_t prev[15];
+        if (h >= 0x10000 && !IsBadReadPtr(reinterpret_cast<void*>(h + 0xBB0), 15 * 4)) {
+            for (int i = 0; i < 15; ++i) {
+                const uint32_t v = *reinterpret_cast<const uint32_t*>(h + 0xBB0 + 4 * i);
+                if (v != prev[i]) LOG("input: harry +0x%X = %u (buttons %08X)", 0xBB0 + 4 * i, v, U(self, 0x6C)), prev[i] = v;
+            }
+        }
+    }
+    SpecialMoves(self);
     RopeModifier(self);
     g_mon.buttons = U(self, 0x6C);
     g_mon.lx = F(self, 0x70);
@@ -593,9 +663,21 @@ uint8_t CapturePress() {
 void SetBlocked(bool b) { g_blocked = b; }
 void PulsePause() { g_pausePulse = true; }
 
+// [Controls] MouseSensY scales the vertical motion for every mouse use (camera, Look, sling, steer);
+// the fraction left over is kept for the next call so slow movements are not lost
 void TakeMouseDelta(int* dx, int* dy) {
     *dx = InterlockedExchange(&g_mouseDx, 0);
-    *dy = InterlockedExchange(&g_mouseDy, 0);
+    const int raw = InterlockedExchange(&g_mouseDy, 0);
+    static float rest = 0;
+    const float r = g_cfg.mouseSensY > 0.05f ? g_cfg.mouseSensY : 1.0f;
+    if (r == 1.0f) {
+        *dy = raw;
+        rest = 0;
+        return;
+    }
+    const float v = static_cast<float>(raw) * r + rest;
+    *dy = static_cast<int>(std::lround(v));
+    rest = v - static_cast<float>(*dy);
 }
 
 void AddWheel(int delta) {

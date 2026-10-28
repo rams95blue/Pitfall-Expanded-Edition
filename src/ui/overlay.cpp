@@ -39,6 +39,7 @@ void DrawClosedLabels();
 #include "../input/keys.h"
 #include "../qol/graphics.h"
 #include "../qol/ssao.h"
+#include "../game/widescreen_state.h"
 #include "menu.h"
 #include "theme.h"
 
@@ -50,6 +51,8 @@ namespace hud { void EndFrame(); }
 namespace cinema { void OnFrame(); }
 namespace dev { void FrameTick(); }
 namespace camfov { void Tick(); }
+namespace hud { bool NoteAnchor(float w, float h, float& x, float& y, float& scale); }
+namespace mousecam { float PitchDeg(); float LookUpFov(); }
 namespace levels { bool InLevel(); std::string CurrentTitle(); }
 namespace modcheck { std::vector<std::pair<std::string, std::string>> Live(); }
 namespace textures { void Counts(int& available, int& replaced); }
@@ -310,6 +313,12 @@ void DrawStatus() {
             rows.push_back({"", kv.first + ": " + kv.second, -1, cDim});
         }
     }
+    {
+        const float pd = ::mousecam::PitchDeg();
+        if (pd > -900) snprintf(buf, sizeof(buf), "pitch %.0f deg   FOV +%.1f (look-up +%.1f)", pd, ::ws::FovExtra(), ::mousecam::LookUpFov());
+        else snprintf(buf, sizeof(buf), "fixed / scripted   FOV +%.1f", ::ws::FovExtra());
+        rows.push_back({"CAMERA", buf, -1, cDim});
+    }
     const float fps = ImGui::GetIO().Framerate;
     snprintf(buf, sizeof(buf), "%.0f fps   %.1f ms", fps, fps > 0 ? 1000.0f / fps : 0.0f);
     rows.push_back({"FRAME", buf, -1, fps >= 55 ? IM_COL32(150, 230, 150, 255) : fps >= 30 ? IM_COL32(240, 220, 120, 255) : IM_COL32(240, 120, 110, 255)});
@@ -376,6 +385,26 @@ void DrawNote() {
     if (age >= 1.2f) return;
     const int a = age < 0.8f ? 255 : static_cast<int>(255 * (1.2f - age) / 0.4f);
     ImDrawList* dl = ImGui::GetForegroundDrawList();
+    // [HUD] Notes: part of the HUD, below the hearts, in the journal hand, sliding in from the left
+    // edge like the game's HUD widgets and out again
+    float hx, hy, hs;
+    const ImVec2 disp = ImGui::GetIO().DisplaySize;
+    if (::hud::NoteAnchor(disp.x, disp.y, hx, hy, hs)) {
+        ImFont* hf = theme::Heading();
+        const float size = std::max(13.0f, disp.y * 0.075f * hs);
+        const float in = std::min(1.0f, age / 0.18f), out = age > 0.9f ? (age - 0.9f) / 0.3f : 0.0f;
+        const float ease = 1.0f - (1.0f - in) * (1.0f - in) * (1.0f - in);
+        const ImVec2 tsz = hf->CalcTextSizeA(size, FLT_MAX, 0, text);
+        const float slide = (tsz.x + hx + 8.0f) * ((1.0f - ease) + out * out);
+        const ImVec2 p(hx - slide, hy);
+        const ImU32 ink = IM_COL32(40, 22, 8, 230), fill = IM_COL32(255, 236, 190, 255);
+        const float o = std::max(1.0f, size / 14.0f);
+        for (int dy = -1; dy <= 1; ++dy)
+            for (int dx = -1; dx <= 1; ++dx)
+                if (dx || dy) dl->AddText(hf, size, ImVec2(p.x + dx * o, p.y + dy * o), ink, text);
+        dl->AddText(hf, size, p, fill, text);
+        return;
+    }
     ImFont* f = theme::Plain();
     const float size = 20.0f * g_scale;
     const ImVec2 ts2 = f->CalcTextSizeA(size, FLT_MAX, 0, text);

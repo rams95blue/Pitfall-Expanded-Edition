@@ -467,7 +467,7 @@ void Install() {
         }
     }
     char buf[32];
-    GetPrivateProfileStringA("Camera", "Distance", "1.0", buf, sizeof(buf), ini);
+    GetPrivateProfileStringA("Camera", "Distance", "0.85", buf, sizeof(buf), ini);  // a little closer than the game
     g_camDistance = static_cast<float>(atof(buf));
     if (!(g_camDistance >= 0.3f && g_camDistance <= 3.0f)) g_camDistance = 1.0f;
     LOG("tuning: %d variable(s) changed, camera distance %.2fx", n, g_camDistance);

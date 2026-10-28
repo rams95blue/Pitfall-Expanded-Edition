@@ -330,6 +330,44 @@ void TabDisplay() {
     Help("Draws the HUD, menu text and prompts in a centred 4:3 area instead of stretching them\nto the full width. Applies live.");
     ImGui::Checkbox("HUD in the corners", &g_cfg.hudCorners);
     Help("The hearts, items and counters keep their 4:3 size but move to the screen's corners. Menus stay centred.");
+    ImGui::SetNextItemWidth(220 * g_scale);
+    ImGui::SliderFloat("HUD size", &g_cfg.hudScale, 0.25f, 1.25f, "%.2fx");
+    Help("Size of the in-game HUD (1.00 = the game's). Each piece shrinks towards its own corner. Applies live.");
+    {
+        static const char* kHide[] = {"Game's option", "Slides away when idle", "Always shown"};
+        ImGui::SetNextItemWidth(220 * g_scale);
+        ImGui::Combo("HUD visibility", &g_cfg.hudAutoHide, kHide, 3);
+        Help("Slides away when idle: the game's own HUD animation (its \"HUD\" option in the pause book) takes the\n"
+             "hearts and items off the screen after the delay below and brings them back on damage, pickups and\n"
+             "item changes. Always shown: they stay. Game's option: the pause book decides.");
+        if (g_cfg.hudAutoHide == 1) {
+            ImGui::SetNextItemWidth(220 * g_scale);
+            ImGui::SliderFloat("Hide after", &g_cfg.hudHideDelay, 1.0f, 15.0f, "%.1f s");
+        }
+    }
+    ImGui::Checkbox("Speed and camera notes in the HUD", &g_cfg.hudNotes);
+    Help("The mouse wheel's speed and camera-distance notes appear under the hearts, sized with the HUD.\nOff: in the bottom centre.");
+    if (ImGui::TreeNode("HUD layout (each corner)")) {
+        static const char* kNames[6] = {"Top left (hearts)", "Top right (items)", "Top centre", "Bottom left", "Bottom right", "Bottom centre"};
+        for (int r = 0; r < 6; ++r) {
+            ImGui::PushID(r);
+            ImGui::TextUnformatted(kNames[r]);
+            ImGui::SetNextItemWidth(110 * g_scale);
+            ImGui::SliderFloat("size", &g_cfg.hudRegion[r][0], 0.25f, 2.0f, "%.2fx");
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(110 * g_scale);
+            ImGui::SliderFloat("x", &g_cfg.hudRegion[r][1], -50.0f, 50.0f, "%.1f%%");
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(110 * g_scale);
+            ImGui::SliderFloat("y", &g_cfg.hudRegion[r][2], -50.0f, 50.0f, "%.1f%%");
+            ImGui::SameLine();
+            if (ImGui::SmallButton("Reset")) g_cfg.hudRegion[r][0] = 1, g_cfg.hudRegion[r][1] = g_cfg.hudRegion[r][2] = 0;
+            ImGui::PopID();
+        }
+        Help("Size multiplies the HUD size above; x and y move that corner's pieces by a percent of the screen\n"
+             "(y down). Set the HUD to Always shown while arranging it.");
+        ImGui::TreePop();
+    }
     ImGui::Checkbox("Show FPS", &g_cfg.showFps);
     ImGui::Checkbox("Speedrun timer", &g_cfg.showTimer);
     Help("Total play time without loading screens (top centre), and the time in the current area under it.");
@@ -670,6 +708,18 @@ void TabControls() {
     Help("Smooth: the camera moves while the key is held (a wheel notch is a 12% step).\n"
          "Steps: each press (or wheel notch) moves it by that much; holding a key repeats.");
 
+    ImGui::SeparatorText("Special moves");
+    ImGui::Text("Breakdance strike");
+    ImGui::SameLine(160 * g_scale);
+    KeyButton("breakdance", &g_cfg.breakdanceKey, "Breakdance strike");
+    ImGui::SameLine();
+    ImGui::Text("Rising kick");
+    ImGui::SameLine();
+    KeyButton("risingkick", &g_cfg.risingKickKey, "Rising kick");
+    Help("One key for each heroic move the game does as a combination: the breakdance strike is Crouch + Run\n"
+         "(crouch, then the heroic button), the rising kick is a charged Strike + Jump. The key crouches or\n"
+         "charges, waits for Harry, then adds the second button. Both need the heroic from the shaman.");
+
     ImGui::SeparatorText("Vines");
     ImGui::Checkbox("Climb vines with a key held", &g_cfg.ropeKeys);
     Help("Vines are climbed with Harry's hands (the item keys / right stick). Holding the climb key, the up / down\n"
@@ -726,6 +776,18 @@ void TabControls() {
     ImGui::Checkbox("Invert X", &g_cfg.mouseInvertX);
     ImGui::SameLine();
     ImGui::Checkbox("Invert Y", &g_cfg.mouseInvertY);
+    ImGui::SetNextItemWidth(220 * g_scale);
+    ImGui::SliderFloat("Vertical sensitivity", &g_cfg.mouseSensY, 0.25f, 2.0f, "%.2fx");
+    Help("Up/down motion relative to left/right, for everything the mouse does (camera, Look, sling, steering).");
+    ImGui::Checkbox("Mouse aims the sling", &g_cfg.slingMouse);
+    Help("While aiming the sling (the shoulder view with the cross-hair) the mouse turns and raises the aim\n"
+         "directly, like a shooter, and the mouse buttons work it without holding the item key: hold the\n"
+         "left button to charge, let go to shoot. Throwing (TNT and other items) works the same way.");
+    if (g_cfg.slingMouse) {
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(160 * g_scale);
+        ImGui::SliderFloat("Sling sensitivity", &g_cfg.slingSens, 0.2f, 3.0f, "%.2fx");
+    }
     ImGui::Checkbox("Hold a button to use the mouse for Harry's hands", &g_cfg.grabSteer);
     Help("While the key is held the camera stays still and the mouse moves Harry's hands like the item\n"
          "(arrow) keys: reach and grab in the direction you move the mouse; let go to drop the hands.\n"
@@ -741,9 +803,16 @@ void TabControls() {
     ImGui::Checkbox("Mouse aims in Look / sling mode", &g_cfg.mouseInLook);
     Help("While the Look button is held (first person, sling aiming) the mouse turns the view.");
     ImGui::SetNextItemWidth(220 * g_scale);
-    ImGui::SliderFloat("Camera stays put for", &g_cfg.mouseHold, 0.5f, 30.0f, "%.1f s");
+    ImGui::SliderFloat("Camera stays put for", &g_cfg.mouseHold, 0.0f, 30.0f, g_cfg.mouseHold <= 0 ? "until moved" : "%.1f s");
     Help("After you turn the camera (mouse or right stick) it stays there this long, then the game's\n"
-         "automatic follow camera swings back behind Harry. 30 = practically never.");
+         "automatic follow camera swings back behind Harry. 0 = it stays until you move it again.");
+    ImGui::Checkbox("Free camera pitch", &g_cfg.cameraFreePitch);
+    Help("The camera goes up to nearly overhead (the game limits it per level); down to the level's own\n"
+         "lowest, where it is level with Harry (lower, it would go through the ground).");
+    ImGui::SetNextItemWidth(220 * g_scale);
+    ImGui::SliderFloat("Wider view looking up", &g_cfg.lookUpFov, 0.0f, 35.0f, g_cfg.lookUpFov > 0 ? "+%.0f deg" : "off");
+    Help("The field of view widens as the camera comes down level with Harry and looks ahead, like GTA IV:\n"
+         "temples and trees feel tall (nothing from 25 degrees down). Camera distance (zoom keys, Tuning) defaults to 0.85x: a little closer than the game.");
 
     ImGui::SeparatorText("Gamepad (Xbox / XInput)");
     ImGui::Checkbox("Use XInput controllers", &g_cfg.xinput);

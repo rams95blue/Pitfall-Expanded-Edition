@@ -39,6 +39,7 @@ namespace jiggle { void Install(); }
 namespace tuning { void Install(); }
 namespace cheats { void Install(); }
 namespace bhop { void Install(); }
+namespace sling { void Install(); }
 namespace framerate { void Install(); }
 namespace mods { void Install(); }
 namespace movies { void Install(); }
@@ -128,6 +129,7 @@ void Init() {
     tuning::Install();
     cheats::Install();
     bhop::Install();
+    sling::Install();
     framerate::Install();
     shadows::Install();
     water::Install();

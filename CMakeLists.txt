@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(ptlefix VERSION 0.31.0 LANGUAGES C CXX RC)
+project(ptlefix VERSION 0.32.0 LANGUAGES C CXX RC)
 option(PTLE_FINAL "Final build: cheats and developer tools locked by default" OFF)
 if(PTLE_FINAL)
   add_compile_definitions(PTLE_FINAL=1)
@@ -44,6 +44,7 @@ add_library(ptlefix SHARED
   src/qol/d3dtrace.cpp
   src/qol/jiggle.cpp
   src/qol/headlook.cpp
+  src/qol/sling.cpp
   src/qol/hud.cpp
   src/qol/ssao.cpp
   src/qol/postfx.cpp

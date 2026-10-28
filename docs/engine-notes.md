@@ -558,3 +558,19 @@ Most voices lead to their sample through voice +4 (the stream inside the sample 
 the resource). The engine fills every effect buffer with an exact copy of the PCM in
 Data\Geb\<hash>.geb, so hisound fingerprints those files (rate, channels, length, first 4 KB, 1 KB
 from the middle) and recognises the buffer's contents.
+
+## Found for 0.32
+
+| Address / field | What | Used by |
+|---|---|---|
+| 0x912B2C | the pause book's "HUD" option (EPauseMain message 0x88): 1 = HUD widgets slide away when idle, 0 = always shown; 0x912B2D forces them shown | hud.cpp AutoHide |
+| 0x86B71C | 5.0, the idle time before a HUD widget slides out; compared at 0x49CBE8, 0x5C7416, 0x5C743B, 0x5CF414, 0x5D0DFE (`fcomp [0x86B71C]`, shared constant, so the five operands are repointed) | hud.cpp HideDelay |
+| 0x5C71D0 | a HUD widget's update: state +0xB4 (0 hidden, 1 sliding in, 2 shown, 3 sliding out), idle timer +0xBC | |
+| 0x8EEB94 | item table, 9 x 0x1C: +0 item object, +4 name (sling, torch, pickaxe, tnt, shield, raft, gasmask, canteen, grenade), +8 id hash; 0x506ED0 looks an id up, 0x5076F0 is the item's Add (what HarryAddInventoryItem, native 0x4E9E00 -> 0x506170, does) | dev.cpp `give` |
+| Harry +0x93C | inventory: +0..+0xC the four item-cross slots, +0x10 the item in hand, +0x14 the queued one (ToggleQuickItem 0x505C60) | sling.cpp Equipped |
+| 0x8EF330.. | script native table: {name, argument types, return type, function} | |
+| slingaim (19) 0x4CD940 | stick sideways (+0xB84) turns the heading +0x340 at 2 rad/s (smoothed into +0x33C), forward (+0xB80) raises the aim +0x1308 at 1.5 rad/s within -0.9..1.2 (smoothed into +0x1304); the item key "up" (+0xB88) charges and shoots, Strike (+0xBDC) is the sling punch (141); movement mode +0xB64 = 3 (standing) | sling.cpp |
+| Harry +0xBC8 / +0xBDC,+0xBE0 / +0xBE8 | Look pressed / Strike / the heroic button in crouch states (CheckStateChanges 0x4B26EC: Look on the ground with an item whose vfunc +0x34 is 0 goes to slingaim, else lookaround 45) | |
+| strikespin (41) | from crouch idle 0x4D21D9: +0xBE8 (crouch + heroic) and room overhead (0x4C0480) | input.cpp SpecialMoves |
+| strikerisingkick (47) | from strikecharge (39) 0x4D5D26: Jump (+0xBB4) | input.cpp SpecialMoves |
+| strikedown (48) | from falling after a double jump (previous state 27) with Strike and the air heroic (+0x192C) | |

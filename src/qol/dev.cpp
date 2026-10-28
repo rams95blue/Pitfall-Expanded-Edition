@@ -16,6 +16,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <string>
 
@@ -189,6 +190,77 @@ void PollCommandFile(void* h) {
     } else if (std::strncmp(line, "save", 4) == 0) {
         LOG("dev: command: save here");
         InterlockedExchange(&g_saveHere, 1);
+    } else if (std::strncmp(line, "peek ", 5) == 0 || std::strncmp(line, "poke ", 5) == 0) {
+        // "peek <hex address> [bytes]" logs memory; "poke <hex address> <hex byte> ..." writes bytes
+        char* end = nullptr;
+        const uintptr_t a = std::strtoul(line + 5, &end, 16);
+        if (line[1] == 'e') {
+            int n = static_cast<int>(std::strtol(end, nullptr, 10));
+            if (n <= 0 || n > 64) n = 16;
+            char hex[64 * 3 + 1] = "";
+            if (!IsBadReadPtr(reinterpret_cast<void*>(a), n))
+                for (int i = 0; i < n; ++i) std::snprintf(hex + i * 3, 4, "%02X ", reinterpret_cast<const uint8_t*>(a)[i]);
+            LOG("dev: peek %08X: %s", static_cast<unsigned>(a), hex[0] ? hex : "(unreadable)");
+        } else {
+            uint8_t b[32];
+            int n = 0;
+            while (n < 32) {
+                char* e2 = nullptr;
+                const unsigned long v = std::strtoul(end, &e2, 16);
+                if (e2 == end) break;
+                b[n++] = static_cast<uint8_t>(v);
+                end = e2;
+            }
+            if (n) patch::Write(a, b, n);
+            LOG("dev: poke %08X: %d bytes", static_cast<unsigned>(a), n);
+        }
+    } else if (std::strncmp(line, "chain ", 6) == 0) {
+        // "chain <hex address> <hex offset> ...": follows pointers ([[addr]+off]+off...) and logs each step
+        char* p = line + 6;
+        uintptr_t a = std::strtoul(p, &p, 16);
+        char out[256];
+        int n = std::snprintf(out, sizeof(out), "%08X", static_cast<unsigned>(a));
+        for (;;) {
+            char* e = nullptr;
+            const unsigned long off = std::strtoul(p, &e, 16);
+            if (e == p) break;
+            p = e;
+            if (IsBadReadPtr(reinterpret_cast<void*>(a), 4)) {
+                n += std::snprintf(out + n, sizeof(out) - n, " -> (bad)");
+                a = 0;
+                break;
+            }
+            a = *reinterpret_cast<const uintptr_t*>(a) + off;
+            n += std::snprintf(out + n, sizeof(out) - n, " -> %08X", static_cast<unsigned>(a));
+            if (n >= static_cast<int>(sizeof(out)) - 16) break;
+        }
+        if (a && !IsBadReadPtr(reinterpret_cast<void*>(a), 4))
+            std::snprintf(out + n, sizeof(out) - n, " = %08X (%g)", *reinterpret_cast<const unsigned*>(a), *reinterpret_cast<const float*>(a));
+        LOG("dev: chain %s", out);
+    } else if (std::strncmp(line, "state ", 6) == 0) {
+        // "state <n>": Harry's SwitchState (vcall +0x198(state, 1))
+        const int st = std::atoi(line + 6);
+        if (st >= 0 && st < 146) {
+            using Switch_t = void(__thiscall*)(void*, int, int);
+            reinterpret_cast<Switch_t>((*reinterpret_cast<void***>(h))[0x198 / 4])(h, st, 1);
+            LOG("dev: command: state %d", st);
+        }
+    } else if (std::strncmp(line, "heroics", 7) == 0) {
+        // "heroics": the six heroic upgrades owned (+0x1904 .. +0x192C, every 8 bytes; HarryHasHeroic 0x4EA610)
+        for (int i = 0; i < 6; ++i) *reinterpret_cast<uint32_t*>(static_cast<char*>(h) + 0x1904 + 8 * i) = 1;
+        LOG("dev: command: heroics");
+    } else if (std::strncmp(line, "give", 4) == 0) {
+        // "give": every inventory item (sling, torch, shield, pickaxes, canteen, gas mask...). The
+        // table at 0x8EEB94 (9 x 0x1C: item, name, id hash, ...) is what HarryAddInventoryItem
+        // (script native 0x4E9E00 -> 0x506170) looks up; 0x5076F0 is the item's Add.
+        using Add_t = void(__thiscall*)(void*);
+        for (int i = 0; i < 9; ++i) {
+            void* item = *reinterpret_cast<void* const*>(0x8EEB94 + i * 0x1C);
+            const char* name = *reinterpret_cast<const char* const*>(0x8EEB94 + i * 0x1C + 4);
+            if (!item || IsBadReadPtr(item, 8)) continue;
+            reinterpret_cast<Add_t>(0x5076F0)(item);
+            LOG("dev: command: give %s", name && !IsBadReadPtr(name, 1) ? name : "?");
+        }
     } else if (std::sscanf(line, "tip %31s", map) == 1) {
         tutorials::QueueTest(map);
     } else if (std::sscanf(line, "map %31s", map) == 1) {

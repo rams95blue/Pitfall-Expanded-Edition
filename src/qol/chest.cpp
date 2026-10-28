@@ -85,7 +85,8 @@ struct Area {
     float c[2][3] = {};         // centre per side, bind space
     float radius = 0;
     Filter filter = kFront;
-    float filterVal = 0;        // kFront: keep y < v; kBack: keep y > v; kOwnSide: keep |x| > v on the side's half
+    float filterVal = 0;        // kFront: keep the front of y = v; kBack: the back; kOwnSide: keep |x| > v on the side's half
+    float front = -1.0f;        // bind-space y direction the model faces (Nicole as Harry: -y)
 };
 
 void SetMirrored(Area* a, int anchor, float cx, float cy, float cz) {
@@ -151,15 +152,24 @@ float TorsoHeight(anim::Controller* c, int* pelvisOut) {
     return h;
 }
 
-void DeriveGlutes(anim::Controller* c, Area* g) {
+// The way the model faces in bind space: its toes are in front of its ankles. Most rigs face -y, but
+// some cutscene models face +y, and the areas built for -y sat on their backs (the "inverted chest").
+float FrontSign(anim::Controller* c) {
+    const int foot = anim::FindNode(c, "Bip01 L Foot"), toe = anim::FindNode(c, "Bip01 L Toe0");
+    if (foot < 0 || toe < 0) return -1.0f;
+    return BindPos(c, toe)[1] > BindPos(c, foot)[1] ? 1.0f : -1.0f;
+}
+
+void DeriveGlutes(anim::Controller* c, Area* g, float fs) {
     int pelvis;
     const float h = TorsoHeight(c, &pelvis);
     if (h <= 0) return;
     const float* pz = BindPos(c, pelvis);
-    SetMirrored(g, pelvis, 0.113f * h, pz[1] + 0.13f * h, pz[2] - 0.15f * h);
+    SetMirrored(g, pelvis, 0.113f * h, pz[1] - fs * 0.13f * h, pz[2] - 0.15f * h);
     g->radius = 0.2f * h;
     g->filter = kBack;
-    g->filterVal = pz[1] + 0.03f * h;
+    g->filterVal = pz[1] - fs * 0.03f * h;
+    g->front = fs;
     g->ok = true;
 }
 
@@ -187,27 +197,30 @@ void DeriveThighs(anim::Controller* c, Area* t) {
     t->ok = true;
 }
 
-void DeriveBelly(anim::Controller* c, Area* b) {
+void DeriveBelly(anim::Controller* c, Area* b, float fs) {
     int pelvis;
     const float h = TorsoHeight(c, &pelvis);
     const int spine = anim::FindNode(c, "Bip01 Spine");
     if (h <= 0 || spine < 0) return;
     const float* pz = BindPos(c, pelvis);
-    SetMirrored(b, spine, 0.0f, pz[1] - 0.22f * h, pz[2] + 0.30f * h);
+    SetMirrored(b, spine, 0.0f, pz[1] + fs * 0.22f * h, pz[2] + 0.30f * h);
     b->single = true;
     b->radius = 0.2f * h;
     b->filter = kFront;
-    b->filterVal = pz[1] - 0.08f * h;
+    b->filterVal = pz[1] + fs * 0.08f * h;
+    b->front = fs;
     b->ok = true;
 }
 
 void Derive(anim::Controller* c, const Profile& p, Params* out) {
     *out = Params();
-    DeriveGlutes(c, &out->a[kGlutes]);
+    const float fs = p.measured ? -1.0f : FrontSign(c);
+    DeriveGlutes(c, &out->a[kGlutes], fs);
     DeriveThighs(c, &out->a[kThighs]);
-    DeriveBelly(c, &out->a[kBelly]);
+    DeriveBelly(c, &out->a[kBelly], fs);
     Area& ch = out->a[kChest];
     ch.filter = kFront;
+    ch.front = fs;
     if (p.measured) {
         const int an = anim::FindNode(c, p.anchorNode);
         SetMirrored(&ch, an, p.cx, p.cy, p.cz);
@@ -224,9 +237,9 @@ void Derive(anim::Controller* c, const Profile& p, Params* out) {
     const float* sp = BindPos(c, a);
     const float h = nz[2] - pz[2];
     if (!(h > 0.2f && h < 50.0f)) return;
-    SetMirrored(&ch, a, 0.153f * h, sp[1] - 0.30f * h, pz[2] + 0.74f * h);
+    SetMirrored(&ch, a, 0.153f * h, sp[1] + fs * 0.30f * h, pz[2] + 0.74f * h);
     ch.radius = 0.227f * h;
-    ch.filterVal = sp[1] - 0.22f * h;
+    ch.filterVal = sp[1] + fs * 0.22f * h;
     ch.ok = true;
 }
 
@@ -294,11 +307,11 @@ void Classify(IDirect3DVertexBuffer9* vb, UINT stride, Strip& st, const Params& 
             const Area& a = p.a[k];
             if (!a.ok) continue;
             for (int s = 0; s < (a.single ? 1 : 2); ++s) {
-                // half-space filter, soft over part of the radius: chest/belly = front (-y),
-                // glutes = back (+y), thighs = this leg's side of the body (side 0 = +x)
+                // half-space filter, soft over part of the radius: chest/belly = front (the model's
+                // facing, -y on most rigs), glutes = back, thighs = this leg's side (side 0 = +x)
                 float side;
-                if (a.filter == kFront) side = (a.filterVal - v[1]) / (0.6f * a.radius);
-                else if (a.filter == kBack) side = (v[1] - a.filterVal) / (0.5f * a.radius);
+                if (a.filter == kFront) side = a.front * (v[1] - a.filterVal) / (0.6f * a.radius);
+                else if (a.filter == kBack) side = -a.front * (v[1] - a.filterVal) / (0.5f * a.radius);
                 else side = ((s ? -v[0] : v[0]) - a.filterVal) / (0.3f * a.radius);
                 if (side <= 0.0f) continue;
                 const float dx = v[0] - a.c[s][0], dy = v[1] - a.c[s][1], dz = v[2] - a.c[s][2];
@@ -483,9 +496,9 @@ void OnCompute(anim::Controller* c, const float* root) {
         for (int k = 0; k < kAreas; ++k) {
             const Area& a = s.par.a[k];
             if (a.ok)
-                LOG("chest: controller %p is %s, %s: nodes %d/%d, centre %.3f %.3f %.3f r %.3f, filter %d %.3f",
+                LOG("chest: controller %p is %s, %s: nodes %d/%d, centre %.3f %.3f %.3f r %.3f, filter %d %.3f, faces %sy",
                     static_cast<void*>(c), prof.name, kAreaName[k], a.anchor[0], a.anchor[1], a.c[0][0], a.c[0][1], a.c[0][2],
-                    a.radius, static_cast<int>(a.filter), a.filterVal);
+                    a.radius, static_cast<int>(a.filter), a.filterVal, a.front > 0 ? "+" : "-");
             else
                 LOG("chest: %s: no usable bones for the %s", prof.name, kAreaName[k]);
         }
@@ -561,8 +574,9 @@ void OnCompute(anim::Controller* c, const float* root) {
                 float& y = off[k][side][1];
                 const bool frontArea = ar.filter == kFront;
                 const bool backArea = ar.filter == kBack;
-                if (frontArea && y > 0) y = in * std::tanh(y / in);        // front surface: +y is into the body
-                else if (backArea && y < 0) y = -in * std::tanh(-y / in);  // back surface: -y is into the body
+                // front surface: against the facing is into the body; back surface: along it
+                const float inward = frontArea ? -ar.front : backArea ? ar.front : 0.0f;
+                if (inward != 0.0f && y * inward > 0) y = inward * in * std::tanh(y * inward / in);
             }
         }
         s.init[k] = true;

@@ -34,6 +34,14 @@ struct FixConfig {
     bool showHarry = true;   // Harry's state / speed / position under the FPS counter
     bool hud43 = true;        // draw the 2D HUD / menu layer in a centred 4:3 area
     bool hudCorners = true;   // HUD pieces keep their 4:3 size but sit at the screen's corners (hud.cpp)
+    // [HUD]
+    float hudScale = 0.45f;   // [HUD] Scale: size of the in-game HUD (1 = the game's)
+    // [HUD] TopLeft .. BottomCentre: "size x y" per screen region (size times Scale, x / y in % of the
+    // screen, y down). Regions: 0 top-left, 1 top-right, 2 top-centre, 3 bottom-left, 4 bottom-right, 5 bottom-centre
+    float hudRegion[6][3] = {{1, 0, 0}, {1, 0, 0}, {1, 0, 0}, {1, 0, 0}, {1, 0, 0}, {1, 0, 0}};
+    int hudAutoHide = 1;      // [HUD] AutoHide: 0 = the game's HUD option, 1 = slides away when idle, 2 = always shown
+    float hudHideDelay = 4.0f;// [HUD] HideDelay: seconds before an idle HUD slides away (the game's is 5)
+    bool hudNotes = true;     // [HUD] Notes: speed / camera notes drawn as part of the HUD (top-left, below the hearts)
 
     // [Graphics]
     int msaa = 8;             // -1 = launcher's FSAA (2x), 0 off, 2/4/8 (clamped to what the GPU supports)
@@ -90,6 +98,8 @@ struct FixConfig {
     uint8_t speedDownKey = 0xF7;   // WheelDown
     uint8_t zoomInKey = 0x2C;      // Z: camera closer
     uint8_t zoomOutKey = 0x2D;     // X: camera farther (both together: back to 1.0x)
+    uint8_t breakdanceKey = 0x30;  // B: breakdance strike (crouch + heroic) in one key (0 = none)
+    uint8_t risingKickKey = 0x22;  // G: rising kick (charge a strike + jump) in one key (0 = none)
     float zoomStep = 0.0f;         // 0 = smooth while held, else distance change per press
     bool quickItems = true;
     bool itemMouse = true;         // hold itemMouseKey: mouse buttons work Harry's hands (use / throw the item)
@@ -99,9 +109,14 @@ struct FixConfig {
     bool mouseCamera = true;       // mouse look on the follow camera (ini: MouseLook)
     float mouseSens = 1.0f;
     bool mouseInvertX = false;
+    bool cameraFreePitch = true;   // [Controls] CameraFreePitch: look nearly straight up / down
+    float lookUpFov = 18.0f;       // [Display] LookUpFov: degrees of FOV added looking up (0 = off)
     float mouseHold = 3.0f;        // seconds the camera stays put after mouse/stick input
     bool mouseInLook = true;       // mouse turns the first-person Look / sling-aim view
     bool mouseInvertY = false;
+    float mouseSensY = 1.0f;       // [Controls] MouseSensY: vertical sensitivity relative to horizontal
+    bool slingMouse = true;        // [Controls] SlingMouse: the mouse aims the sling directly; its buttons fire without the item key
+    float slingSens = 1.0f;        // [Controls] SlingSens: sling aim sensitivity (times MouseSens)
     bool xinput = true;            // native Xbox/XInput controller (hides the DirectInput pad)
     float padDeadzone = 0.24f;
     float padCameraSpeed = 1.0f;   // right stick camera turn speed
@@ -217,6 +232,7 @@ struct FixConfig {
 };
 
 extern FixConfig g_cfg;
+extern const char* const kHudRegionKeys[6];  // [HUD] key per region
 // True once ptlefix has verified it is inside the supported game exe and patched it.
 // False in the overlay test host: nothing may touch game addresses then.
 extern bool g_gameAttached;

@@ -143,6 +143,10 @@ std::wstring MouseFor(int dir) {  // which mouse button does an item direction (
     return L"";
 }
 int16_t g_prevState = -1;
+bool HasHeroic(int off) {  // Harry owns a heroic upgrade (+0x1904 .. +0x192C)
+    const uintptr_t h = *reinterpret_cast<const volatile uintptr_t*>(0x917034);
+    return h >= 0x10000 && !IsBadReadPtr(reinterpret_cast<void*>(h + off), 4) && *reinterpret_cast<const uint32_t*>(h + off) != 0;
+}
 bool LeftCinematic() { return g_prevState == 118; }  // Harry just came out of a cutscene
 struct Ctx {
     const char* id;
@@ -159,9 +163,19 @@ const Ctx* Contexts(size_t* n) {
          [] { return std::wstring(kCenter) + L"Hold " + Key(g_cfg.itemMouseKey) + L": " + MouseFor(1) + L" = item up" +
                      (MouseFor(2).empty() ? L"" : L", " + MouseFor(2) + L" = down") + L".<br>Hold to aim, let go to throw."; }},
         {"ctx.throw", [](int16_t s, float) { return g_cfg.itemMouse && (s == 74 || s == 75); },
-         [] { return std::wstring(kCenter) + L"Hold the button to aim, let go to throw<br>(" + Key(g_cfg.itemMouseKey) + L" + mouse works too)."; }},
-        {"ctx.slingaim", [](int16_t s, float) { return g_cfg.mouseInLook && s == 19; },
-         [] { return std::wstring(kCenter) + L"Aim the sling with the mouse,<br>" + Act(10) + L" fires."; }},
+         [] {
+             if (g_cfg.slingMouse && !MouseFor(1).empty()) return std::wstring(kCenter) + L"Hold " + MouseFor(1) + L" to aim, let go to throw.";
+             return std::wstring(kCenter) + L"Hold the button to aim, let go to throw<br>(" + Key(g_cfg.itemMouseKey) + L" + mouse works too).";
+         }},
+        {"ctx.slingaim", [](int16_t s, float) { return (g_cfg.slingMouse || g_cfg.mouseInLook) && s == 19; },
+         [] {
+             const std::wstring fire = g_cfg.slingMouse && g_cfg.itemMouse && !MouseFor(1).empty() ? MouseFor(1) : L"the item key";
+             return std::wstring(kCenter) + L"Aim with the mouse. Hold " + fire + L" to charge,<br>let go to shoot (" + Act(10) + L" punches).";
+         }},
+        {"ctx.breakdance", [](int16_t s, float) { return g_cfg.breakdanceKey && s == 22 && HasHeroic(0x1914); },
+         [] { return std::wstring(kCenter) + Key(g_cfg.breakdanceKey) + L": breakdance strike in one key<br>(crouch + " + Act(11) + L")."; }},
+        {"ctx.risingkick", [](int16_t s, float) { return g_cfg.risingKickKey && (s == 39 || s == 40); },
+         [] { return std::wstring(kCenter) + Key(g_cfg.risingKickKey) + L": rising kick in one key<br>(charged " + Act(10) + L" + " + Act(8) + L")."; }},
         {"ctx.look", [](int16_t s, float) { return g_cfg.mouseInLook && s == 45; },
          [] { return std::wstring(kCenter) + L"While " + Act(12) + L" is held,<br>the mouse looks around."; }},
         {"ctx.icepick", [](int16_t s, float) { return g_cfg.itemMouse && (s == 56 || s == 93) && !MouseFor(5).empty(); },

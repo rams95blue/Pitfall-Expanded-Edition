@@ -1,6 +1,8 @@
 // Decompiled: gameplay camera defaults.
 #include <windows.h>
 
+#include <cmath>
+
 #include <cstring>
 
 #include "../core/config.h"
@@ -115,9 +117,13 @@ void CameraFadePatch() {
 void Tick() {
     CameraFadePatch();
     const bool cine = cutscenes::Active();
-    if (cine == g_cineNow) return;
+    static float lastExtra = 0;
+    const float extra = ws::FovExtra();
+    const bool fovMoved = std::fabs(extra - lastExtra) > 0.05f;  // the look-up FOV changes with the view
+    if (cine == g_cineNow && !fovMoved) return;
+    lastExtra = extra;
     g_cineNow = cine;
-    if (!g_cfg.cutsceneFov || ws::FovExtra() == 0.0f) return;
+    if (!fovMoved && (!g_cfg.cutsceneFov || extra == 0.0f)) return;
     for (EGameCamera*& c : g_cams) {
         if (!c) continue;
         const uintptr_t vt = IsBadReadPtr(c, 0x5E30) ? 0 : *reinterpret_cast<const uintptr_t*>(c);
