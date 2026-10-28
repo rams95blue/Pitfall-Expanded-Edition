@@ -170,7 +170,8 @@ const Ctx* Contexts(size_t* n) {
         {"ctx.slingaim", [](int16_t s, float) { return (g_cfg.slingMouse || g_cfg.mouseInLook) && s == 19; },
          [] {
              const std::wstring fire = g_cfg.slingMouse && g_cfg.itemMouse && !MouseFor(1).empty() ? MouseFor(1) : L"the item key";
-             return std::wstring(kCenter) + L"Aim with the mouse. Hold " + fire + L" to charge,<br>let go to shoot (" + Act(10) + L" punches).";
+             return std::wstring(kCenter) + L"Aim with the mouse" + (g_cfg.slingWalk ? L", walk with the keys" : L"") + L".<br>Hold " + fire +
+                    L" to charge, let go to shoot (" + Act(10) + L" punches).";
          }},
         {"ctx.breakdance", [](int16_t s, float) { return g_cfg.breakdanceKey && s == 22 && HasHeroic(0x1914); },
          [] { return std::wstring(kCenter) + Key(g_cfg.breakdanceKey) + L": breakdance strike in one key<br>(crouch + " + Act(11) + L")."; }},

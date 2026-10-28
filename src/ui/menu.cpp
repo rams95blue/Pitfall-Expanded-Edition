@@ -804,6 +804,14 @@ void TabControls() {
         ImGui::SameLine();
         ImGui::SetNextItemWidth(160 * g_scale);
         ImGui::SliderFloat("Sling sensitivity", &g_cfg.slingSens, 0.2f, 3.0f, "%.2fx");
+        ImGui::Checkbox("Walk while aiming the sling", &g_cfg.slingWalk);
+        Help("The movement keys walk while you aim (the mouse aims): the sling walk the game cut, with its own\n"
+             "animations, which are still in the files. Walls stop you, edges drop you. Off: the keys turn the aim.");
+        if (g_cfg.slingWalk) {
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(140 * g_scale);
+            ImGui::SliderFloat("speed##slingwalk", &g_cfg.slingWalkSpeed, 3.0f, 18.0f, "%.0f");
+        }
     }
     ImGui::Checkbox("Hold a button to use the mouse for Harry's hands", &g_cfg.grabSteer);
     Help("While the key is held the camera stays still and the mouse moves Harry's hands like the item\n"

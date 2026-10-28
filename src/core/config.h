@@ -121,6 +121,8 @@ struct FixConfig {
     bool mouseInvertY = false;
     float mouseSensY = 1.0f;       // [Controls] MouseSensY: vertical sensitivity relative to horizontal
     bool slingMouse = true;        // [Controls] SlingMouse: the mouse aims the sling directly; its buttons fire without the item key
+    bool slingWalk = true;         // [Controls] SlingWalk: the movement keys walk while aiming the sling (the mouse aims)
+    float slingWalkSpeed = 9.0f;   // [Controls] SlingWalkSpeed: units per second (run is 22)
     float slingSens = 1.0f;        // [Controls] SlingSens: sling aim sensitivity (times MouseSens)
     bool xinput = true;            // native Xbox/XInput controller (hides the DirectInput pad)
     float padDeadzone = 0.24f;

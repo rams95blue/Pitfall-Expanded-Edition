@@ -39,6 +39,13 @@ folder). It has the same settings as the F1 menu plus a Legacy tab with everythi
 launcher stored (resolution preset, all option bits including the hidden ones, clip distance,
 original keyboard and gamepad tables, gamepad device), and a Play button.
 
+**0.33.1:** **Walking while aiming the sling.** The game cut the sling walk (already in the Nov 2003
+Xbox prototype: its logic is an empty function), but its animations and the function that plays them
+are still there. While aiming, the movement keys now walk (camera-relative, strafing included) and the
+mouse aims: walls stop Harry (the world's own sphere cast), he follows slopes and steps, walking off an
+edge drops him, and the sling walk's animation plays meanwhile ([Controls] SlingWalk=1, SlingWalkSpeed 9;
+run is 22).
+
 **0.33.0 (round 3 of the playthrough notes):** **Gas mask (and every item past the first row): fixed.**
 The item swap screen ("Map which item to...", hold Toggle Item + a direction) moves its selection
 only with Toggle Item + Left/Right/Up/Down in the port's button table, so on a keyboard only the

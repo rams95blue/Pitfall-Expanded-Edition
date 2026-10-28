@@ -177,6 +177,8 @@ void LoadConfig(const char* ini) {
     c.mouseSensY = GetFloat("Controls", "MouseSensY", c.mouseSensY);
     c.slingMouse = GetBool("Controls", "SlingMouse", c.slingMouse);
     c.slingSens = GetFloat("Controls", "SlingSens", c.slingSens);
+    c.slingWalk = GetBool("Controls", "SlingWalk", c.slingWalk);
+    c.slingWalkSpeed = GetFloat("Controls", "SlingWalkSpeed", c.slingWalkSpeed);
     c.xinput = GetBool("Gamepad", "XInput", c.xinput);
     c.padDeadzone = GetFloat("Gamepad", "Deadzone", c.padDeadzone);
     c.padCameraSpeed = GetFloat("Gamepad", "CameraSpeed", c.padCameraSpeed);
@@ -426,6 +428,8 @@ bool SaveConfig() {
     ok &= PutFloat("Controls", "MouseSensY", c.mouseSensY);
     ok &= PutInt("Controls", "SlingMouse", c.slingMouse);
     ok &= PutFloat("Controls", "SlingSens", c.slingSens);
+    ok &= PutInt("Controls", "SlingWalk", c.slingWalk);
+    ok &= PutFloat("Controls", "SlingWalkSpeed", c.slingWalkSpeed);
     ok &= PutInt("Gamepad", "XInput", c.xinput);
     ok &= PutFloat("Gamepad", "Deadzone", c.padDeadzone);
     ok &= PutFloat("Gamepad", "CameraSpeed", c.padCameraSpeed);

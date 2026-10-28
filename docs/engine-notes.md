@@ -587,3 +587,6 @@ from the middle) and recognises the buffer's contents.
 | 0x4B27BE | heroic dive: Jump on the ground with the heroic button (+0xBE4) or super-running (+0x704), heroic +0x1924 owned -> superjumpout (28) | bhop.cpp HeroicHold |
 | Levels | 40 hashes in levels.arc match no level name; by CRC32 of short names: a03b 4A3E4058, s01a 1B11EC74, a202b A85A2793, c01a 4B08BBEB, b01a F3B4DC8E, s58b 5511C46C, m01a ABD7CCD8, a02b 53257119, b52a DE524DA6. World::LoadLevel takes the hash, so they load by it ("#47508760") | levels.cpp kUnused |
 | EIPitfallCloth | +0xBC rows, +0xC0 columns, but the particle count (+0xD0) comes from the model's mesh (+0xCC -> +0x34 -> +0x24): divisions are fixed by the asset | |
+| Harry +0xB64 | movement mode bits: 1/2/4 = apply the animation's root motion on x/y/z (0x4C31FD; 0x10 scales it by +0xB4C); slingaim sets 3, DoMoveWalkRun 0x13 | sling.cpp (0 while walking) |
+| 0x4C66D0 | slingwalk's animate: slingwalkslow / slingwalkfast (walk blend table 0x8EC8D0 entry 6 = 0x8EC844) blended by speed +0x344; works unchanged when called from slingaim | sling.cpp |
+| 0x6298C0 | world sphere cast: thiscall(world = Harry +0xC, Harry +0x1940, from*, to*, radius, hit info*) ret 0x14, true on a hit | sling.cpp walls / ground |
