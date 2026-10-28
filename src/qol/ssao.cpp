@@ -129,7 +129,77 @@ void Rel(T*& p) {
     p = nullptr;
 }
 
+// ---- how open the view is (dsmix.cpp: less reverb under the open sky). Two occlusion queries on the
+// main view's depth, a few times a second: a quad over the top two thirds of the view at 90% of
+// the far distance, counting the pixels where nothing nearer was drawn (sky, the far distance), and
+// the same quad with the depth test off (all its pixels). Results are picked up frames later, so
+// nothing waits on the GPU.
+IDirect3DQuery9* g_skyQ[2] = {};
+bool g_skyBusy = false;
+DWORD g_skyIssued = 0;
+volatile float g_openness = -1;   // 0..1, -1 = not measured
+volatile DWORD g_opennessTick = 0;
+
+void SkyQuery(IDirect3DDevice9* d, const D3DVIEWPORT9& vp) {
+    if (!g_skyQ[0]) {
+        if (FAILED(d->CreateQuery(D3DQUERYTYPE_OCCLUSION, &g_skyQ[0])) || FAILED(d->CreateQuery(D3DQUERYTYPE_OCCLUSION, &g_skyQ[1]))) {
+            Rel(g_skyQ[0]);
+            Rel(g_skyQ[1]);
+            return;
+        }
+    }
+    if (g_skyBusy) {
+        DWORD a = 0, b = 0;
+        if (g_skyQ[0]->GetData(&a, sizeof(a), 0) != S_OK || g_skyQ[1]->GetData(&b, sizeof(b), 0) != S_OK) {
+            if (GetTickCount() - g_skyIssued > 2000) g_skyBusy = false;  // lost: ask again
+            return;
+        }
+        g_skyBusy = false;
+        if (b) g_openness = static_cast<float>(a) / b, g_opennessTick = GetTickCount();
+    }
+    if (GetTickCount() - g_skyIssued < 250) return;
+    // the depth of 90% of the far distance: view distance = B / (depth + A)
+    const float A = g_proj[10], B = g_proj[11];
+    const float farDist = std::fabs(1.0f + A) > 1e-6f ? B / (1.0f + A) : 0.0f;
+    if (farDist <= 0) return;
+    const float z = B / (0.9f * farDist) - A;
+    if (!(z > 0 && z < 1)) return;
+    struct V {
+        float x, y, z, w;
+    };
+    const float x0 = static_cast<float>(vp.X) - 0.5f, x1 = static_cast<float>(vp.X + vp.Width) - 0.5f;
+    const float y0 = static_cast<float>(vp.Y) - 0.5f, y1 = static_cast<float>(vp.Y) + vp.Height * 0.66f - 0.5f;
+    const V q[4] = {{x0, y0, z, 1}, {x1, y0, z, 1}, {x0, y1, z, 1}, {x1, y1, z, 1}};
+    d->SetVertexShader(nullptr);
+    d->SetPixelShader(nullptr);
+    d->SetFVF(D3DFVF_XYZRHW);
+    d->SetTexture(0, nullptr);
+    d->SetRenderState(D3DRS_ZENABLE, TRUE);
+    d->SetRenderState(D3DRS_ZWRITEENABLE, FALSE);
+    d->SetRenderState(D3DRS_COLORWRITEENABLE, 0);
+    d->SetRenderState(D3DRS_ALPHATESTENABLE, FALSE);
+    d->SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE);
+    d->SetRenderState(D3DRS_STENCILENABLE, FALSE);
+    d->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
+    d->SetRenderState(D3DRS_ZFUNC, D3DCMP_LESS);
+    g_skyQ[0]->Issue(D3DISSUE_BEGIN);
+    d->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, q, sizeof(V));
+    g_skyQ[0]->Issue(D3DISSUE_END);
+    d->SetRenderState(D3DRS_ZFUNC, D3DCMP_ALWAYS);
+    g_skyQ[1]->Issue(D3DISSUE_BEGIN);
+    d->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, q, sizeof(V));
+    g_skyQ[1]->Issue(D3DISSUE_END);
+    d->SetRenderState(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
+    d->SetRenderState(D3DRS_COLORWRITEENABLE, 0xF);
+    d->SetRenderState(D3DRS_ZWRITEENABLE, TRUE);
+    g_skyBusy = true;
+    g_skyIssued = GetTickCount();
+}
+
 void ReleaseDefault() {
+    Rel(g_skyQ[0]);
+    Rel(g_skyQ[1]);
+    g_skyBusy = false;
     if (g_autoDS) {
         oSetDS(g_dev, g_autoDS);  // Reset needs our depth texture unbound
         g_curDS = g_autoDS;
@@ -379,6 +449,10 @@ void RunBody() {
     g_done = true;
     ++g_statRuns;
     g_sb->Capture();
+    if (g_cfg.reverb && g_cfg.audioMixer) {
+        SkyQuery(d, g_projVP);
+        g_sb->Apply();
+    }
     if (runway::Visible()) runway::Draw(d, g_viewOk ? g_view : nullptr, g_proj);  // the test map's bhop runway
     if (!Wanted()) {
         g_sb->Apply();
@@ -852,5 +926,7 @@ bool MainCamera(float* pos, float* fwd) {
     LeaveCriticalSection(&g_camCs);
     return ok;
 }
+
+float Openness() { return GetTickCount() - g_opennessTick < 2000 ? g_openness : -1.0f; }
 
 }  // namespace ssao

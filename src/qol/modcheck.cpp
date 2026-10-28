@@ -179,6 +179,21 @@ void Used(Kind k, const std::string& what, const std::string& file) {
     ++g_uses[k];
 }
 
+// for the status panel: per kind with something used, its name and "N used, latest <file>"
+std::vector<std::pair<std::string, std::string>> Live() {
+    std::vector<std::pair<std::string, std::string>> out;
+    std::lock_guard<std::mutex> l(g_mu);
+    for (int k = 0; k < kKinds; ++k) {
+        const Use& u = g_last[k];
+        if (!u.when) continue;
+        std::string v;
+        if (u.original) v = u.what + ": the game's own";
+        else v = std::to_string(g_seen[k].size()) + " used, latest " + FileName(u.file) + (u.root.empty() ? "" : " (" + u.root + ")");
+        out.push_back({kKindName[k], v});
+    }
+    return out;
+}
+
 void Original(Kind k, const std::string& what) {
     if (k < 0 || k >= kKinds) return;
     std::lock_guard<std::mutex> l(g_mu);

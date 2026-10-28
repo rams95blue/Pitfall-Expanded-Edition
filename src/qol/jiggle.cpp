@@ -313,6 +313,7 @@ void Kick(float speed) {
 
 namespace chest { void OnCompute(anim::Controller* c, const float* root); }
 namespace headlook { void Apply(anim::Controller* c, const float* root); }
+namespace dev { bool Noclip(); }
 
 namespace anim {
 void PostCompute(Controller* c, const float* root) {
@@ -330,6 +331,12 @@ void PostCompute(Controller* c, const float* root) {
         jiggle::g_testOffset = static_cast<float>(atof(buf));
         GetPrivateProfileStringA("Debug", "AnimTestAxis", "13", buf, sizeof(buf), ConfigPath());
         jiggle::g_testAxis = atoi(buf);
+    }
+    // noclip: Harry in his bind pose (the T-pose), a flying debug marker. The matrices left here are
+    // skinning matrices (bind -> now), so the bind pose is the model's own transform on every node.
+    if (dev::Noclip() && root && c->skeleton && c->world && FindNode(c, "BackPackBone") >= 0 && FindNode(c, "Bip01 Head") >= 0) {
+        for (int i = 0; i < c->skeleton->count; ++i) std::memcpy(c->world[i].m, root, 64);
+        return;
     }
     headlook::Apply(c, root);  // first: the hair springs follow the turned head
     jiggle::Apply(c, root);

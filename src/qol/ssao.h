@@ -3,7 +3,8 @@ struct IDirect3DDevice9;
 
 namespace ssao {
 void OnDevice(IDirect3DDevice9* dev);
-bool MainCamera(float* pos, float* fwd);  // world position and forward of the main view (last 0.5 s)
+bool MainCamera(float* pos, float* fwd);
+float Openness();  // share of the top of the view that is open sky / far distance, 0..1 (-1: unknown)  // world position and forward of the main view (last 0.5 s)
 void BeforeReset();
 void AfterReset();
 void Refresh();        // after a menu toggle

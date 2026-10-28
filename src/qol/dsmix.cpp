@@ -49,6 +49,9 @@
 #include "modcheck.h"
 #include "resample.h"
 #include "reverb.h"
+#include "ssao.h"
+
+namespace headlook { bool HeadUnderMud(); }
 
 namespace dsmix {
 namespace {
@@ -371,7 +374,9 @@ bool Underwater() {
     const uintptr_t h = *reinterpret_cast<const volatile uintptr_t*>(0x917034);
     if (!h || IsBadReadPtr(reinterpret_cast<void*>(h + 0x3DC), 2)) return false;
     const int16_t st = *reinterpret_cast<const int16_t*>(h + 0x3DC);
-    return st == 89 || st == 92;  // submerge (diving), sinking
+    // submerge (diving), swimufo (a level that starts with Harry under water), and sinking in mud or
+    // quicksand once his head is under (headlook.cpp follows the head)
+    return st == 89 || st == 111 || (st == 92 && headlook::HeadUnderMud());
 }
 
 // ---------------------------------------------------------------- the mixer
@@ -417,7 +422,16 @@ void MixBlock(int16_t* out) {
     if (uw) env = kUnderwater;
     if (!g_cfg.reverb || g_map.empty()) env = uw ? kUnderwater : 0;
     const Env& e = kEnvs[env];
-    const float target[6] = {e.rt60, e.hf, e.preMs, e.size, e.early, e.wet * std::max(0.0f, g_cfg.reverbLevel)};
+    // under the open sky (ssao.cpp measures how much of the view's top is sky or far away) the
+    // room is mostly gone: less of it, shorter, fewer early echoes
+    float openK = 1.0f, rtK = 1.0f;
+    const float open = ssao::Openness();
+    if (open >= 0 && env != 0 && !uw && g_cfg.reverbOpen) {
+        const float o = open > 1 ? 1.0f : open;
+        openK = 1.0f - 0.8f * o;
+        rtK = 1.0f - 0.5f * o;
+    }
+    const float target[6] = {e.rt60 * rtK, e.hf, e.preMs, e.size, e.early * openK, e.wet * openK * std::max(0.0f, g_cfg.reverbLevel)};
     const float k = 1.0f - std::exp(-static_cast<float>(kBlock) / (0.25f * kRate));
     for (int i = 0; i < 6; ++i) g_cur[i] += (target[i] - g_cur[i]) * k;
     g_rev.Set({g_cur[0], g_cur[1], g_cur[2], g_cur[3], g_cur[4], 1.0f});

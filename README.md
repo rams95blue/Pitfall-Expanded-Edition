@@ -39,6 +39,33 @@ folder). It has the same settings as the F1 menu plus a Legacy tab with everythi
 launcher stored (resolution preset, all option bits including the hidden ones, clip distance,
 original keyboard and gamepad tables, gamepad device), and a Play button.
 
+**0.31.0 (round 1 of the playthrough notes):** **Keys stuck after Alt-Tab: fixed.** DirectInput stops
+reporting while the window is in the background, so a key held when it lost focus stayed down;
+now nothing is down out of focus, and for a moment after coming back a key only counts if Windows
+also says it is down. **Camera zooming in on jumps: fixed.** The camera distance setting scaled the
+game's distance, remembered for whichever camera ran last; the follow camera and the jump's camera
+take turns, so each jump scaled an already scaled distance again. It is kept per camera now.
+**Reverb follows the sky**: a few times a second the view is measured (how much of its top half is
+open sky or far distance, from two occlusion queries on the depth buffer, nothing waits on the GPU),
+and under the open sky the map's room shrinks: less reverb, shorter, fewer early echoes ([Audio]
+ReverbOpenSky=1; F1 > Audio shows the reading). **Under water**: the muffle now also covers levels
+that start with Harry swimming under water (swimufo), and in mud or quicksand it starts only once his
+head is under (it followed the sinking state from its first moment, which also muffled the music).
+Forward now swims up instead of diving ([Controls] SwimInvert=0; 1 = the game's plane-like controls).
+**Export: one folder for sounds and voices.** Data\Geb, exported up to 0.30 as "voices", is the PC
+port's 16-bit copy of every sample, voices and effects alike, under the samples' hashes: the same
+sounds as the "sound effects" folder. Now there is one export, sounds\voice and sounds\effects,
+taken from those PCM copies (no ADPCM step), and every file's name ends with its sample's hash
+(__1A2B3C4D), which the import goes by first. The IDs were right before too (the import matched
+names, then hashes), the hash in the name just makes it certain. **Status panel** ([Display]
+ShowStatus=1, F1 > Display): the level, Harry's state, speed (with a bar against run speed) and
+position, the mods in use right now (textures drawn, hi-res sounds playing, music, movies, data,
+resources) and the frame rate, in one labelled panel. **Hops**: the per-hop speed boost now defaults
+to Half-Life 2's style, a fixed share of the run speed per chained hop ([Movement] HopBoostMode=1,
+HopBoost=0.1; up to 1.0 in F1). **Noclip** puts Harry in his T-pose (his bind pose). **Chest physics**
+no longer folds into the body: the lag may push the surface out freely but only a little inward.
+**The launcher has the game's icon.**
+
 **0.30.0:** **Esc goes Back in the book menus** (main menu and pause book; [Controls] EscBack=1): the
 game's Back was the Run key (LShift). In the pause book that key now closes the book (the game's
 EXIT), and the prompts at the bottom of the page show the swapped keys. **Tips that showed an empty

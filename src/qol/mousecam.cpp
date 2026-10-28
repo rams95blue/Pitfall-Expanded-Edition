@@ -106,16 +106,29 @@ void __fastcall Follow_Hook(void* self, void* /*edx*/, uint32_t arg) {
         F(self, 0x148) = pitch;  // desired pitch
     }
     // camera distance multiplier on the desired distance (+0x144). The game sets that field from
-    // the level / camera volumes; remember the last value it wrote and scale that.
-    static void* distCam = nullptr;
-    static float distBase = 0, distSet = -1;
+    // the level / camera volumes; remember the last value it wrote and scale that. Remembered per
+    // camera: up to 0.30 one value was kept for whichever camera ran last, so going back to a camera
+    // took the already scaled distance as the game's and scaled it again (the follow camera and the
+    // jump's camera take turns: the view crept in, or out, with every jump).
+    struct Dist {
+        void* cam;
+        float base, set;
+    };
+    static Dist dists[8] = {};
+    static int nextDist = 0;
+    Dist* dd = nullptr;
+    for (Dist& e : dists)
+        if (e.cam == self) dd = &e;
     float& want = F(self, 0x144);
-    if (distCam != self || want != distSet) {
-        distCam = self;
-        distBase = want;
+    if (!dd) {
+        dd = &dists[nextDist++ % 8];
+        dd->cam = self, dd->base = want, dd->set = -1;
     }
-    distSet = distBase * tuning::g_camDistance;
-    want = distSet;
+    if (want != dd->set) dd->base = want;  // the game wrote a new one
+    dd->set = dd->base * tuning::g_camDistance;
+    want = dd->set;
+    float& distBase = dd->base;
+    float& distSet = dd->set;
     // Noclip: the follow camera's target (+0xB4, copy +0xC0) comes from Harry's movement code, which
     // does not run while flying, so it stayed where the flight began. Carry it along with Harry.
     {

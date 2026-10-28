@@ -62,6 +62,7 @@ void LoadConfig(const char* ini) {
     c.showFps = GetBool("Display", "ShowFps", c.showFps);
     c.showTimer = GetBool("Display", "ShowTimer", c.showTimer);
     c.showHarry = GetBool("Display", "ShowHarryInfo", c.showHarry);
+    c.showStatus = GetBool("Display", "ShowStatus", c.showStatus);
     c.hud43 = GetBool("Display", "Hud43", c.hud43);
     c.hudCorners = GetBool("Display", "HudCorners", c.hudCorners);
     c.fpsLimit = GetInt("Display", "FpsLimit", c.fpsLimit);
@@ -130,6 +131,7 @@ void LoadConfig(const char* ini) {
     c.steerTarget = GetInt("Controls", "MouseSteerTarget", c.steerTarget);
     c.walkMode = GetInt("Controls", "WalkMode", c.walkMode);
     c.escBack = GetBool("Controls", "EscBack", c.escBack);
+    c.swimInvert = GetBool("Controls", "SwimInvert", c.swimInvert);
     c.walkSpeed = GetFloat("Controls", "WalkSpeed", c.walkSpeed);
     c.quickItems = GetBool("Controls", "QuickItems", c.quickItems);
     for (int i = 0; i < 4; ++i) {
@@ -171,6 +173,7 @@ void LoadConfig(const char* ini) {
     if (c.masterVolume < 0 || c.masterVolume > 100) c.masterVolume = 100;
     c.audioMixer = GetBool("Audio", "Mixer", c.audioMixer);
     c.reverb = GetBool("Audio", "Reverb", c.reverb);
+    c.reverbOpen = GetBool("Audio", "ReverbOpenSky", c.reverbOpen);
     c.reverbLevel = GetFloat("Audio", "ReverbLevel", c.reverbLevel);
     if (!(c.reverbLevel >= 0 && c.reverbLevel <= 2)) c.reverbLevel = 1.0f;
     c.stereoPan = GetBool("Audio", "StereoPan", c.stereoPan);
@@ -236,6 +239,7 @@ void LoadConfig(const char* ini) {
     c.bhopRollMomentum = GetBool("Movement", "RollMomentum", c.bhopRollMomentum);
     c.bhopWindow = GetFloat("Movement", "HopWindow", c.bhopWindow);
     c.bhopHopBoost = GetFloat("Movement", "HopBoost", c.bhopHopBoost);
+    c.bhopHopBoostMode = GetInt("Movement", "HopBoostMode", c.bhopHopBoostMode);
     c.bhopInstantHop = GetBool("Movement", "InstantHop", c.bhopInstantHop);
     c.bhopAirTurn = GetFloat("Movement", "AirTurn", c.bhopAirTurn);
     c.bhopLateWindow = GetFloat("Movement", "HopPressWindow", c.bhopLateWindow);
@@ -289,6 +293,7 @@ bool SaveConfig() {
     ok &= PutInt("Display", "ShowFps", c.showFps);
     ok &= PutInt("Display", "ShowTimer", c.showTimer);
     ok &= PutInt("Display", "ShowHarryInfo", c.showHarry);
+    ok &= PutInt("Display", "ShowStatus", c.showStatus);
     ok &= PutInt("Display", "Hud43", c.hud43);
     ok &= PutInt("Display", "HudCorners", c.hudCorners);
     ok &= PutInt("Display", "FpsLimit", c.fpsLimit);
@@ -355,6 +360,7 @@ bool SaveConfig() {
     ok &= PutInt("Controls", "MouseSteerTarget", c.steerTarget);
     ok &= PutInt("Controls", "WalkMode", c.walkMode);
     ok &= PutInt("Controls", "EscBack", c.escBack);
+    ok &= PutInt("Controls", "SwimInvert", c.swimInvert);
     ok &= PutFloat("Controls", "WalkSpeed", c.walkSpeed);
     ok &= PutInt("Controls", "QuickItems", c.quickItems);
     for (int i = 0; i < 4; ++i) {
@@ -388,6 +394,7 @@ bool SaveConfig() {
     ok &= PutInt("Audio", "MasterVolume", c.masterVolume);
     ok &= PutInt("Audio", "Mixer", c.audioMixer);
     ok &= PutInt("Audio", "Reverb", c.reverb);
+    ok &= PutInt("Audio", "ReverbOpenSky", c.reverbOpen);
     ok &= PutFloat("Audio", "ReverbLevel", c.reverbLevel);
     ok &= PutInt("Audio", "StereoPan", c.stereoPan);
     ok &= PutInt("Audio", "Underwater", c.underwaterFilter);
@@ -441,6 +448,7 @@ bool SaveConfig() {
     ok &= PutInt("Movement", "RollMomentum", c.bhopRollMomentum);
     ok &= PutFloat("Movement", "HopWindow", c.bhopWindow);
     ok &= PutFloat("Movement", "HopBoost", c.bhopHopBoost);
+    ok &= PutInt("Movement", "HopBoostMode", c.bhopHopBoostMode);
     ok &= PutInt("Movement", "InstantHop", c.bhopInstantHop);
     ok &= PutFloat("Movement", "AirTurn", c.bhopAirTurn);
     ok &= PutFloat("Movement", "HopPressWindow", c.bhopLateWindow);

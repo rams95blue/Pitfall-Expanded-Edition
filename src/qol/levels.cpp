@@ -171,6 +171,21 @@ bool InLevel() {
     return *reinterpret_cast<const uintptr_t*>(mgr + 0x1C) != 0;
 }
 
+// "a03  Crash Site" for the level loaded now ("" outside a level; the bare name if not a known one)
+std::string CurrentTitle() {
+    const uintptr_t mgr = *reinterpret_cast<const volatile uintptr_t*>(0x91F858);
+    if (mgr < 0x10000 || IsBadReadPtr(reinterpret_cast<const void*>(mgr + 0x1C), 4)) return "";
+    const uintptr_t lvl = *reinterpret_cast<const uintptr_t*>(mgr + 0x1C);
+    if (!lvl || IsBadReadPtr(reinterpret_cast<const void*>(lvl + 4), 4)) return "";
+    const uintptr_t nm = *reinterpret_cast<const uintptr_t*>(lvl + 4);
+    char b[32] = {};
+    if (nm && !IsBadReadPtr(reinterpret_cast<void*>(nm), 1)) lstrcpynA(b, reinterpret_cast<const char*>(nm), sizeof(b));
+    if (!b[0]) return "";
+    for (int i = 0; i < kKnownCount; ++i)
+        if (lstrcmpiA(kKnown[i], b) == 0) return kTitle[i];
+    return b;
+}
+
 void Install() {
     oRequest = reinterpret_cast<Request_t>(patch::Detour(0x5ED5D0, "55 8B EC 51 89 4D FC", reinterpret_cast<void*>(&Request_H)));
     oWorldLoad = reinterpret_cast<Request_t>(patch::Detour(0x5EBA90, "55 8B EC 83 EC 0C", reinterpret_cast<void*>(&WorldLoad_H)));

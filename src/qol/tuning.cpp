@@ -364,8 +364,16 @@ void Tab() {
         menu::Help("Extra jump height per run speed of extra speed (0.5: twice run speed = 1.5x height).");
         ImGui::SeparatorText("Arcade extras (not Quake)");
         ImGui::SetNextItemWidth(w);
-        ImGui::SliderFloat("Speed gained per hop", &g_cfg.bhopHopBoost, 0.0f, 0.25f, "%.2f");
-        menu::Help("0 (default): speed only comes from strafing, like Quake.");
+        {
+            static const char* modes[] = {"Fraction of the speed", "Half-Life 2 (x run speed)"};
+            ImGui::SetNextItemWidth(w);
+            ImGui::Combo("Hop boost", &g_cfg.bhopHopBoostMode, modes, 2);
+        }
+        ImGui::SetNextItemWidth(w);
+        ImGui::SliderFloat("Speed gained per hop", &g_cfg.bhopHopBoost, 0.0f, 1.0f, "%.2f");
+        menu::Help("Half-Life 2 (default): every chained hop adds this much of the run speed, like HL2's jump boost\n"
+                   "(0.1 = its sprint jump, 0.5 = its walk jump, 1.0 = a full run speed per hop). Fraction: the speed\n"
+                   "grows by this share per hop. 0: speed only comes from strafing, like Quake.");
         if (g_cfg.bhopHopBoost > 0) {
             ImGui::SetNextItemWidth(w);
             ImGui::SliderFloat("Double-jump combo", &g_cfg.bhopDoubleBoost, 1.0f, 5.0f, "x%.1f");

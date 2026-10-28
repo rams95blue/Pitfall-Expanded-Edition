@@ -547,7 +547,9 @@ bool TryHop(void* h) {
         if (g_t.fromDash) boost *= g_cfg.bhopRollBoost;
         g_t.comboShown = boost;
         if (boost > 0 && sp > 1e-3f) {
-            float ns = sp * (1.0f + boost);
+            // HopBoostMode 1 (default, Half-Life 2's jump boost): a fixed amount of the run speed per
+            // hop, so it keeps adding at any speed; 0: a fraction of the current speed
+            float ns = g_cfg.bhopHopBoostMode == 1 ? sp + boost * Run() : sp * (1.0f + boost);
             if (ns > limit) ns = limit;
             vx *= ns / sp;
             vy *= ns / sp;

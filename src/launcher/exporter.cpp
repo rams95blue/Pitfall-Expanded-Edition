@@ -602,6 +602,8 @@ std::vector<std::pair<uint32_t, std::string>> SampleNames() {
     return out;
 }
 
+std::string Lower(std::string s);
+
 DWORD WINAPI Worker(void*) {
     const HRESULT co = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
     CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_IWICImagingFactory, reinterpret_cast<void**>(&g_wic));
@@ -632,8 +634,10 @@ DWORD WINAPI Worker(void*) {
             ++done[1];
         }
     }
-    // voices: already WAV files
-    if (g_voices && !g_cancel) {
+    // voices: up to 0.30 a separate folder of the Data\Geb files. Those are the PC port's 16-bit PCM
+    // copies of every sample, effects and voices alike, under the samples' hashes: the same sounds as
+    // sounds\, which now takes them from there (see below), so this is only for "--only=voices".
+    if (g_voices && !g_sfx && !g_cancel) {
         MakeDir(out + "voices");
         const auto files = List(data + "Geb\\", "*.geb");
         for (size_t i = 0; i < files.size() && !g_cancel; ++i) {
@@ -658,7 +662,30 @@ DWORD WINAPI Worker(void*) {
             const Entry& e = smp->entries[i];
             if (i % 50 == 0) Status("Sound effects %u / %u", static_cast<unsigned>(i + 1), static_cast<unsigned>(smp->entries.size()));
             int ch = 0, rate = 0;
-            if (!ReadEntry(*smp, e, b) || !DecodeSample(b, pcm, ch, rate)) continue;
+            // the PC port's own 16-bit PCM copy (Data\Geb\<hash>.geb) when there is one: what the game
+            // plays, with no ADPCM step; else the Xbox ADPCM sample decoded
+            bool fromGeb = false;
+            Bytes g;
+            if (ReadFile(data + "Geb\\" + Hex(e.hash) + ".geb", g) && g.size() > 44 && !std::memcmp(&g[0], "RIFF", 4)) {
+                int gch = 0, grate = 0, bits = 0;
+                const uint8_t* pd = nullptr;
+                size_t plen = 0;
+                for (size_t p = 12; p + 8 <= g.size();) {
+                    const uint32_t len = U32(&g[p + 4]);
+                    const size_t body = p + 8, avail = std::min<size_t>(len, g.size() - body);
+                    if (!std::memcmp(&g[p], "fmt ", 4) && avail >= 16 && U16(&g[body]) == 1)
+                        gch = U16(&g[body + 2]), grate = static_cast<int>(U32(&g[body + 4])), bits = U16(&g[body + 14]);
+                    else if (!std::memcmp(&g[p], "data", 4))
+                        pd = &g[body], plen = avail;
+                    p = body + len + (len & 1);
+                }
+                if (pd && bits == 16 && gch >= 1 && gch <= 2 && grate >= 1000) {
+                    pcm.resize(plen / 2);
+                    std::memcpy(pcm.data(), pd, pcm.size() * 2);
+                    ch = gch, rate = grate, fromGeb = true;
+                }
+            }
+            if (!fromGeb && (!ReadEntry(*smp, e, b) || !DecodeSample(b, pcm, ch, rate))) continue;
             std::string dir = out + "sounds\\";
             if (g_sfxSort) {
                 const soundkind::Voicing v = soundkind::Measure(pcm.data(), pcm.size() / ch, ch, rate);
@@ -667,9 +694,12 @@ DWORD WINAPI Worker(void*) {
                 voices += k.voice;
                 char line[96];
                 std::snprintf(line, sizeof(line), ",%.2f,%.0f\r\n", v.voiced, v.f0);
-                csv += names[i].second + (k.voice ? ",voice," : ",effect,") + k.why + line;
+                csv += names[i].second + "__" + Hex(e.hash) + (k.voice ? ",voice," : ",effect,") + k.why + line;
             }
-            if (WriteWav(dir + names[i].second + ".wav", pcm.data(), pcm.size() / ch, ch, rate)) ++done[3];
+            // the sample's hash always in the name: the import goes by it, whatever the name says
+            std::string fname = names[i].second;
+            if (Lower(fname).find(Hex(e.hash)) == std::string::npos) fname += "__" + Hex(e.hash);
+            if (WriteWav(dir + fname + ".wav", pcm.data(), pcm.size() / ch, ch, rate)) ++done[3];
         }
         if (g_sfxSort) {
             WriteFile(out + "sounds\\sorting.csv", csv.data(), csv.size());
@@ -1503,7 +1533,12 @@ DWORD WINAPI ImportWorker(void*) {
         // sound effects: a 16-bit WAV at the file's own rate, the original's channel count (3D sounds
         // stay mono), named by the sample's hash; ptlefix's mixer plays it in place of the game's ADPCM
         // copy (hisound.cpp), so nothing is lost to re-encoding and the engine's memory is untouched
-        auto it = Longest(sounds, stem);
+        auto it = sounds.cend();
+        {  // the export's "<name>__<hash>": the hash decides
+            const size_t at = stem.rfind("__");
+            if (at != std::string::npos && stem.size() - at == 10) it = sounds.find(Lower(stem.substr(at + 2)));
+        }
+        if (it == sounds.cend()) it = Longest(sounds, stem);
         Bytes orig;
         if (!smp || it == sounds.end() || !ReadEntry(*smp, smp->entries[it->second], orig) || orig.size() < 29) {
             skip(rel, "not one of the sound effects");
@@ -1852,8 +1887,11 @@ void Tab() {
     ImGui::BeginDisabled(busy);
     ImGui::Checkbox("Music (WAV, decoded from Bink)", &g_music);
     ImGui::Checkbox("Story movies (Bink .bik, plays in VLC, + their audio as WAV)", &g_movies);
-    ImGui::Checkbox("Voices (WAV)", &g_voices);
-    ImGui::Checkbox("Sound effects (WAV, decoded from Xbox ADPCM)", &g_sfx);
+    ImGui::Checkbox("Sound effects and voices (WAV)", &g_sfx);
+    menu::Help("Every sample of the game, voices and effects alike, from the PC port's own 16-bit copies (Data\\Geb;\n"
+               "the Xbox ADPCM decoded where there is none). Each file's name ends with the sample's hash (__1A2B3C4D),\n"
+               "which is what the import goes by, so keep it when renaming. (Up to 0.30 there was also a \"Voices\"\n"
+               "folder: the same sounds again, named by hash only.)");
     ImGui::Indent();
     ImGui::BeginDisabled(!g_sfx);
     ImGui::Checkbox("Sort into voice / effects folders", &g_sfxSort);

@@ -55,6 +55,7 @@ void DrawDebugTab() {}
 namespace ssao {
 void Refresh() {}
 const char* Status() { return "applies in game"; }
+float Openness() { return -1.0f; }
 }  // namespace ssao
 
 namespace input {

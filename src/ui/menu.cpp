@@ -337,9 +337,13 @@ void TabDisplay() {
         ImGui::SameLine();
         if (ImGui::SmallButton("Reset##timer") && g_resetTimer) g_resetTimer();
     }
-    ImGui::Checkbox("Show Harry status", &g_cfg.showHarry);
-    Help("Plain text in the bottom-left corner: Harry's state and time in it, horizontal speed (and % of run\n"
-         "speed, with the peak of the last 2 seconds), position, and the bunny-hop chain. Applies live.");
+    ImGui::Checkbox("Status panel", &g_cfg.showStatus);
+    Help("A panel in the bottom-left corner: the level you are in, Harry's state, speed (bar: the line is run\n"
+         "speed, orange past it) and position, the mods in use right now (textures drawn, hi-res sounds playing,\n"
+         "the music track, movies, data and resources replaced) and the frame rate. Applies live.");
+    ImGui::SameLine();
+    ImGui::Checkbox("with Harry", &g_cfg.showHarry);
+    Help("Harry's rows in the panel (with the panel off: the old plain lines: state, speed, position, hops).");
 }
 
 void TabGraphics() {
@@ -596,6 +600,10 @@ void TabControls() {
     Help("In the main menu and the pause book, Esc turns the page back (the game used the Run key, LShift).\n"
          "In the pause book the Run key then closes the book (the game's EXIT). The prompts at the bottom of\n"
          "the page show the keys as they are.");
+
+    ImGui::Checkbox("Plane-like swimming (forward dives)", &g_cfg.swimInvert);
+    Help("Under water the game steers like a plane: forward points Harry's nose down. Off (default), forward\n"
+         "swims up and back swims down.");
 
     ImGui::SeparatorText("Walk");
     ImGui::Text("Walk key");
@@ -873,6 +881,12 @@ void TabSystem() {
          "Music and movies stay DirectSound's. Turn off if effects misbehave.");
     ImGui::BeginDisabled(!g_cfg.audioMixer);
     ImGui::Checkbox("Environment reverb", &g_cfg.reverb);
+    ImGui::SameLine();
+    ImGui::Checkbox("Less under the open sky", &g_cfg.reverbOpen);
+    if (g_host == Host::Game && ssao::Openness() >= 0) {
+        ImGui::SameLine();
+        ImGui::TextDisabled("(open now: %d%%)", static_cast<int>(ssao::Openness() * 100 + 0.5f));
+    }
     Help("A room for every map, like the EAX games of the time: caves and temples ring, the jungle barely\n"
          "does. Distant sounds carry more reverb than near ones. [Reverb] <map>=<room> in ptlefix.ini overrides.");
     ImGui::SetNextItemWidth(220 * g_scale);

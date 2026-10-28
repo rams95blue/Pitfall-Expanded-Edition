@@ -552,6 +552,18 @@ void OnCompute(anim::Controller* c, const float* root) {
                 const float l2 = row[0] * row[0] + row[1] * row[1] + row[2] * row[2];
                 off[k][side][a] = l2 > 1e-6f ? tu.axis[a] * (row[0] * d[0] + row[1] * d[1] + row[2] * d[2]) / l2 : 0.0f;
             }
+            // never far into the body: a lag pointing inward (the torso lunging forward for the chest
+            // and belly, back for the glutes) pushed the front vertices behind the ones next to them
+            // and the surface folded through itself. Inward is limited to a quarter of the reach,
+            // softly, outward stays free.
+            {
+                const float in = 0.25f * maxOff;
+                float& y = off[k][side][1];
+                const bool frontArea = ar.filter == kFront;
+                const bool backArea = ar.filter == kBack;
+                if (frontArea && y > 0) y = in * std::tanh(y / in);        // front surface: +y is into the body
+                else if (backArea && y < 0) y = -in * std::tanh(-y / in);  // back surface: -y is into the body
+            }
         }
         s.init[k] = true;
     }

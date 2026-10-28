@@ -30,6 +30,7 @@ struct FixConfig {
     bool cutsceneFov = false; // cinematics keep the game's own FOV (no FovExtra)
     bool showFps = true;
     bool showTimer = false;   // speedrun-style timer without loads (overlay.cpp)
+    bool showStatus = true;   // [Display] ShowStatus: the status panel (level, Harry, mods in use, fps)
     bool showHarry = true;   // Harry's state / speed / position under the FPS counter
     bool hud43 = true;        // draw the 2D HUD / menu layer in a centred 4:3 area
     bool hudCorners = true;   // HUD pieces keep their 4:3 size but sit at the screen's corners (hud.cpp)
@@ -76,7 +77,8 @@ struct FixConfig {
     bool overrideBindings = true;  // use the [Keyboard] section instead of the launcher's keys
     uint8_t menuKey = 0x3B;        // F1
     uint8_t walkKey = 0x3A;        // CapsLock
-    bool escBack = true;           // [Controls] EscBack: Esc goes Back in the book menus (input.cpp BookKeys)
+    bool escBack = true;
+    bool swimInvert = false;       // [Controls] SwimInvert: keep the game's plane-like up/down under water           // [Controls] EscBack: Esc goes Back in the book menus (input.cpp BookKeys)
     bool grabSteer = true;         // hold steerKey: mouse motion steers Harry (ledges, vines, grabs)
     uint8_t steerKey = 0xF3;       // Mouse3 (middle)
     int steerTarget = 0;           // 0 = Harry's hands (right stick), 1 = movement (left stick)
@@ -111,7 +113,8 @@ struct FixConfig {
     bool backgroundAudio = false;
     int masterVolume = 100;       // [Audio] 0..100, this program's volume in the Windows mixer (audio.cpp)
     bool audioMixer = true;       // [Audio] Mixer: the game's effect buffers are mixed by ptlefix (dsmix.cpp)
-    bool reverb = true;           // [Audio] Reverb: environment reverb per map (needs Mixer)
+    bool reverb = true;
+    bool reverbOpen = true;       // [Audio] ReverbOpenSky: less reverb where the view is open sky (dsmix.cpp, ssao.cpp)           // [Audio] Reverb: environment reverb per map (needs Mixer)
     float reverbLevel = 1.0f;     // [Audio] ReverbLevel 0..2
     bool stereoPan = true;        // [Audio] StereoPan: left/right placement the PC port averaged away
     bool underwaterFilter = true; // [Audio] Underwater: muffled sound while Harry dives (needs Mixer)
@@ -165,7 +168,8 @@ struct FixConfig {
     float bhopQAirControl = 150.0f; // cpm_aircontrol (forward/back only: turn the velocity toward the camera)
     bool bhopDoubleRedirect = true; // the double jump turns the whole speed toward the direction held
     float bhopWindow = 0.25f;     // seconds after landing a jump still counts as a hop
-    float bhopHopBoost = 0.0f;    // speed added per chained hop (fraction)
+    float bhopHopBoost = 0.1f;    // speed added per chained hop (mode 1: x run speed, HL2-style; mode 0: fraction of the speed)
+    int bhopHopBoostMode = 1;     // [Movement] HopBoostMode
     bool bhopInstantHop = true;   // hops skip the crouch-before-jump animation
     float bhopAirTurn = 2.5f;     // rad/s the velocity follows the wanted direction at speed
     float bhopLateWindow = 0.0f;  // a Jump press this close to landing buffers a hop instead of a double jump

@@ -50,7 +50,10 @@ namespace hud { void EndFrame(); }
 namespace cinema { void OnFrame(); }
 namespace dev { void FrameTick(); }
 namespace camfov { void Tick(); }
-namespace levels { bool InLevel(); }
+namespace levels { bool InLevel(); std::string CurrentTitle(); }
+namespace modcheck { std::vector<std::pair<std::string, std::string>> Live(); }
+namespace textures { void Counts(int& available, int& replaced); }
+namespace dsmix { int HiResFound(); int HiResActive(); }
 namespace screenshot { void OnPresent(IDirect3DDevice9* dev); }
 namespace bhop { int Chain(); }
 namespace tuning { extern float g_camDistance; }
@@ -254,6 +257,92 @@ void DrawHarryInfo() {
     if (g_cfg.bhop) {
         snprintf(buf, sizeof(buf), "hops %d", ::bhop::Chain());
         OverlayText(y + 3 * line, buf);
+    }
+}
+
+// [Display] ShowStatus: one panel in the bottom-left corner with the level, Harry, the mods in use
+// and the frame rate, in labelled rows (replaces the plain Harry lines while on).
+void DrawStatus() {
+    ImDrawList* dl = ImGui::GetForegroundDrawList();
+    ImFont* f = theme::Plain();
+    const float sz = 15.0f * g_scale, line = 19.0f * g_scale, pad = 9.0f * g_scale, labelW = 64.0f * g_scale;
+    const ImU32 cLabel = IM_COL32(242, 196, 92, 255), cText = IM_COL32(240, 240, 240, 255), cDim = IM_COL32(170, 170, 170, 255);
+    struct Row {
+        std::string label, text;
+        float bar;  // < 0: none, else 0..1+ (speed)
+        ImU32 color;
+    };
+    std::vector<Row> rows;
+    const std::string title = ::levels::CurrentTitle();
+    rows.push_back({"MAP", title.empty() ? "menu / loading" : title, -1, title.empty() ? cDim : cText});
+    char buf[200];
+    const char* h = *reinterpret_cast<const char* const volatile*>(addr::g_pHarry);
+    const int state = h ? *reinterpret_cast<const volatile int16_t*>(h + 0x3DC) : -1;
+    if (h && state >= 0 && state < 146 && g_cfg.showHarry) {
+        auto F = [h](int o) { return *reinterpret_cast<const volatile float*>(h + o); };
+        const char* name = "?";
+        const char* n = *reinterpret_cast<const char* const*>(0x8EAB38 + state * 0x30 + 4);
+        if (n && reinterpret_cast<uintptr_t>(n) >= 0x400000 && reinterpret_cast<uintptr_t>(n) < 0x969000) name = n;
+        snprintf(buf, sizeof(buf), "%s  (state %d, %.1f s)", name, state, F(0x3D0));
+        rows.push_back({"HARRY", buf, -1, cText});
+        const float vx = F(0x330), vy = F(0x334), speed = std::sqrt(vx * vx + vy * vy);
+        const float run = *reinterpret_cast<const volatile float*>(0x8EDF9C);
+        static float peak = 0;
+        static double peakAt = 0;
+        if (speed >= peak || ImGui::GetTime() - peakAt > 2.0) peak = speed, peakAt = ImGui::GetTime();
+        if (g_cfg.bhop) snprintf(buf, sizeof(buf), "%.1f  %.0f%% run   peak %.1f   hops %d", speed, run > 0 ? 100 * speed / run : 0.0f, peak, ::bhop::Chain());
+        else snprintf(buf, sizeof(buf), "%.1f  %.0f%% run   peak %.1f", speed, run > 0 ? 100 * speed / run : 0.0f, peak);
+        rows.push_back({"SPEED", buf, run > 0 ? speed / run : 0.0f, cText});
+        snprintf(buf, sizeof(buf), "%.1f   %.1f   %.1f", F(0x870), F(0x874), F(0x878));
+        rows.push_back({"POS", buf, -1, cDim});
+    }
+    // mods in use this session
+    {
+        int avail = 0, drawn = 0;
+        ::textures::Counts(avail, drawn);
+        std::string m;
+        if (avail) m += "textures " + std::to_string(drawn) + " / " + std::to_string(avail) + " drawn";
+        const int hf = ::dsmix::HiResFound();
+        if (hf) m += std::string(m.empty() ? "" : "   ") + "hi-res sounds " + std::to_string(::dsmix::HiResActive()) + " playing (" + std::to_string(hf) + ")";
+        rows.push_back({"MODS", m.empty() ? "none in use" : m, -1, m.empty() ? cDim : cText});
+        for (const auto& kv : ::modcheck::Live()) {
+            if (kv.first == "Sounds (hi-res)" || kv.first == "Textures") continue;  // counted above
+            rows.push_back({"", kv.first + ": " + kv.second, -1, cDim});
+        }
+    }
+    const float fps = ImGui::GetIO().Framerate;
+    snprintf(buf, sizeof(buf), "%.0f fps   %.1f ms", fps, fps > 0 ? 1000.0f / fps : 0.0f);
+    rows.push_back({"FRAME", buf, -1, fps >= 55 ? IM_COL32(150, 230, 150, 255) : fps >= 30 ? IM_COL32(240, 220, 120, 255) : IM_COL32(240, 120, 110, 255)});
+    // size
+    float w = 0;
+    for (const Row& r : rows) {
+        const ImVec2 t = f->CalcTextSizeA(sz, FLT_MAX, 0, r.text.c_str());
+        w = std::max(w, t.x + (r.bar >= 0 ? 90 * g_scale : 0));
+    }
+    w += labelW + 2 * pad;
+    w = std::min(w, ImGui::GetIO().DisplaySize.x * 0.6f);
+    const float hgt = rows.size() * line + 2 * pad - 4 * g_scale;
+    const ImVec2 p0(8 * g_scale, ImGui::GetIO().DisplaySize.y - hgt - 8 * g_scale);
+    dl->AddRectFilled(p0, ImVec2(p0.x + w, p0.y + hgt), IM_COL32(12, 14, 18, 175), 7 * g_scale);
+    dl->AddRect(p0, ImVec2(p0.x + w, p0.y + hgt), IM_COL32(242, 196, 92, 70), 7 * g_scale);
+    float y = p0.y + pad;
+    for (const Row& r : rows) {
+        if (!r.label.empty()) dl->AddText(f, sz * 0.82f, ImVec2(p0.x + pad, y + sz * 0.1f), cLabel, r.label.c_str());
+        float x = p0.x + pad + labelW;
+        if (r.bar >= 0) {
+            const float bw = 80 * g_scale, bh = 7 * g_scale, by = y + (sz - bh) * 0.5f + 1;
+            dl->AddRectFilled(ImVec2(x, by), ImVec2(x + bw, by + bh), IM_COL32(255, 255, 255, 40), 3);
+            const float k = std::min(r.bar, 2.0f) / 2.0f;  // the bar's full width = twice run speed
+            const ImU32 c = r.bar <= 1.0f ? IM_COL32(120, 200, 255, 230) : IM_COL32(255, 170, 70, 240);
+            dl->AddRectFilled(ImVec2(x, by), ImVec2(x + bw * k, by + bh), c, 3);
+            dl->AddLine(ImVec2(x + bw * 0.5f, by - 2), ImVec2(x + bw * 0.5f, by + bh + 2), IM_COL32(255, 255, 255, 120));  // run speed
+            x += bw + 10 * g_scale;
+        }
+        dl->PushClipRect(ImVec2(p0.x, p0.y), ImVec2(p0.x + w - pad * 0.5f, p0.y + hgt), true);
+        dl->AddText(f, sz, ImVec2(x + 1, y + 1), IM_COL32(0, 0, 0, 150), r.text.c_str());
+        dl->AddText(f, sz, ImVec2(x, y), r.color, r.text.c_str());
+        dl->PopClipRect();
+        y += line;
     }
 }
 
@@ -525,7 +614,7 @@ HRESULT STDMETHODCALLTYPE Present_Hook(IDirect3DDevice9* dev, const RECT* src, c
         }
         UpdateToggle();
         TimerTick();
-        if ((g_open || g_cfg.showFps || g_cfg.showTimer || g_cfg.showHarry || NoteActive() || objedit::LabelsWanted()) && dev->TestCooperativeLevel() == D3D_OK) {
+        if ((g_open || g_cfg.showFps || g_cfg.showTimer || g_cfg.showHarry || g_cfg.showStatus || NoteActive() || objedit::LabelsWanted()) && dev->TestCooperativeLevel() == D3D_OK) {
             if (g_open) menu::UpdateCapture();
             {
                 Lock lock;
@@ -538,7 +627,8 @@ HRESULT STDMETHODCALLTYPE Present_Hook(IDirect3DDevice9* dev, const RECT* src, c
                 }
                 if (g_cfg.showFps) DrawFps();
                 if (g_cfg.showTimer) DrawTimer();
-                if (g_cfg.showHarry) DrawHarryInfo();
+                if (g_cfg.showStatus) DrawStatus();
+                else if (g_cfg.showHarry) DrawHarryInfo();
                 if (!g_open && objedit::LabelsWanted()) objedit::DrawClosedLabels();
                 DrawNote();
                 ImGui::EndFrame();

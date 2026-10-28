@@ -102,6 +102,26 @@ void __cdecl Keyboard_Poll_Hook() {
     levels::Tick();
     objedit::Tick();
     auto* state = reinterpret_cast<uint8_t*>(addr::g_KeyState);
+    // Alt-Tab: DirectInput stops reporting while the window is in the background, so a key held
+    // when it lost focus (the W Harry was running with, the Alt of Alt-Tab) stayed down until
+    // pressed again. Out of focus nothing is down, and for a moment after focus comes back a key
+    // only counts if Windows also says it is down.
+    {
+        static DWORD focusAt = 0;
+        static bool had = true;
+        const bool focus = GameHasFocus();
+        if (focus && !had) focusAt = GetTickCount();
+        had = focus;
+        if (!focus) {
+            std::memset(state, 0, 256);
+        } else if (GetTickCount() - focusAt < 1500) {
+            int n = 0;
+            const keys::KeyInfo* all = keys::All(&n);
+            for (int i = 0; i < n; ++i)
+                if (all[i].vk && !keys::IsMouse(all[i].dik) && (state[all[i].dik] & 0x80) && !(GetAsyncKeyState(all[i].vk) & 0x8000))
+                    state[all[i].dik] = 0;
+        }
+    }
     std::memcpy(g_raw, state, 256);
     ReadMouse();
     if (g_cfg.debugInputLog) {
@@ -434,6 +454,16 @@ void __fastcall PCController_Update_Hook(void* self, void* /*edx*/) {
         }
     }
     xpad::Apply(self);
+
+    // Under water the game steers like a plane (stick forward = nose down). [Controls] SwimInvert=0
+    // (default) turns that round: forward / W swims up. States: submerge 89, swimufo 111.
+    if (!g_cfg.swimInvert) {
+        const uintptr_t h = *reinterpret_cast<const volatile uintptr_t*>(0x917034);
+        if (h >= 0x10000 && !IsBadReadPtr(reinterpret_cast<void*>(h + 0x3DC), 2)) {
+            const int16_t st = *reinterpret_cast<const int16_t*>(h + 0x3DC);
+            if (st == 89 || st == 111) F(self, 0x60) = -F(self, 0x60), F(self, 0x74) = -F(self, 0x74);
+        }
+    }
 
     // First-person Look (button 0x01, also sling aiming): the left stick *position* is the look
     // offset (the view springs back when the stick is released), so the mouse accumulates into a

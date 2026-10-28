@@ -135,11 +135,45 @@ void Setup(anim::Controller* c, Rig& r) {
 
 }  // namespace
 
+namespace {
+// ---- head in the mud (dsmix.cpp: the underwater muffle in quicksand only once the head is under).
+// When Harry starts sinking (state 92) the surface is where his feet (node 0, Bip01) are; the head
+// is under once its joint drops below that.
+volatile bool g_headUnder = false;
+float g_sinkSurface = 0;
+bool g_sinking = false;
+void TrackMud(anim::Controller* c, const Rig& r, const float* root) {
+    const float rt = std::sqrt(root[12] * root[12] + root[13] * root[13] + root[14] * root[14]);
+    if (rt < 5.0f) return;  // world-space computes only
+    const uintptr_t h = *reinterpret_cast<const volatile uintptr_t*>(0x917034);
+    if (h < 0x10000 || IsBadReadPtr(reinterpret_cast<void*>(h + 0x3DC), 2)) return;
+    const int st = *reinterpret_cast<const int16_t*>(h + 0x3DC);
+    if (st != 92) {
+        g_sinking = false;
+        g_headUnder = false;
+        return;
+    }
+    float head[3], feet[3];
+    Joint(c, r.head, head);
+    if (!g_sinking) {
+        g_sinking = true;
+        Joint(c, 0, feet);
+        g_sinkSurface = feet[2];
+    }
+    g_headUnder = head[2] < g_sinkSurface;
+}
+
+}  // namespace
+
+bool HeadUnderMud() { return g_headUnder; }
+
 void Apply(anim::Controller* c, const float* root) {
-    if (!g_cfg.headLook || !c || !c->skeleton || !root || !c->world) return;
+    if (!c || !c->skeleton || !root || !c->world) return;
     Rig& r = g_rigs[c];
     if (r.skeleton != c->skeleton) Setup(c, r);
     if (!r.harry) return;
+    TrackMud(c, r, root);
+    if (!g_cfg.headLook) return;
     // the angles: once per frame, in the level's own terms (Z up): Harry's facing (+0x850)
     // against the camera's forward
     const double now = Now();

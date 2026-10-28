@@ -5,6 +5,8 @@
 // from <folder>").
 #pragma once
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace modcheck {
 
@@ -14,6 +16,7 @@ enum Kind { kMusic, kMovie, kVoice, kSound, kData, kRes, kTexture, kKinds };
 void Used(Kind k, const std::string& what, const std::string& file);
 // the game's own file was used for `what` (music and movies: shows "original" as the current one)
 void Original(Kind k, const std::string& what);
+std::vector<std::pair<std::string, std::string>> Live();  // per kind used: name, summary
 
 void DrawTab();
 void LogSummary();  // one block in ptlefix.log after start-up
