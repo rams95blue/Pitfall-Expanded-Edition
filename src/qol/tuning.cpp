@@ -24,15 +24,19 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <string>
+#include <vector>
 
 #include "../../third_party/imgui/imgui.h"
 #include "../core/config.h"
 #include "../core/log.h"
 #include "../ui/menu.h"
+#include "protolevels.h"
 
 namespace levels {
 void Request(const char* name);
 void TestMap();
+const char* NameOf(uint32_t hash);
 extern const char* const kKnown[];
 extern const char* const kTitle[];
 extern const int kKnownCount;
@@ -269,6 +273,30 @@ void Tab() {
     menu::Help("Levels that ship in the game's files but that no story script loads: development versions of\n"
                "known areas (a03b, s01a, c01a...) and cut ones (47508760: jungle ruins with plane wreckage).\n"
                "They are as the developers left them: some may have no start point or crash; save first.");
+
+    if (protolevels::Count() > 0) {
+        static int pickP = 0;
+        static std::vector<std::string> titles;
+        if (titles.size() != static_cast<size_t>(protolevels::Count())) {
+            titles.clear();
+            for (int i = 0; i < protolevels::Count(); ++i) titles.push_back(::levels::NameOf(protolevels::Original(i)));
+        }
+        if (pickP >= static_cast<int>(titles.size())) pickP = 0;
+        ImGui::SetNextItemWidth(300 * menu::Scale());
+        if (ImGui::BeginCombo("##proto", titles[static_cast<size_t>(pickP)].c_str())) {
+            for (int i = 0; i < static_cast<int>(titles.size()); ++i)
+                if (ImGui::Selectable(titles[static_cast<size_t>(i)].c_str(), i == pickP)) pickP = i;
+            ImGui::EndCombo();
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Load prototype version")) protolevels::Play(pickP);
+        menu::Help("The level as it was in the November 2003 Xbox prototype (imported with the launcher: Mods > From the Xbox\n"
+                   "prototype > Import its levels). Layouts, lighting, objects and scripts are the prototype's, a year before\n"
+                   "release; some may be unfinished or crash: save first. It is played in place of the PC's level until another level loads\n"
+                   "(then the PC's is back). Don't save the game while in it.");
+    } else {
+        ImGui::TextDisabled("Prototype levels: import them with the launcher (Mods > From the Xbox prototype).");
+    }
 
     ImGui::SeparatorText("Camera");
     ImGui::SetNextItemWidth(260 * menu::Scale());

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(ptlefix VERSION 0.33.2 LANGUAGES C CXX RC)
+project(ptlefix VERSION 0.34.0 LANGUAGES C CXX RC)
 option(PTLE_FINAL "Final build: cheats and developer tools locked by default" OFF)
 if(PTLE_FINAL)
   add_compile_definitions(PTLE_FINAL=1)
@@ -60,6 +60,11 @@ add_library(ptlefix SHARED
   src/qol/hisound.cpp
   src/qol/enginelog.cpp
   src/qol/mapedit.cpp
+  src/qol/maptab.cpp
+  src/qol/protolevels.cpp
+  src/mapcore/mapfile.cpp
+  src/mapcore/compile.cpp
+  src/mapcore/editor.cpp
   src/qol/diag.cpp
   src/qol/dev.cpp
   src/qol/tutorials.cpp
@@ -108,18 +113,24 @@ else()
     ${CMAKE_SOURCE_DIR}/third_party/imgui/imgui_tables.cpp ${CMAKE_SOURCE_DIR}/third_party/imgui/imgui_widgets.cpp
     ${CMAKE_SOURCE_DIR}/third_party/imgui/backends/imgui_impl_dx9.cpp ${CMAKE_SOURCE_DIR}/third_party/imgui/backends/imgui_impl_win32.cpp
     PROPERTIES COMPILE_OPTIONS "-w")
-  target_link_options(ptlefix PRIVATE -static -static-libgcc -static-libstdc++ -Wl,--enable-stdcall-fixup -Wl,--kill-at -s)
+  target_link_options(ptlefix PRIVATE -static -static-libgcc -static-libstdc++ -Wl,--enable-stdcall-fixup -Wl,--kill-at -s -Wl,-Map=${CMAKE_BINARY_DIR}/dinput8.map)
 endif()
 target_link_libraries(ptlefix PRIVATE user32 gdi32 shell32 dwmapi ole32 psapi version dxguid winmm mfuuid windowscodecs)
 
 # Launcher: modern Start.exe replacement sharing the menu code with the overlay.
 add_executable(ptlefix_launcher WIN32
   src/launcher/main.cpp
+  src/launcher/maps.cpp
+  src/mapcore/mapfile.cpp
+  src/mapcore/compile.cpp
+  src/mapcore/editor.cpp
+  src/qol/leveldata.cpp
   src/launcher/exporter.cpp
   src/launcher/soundkind.cpp
   src/launcher/wiidisc.cpp
   src/launcher/ports.cpp
   src/launcher/zipread.cpp
+  src/launcher/inflate.cpp
   src/launcher/xmv.cpp
   third_party/zstd/zstd.c
   src/launcher/legacy.cpp

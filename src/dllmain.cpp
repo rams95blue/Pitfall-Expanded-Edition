@@ -54,6 +54,8 @@ namespace water { void Install(); }
 namespace bookmenu { void Install(); }
 namespace levels { void Install(); }
 namespace objedit { void Install(); }
+namespace maptab { void Install(); }
+namespace protolevels { void Install(); }
 namespace dev { void Install(); }
 namespace modcheck { void Install(); }
 namespace enginemem { void Install(); }
@@ -114,6 +116,7 @@ void Init() {
     branding::Install();  // its title-screen provider runs when the index is built
     testscene::Install();
     mapedit::Install();
+    protolevels::Install();
     mods::Install();  // before anything opens data files
     movies::Install();
     gfx::Install();
@@ -136,6 +139,7 @@ void Init() {
     bookmenu::Install();
     levels::Install();
     objedit::Install();
+    maptab::Install();
     dev::Install();
     modcheck::Install();
     cutscenes::Install();

@@ -22,6 +22,12 @@ PLAY DEBUG BOX (the dll knows the name "box" and has a built-in debug box that t
 Only `box` loads: the game needs a level description for a level, and the dll adds one for that name. `examples/make_box.py` writes the built-in box's source;
 `embed_box.py` turns its compiled files into `src/qol/debugbox_data.h`.
 
+### The editors
+
+F1 > Maps (in the game) and the launcher's Maps tab edit `Game\mods\maps\<map>.map` for the slots
+u01..u08 and box; the dll compiles them itself (src/mapcore, the same output as mapc.py). TrenchBroom
+opens the same files.
+
 ## Objects
 
 Point entities become the map's objects; the gym's own objects and the test map's cast are left

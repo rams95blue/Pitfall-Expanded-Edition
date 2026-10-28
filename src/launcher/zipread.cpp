@@ -111,6 +111,19 @@ bool Extract(const std::string& zipPath, const char* name, std::vector<uint8_t>&
     return true;
 }
 
+bool Locate(const std::string& zipPath, const char* name, uint64_t& dataOff, uint32_t& packed, uint32_t& size, int& method) {
+    HANDLE h = CreateFileA(zipPath.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return false;
+    Entry e;
+    uint8_t lh[30];
+    const bool ok = Find(h, name, e) && ReadAt(h, e.local, lh, 30) && U32(lh) == 0x04034B50;
+    CloseHandle(h);
+    if (!ok) return false;
+    dataOff = static_cast<uint64_t>(e.local) + 30 + U16(lh + 26) + U16(lh + 28);
+    packed = e.packed, size = e.size, method = static_cast<int>(e.method);
+    return true;
+}
+
 // every file of the zip into `dir` (folders kept; names with ".." or a drive are skipped)
 int ExtractAll(const std::string& zipPath, const std::string& dir, std::string* err) {
     HANDLE h = CreateFileA(zipPath.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);

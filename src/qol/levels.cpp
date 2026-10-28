@@ -18,6 +18,7 @@
 #include "../core/loadprof.h"
 #include "../core/log.h"
 #include "diag.h"
+#include "protolevels.h"
 #include "resmod.h"
 #include "../core/patch.h"
 #include "../core/verbose.h"
@@ -29,6 +30,7 @@ namespace enginemem { void Log(const char* when); }
 namespace levels {
 const char* NameOf(uint32_t hash);
 bool InLevel();
+uint32_t Hash(const char* name);
 namespace {
 
 uint32_t Crc32Upper(const char* s) {
@@ -57,6 +59,7 @@ Request_t oRequest;
 
 DWORD g_loadStart = 0;
 DWORD g_loadEnd = 0;  // when the last level load finished
+volatile LONG g_loads = 0;  // level loads finished
 uint32_t g_loadHash = 0;
 void __fastcall Request_H(void* self, void*, uint32_t hash, int flag) {
     if (InterlockedExchange(&g_redirect, 0)) {
@@ -78,6 +81,7 @@ void __fastcall WorldLoad_H(void* self, void*, uint32_t hash, int flag) {
     enginemem::Log(NameOf(hash));
     bookmenu::ForgetBook();  // the front end's book goes away with the load
     const DWORD t0 = GetTickCount();
+    protolevels::BeforeLoad(hash);  // the Xbox prototype's version of a level in, or the PC's back
     resmod::PrepareLevel(hash);
     const DWORD t1 = GetTickCount();
     verbose::Log("level", "load %08X %s (flag %d); dataset copies %lu ms", static_cast<unsigned>(hash), NameOf(hash), flag,
@@ -184,6 +188,11 @@ const char* NameOf(uint32_t hash) {
     for (int i = 0; i < kUnusedCount; ++i)
         if (HashOf(kUnused[i]) == hash) return kUnusedTitle[i];
     if (hash == Crc32Upper("box")) return "box  Debug box";
+    static char slot[8];
+    for (int i = 1; i <= 8; ++i) {
+        std::snprintf(slot, sizeof(slot), "u%02d", i);
+        if (hash == Crc32Upper(slot)) return slot;
+    }
     return "?";
 }
 
@@ -204,6 +213,10 @@ void RedirectNext(const char* name) {
     InterlockedExchange(&g_redirect, 1);
     LOG("levels: next level request becomes \"%s\"", g_name);
 }
+
+long LoadCount() { return g_loads; }
+
+uint32_t Hash(const char* name) { return HashOf(name); }
 
 bool InLevel() {
     const uintptr_t mgr = *reinterpret_cast<const volatile uintptr_t*>(0x91F858);
@@ -248,6 +261,7 @@ void WatchLoad() {
     verbose::Log("level", "loaded %08X %s in %lu ms", static_cast<unsigned>(g_loadHash), NameOf(g_loadHash), static_cast<unsigned long>(ms));
     g_loadStart = 0;
     g_loadEnd = GetTickCount() | 1;
+    InterlockedIncrement(&g_loads);
     sawLoading = false;
     loadprof::Stop();
 }
@@ -271,7 +285,7 @@ void Tick() {
     // current map (after saving it) goes straight to the world load the request would have made
     const uint32_t cur = *reinterpret_cast<const volatile uint32_t*>(static_cast<char*>(kGame) + 0x60);
     if (h == cur && oWorldLoad) {
-        oWorldLoad(kGame, h, 1);
+        WorldLoad_H(kGame, nullptr, h, 1);  // through the hook: the load is timed and counted
         LOG("levels: reloading \"%s\" (%08X)", g_name, static_cast<unsigned>(h));
         return;
     }

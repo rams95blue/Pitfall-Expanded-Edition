@@ -38,6 +38,7 @@
 #include "../core/modroots.h"
 #include "ports.h"
 #include "xmv.h"
+#include "inflate.h"
 #include "zipread.h"
 #include "wiidisc.h"
 #include "../ui/menu.h"
@@ -1676,6 +1677,138 @@ DWORD WINAPI XboxWorker(void*) {
     return 0;
 }
 
+// "Import its levels": the prototype's level datasets (every level's own resources, one blob each)
+// to Game\mods\ports\proto\<level hash>.bin; the game plays them as levels of their own
+// (protolevels.cpp). From proto.zip the 323 MB datasets.arc is decoded as a stream (inflate.cpp)
+// and only the levels' ranges are kept.
+DWORD WINAPI XboxLevelsWorker(void*) {
+    std::string p = g_xboxPath, err;
+    while (!p.empty() && (p.back() == '\\' || p.back() == '/')) p.pop_back();
+    const std::string low = Lower(p);
+    const bool zip = low.size() > 4 && low.compare(low.size() - 4, 4, ".zip") == 0;
+    std::string dir = p;
+    if (!zip && low.size() > 11 && low.compare(low.size() - 11, 11, "default.xbe") == 0) dir = p.substr(0, p.size() - 11);
+    if (!zip && !dir.empty() && dir.back() != '\\') dir += "\\";
+    Bytes ind;
+    if (zip ? !zipread::Extract(p, "index.ind", ind, &err) : !ReadFile(dir + "index.ind", ind)) {
+        Status("Xbox prototype: no index.ind (%s)", err.c_str());
+        InterlockedExchange(&g_running, 0);
+        return 0;
+    }
+    ports::Index idx;
+    if (ind.size() < 4 || U32(&ind[0]) > 256 || !idx.Load(ind, false) || !idx.secs.count("Levels") || !idx.secs.count("Datasets")) {
+        Status("Xbox prototype: index.ind is not the Xbox's");
+        InterlockedExchange(&g_running, 0);
+        return 0;
+    }
+    struct Want {
+        uint32_t hash, off, size;
+    };
+    std::vector<Want> want;
+    for (const auto& lv : idx.secs["Levels"]) {
+        const auto* d = idx.Find("Datasets", lv.first);
+        if (d) want.push_back({lv.first, d->first, d->second});
+    }
+    std::sort(want.begin(), want.end(), [](const Want& a, const Want& b) { return a.off < b.off; });
+    const std::string out = g_game + "mods\\ports\\proto\\";
+    MakeDir(g_game + "mods"), MakeDir(g_game + "mods\\ports"), MakeDir(out);
+    size_t wi = 0, done = 0;
+    HANDLE of = INVALID_HANDLE_VALUE;
+    uint64_t pos = 0;
+    auto openCur = [&]() {
+        char n[16];
+        std::snprintf(n, sizeof(n), "%08x.bin", static_cast<unsigned>(want[wi].hash));
+        of = CreateFileA((out + n).c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    };
+    // the stream: bytes [pos, pos + n) of datasets.arc
+    auto sink = [&](const uint8_t* data, size_t n) -> bool {
+        const uint64_t a = pos, b = pos + n;
+        pos = b;
+        while (wi < want.size() && !g_cancel) {
+            const uint64_t s0 = want[wi].off, s1 = static_cast<uint64_t>(want[wi].off) + want[wi].size;
+            if (s0 >= b) return true;  // not reached yet
+            const uint64_t c0 = s0 > a ? s0 : a, c1 = s1 < b ? s1 : b;
+            if (c1 > c0) {
+                if (of == INVALID_HANDLE_VALUE) openCur();
+                DWORD w = 0;
+                if (of != INVALID_HANDLE_VALUE) ::WriteFile(of, data + (c0 - a), static_cast<DWORD>(c1 - c0), &w, nullptr);
+            }
+            if (s1 > b) return true;  // the rest comes in the next chunk
+            if (of != INVALID_HANDLE_VALUE) CloseHandle(of), of = INVALID_HANDLE_VALUE, ++done;
+            ++wi;
+            if (wi % 4 == 0) Status("Xbox prototype: levels %u / %u...", static_cast<unsigned>(wi), static_cast<unsigned>(want.size()));
+        }
+        return wi < want.size() && !g_cancel;
+    };
+    bool ok = false;
+    if (zip) {
+        uint64_t off = 0;
+        uint32_t packed = 0, size = 0;
+        int method = -1;
+        if (zipread::Locate(p, "datasets.arc", off, packed, size, method)) {
+            HANDLE h = CreateFileA(p.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+            if (h != INVALID_HANDLE_VALUE) {
+                Status("Xbox prototype: reading the levels out of datasets.arc (323 MB, a minute or two)...");
+                if (method == 8) {
+                    ok = inflate::Stream(h, off, packed, sink);
+                } else if (method == 0) {
+                    std::vector<uint8_t> buf(1 << 20);
+                    for (uint64_t at = 0; at < size;) {
+                        const DWORD n = static_cast<DWORD>(size - at < buf.size() ? size - at : buf.size());
+                        LARGE_INTEGER li;
+                        li.QuadPart = static_cast<LONGLONG>(off + at);
+                        DWORD got = 0;
+                        if (!SetFilePointerEx(h, li, nullptr, FILE_BEGIN) || !::ReadFile(h, buf.data(), n, &got, nullptr) || got != n) break;
+                        at += n;
+                        if (!sink(buf.data(), n)) break;
+                    }
+                    ok = true;
+                }
+                CloseHandle(h);
+            }
+        }
+    } else {
+        HANDLE h = CreateFileA((dir + "datasets.arc").c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+        if (h != INVALID_HANDLE_VALUE) {
+            std::vector<uint8_t> buf;
+            for (const Want& w : want) {
+                if (g_cancel) break;
+                buf.resize(w.size);
+                LARGE_INTEGER li;
+                li.QuadPart = w.off;
+                DWORD got = 0;
+                if (!SetFilePointerEx(h, li, nullptr, FILE_BEGIN) || !::ReadFile(h, buf.data(), w.size, &got, nullptr) || got != w.size) continue;
+                char n[16];
+                std::snprintf(n, sizeof(n), "%08x.bin", static_cast<unsigned>(w.hash));
+                if (WriteFile(out + n, buf.data(), buf.size())) ++done;
+            }
+            CloseHandle(h);
+            ok = true;
+        }
+    }
+    if (of != INVALID_HANDLE_VALUE) CloseHandle(of);
+    // the level files (levels.arc, 13 MB): the prototype's datasets carry no copy of them
+    {
+        Bytes larc;
+        const bool have = zip ? zipread::Extract(p, "levels.arc", larc, &err) : ReadFile(dir + "levels.arc", larc);
+        size_t lv = 0;
+        if (have)
+            for (const Want& w : want) {
+                const auto* e = idx.Find("Levels", w.hash);
+                if (!e || static_cast<uint64_t>(e->first) + e->second > larc.size()) continue;
+                char n[16];
+                std::snprintf(n, sizeof(n), "%08x.lvl", static_cast<unsigned>(w.hash));
+                if (WriteFile(out + n, larc.data() + e->first, e->second)) ++lv;
+            }
+        if (lv < done) done = lv;  // a level counts with both files
+    }
+    if (done) Status("Done: %u levels of the Xbox prototype in Game\\mods\\ports\\proto. In the game: F1 > Gameplay > Maps > Load prototype version.",
+                     static_cast<unsigned>(done));
+    else Status("Xbox prototype: %s", ok ? "no levels found" : "datasets.arc not readable (pick proto.zip, or default.xbe of the unzipped files)");
+    InterlockedExchange(&g_running, 0);
+    return 0;
+}
+
 // removes every file mods\imported.txt lists
 void RemoveImported() {
     Bytes m;
@@ -2027,6 +2160,17 @@ void Tab() {
         if (t) CloseHandle(t);
         else InterlockedExchange(&g_running, 0), Status("Could not start");
     }
+    ImGui::SameLine();
+    if (ImGui::Button("Import its levels", ImVec2(180 * s, 0)) && g_xboxPath[0]) {
+        g_cancel = 0;
+        InterlockedExchange(&g_running, 1);
+        Status("Xbox prototype: opening...");
+        HANDLE t = CreateThread(nullptr, 0, XboxLevelsWorker, nullptr, 0, nullptr);
+        if (t) CloseHandle(t);
+        else InterlockedExchange(&g_running, 0), Status("Could not start");
+    }
+    ImGui::TextDisabled("Its levels: the 70 levels as they were in November 2003 (about 270 MB in Game\\mods\\ports\\proto), played next to\n"
+                        "the PC's own from F1 > Gameplay > Maps. Some differ a lot (Hidden Temple, Ekkeko Ice Cavern, Mouth of Inti...).");
     EnterCriticalSection(&g_cs);
     const std::string st2 = g_status;
     LeaveCriticalSection(&g_cs);

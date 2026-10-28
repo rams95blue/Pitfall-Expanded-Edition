@@ -30,6 +30,11 @@
 #include "../ui/theme.h"
 #include "legacy.h"
 
+namespace maps {
+void SetGameDir(const std::string& dir);
+void Tab();
+}  // namespace maps
+
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
 
 namespace launcher {
@@ -604,6 +609,8 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR, int show) {
     menu::AddTab("Legacy", TabLegacy);
     exporter::SetGameDir(g_gameDir);
     menu::AddTab("Mods", exporter::Tab);
+    maps::SetGameDir(g_gameDir);
+    menu::AddTab("Maps", maps::Tab);
     DragAcceptFiles(g_hwnd, TRUE);
     LoadBanner();
 

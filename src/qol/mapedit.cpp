@@ -26,11 +26,14 @@
 #include "../core/log.h"
 #include "../core/patch.h"
 #include "leveldata.h"
+#include "../mapcore/compile.h"
 #include "debugbox_data.h"
 #include "resmod.h"
 #include "testscene.h"
 
 namespace mapedit {
+bool RebuildWorldDataset(const std::string& map, const Bytes& level);
+
 namespace {
 
 const uint32_t kGym = 0xE9809967;
@@ -58,6 +61,7 @@ bool IsSlot(const std::string& map) { return map.size() == 3 && map[0] == 'u' &&
 // into the map's dataset too, or the game would create them without a model or not at all. Only
 // missing resources are added; one the map already has under the same hash is left alone.
 bool MergeResources(const std::string& map, uint32_t levelHash, const std::vector<Added>& adds, const Bytes& level, std::string& note) {
+    if (RebuildWorldDataset(map, level)) return true;  // a map with its own world: dataset made from its objects
     if (adds.empty() || levelHash == kGym || IsSlot(map)) return true;
     Bytes srcB, dstB;
     if (!testscene::GymDataset(srcB) && !resmod::ReadOriginal("Datasets", kGym, srcB)) return false;
@@ -453,24 +457,72 @@ std::string SlotName(int i) {
     std::snprintf(b, sizeof(b), "u%02d", i + 1);
     return b;
 }
-bool SlotExists(int i) { return HasSaved(SlotName(i)); }
+bool SlotExists(int i) { return HasSaved(SlotName(i)) || HasWorldFile(i); }
 
 namespace {
 Bytes g_placeholder(2048, 0);
 
-bool UserDataset(int i, const Bytes& level, Bytes& out) {
+// ---------------------------------------------------------------- brush worlds (phase 4)
+// A map can have a world of its own: a brush map in Game\mods\maps\<map>.map (Valve 220, the format
+// of TrenchBroom and of both map editors: F1 > Maps and the launcher's Maps tab), compiled here by
+// src/mapcore (the C++ twin of tools/mapc) into the map's world model and the static part of its
+// level file. The objects stay in the level file (Game\mods\res\Levels\<map>.bin, edited with
+// F1 > Objects): a recompile keeps them. Worlds go to the new-map slots u01..u08 and to "box", the
+// debug box, whose built-in source (debugbox_data.h) is used while there is no box.map.
+const uint32_t kBox = 0x9E0E0AB0;  // "box"
+constexpr int kWorlds = kSlots + 1;
+struct World {
+    bool on = false;
+    Bytes model, level;
+    std::string log;
+};
+World g_world[kWorlds];
+bool g_boxLoose = false;  // the player's own mods\res box files (tools/mapc --name box) are in use
+
+std::string MapsDir() {
+    std::string d = ConfigPath();
+    return d.substr(0, d.find_last_of("\\/") + 1) + "mods\\maps\\";
+}
+bool FileExists(const std::string& p) { return GetFileAttributesA(p.c_str()) != INVALID_FILE_ATTRIBUTES; }
+
+// the dataset of a map: the test map's (its cast's resources included, so their objects can be
+// added), under the map's name, with its level, and with its own world when it has one
+// A map with a world of its own gets the gym's original dataset (lean: it loads in seconds) plus
+// whatever its objects need from the test map's cast (leveldata::Closure over its records).
+bool MapDataset(int i, const Bytes& level, const Bytes* model, Bytes& out) {
     Bytes base;
-    if (!testscene::GymDataset(base) && !resmod::ReadOriginal("Datasets", kGym, base)) return false;
+    if (model ? !resmod::ReadOriginal("Datasets", kGym, base) : (!testscene::GymDataset(base) && !resmod::ReadOriginal("Datasets", kGym, base)))
+        return false;
     leveldata::Dataset ds;
     if (!ds.Parse(base.data(), base.size())) return false;
-    const std::string name = SlotName(i);
+    if (model) {
+        leveldata::LevelFile lf;
+        Bytes castB, seed;
+        leveldata::Dataset cast;
+        if (lf.Parse(level.data(), level.size()) && !lf.groups.empty() && testscene::GymDataset(castB) && cast.Parse(castB.data(), castB.size())) {
+            for (const leveldata::Group& g : lf.groups) seed.insert(seed.end(), g.data.begin(), g.data.end());
+            size_t n = 0;
+            for (const auto& r : leveldata::Closure(cast, seed, kGym)) {
+                if (ds.Find(r.sec->name.c_str(), r.ent->hash)) continue;
+                ds.Put(r.sec->name.c_str(), r.ent->hash, r.ent->data);
+                ++n;
+            }
+            if (n) LOG("mapedit: %s: %u resources from the test map's cast for its objects", WorldName(i).c_str(), static_cast<unsigned>(n));
+        }
+    }
+    const std::string name = WorldName(i);
     ds.name = name;
     if (leveldata::DsSection* lv = ds.Section("Levels")) lv->entries.clear();
     const uint32_t h = leveldata::Crc32Upper(name.c_str());
     ds.Put("Levels", h, level);
-    // the world model is looked up by the level's hash too (0x67CEA0): the gym's field under the
-    // slot's name as well
-    if (const leveldata::DsEntry* w = ds.Find("Models", kGym)) {
+    if (model) {
+        if (leveldata::DsSection* m = ds.Section("Models"))
+            m->entries.erase(std::remove_if(m->entries.begin(), m->entries.end(), [](const leveldata::DsEntry& e) { return e.hash == kGym; }),
+                             m->entries.end());
+        ds.Put("Models", h, *model);
+    } else if (const leveldata::DsEntry* w = ds.Find("Models", kGym)) {
+        // the world model is looked up by the level's name (0x67CEA0): the gym's field under the
+        // slot's name as well
         const Bytes data = w->data;
         ds.Put("Models", h, data);
     }
@@ -478,65 +530,151 @@ bool UserDataset(int i, const Bytes& level, Bytes& out) {
     return true;
 }
 
-// The debug box: a small closed room of plain blocks (tools/mapc/examples/box.map: steps, ramps,
-// ledges, pillars, a climbable wall) for trying moves and features at a high frame rate. Its world
-// model and level file are built in (debugbox_data.h, tools/mapc/embed_box.py); its dataset is
-// the gym's, original from the archive (no test-map cast), under the name "box" with the gym's
-// field swapped for the box's model. Files of the player's own (mods\res\*\box.bin, from
-// tools/mapc --name box) replace the built-in ones.
-const uint32_t kBox = 0x9E0E0AB0;  // "box"
-bool g_boxBuiltin = false;
+// compile world i: on the map's current level when it already has a world (its objects are kept),
+// else on its saved level (a slot made from the gym's field), else on the gym's level without objects
+bool CompileWorld(int i, const mapcore::Map& m, bool live, std::string& msg) {
+    const std::string name = WorldName(i);
+    const uint32_t h = leveldata::Crc32Upper(name.c_str());
+    Bytes tmpl;
+    bool keep = true;
+    if (!(live && g_world[i].on && resmod::ReadCurrent("Levels", h, tmpl)) && !ReadFileAll(ResDir() + name + ".bin", tmpl)) {
+        keep = false;
+        if (!resmod::ReadOriginal("Levels", kGym, tmpl)) {
+            msg = "the test map's level isn't readable";
+            return false;
+        }
+    }
+    Bytes model, level;
+    std::string log, err;
+    if (!mapcore::CompileLevel(m, name.c_str(), tmpl, keep, mapcore::Options(), model, level, log, err)) {
+        msg = name + ": " + err;
+        LOG("mapedit: world %s not compiled: %s", name.c_str(), err.c_str());
+        return false;
+    }
+    g_world[i].on = true;
+    g_world[i].model = std::move(model);
+    g_world[i].level = std::move(level);
+    g_world[i].log = log;
+    msg = log;
+    LOG("mapedit: world %s", log.c_str());
+    return true;
+}
 
 void Provider() {
-    for (int i = 0; i < kSlots; ++i) {
-        const uint32_t h = leveldata::Crc32Upper(SlotName(i).c_str());
+    g_boxLoose = resmod::Exists("Datasets", kBox);
+    for (int i = 0; i < kWorlds; ++i) {
+        const uint32_t h = leveldata::Crc32Upper(WorldName(i).c_str());
+        if (i == kSlots && g_boxLoose) continue;
         if (!resmod::Exists("Levels", h)) resmod::Reserve("Levels", h, g_placeholder);
         if (!resmod::Exists("Datasets", h)) resmod::Reserve("Datasets", h, g_placeholder);
+        if (!resmod::Exists("Models", h)) resmod::Reserve("Models", h, g_placeholder);
+        mapcore::Map m;
+        std::string err;
+        if (!WorldSource(i, m, err)) continue;
+        if (CompileWorld(i, m, false, err)) {
+            resmod::Reserve("Levels", h, g_world[i].level);
+            resmod::Reserve("Models", h, g_world[i].model);
+        }
     }
-    if (!resmod::Exists("Datasets", kBox)) {
-        g_boxBuiltin = true;
-        if (!resmod::Exists("Levels", kBox)) resmod::Reserve("Levels", kBox, Bytes(debugbox::kLevel, debugbox::kLevel + sizeof(debugbox::kLevel)));
-        if (!resmod::Exists("Models", kBox)) resmod::Reserve("Models", kBox, Bytes(debugbox::kModel, debugbox::kModel + sizeof(debugbox::kModel)));
-        resmod::Reserve("Datasets", kBox, g_placeholder);
-    }
-}
-
-void BuildBox() {
-    if (!g_boxBuiltin) return;
-    g_boxBuiltin = false;  // once
-    Bytes base, level, model;
-    leveldata::Dataset ds;
-    if (!resmod::ReadOriginal("Datasets", kGym, base) || !ds.Parse(base.data(), base.size())) {
-        LOG("mapedit: debug box: the test map's dataset isn't readable");
-        return;
-    }
-    // the current level and model: the built-in ones, or a player's loose files
-    if (!resmod::ReadCurrent("Levels", kBox, level) || !resmod::ReadCurrent("Models", kBox, model)) return;
-    ds.name = "box";
-    if (leveldata::DsSection* lv = ds.Section("Levels")) lv->entries.clear();
-    ds.Put("Levels", kBox, level);
-    if (leveldata::DsSection* m = ds.Section("Models"))
-        m->entries.erase(std::remove_if(m->entries.begin(), m->entries.end(), [](const leveldata::DsEntry& e) { return e.hash == kGym; }),
-                         m->entries.end());
-    ds.Put("Models", kBox, model);
-    const Bytes out = ds.Build();
-    if (resmod::Replace("Datasets", kBox, out))
-        LOG("mapedit: debug box ready (dataset %u bytes)", static_cast<unsigned>(out.size()));
 }
 }  // namespace
+
+int WorldCount() { return kWorlds; }
+std::string WorldName(int i) { return i < kSlots ? SlotName(i) : "box"; }
+std::string WorldPath(int i) { return MapsDir() + WorldName(i) + ".map"; }
+bool HasWorldFile(int i) { return FileExists(WorldPath(i)); }
+bool WorldOn(int i) { return i >= 0 && i < kWorlds && g_world[i].on; }
+const char* WorldLog(int i) { return i >= 0 && i < kWorlds ? g_world[i].log.c_str() : ""; }
+
+bool WorldSource(int i, mapcore::Map& m, std::string& err) {
+    if (HasWorldFile(i)) return mapcore::Load(WorldPath(i), m, err);
+    if (i == kSlots) return mapcore::Parse(debugbox::kMap, m, err);
+    err = "no world yet";
+    return false;
+}
+bool BuiltinBox(mapcore::Map& m, std::string& err) { return mapcore::Parse(debugbox::kMap, m, err); }
+
+bool ApplyWorld(int i, const mapcore::Map& m, std::string& msg) {
+    if (i < 0 || i >= kWorlds) return false;
+    if (i == kSlots && g_boxLoose) {
+        msg = "the box comes from mods\\res\\*\\box.bin files (tools/mapc): delete them to edit it here";
+        return false;
+    }
+    std::string err;
+    CreateDirectoryA(MapsDir().substr(0, MapsDir().size() - 1).c_str(), nullptr);
+    if (!mapcore::Save(WorldPath(i), m, err)) {
+        msg = err;
+        return false;
+    }
+    if (!CompileWorld(i, m, true, msg)) return false;
+    const std::string name = WorldName(i);
+    const uint32_t h = leveldata::Crc32Upper(name.c_str());
+    Bytes ds;
+    if (!MapDataset(i, g_world[i].level, &g_world[i].model, ds)) {
+        msg = "couldn't build the map's dataset";
+        return false;
+    }
+    if (!resmod::Replace("Datasets", h, ds) || !resmod::Replace("Levels", h, g_world[i].level)) {
+        msg = "the map isn't reserved yet (restart the game once)";
+        return false;
+    }
+    resmod::Replace("Models", h, g_world[i].model);
+    msg = g_world[i].log;
+    return true;
+}
+
+bool DeleteWorld(int i, std::string& msg) {
+    if (i < 0 || i >= kWorlds) return false;
+    DeleteFileA(WorldPath(i).c_str());
+    const std::string name = WorldName(i);
+    const uint32_t h = leveldata::Crc32Upper(name.c_str());
+    if (i == kSlots) {  // back to the built-in box (its objects go too)
+        DeleteFileA((ResDir() + name + ".bin").c_str());
+        g_world[i] = World{};
+        mapcore::Map m;
+        std::string err;
+        BuiltinBox(m, err);
+        Bytes ds;
+        if (CompileWorld(i, m, false, msg) && MapDataset(i, g_world[i].level, &g_world[i].model, ds)) {
+            resmod::Replace("Datasets", h, ds);
+            resmod::Replace("Levels", h, g_world[i].level);
+        }
+        msg = "box: back to the built-in debug box";
+        return true;
+    }
+    g_world[i] = World{};
+    DeleteFileA((ResDir() + name + ".bin").c_str());
+    resmod::Replace("Levels", h, g_placeholder);
+    resmod::Replace("Datasets", h, g_placeholder);
+    msg = name + " deleted";
+    return true;
+}
+
+bool RebuildWorldDataset(const std::string& map, const Bytes& level) {
+    for (int i = 0; i < kWorlds; ++i) {
+        if (lstrcmpiA(WorldName(i).c_str(), map.c_str()) != 0 || !g_world[i].on) continue;
+        g_world[i].level = level;
+        Bytes ds;
+        return MapDataset(i, level, &g_world[i].model, ds) && resmod::Replace("Datasets", leveldata::Crc32Upper(map.c_str()), ds);
+    }
+    return false;
+}
 
 bool BoxAvailable() { return resmod::Exists("Datasets", kBox); }
 
 void BuildUserDatasets() {
-    BuildBox();
-    for (int i = 0; i < kSlots; ++i) {
-        Bytes level;
-        if (!ReadFileAll(ResDir() + SlotName(i) + ".bin", level)) continue;
-        Bytes ds;
-        const uint32_t h = leveldata::Crc32Upper(SlotName(i).c_str());
-        if (UserDataset(i, level, ds) && resmod::Replace("Datasets", h, ds))
-            LOG("mapedit: %s ready (%u bytes of level, dataset %u bytes)", SlotName(i).c_str(), static_cast<unsigned>(level.size()),
-                static_cast<unsigned>(ds.size()));
+    for (int i = 0; i < kWorlds; ++i) {
+        const std::string name = WorldName(i);
+        const uint32_t h = leveldata::Crc32Upper(name.c_str());
+        Bytes level, ds;
+        const bool world = g_world[i].on;
+        if (world)
+            level = g_world[i].level;
+        else if (i == kSlots || !ReadFileAll(ResDir() + name + ".bin", level))
+            continue;
+        if (MapDataset(i, level, world ? &g_world[i].model : nullptr, ds) && resmod::Replace("Datasets", h, ds))
+            LOG("mapedit: %s ready (%s, %u bytes of level, dataset %u bytes)", name.c_str(), world ? "its own world" : "the gym's field",
+                static_cast<unsigned>(level.size()), static_cast<unsigned>(ds.size()));
     }
 }
 
@@ -553,7 +691,7 @@ bool CreateMap(int i, std::string& msg) {
     PatchWorldName(level, "gym", name.c_str());
     const uint32_t h = leveldata::Crc32Upper(name.c_str());
     Bytes ds;
-    if (!UserDataset(i, level, ds)) {
+    if (!MapDataset(i, level, nullptr, ds)) {
         msg = "couldn't build the map's dataset";
         return false;
     }
@@ -571,15 +709,7 @@ bool CreateMap(int i, std::string& msg) {
     return true;
 }
 
-bool DeleteMap(int i, std::string& msg) {
-    const std::string name = SlotName(i);
-    DeleteFileA((ResDir() + name + ".bin").c_str());
-    const uint32_t h = leveldata::Crc32Upper(name.c_str());
-    resmod::Replace("Levels", h, g_placeholder);
-    resmod::Replace("Datasets", h, g_placeholder);
-    msg = name + " deleted";
-    return true;
-}
+bool DeleteMap(int i, std::string& msg) { return DeleteWorld(i, msg); }
 
 // The game only loads levels it has a description for: the level controller builds them at start-up
 // from the LevelDescription QuickData table (0x508AF0: 0xCC-byte objects, +4 the level hash, kept in

@@ -39,6 +39,29 @@ folder). It has the same settings as the F1 menu plus a Legacy tab with everythi
 launcher stored (resolution preset, all option bits including the hidden ones, clip distance,
 original keyboard and gamepad tables, gamepad device), and a Play button.
 
+**0.34.0:** **Map editor, in the game and in the launcher.** F1 > Maps and the launcher's Maps tab are
+the same editor: a top, front or side view of a map's blocks, ramps, lights and start point, where
+blocks are added, dragged and resized on a grid (1 to 128 inches), with their top and side materials
+picked from the test map's 49 (grass, dirt, rock walls, walkways, ice, the climbable crystal...),
+undo / redo, and numbers for exact sizes. Maps are the new-map slots u01..u08 and the debug box, saved
+as Game\mods\maps\<map>.map (Valve 220, which TrenchBroom opens too, so all three edit the same files).
+In the game "Save and build" compiles the map at once and "Reload" loads it again with Harry kept where
+he stands, so a change is seen in seconds; the launcher saves and checks it, and the game builds it
+when it starts. Objects placed with F1 > Objects stay when the world is rebuilt. The compiler is the
+C++ twin of tools/mapc (same bytes for the same map). Maps with a world of their own load the gym's
+lean data plus what their objects need: the box and u-maps load in 3 to 6 s.
+**Xbox prototype levels.** Launcher > Mods > From the Xbox prototype > "Import its levels" copies the
+70 levels of the November 2003 build (from proto.zip as it is: its 323 MB datasets.arc is decoded as a
+stream). F1 > Gameplay > Maps > "Load prototype version" plays one in place of the PC's until another
+level loads. They load as they are: Hidden Temple, for one, is a stone corridor of vines where the PC's
+is murky green water (65 of the 90 levels differ). Dev command: `proto m01`.
+**Beta hunting, found:** the prototype has falling leaves (an `EIFallingLeaf` class, its two
+characters, models and animations in its global data; the PC exe dropped the class), a
+`Pillar_Chunk_206` model and an icicle platform the PC renamed; the PC added the breakable snowmen,
+the snow cave-in and particle emitters in several levels. Harry's frozen sequence (states 125-128:
+lifted, dropped, thawing) still works but nothing in the PC game starts it. The 0-derek level still
+crashes. A map request made while a level loads waits for it.
+
 **0.33.2:** **Debug box.** A small closed room of plain blocks for trying moves and features at a
 high frame rate (about 40 fps where the gym's wide views ran at 2 to 5 in testing): steps of 8 to 48
 inches, ramps of 15, 30 and 45 degrees, ledges of 64, 96 and 128, two pillars, a climbable crystal

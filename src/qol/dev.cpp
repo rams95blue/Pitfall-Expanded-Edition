@@ -22,6 +22,7 @@
 
 #include "../../third_party/imgui/imgui.h"
 #include "../core/config.h"
+#include "protolevels.h"
 #include "../core/log.h"
 #include "../core/verbose.h"
 #include "../core/patch.h"
@@ -35,7 +36,9 @@ namespace tutorials { void FeatureTick(); }
 namespace tutorials { void QueueTest(const char* id); }
 namespace levels {
 void Request(const char* name);
+uint32_t Hash(const char* name);
 bool InLevel();
+long LoadCount();
 }
 
 namespace bhop { int FilterSwitch(void* h, int from, int to); }
@@ -62,6 +65,7 @@ bool g_haveSaved = false;
 float g_goPos[3] = {};
 char g_goMap[16] = {};
 bool g_goPending = false;
+long g_goAfter = -1;  // GoToAfterLoad: wait for a load beyond this count
 std::string LoadedMap() {
     const uintptr_t mgr = *reinterpret_cast<const volatile uintptr_t*>(0x91F858);
     if (!mgr || IsBadReadPtr(reinterpret_cast<void*>(mgr + 0x1C), 4)) return "";
@@ -273,6 +277,9 @@ void PollCommandFile(void* h) {
     } else if (std::sscanf(line, "map %31s", map) == 1) {
         LOG("dev: command: map %s", map);
         levels::Request(map);
+    } else if (std::sscanf(line, "proto %31s", map) == 1) {
+        LOG("dev: command: proto %s", map);
+        if (!protolevels::PlayLevel(levels::Hash(map))) LOG("dev: %s: no prototype level of it imported", map);
     } else if (std::sscanf(line, "pos %f %f %f", &p[0], &p[1], &p[2]) == 3) {
         LOG("dev: command: pos %.1f %.1f %.1f", p[0], p[1], p[2]);
         SetPos(h, p);
@@ -347,10 +354,12 @@ void PollCommandFileFromFrame() {
         std::strncmp(line, "bits ", 5) == 0)
         return PollCommandFile(nullptr);
     if (GetTickCount() - g_lastHarryPoll < 5000) return;
-    if (std::sscanf(line, "map %31s", map) != 1) return;  // other commands need Harry
+    const bool proto = std::sscanf(line, "proto %31s", map) == 1;
+    if (!proto && std::sscanf(line, "map %31s", map) != 1) return;  // other commands need Harry
     DeleteFileA(path);
-    LOG("dev: command (Harry held): map %s", map);
-    levels::Request(map);
+    LOG("dev: command (Harry held): %s %s", proto ? "proto" : "map", map);
+    if (proto) protolevels::PlayLevel(levels::Hash(map));
+    else levels::Request(map);
 }
 
 // How deep Harry's state logic runs: 1 for the frame's own call, 2 and more for the new state's
@@ -366,7 +375,7 @@ void __fastcall RunState_H(void* h) {
     tutorials::FeatureTick();
     SaveHereTick(h);
     if (g_cfg.devFeatures) PollCommandFile(h);
-    if (g_goPending && levels::InLevel() && lstrcmpiA(LoadedMap().c_str(), g_goMap) == 0) {
+    if (g_goPending && levels::InLevel() && lstrcmpiA(LoadedMap().c_str(), g_goMap) == 0 && levels::LoadCount() > g_goAfter) {
         g_goPending = false;
         SetPos(h, g_goPos);
         std::memcpy(g_fly, g_goPos, sizeof(g_fly));
@@ -457,7 +466,16 @@ void GoTo(const char* map, const float* pos) {
     std::memcpy(g_goPos, pos, sizeof(g_goPos));
     lstrcpynA(g_goMap, map, sizeof(g_goMap));
     g_goPending = true;
+    g_goAfter = -1;
     if (!levels::InLevel() || lstrcmpiA(LoadedMap().c_str(), map) != 0) levels::Request(map);
+}
+// load `map` (again, if it's the one on) and put Harry at `pos` once it's up
+void GoToAfterLoad(const char* map, const float* pos) {
+    std::memcpy(g_goPos, pos, sizeof(g_goPos));
+    lstrcpynA(g_goMap, map, sizeof(g_goMap));
+    g_goAfter = levels::LoadCount();
+    g_goPending = true;
+    levels::Request(map);
 }
 void SetNoclip(bool on) {
     if (!g_cfg.devFeatures) on = false;

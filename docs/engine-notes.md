@@ -593,3 +593,13 @@ from the middle) and recognises the buffer's contents.
 | 0x509B60 | the level controller's description lookup (thiscall(hash), tree at +0xC): NULL for a level with no LevelDescription; World::LevelChange (0x5ED1E2), its log (0x5ED0B5) and PreFetchLevel (0x5ED324) read the name (+0) unchecked, 0x5090E0 crashes at 0x50917C ("Level not found in Level Description List") | mapedit.cpp adds u01..u08 and box |
 | 0x67CEA0 | the world model is looked up by the level object's name (+4, from the level file's world-tree root, hashed by 0x621B60) in the model table 0x91A9B8; no model of that name: crash at 0x67CEB7 | mapc rename_world, mapedit box description name |
 | 0x575804 / 0x6478E8 | a level request through a front-end book that is gone (stale EPauseMain) / right after a load finished: crashes | levels.cpp Tick waits |
+
+## Found for 0.34
+
+| Address / field | What | Used by |
+|---|---|---|
+| LevelDescription record | the level's hash is at +4 (the key) and again at +8 and +0x20 (the level object +0xC: 0x6273A7 looks the world model up by it, 0x6B3F70); a copy under another key still names the original level's resources | protolevels.cpp (prototype levels replace the PC level instead) |
+| Xbox prototype datasets | no Levels section: the game then reads the level file from the Levels archive entry; the datasets otherwise load in the PC game as they are (textures, models, shaders, scripts; Samples are Xbox ADPCM, with their own padding) | protolevels.cpp |
+| EIFallingLeaf | prototype-only game class (fallingleaf.h; "ELOLeaf" list); its characters fallingleafA/B (41B6DAD4, D8BF8B6E), models and animations objectanim_leaf_a/b in the prototype's global dataset 18FD4C05. Not in the PC exe, placed in no level | |
+| Harry states 125-128 | frozenintro (lifts him ~99 units), frozendroped, frozenland ("deprecated"), frozenexit: work when set (dev `state 125`); no code in the PC exe switches to them | |
+| 0x5ED030 / 0x509B60 | World::LevelChange reads the level's description name unchecked: a level without a LevelDescription crashes at 0x5ED1F3 (then 0x50917C) | mapedit.cpp adds u01..u08, box |

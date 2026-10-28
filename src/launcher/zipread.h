@@ -9,6 +9,8 @@ namespace zipread {
 bool Extract(const std::string& zipPath, const char* name, std::vector<uint8_t>& out, std::string* err);
 // whether the zip has an entry of that name
 bool Has(const std::string& zipPath, const char* name);
+// where an entry's data starts in the zip, its sizes and method (0 stored, 8 deflate)
+bool Locate(const std::string& zipPath, const char* name, uint64_t& dataOff, uint32_t& packed, uint32_t& size, int& method);
 // every file into `dir` (ending in '\\', created as needed); the number written, -1 if unreadable
 int ExtractAll(const std::string& zipPath, const std::string& dir, std::string* err);
 }  // namespace zipread
