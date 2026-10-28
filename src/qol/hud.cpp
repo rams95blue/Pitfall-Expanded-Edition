@@ -84,6 +84,8 @@ struct Widget {
     int region;
 };
 Xf g_xfNow;                     // transform currently uploaded
+bool g_logFrame = false;        // [Debug] HudLog: log this frame's pieces
+int g_lastRegion = -1;          // the region of the last piece placed in this HUD pass
 std::vector<Piece> g_pieces;    // this frame's (render thread)
 std::vector<Widget> g_widgets;  // from the last frame with a HUD
 bool g_hudThis = false;
@@ -198,10 +200,25 @@ Xf BoneXf() {
     if (!(cw > 1e-4f)) return RegionXf(0);
     const float x = cx / cw, y = cy / cw;
     int r = WidgetRegion(x, y, 0.12f);
-    if (r < 0) {  // off any widget: by its side (never the centre: the rods hang off a side widget)
-        r = RegionOf(x, x, y);
-        if (r % 3 == 2) r -= 2;
+    const int found = r;
+    if (r < 0) {
+        // A skinning matrix's translation is only near the model when its bind pose is at the
+        // origin. The canteen meter's bar (and the hearts' second bones) carry offsets that project
+        // to the middle of the screen (y -0.22 .. -0.28): taken at face value that is the bottom
+        // half, and the canteen meter shrank towards the bottom-left corner, landing mid-left. A root
+        // in the middle band, or in the centre third, says nothing: such a piece goes with the piece
+        // drawn just before it (the canteen's water drops, the previous heart).
+        const float half = 1.0f - SideShift();
+        const bool vague = std::fabs(y) < 0.4f || std::fabs(x) < half / 3.0f;
+        if (vague && g_lastRegion >= 0) {
+            r = g_lastRegion;
+        } else {  // off any widget: by its side (never the centre: the rods hang off a side widget)
+            r = RegionOf(x, x, y);
+            if (r % 3 == 2) r -= 2;
+        }
     }
+    g_lastRegion = r;
+    if (g_logFrame) LOG("hud: bone root %.3f %.3f (%.1f %.1f %.1f) -> widget %d region %d", x, y, g_boneP[0], g_boneP[1], g_boneP[2], found, r);
     return RegionXf(r);
 }
 
@@ -213,6 +230,7 @@ HRESULT STDMETHODCALLTYPE VSC_H(IDirect3DDevice9* d, UINT r, const float* f, UIN
             for (int i = 0; i < g_uiCount; ++i) g_bookThis |= Same(g_uiProj[i], f);
         g_haveVp = false;
         g_xfNow = Xf();
+        if (g_inHud && !g_haveP) g_lastRegion = -1;  // a new HUD pass
         if (g_inHud) {
             g_hudSeenAt = GetTickCount();
             std::memcpy(g_p, f, sizeof(g_p));
@@ -264,7 +282,9 @@ HRESULT STDMETHODCALLTYPE VSC_H(IDirect3DDevice9* d, UINT r, const float* f, UIN
                 if (g_pieces.size() < 512) g_pieces.push_back(pc);
                 g_hudThis = true;
                 const int rg = WidgetRegion(pc.x, pc.y, 0.01f);
-                xf = RegionXf(rg >= 0 ? rg : RegionOf(pc.x, pc.x, pc.y));
+                if (g_logFrame) LOG("hud: piece %.3f %.3f n=%u -> widget region %d", pc.x, pc.y, n, rg);
+                g_lastRegion = rg >= 0 ? rg : RegionOf(pc.x, pc.x, pc.y);
+                xf = RegionXf(g_lastRegion);
             }
         }
         if (xf != g_xfNow) Upload(d, xf);
@@ -407,6 +427,15 @@ void EndFrame() {
     g_xfNow = Xf();
     if (g_hudThis) BuildWidgets();
     else g_widgets.clear();
+    if (g_logFrame)
+        for (const Widget& w : g_widgets) LOG("hud: widget x %.3f..%.3f y %.3f..%.3f region %d", w.x0, w.x1, w.y0, w.y1, w.region);
+    static DWORD nextLog = 0;
+    g_logFrame = false;
+    if (GetTickCount() >= nextLog) {  // (the ini is read every 4 s, not every frame)
+        nextLog = GetTickCount() + 4000;
+        g_logFrame = GetPrivateProfileIntA("Debug", "HudLog", 0, ConfigPath()) != 0;
+        if (g_logFrame) LOG("hud: ---- frame");
+    }
     g_pieces.clear();
     g_hudThis = false;
 }
@@ -428,6 +457,19 @@ bool NoteAnchor(float w, float h, float& x, float& y, float& scale) {
     y = (1.0f - (xf.s * ny + xf.ty)) * 0.5f * h;
     scale = xf.s;
     return true;
+}
+
+// The mod's own HUD pieces (status panel, FPS counter, timer) follow [HUD] Scale and the size /
+// offset of the region they sit in, like the game's widgets: returns the size factor, and the
+// region's offset in pixels (x right, y down) for a w x h screen.
+float OverlayXf(int r, float w, float h, float* ox, float* oy) {
+    if (ox) *ox = 0;
+    if (oy) *oy = 0;
+    if (r < 0 || r > 5) return 1.0f;
+    const float* u = g_cfg.hudRegion[r];
+    if (ox) *ox = u[1] / 100.0f * w;
+    if (oy) *oy = u[2] / 100.0f * h;
+    return RegionXf(r).s;
 }
 
 void OnDevice(IDirect3DDevice9* dev) {

@@ -51,8 +51,8 @@ namespace hud { void EndFrame(); }
 namespace cinema { void OnFrame(); }
 namespace dev { void FrameTick(); }
 namespace camfov { void Tick(); }
-namespace hud { bool NoteAnchor(float w, float h, float& x, float& y, float& scale); }
-namespace mousecam { float PitchDeg(); float LookUpFov(); }
+namespace hud { bool NoteAnchor(float w, float h, float& x, float& y, float& scale); float OverlayXf(int r, float w, float h, float* ox, float* oy); }
+namespace mousecam { float PitchDeg(); float LookUpDeg(); }
 namespace levels { bool InLevel(); std::string CurrentTitle(); }
 namespace modcheck { std::vector<std::pair<std::string, std::string>> Live(); }
 namespace textures { void Counts(int& available, int& replaced); }
@@ -208,12 +208,27 @@ void DebugInputTick() {
         static_cast<void*>(GetForegroundWindow()), static_cast<void*>(g_hwnd));
 }
 
-// Bare white text in the top-left corner (1 px shadow so it stays readable on bright scenes).
+// The mod's HUD pieces follow [HUD] Scale and their region's size / offset (hud::OverlayXf), like
+// the game's own widgets: the panel and Harry's lines bottom-left (region 3), the FPS counter
+// top-left (0), the timer top-centre (2). Text never gets smaller than 9 px.
+struct HudK {
+    float k, ox, oy;
+};
+HudK HudFor(int region) {
+    const ImVec2 d = ImGui::GetIO().DisplaySize;
+    HudK h;
+    h.k = ::hud::OverlayXf(region, d.x, d.y, &h.ox, &h.oy) * g_scale;
+    return h;
+}
+float TextPx(float px) { return std::max(9.0f, px); }
+
+// Bare white text in the bottom-left corner (1 px shadow so it stays readable on bright scenes).
 void OverlayText(float y, const char* text) {
     ImDrawList* dl = ImGui::GetForegroundDrawList();
     ImFont* f = theme::Plain();
-    const float size = 16.0f * g_scale;
-    const ImVec2 p(8 * g_scale, y);
+    const HudK hk = HudFor(3);
+    const float size = TextPx(16.0f * hk.k);
+    const ImVec2 p(8 * hk.k + hk.ox, y);
     dl->AddText(f, size, ImVec2(p.x + 1, p.y + 1), IM_COL32(0, 0, 0, 160), text);
     dl->AddText(f, size, p, IM_COL32(255, 255, 255, 255), text);
 }
@@ -223,9 +238,10 @@ void OverlayText(float y, const char* text) {
 // docs/engine-notes.md; state names come from the game's own state table.
 void DrawHarryInfo() {
     const char* h = *reinterpret_cast<const char* const volatile*>(addr::g_pHarry);
-    const float line = 18.0f * g_scale;
+    const HudK hk = HudFor(3);
+    const float line = std::max(11.0f, 18.0f * hk.k);
     const int lines = g_cfg.bhop ? 4 : 3;
-    const float y = ImGui::GetIO().DisplaySize.y - lines * line - 8.0f * g_scale;
+    const float y = ImGui::GetIO().DisplaySize.y - lines * line - 8.0f * hk.k + hk.oy;
     if (!h) {
         OverlayText(y, "Harry: -");
         return;
@@ -268,7 +284,9 @@ void DrawHarryInfo() {
 void DrawStatus() {
     ImDrawList* dl = ImGui::GetForegroundDrawList();
     ImFont* f = theme::Plain();
-    const float sz = 15.0f * g_scale, line = 19.0f * g_scale, pad = 9.0f * g_scale, labelW = 64.0f * g_scale;
+    const HudK hk = HudFor(3);
+    const float u = TextPx(15.0f * hk.k) / 15.0f;  // the panel's unit (pixels per design pixel)
+    const float sz = 15.0f * u, line = 19.0f * u, pad = 9.0f * u, labelW = 64.0f * u;
     const ImU32 cLabel = IM_COL32(242, 196, 92, 255), cText = IM_COL32(240, 240, 240, 255), cDim = IM_COL32(170, 170, 170, 255);
     struct Row {
         std::string label, text;
@@ -315,7 +333,9 @@ void DrawStatus() {
     }
     {
         const float pd = ::mousecam::PitchDeg();
-        if (pd > -900) snprintf(buf, sizeof(buf), "pitch %.0f deg   FOV +%.1f (look-up +%.1f)", pd, ::ws::FovExtra(), ::mousecam::LookUpFov());
+        const float lu = ::mousecam::LookUpDeg();
+        if (pd > -900 && lu > 0.5f) snprintf(buf, sizeof(buf), "pitch %.0f deg   looking up %.0f deg   FOV +%.1f", pd, lu, ::ws::FovExtra());
+        else if (pd > -900) snprintf(buf, sizeof(buf), "pitch %.0f deg   FOV +%.1f", pd, ::ws::FovExtra());
         else snprintf(buf, sizeof(buf), "fixed / scripted   FOV +%.1f", ::ws::FovExtra());
         rows.push_back({"CAMERA", buf, -1, cDim});
     }
@@ -326,26 +346,26 @@ void DrawStatus() {
     float w = 0;
     for (const Row& r : rows) {
         const ImVec2 t = f->CalcTextSizeA(sz, FLT_MAX, 0, r.text.c_str());
-        w = std::max(w, t.x + (r.bar >= 0 ? 90 * g_scale : 0));
+        w = std::max(w, t.x + (r.bar >= 0 ? 90 * u : 0));
     }
     w += labelW + 2 * pad;
     w = std::min(w, ImGui::GetIO().DisplaySize.x * 0.6f);
-    const float hgt = rows.size() * line + 2 * pad - 4 * g_scale;
-    const ImVec2 p0(8 * g_scale, ImGui::GetIO().DisplaySize.y - hgt - 8 * g_scale);
-    dl->AddRectFilled(p0, ImVec2(p0.x + w, p0.y + hgt), IM_COL32(12, 14, 18, 175), 7 * g_scale);
-    dl->AddRect(p0, ImVec2(p0.x + w, p0.y + hgt), IM_COL32(242, 196, 92, 70), 7 * g_scale);
+    const float hgt = rows.size() * line + 2 * pad - 4 * u;
+    const ImVec2 p0(8 * hk.k + hk.ox, ImGui::GetIO().DisplaySize.y - hgt - 8 * hk.k + hk.oy);
+    dl->AddRectFilled(p0, ImVec2(p0.x + w, p0.y + hgt), IM_COL32(12, 14, 18, 175), 7 * u);
+    dl->AddRect(p0, ImVec2(p0.x + w, p0.y + hgt), IM_COL32(242, 196, 92, 70), 7 * u);
     float y = p0.y + pad;
     for (const Row& r : rows) {
         if (!r.label.empty()) dl->AddText(f, sz * 0.82f, ImVec2(p0.x + pad, y + sz * 0.1f), cLabel, r.label.c_str());
         float x = p0.x + pad + labelW;
         if (r.bar >= 0) {
-            const float bw = 80 * g_scale, bh = 7 * g_scale, by = y + (sz - bh) * 0.5f + 1;
+            const float bw = 80 * u, bh = 7 * u, by = y + (sz - bh) * 0.5f + 1;
             dl->AddRectFilled(ImVec2(x, by), ImVec2(x + bw, by + bh), IM_COL32(255, 255, 255, 40), 3);
             const float k = std::min(r.bar, 2.0f) / 2.0f;  // the bar's full width = twice run speed
             const ImU32 c = r.bar <= 1.0f ? IM_COL32(120, 200, 255, 230) : IM_COL32(255, 170, 70, 240);
             dl->AddRectFilled(ImVec2(x, by), ImVec2(x + bw * k, by + bh), c, 3);
             dl->AddLine(ImVec2(x + bw * 0.5f, by - 2), ImVec2(x + bw * 0.5f, by + bh + 2), IM_COL32(255, 255, 255, 120));  // run speed
-            x += bw + 10 * g_scale;
+            x += bw + 10 * u;
         }
         dl->PushClipRect(ImVec2(p0.x, p0.y), ImVec2(p0.x + w - pad * 0.5f, p0.y + hgt), true);
         dl->AddText(f, sz, ImVec2(x + 1, y + 1), IM_COL32(0, 0, 0, 150), r.text.c_str());
@@ -419,8 +439,9 @@ void DrawFps() {
     snprintf(buf, sizeof(buf), "%.0f fps  %.1f ms", fps, fps > 0 ? 1000.0f / fps : 0.0f);
     ImDrawList* dl = ImGui::GetForegroundDrawList();
     ImFont* f = theme::Plain();
-    const float size = 16.0f * g_scale;
-    const ImVec2 p(8 * g_scale, 6 * g_scale);
+    const HudK hk = HudFor(0);
+    const float size = TextPx(16.0f * hk.k);
+    const ImVec2 p(8 * hk.k + hk.ox, 6 * hk.k + hk.oy);
     dl->AddText(f, size, ImVec2(p.x + 1, p.y + 1), IM_COL32(0, 0, 0, 160), buf);
     dl->AddText(f, size, p, IM_COL32(255, 255, 255, 255), buf);
 }
@@ -454,15 +475,16 @@ void DrawTimer() {
     FormatTime(b, sizeof(b), g_timerZone);
     ImDrawList* dl = ImGui::GetForegroundDrawList();
     ImFont* f = theme::Plain();
-    const float big = 24.0f * g_scale, little = 15.0f * g_scale;
-    const float W = ImGui::GetIO().DisplaySize.x;
+    const HudK hk = HudFor(2);
+    const float big = TextPx(24.0f * hk.k), little = TextPx(15.0f * hk.k);
+    const float W = ImGui::GetIO().DisplaySize.x + 2 * hk.ox;
     ImVec2 sz = f->CalcTextSizeA(big, FLT_MAX, 0, a);
-    ImVec2 p((W - sz.x) * 0.5f, 6 * g_scale);
+    ImVec2 p((W - sz.x) * 0.5f, 6 * hk.k + hk.oy);
     dl->AddText(f, big, ImVec2(p.x + 1, p.y + 1), IM_COL32(0, 0, 0, 170), a);
     dl->AddText(f, big, p, IM_COL32(255, 255, 255, 255), a);
     snprintf(line, sizeof(line), "area %s", b);
     sz = f->CalcTextSizeA(little, FLT_MAX, 0, line);
-    p = ImVec2((W - sz.x) * 0.5f, 6 * g_scale + big);
+    p = ImVec2((W - sz.x) * 0.5f, 6 * hk.k + hk.oy + big);
     dl->AddText(f, little, ImVec2(p.x + 1, p.y + 1), IM_COL32(0, 0, 0, 170), line);
     dl->AddText(f, little, p, IM_COL32(230, 230, 230, 255), line);
 }

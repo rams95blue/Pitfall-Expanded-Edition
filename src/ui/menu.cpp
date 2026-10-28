@@ -834,10 +834,10 @@ void TabControls() {
     ImGui::Checkbox("Free camera pitch", &g_cfg.cameraFreePitch);
     Help("The camera goes up to nearly overhead (the game limits it per level); down to the level's own\n"
          "lowest, where it is level with Harry (lower, it would go through the ground).");
-    ImGui::SetNextItemWidth(220 * g_scale);
-    ImGui::SliderFloat("Wider view looking up", &g_cfg.lookUpFov, 0.0f, 35.0f, g_cfg.lookUpFov > 0 ? "+%.0f deg" : "off");
-    Help("The field of view widens as the camera comes down level with Harry and looks ahead, like GTA IV:\n"
-         "temples and trees feel tall (nothing from 25 degrees down). Camera distance (zoom keys, Tuning) defaults to 0.85x: a little closer than the game.");
+    ImGui::Checkbox("Look up past the lowest point", &g_cfg.cameraLookUp);
+    Help("Once the camera is down at its lowest (just above Harry's feet), keep moving the mouse / stick up\n"
+         "and the view tilts up from where the camera is, up to nearly straight up. The camera does not move\n"
+         "or come closer, and the field of view does not change. Moving back down levels the view first.");
 
     ImGui::SeparatorText("Gamepad (Xbox / XInput)");
     ImGui::Checkbox("Use XInput controllers", &g_cfg.xinput);

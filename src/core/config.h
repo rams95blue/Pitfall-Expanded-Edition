@@ -115,7 +115,7 @@ struct FixConfig {
     float mouseSens = 1.0f;
     bool mouseInvertX = false;
     bool cameraFreePitch = true;   // [Controls] CameraFreePitch: look nearly straight up / down
-    float lookUpFov = 18.0f;       // [Display] LookUpFov: degrees of FOV added looking up (0 = off)
+    bool cameraLookUp = true;      // [Controls] CameraLookUp: past the lowest pitch the view tilts up (the camera stays put)
     float mouseHold = 3.0f;        // seconds the camera stays put after mouse/stick input
     bool mouseInLook = true;       // mouse turns the first-person Look / sling-aim view
     bool mouseInvertY = false;

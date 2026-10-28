@@ -23,7 +23,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, '..', '..')
 IMG = os.path.join(HERE, 'img')
 OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, 'dist', 'Expanded Edition Manual.pdf')
-VERSION = sys.argv[2] if len(sys.argv) > 2 else '0.35.0'
+VERSION = sys.argv[2] if len(sys.argv) > 2 else '0.35.1'
 
 pdfmetrics.registerFont(TTFont('Hand', os.path.join(ROOT, 'third_party', 'fonts', 'PatrickHandSC-Regular.ttf')))
 pdfmetrics.registerFont(TTFont('HandR', os.path.join(ROOT, 'third_party', 'fonts', 'PatrickHand-Regular.ttf')))
@@ -221,7 +221,7 @@ def build():
         ['Look (first person)', 'R, right mouse button'],
         ['Sneak', 'C'],
         ['Look left / right', 'Q / E'],
-        ['Toggle item (hold + direction: item swap)', 'Tab'],
+        ['Item wheel: hold Toggle item + a direction, then W A S D pick the item', 'Tab + W A S D'],
         ['Item / camera directions', 'Arrow keys'],
         ['Quick items (hold: change what the slot holds)', '1 2 3 4'],
         ['Use the item with the mouse', 'hold Left Alt + mouse buttons'],
@@ -266,7 +266,7 @@ def build():
             'The launcher\'s hidden options (fog, particles, high-quality models, distance clipping).',
         ]),
         ('Controls and camera', [
-            'Mouse look that stays where you put it, free camera pitch, zoom keys, vertical sensitivity of its own.',
+            'Mouse look that stays where you put it, free camera pitch, looking up from the lowest point (the view tilts, the camera stays), zoom keys, vertical sensitivity of its own.',
             'Rebindable keys and mouse buttons (two per action), XInput controllers, a modern preset.',
             'Quick items on 1-4, item use with the mouse, mouse steering on ledges and vines, vine climbing keys.',
             'Sling with the mouse, walking while aiming the sling (a move the port had cut).',

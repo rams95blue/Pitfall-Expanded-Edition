@@ -39,6 +39,23 @@ folder). It has the same settings as the F1 menu plus a Legacy tab with everythi
 launcher stored (resolution preset, all option bits including the hidden ones, clip distance,
 original keyboard and gamepad tables, gamepad device), and a Play button.
 
+**0.35.1:** **The mod's HUD pieces follow the HUD size**: the status panel, Harry's lines, the FPS
+counter and the timer now scale with [HUD] Scale and move and resize with their corner's settings,
+like the game's hearts and item cross (text stays at least 9 px). **Water (canteen) meter**: it
+showed mid-left, cut off from the hearts. Its bar is a skinned model whose bone offsets point at the
+middle of the screen, so it was sized towards the bottom-left corner; skinned pieces with such
+vague positions now go with the piece drawn just before them, and the canteen sits under the hearts
+again at any HUD size. **Looking up**: the camera no longer widens its field of view when it comes
+down to Harry's feet (the 0.32 "wider view looking up" is gone). At its lowest point, moving the
+mouse or stick further up tilts the view up from where the camera is, up to nearly straight up,
+without moving the camera or bringing it closer ([Controls] CameraLookUp=1, F1 > Controls "Look up
+past the lowest point"); moving back down levels the view first, and it levels off by itself when
+the follow camera takes over again. **Jiggle springs view**: the dots were drawn at Harry's feet
+(the bone matrices are skinning matrices, so their translation is not the joint) and, with every
+post effect off, not at all; they now sit on the hair, hat, backpack flap and sling. **Item wheel
+tip**: once Harry has the gas mask, a tip shows that Tab + W A S D opens the item wheel and W A S D
+picks the item for that slot (the gas mask is past the wheel's first row).
+
 **0.35.0:** **Installer builder** (launcher > Installer): makes an installer of the game as it is kept, in
 four steps. 1. What goes in: the launcher looks through the game folder and sorts it, with sizes: the
 game, the upscaled voices and sound effects (a part of their own), the files beside the Game folder
@@ -135,8 +152,8 @@ pieces slide away with their own animation and come back on damage, pickups and 
 HideDelay (4 s) replaces the game's 5 s. **Speed and camera notes in the HUD**: the mouse wheel's
 notes now sit under the hearts in the journal hand, sized with the HUD and sliding in and out like
 its pieces. **Camera**: free pitch stops a few degrees above Harry's feet (level with them, the
-camera sat in the floor), and the wider view looking up ramps from 25 degrees down to level. The
-status panel has a CAMERA row (pitch, FOV, look-up part). **Sling with the mouse**: while aiming
+camera sat in the floor), and the wider view looking up ramps from 25 degrees down to level (replaced
+in 0.35.1 by tilting the view up). The status panel has a CAMERA row (pitch, FOV, look-up part). **Sling with the mouse**: while aiming
 (the shoulder view with the cross-hair) the mouse turns and raises the aim directly, at its own
 sensitivity ([Controls] SlingMouse=1, SlingSens), and the mouse buttons work the sling without
 holding the item key: hold the left button to charge, let go to shoot (Strike is the sling punch

@@ -96,7 +96,8 @@ struct Spring {
     const BoneDef* def = nullptr;
     float q[3] = {}, v[3] = {};  // simulated point, velocity (world)
     float off[3] = {};           // current world offset
-    float bone[3] = {};          // animated bone position (world), for the debug view
+    float bone[3] = {};          // the joint's world position, for the debug view
+    float shown[3] = {};         // the joint + the simulated lag, for the debug view
     bool init = false;
 };
 
@@ -118,6 +119,13 @@ double Now() {
     if (!f.QuadPart) QueryPerformanceFrequency(&f);
     QueryPerformanceCounter(&t);
     return static_cast<double>(t.QuadPart) / static_cast<double>(f.QuadPart);
+}
+
+// where joint i is: its bind position (skeleton node +0x10, model space) carried by its matrix
+void Joint(const anim::Controller* c, int i, float* out) {
+    const float* b = reinterpret_cast<const float*>(reinterpret_cast<const uint8_t*>(&c->skeleton->nodes[i]) + 0x10);
+    const float* m = c->world[i].m;
+    for (int k = 0; k < 3; ++k) out[k] = b[0] * m[k] + b[1] * m[4 + k] + b[2] * m[8 + k] + m[12 + k];
 }
 
 void BuildRig(anim::Controller* c, Rig& r) {
@@ -215,7 +223,11 @@ void Apply(anim::Controller* c, const float* root) {
         for (size_t k = 0; k < r.springs.size(); ++k) {
             Spring& s = r.springs[k];
             const float* p = &m[s.node].m[12];
-            std::memcpy(s.bone, p, sizeof(s.bone));
+            // (the matrices are skinning matrices: their translation is not where the joint is,
+            // which put the debug view's springs at Harry's feet; the joint is the bind position
+            // carried by the matrix. The spring itself can follow the translation: a world offset
+            // added to it moves the joint by the same amount.)
+            if (step || !s.init) Joint(c, s.node, s.bone);  // the frame's first world compute (not a shadow / reflection one)
             if (!step && s.init) {
                 for (int n : r.subtree[k])
                     for (int a = 0; a < 3; ++a) m[n].m[12 + a] += s.off[a];
@@ -257,6 +269,7 @@ void Apply(anim::Controller* c, const float* root) {
                 for (int a = 0; a < 3; ++a) d[a] *= show;
             }
             std::memcpy(s.off, d, sizeof(d));
+            for (int a = 0; a < 3; ++a) s.shown[a] = s.bone[a] + s.q[a] - p[a];
             for (int n : r.subtree[k])
                 for (int a = 0; a < 3; ++a) m[n].m[12 + a] += d[a];
         }
@@ -291,7 +304,7 @@ void DebugSprings(std::vector<DebugSpring>& out, int* rigs) {
             if (!s.init) continue;
             DebugSpring d;
             std::memcpy(d.bone, s.bone, sizeof(d.bone));
-            std::memcpy(d.point, s.q, sizeof(d.point));
+            std::memcpy(d.point, s.shown, sizeof(d.point));
             d.name = s.def->name;
             out.push_back(d);
         }

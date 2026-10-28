@@ -55,6 +55,7 @@ struct Frame {
 bool AnyOn();                       // anything here wants ssao::Run (and its resources)
 bool AAOn(bool msaa);               // post-process anti-aliasing this frame
 void Apply(const Frame& f);         // render-thread
+void NoteView(const Frame& f);      // render-thread: just the camera (when Apply does not run)
 void OnDevice(IDirect3DDevice9* dev);
 void ReleaseDefault();              // before Reset / device change
 const char* Status();

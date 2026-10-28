@@ -26,8 +26,6 @@
 
 namespace hud { void NoteWindow(bool isHud, float fovDeg, float aspect, float zn, float zf); }
 
-namespace mousecam { float LookUpFov(); }
-
 namespace ws {
 namespace {
 float g_displayAspect = 4.0f / 3.0f;
@@ -165,7 +163,7 @@ void InstallPerspectiveHook() {
     LOG("widescreen: SetPerspective %s, 3D window perspective %s, culling frustum %s", g_setPerspective ? "hooked" : "NOT hooked",
         g_windowPerspective ? "hooked" : "NOT hooked", g_frustum ? "hooked" : "NOT hooked");
 }
-float FovExtra() { return g_cfg.fovExtra + mousecam::LookUpFov(); }
+float FovExtra() { return g_cfg.fovExtra; }
 float CameraAspect() { return 4.0f / 3.0f; }  // remapped centrally by MapAspect
 
 void SetResolution(unsigned width, unsigned height) {

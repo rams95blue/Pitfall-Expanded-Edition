@@ -608,6 +608,14 @@ void RunBody() {
         f.proj = g_proj;
         f.view = g_viewOk ? g_view : nullptr;
         postfx::Apply(f);
+    } else if (g_viewOk) {
+        postfx::Frame f = {};
+        f.vp = reinterpret_cast<const _D3DVIEWPORT9*>(&g_projVP);
+        f.w = g_w;
+        f.h = g_h;
+        f.proj = g_proj;
+        f.view = g_view;
+        postfx::NoteView(f);
     }
 
     d->SetRenderTarget(0, rt);

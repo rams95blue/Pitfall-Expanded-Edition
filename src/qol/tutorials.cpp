@@ -147,6 +147,24 @@ bool HasHeroic(int off) {  // Harry owns a heroic upgrade (+0x1904 .. +0x192C)
     const uintptr_t h = *reinterpret_cast<const volatile uintptr_t*>(0x917034);
     return h >= 0x10000 && !IsBadReadPtr(reinterpret_cast<void*>(h + off), 4) && *reinterpret_cast<const uint32_t*>(h + off) != 0;
 }
+// Harry owns an inventory item: the item table 0x8EEB94 (9 x 0x1C: +0 item, +4 name); the item's
+// vf +0x38 gives its record, +0x14 = owned (what the item's Add, 0x5076F0, sets)
+bool OwnsItem(const char* name) {
+    for (int i = 0; i < 9; ++i) {
+        const uintptr_t row = 0x8EEB94 + i * 0x1C;
+        const char* n = *reinterpret_cast<const char* const*>(row + 4);
+        if (!n || IsBadReadPtr(n, 8) || std::strcmp(n, name)) continue;
+        void* item = *reinterpret_cast<void* const*>(row);
+        if (!item || IsBadReadPtr(item, 4)) return false;
+        const uintptr_t vt = *static_cast<const uintptr_t*>(item);
+        if (vt < 0x800000 || vt > 0x960000 || IsBadReadPtr(reinterpret_cast<void*>(vt + 0x38), 4)) return false;
+        const uintptr_t fn = *reinterpret_cast<const uintptr_t*>(vt + 0x38);
+        if (fn < 0x401000 || fn > 0x800000) return false;
+        const auto rec = reinterpret_cast<const uint8_t*>(reinterpret_cast<void*(__thiscall*)(void*)>(fn)(item));
+        return rec && !IsBadReadPtr(rec + 0x14, 4) && *reinterpret_cast<const uint32_t*>(rec + 0x14) != 0;
+    }
+    return false;
+}
 bool LeftCinematic() { return g_prevState == 118; }  // Harry just came out of a cutscene
 struct Ctx {
     const char* id;
@@ -155,6 +173,13 @@ struct Ctx {
 };
 const Ctx* Contexts(size_t* n) {
     static const Ctx c[] = {
+        // the item wheel, once Harry has the gas mask (the first item past the wheel's first row, which
+        // only the keys input.cpp adds to the swap dialog can reach), at a calm moment
+        {"ctx.itemwheel", [](int16_t s, float) { return (s == 0 || s == 8) && OwnsItem("gasmask"); },
+         [] {
+             const std::wstring dirs = Act(0) + L" " + Act(2) + L" " + Act(1) + L" " + Act(3);
+             return std::wstring(kCenter) + L"Hold " + Act(18) + L" + " + dirs + L" to open the item wheel,<br>then " + dirs + L" pick the item<br>(the gas mask too).";
+         }},
         {"ctx.quickitems", [](int16_t s, float) { return g_cfg.quickItems && (s == 23 || s == 24); },
          [] { return std::wstring(kCenter) + L"Quick items: " + Key(g_cfg.quickItemKeys[0]) + L" " + Key(g_cfg.quickItemKeys[1]) + L" " +
                      Key(g_cfg.quickItemKeys[2]) + L" " + Key(g_cfg.quickItemKeys[3]) + L" pick an item at once<br>(like " + Act(18) +

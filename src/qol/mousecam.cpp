@@ -40,6 +40,37 @@ volatile double g_lastFollow = -100;
 volatile float g_pitchNow = 0;      // the player's follow camera's pitch (radians, + = looking down)
 volatile double g_pitchAt = -100;  // the player's follow camera last ran (postfx: cutscene = it stopped)
 
+// [Controls] CameraLookUp. The orbit cannot go lower than just above Harry's feet (below, the camera
+// is in the ground), so from there the camera could not look up at all. Past that lowest point the
+// rest of the upward tilt turns the view instead: the look-at point the follow camera builds its
+// matrix from (0x448E50: LookAt(eye +0xCC, target +0x758, up), 0x6EE560 at 0x449B9A / 0x449BC4) is
+// swung up around the eye. The camera keeps its place and distance; the field of view is untouched.
+// (0.32 - 0.35 widened the FOV there instead, which is not what looking up should do.)
+volatile float g_lookUp = 0;           // radians the view is tilted up past the orbit's lowest point
+constexpr float kMaxElevation = 1.40f;  // the view's own elevation stops at 80 degrees (the LookAt degenerates at 90)
+constexpr float kMaxLookUp = 1.55f;
+
+uintptr_t Harry() { return *reinterpret_cast<volatile uintptr_t*>(0x917034); }
+bool IsHarrys(const void* cam) { const uintptr_t h = Harry(); return h && *reinterpret_cast<const uintptr_t*>(static_cast<const char*>(cam) + 0x64C) == h; }
+
+using LookAt_t = void*(__thiscall*)(void*, const float*, const float*, const float*);
+const auto LookAt_Orig = reinterpret_cast<LookAt_t>(0x6EE560);
+void* __fastcall LookAt_Hook(void* m, void* /*edx*/, const float* eye, const float* target, const float* up) {
+    float t[3] = {target[0], target[1], target[2]};
+    const float lu = g_lookUp;
+    if (lu > 1e-3f && IsHarrys(static_cast<char*>(m) - 0xE0)) {
+        const float d[3] = {t[0] - eye[0], t[1] - eye[1], t[2] - eye[2]};
+        const float h = std::sqrt(d[0] * d[0] + d[1] * d[1]), len = std::sqrt(h * h + d[2] * d[2]);
+        if (h > 1e-3f && len > 1e-3f) {
+            float el = std::atan2(d[2], h) + lu;
+            if (el > kMaxElevation) el = kMaxElevation;
+            const float c = std::cos(el) * len / h, sn = std::sin(el) * len;
+            t[0] = eye[0] + d[0] * c, t[1] = eye[1] + d[1] * c, t[2] = eye[2] + sn;
+        }
+    }
+    return LookAt_Orig(m, eye, t, up);
+}
+
 // Orbit fields of the follow camera (PC offsets):
 //   +0x140 desired yaw   +0x144 desired distance   +0x148 desired pitch
 //   +0x14C distance      +0x150 pitch               +0x154 yaw
@@ -110,7 +141,17 @@ void __fastcall Follow_Hook(void* self, void* /*edx*/, uint32_t arg) {
         // floor and looked at its underside. A few degrees above stays clear of flat ground.
         lo = std::fmax(lo, 0.12f);
         if (hi < lo) hi = lo;
-        pitch = Clamp(pitch + tilt, lo, hi);
+        // tilting down while looking up levels the view first; tilting up past the lowest point looks up
+        if (tilt > 0 && g_lookUp > 0) {
+            const float back = std::fmin(tilt, g_lookUp);
+            g_lookUp = g_lookUp - back;
+            tilt -= back;
+        }
+        float np = pitch + tilt;
+        if (np < lo && tilt < 0 && g_cfg.cameraLookUp && IsHarrys(self)) {
+            g_lookUp = std::fmin(g_lookUp + (std::fmin(pitch, lo) - np), kMaxLookUp);  // the part below the lowest point
+        }
+        pitch = Clamp(np, lo, hi);
         // the game eases the pitch back inside its own limits (+0x3B0): widen it too
         if (g_cfg.cameraFreePitch) F(self, 0x3B0) = std::fmax(F(self, 0x3B0), hi);
     }
@@ -118,7 +159,11 @@ void __fastcall Follow_Hook(void* self, void* /*edx*/, uint32_t arg) {
     if (holding) {
         F(self, 0x140) = yaw;    // desired yaw
         F(self, 0x148) = pitch;  // desired pitch
+    } else if (g_lookUp > 0 && IsHarrys(self)) {
+        // the game's follow logic took over again: the view levels off with the swing back
+        g_lookUp = std::fmax(0.0f, g_lookUp - 1.5f * dt);
     }
+    if (!g_cfg.cameraLookUp) g_lookUp = 0;
     // camera distance multiplier on the desired distance (+0x144). The game sets that field from
     // the level / camera volumes; remember the last value it wrote and scale that. Remembered per
     // camera: up to 0.30 one value was kept for whichever camera ran last, so going back to a camera
@@ -166,11 +211,8 @@ void __fastcall Follow_Hook(void* self, void* /*edx*/, uint32_t arg) {
     }
     const float yawIn = yaw, pitchIn = pitch;
     Follow_Orig(self, arg);
-    // the pitch for the look-up FOV (LookUpFov)
-    {
-        const uintptr_t harry = *reinterpret_cast<volatile uintptr_t*>(0x917034);
-        if (harry && *reinterpret_cast<uintptr_t*>(static_cast<char*>(self) + 0x64C) == harry) g_pitchNow = F(self, 0x150), g_pitchAt = Now();
-    }
+    // the pitch for the status panel
+    if (IsHarrys(self)) g_pitchNow = F(self, 0x150), g_pitchAt = Now();
     if (want != distSet) {  // changed inside the update: new base
         distBase = want;
         distSet = want = distBase * tuning::g_camDistance * pitchK;
@@ -185,15 +227,8 @@ void __fastcall Follow_Hook(void* self, void* /*edx*/, uint32_t arg) {
 
 }  // namespace
 
-// [Display] LookUpFov: extra vertical FOV as the follow camera comes down to Harry's level and looks
-// up and ahead, for a sense of scale (like GTA IV): nothing from 25 degrees down, all of it level
-float LookUpFov() {
-    if (g_cfg.lookUpFov <= 0 || Now() - g_pitchAt > 0.25) return 0.0f;
-    const float down = g_pitchNow * kPitchSign;  // radians the camera looks down
-    float t = (0.45f - down) / (0.45f - 0.12f);
-    t = t < 0 ? 0 : t > 1 ? 1 : t;
-    return g_cfg.lookUpFov * t * t * (3 - 2 * t);
-}
+// degrees the view is tilted up past the orbit's lowest point (0 = none)
+float LookUpDeg() { return Now() - g_pitchAt > 0.25 ? 0.0f : g_lookUp * 57.2958f; }
 
 // the follow camera's pitch in degrees (+ = looking down), or -999 when it is not running
 float PitchDeg() { return Now() - g_pitchAt > 0.25 ? -999.0f : g_pitchNow * kPitchSign * 57.2958f; }
@@ -214,6 +249,11 @@ void Install() {
         }
     for (uintptr_t site : addr::call_UpdateStateFollow) n += patch::RedirectCall(site, reinterpret_cast<void*>(&Follow_Hook));
     LOG("mousecam: follow camera hooked (%d/7 sites)", n);
+    // the follow camera's view matrix (look-up past the lowest point)
+    int la = 0;
+    for (uintptr_t site : {static_cast<uintptr_t>(0x449B9A), static_cast<uintptr_t>(0x449BC4)})
+        if (patch::MatchesHex(site, "E8")) la += patch::RedirectCall(site, reinterpret_cast<void*>(&LookAt_Hook));
+    LOG("mousecam: look-up view %s (%d/2 sites)", la == 2 ? "hooked" : "NOT hooked", la);
 }
 
 }  // namespace mousecam

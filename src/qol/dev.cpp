@@ -272,6 +272,9 @@ void PollCommandFile(void* h) {
             reinterpret_cast<Add_t>(0x5076F0)(item);
             LOG("dev: command: give %s", name && !IsBadReadPtr(name, 1) ? name : "?");
         }
+    } else if (std::strncmp(line, "springs", 7) == 0) {  // the jiggle springs' debug view on / off
+        g_cfg.jiggleView = !g_cfg.jiggleView;
+        LOG("dev: command: springs %s", g_cfg.jiggleView ? "on" : "off");
     } else if (std::sscanf(line, "tip %31s", map) == 1) {
         tutorials::QueueTest(map);
     } else if (std::sscanf(line, "map %31s", map) == 1) {

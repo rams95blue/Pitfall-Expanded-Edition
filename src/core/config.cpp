@@ -171,7 +171,7 @@ void LoadConfig(const char* ini) {
     c.mouseInvertX = GetBool("Controls", "MouseInvertX", c.mouseInvertX);
     c.mouseHold = GetFloat("Controls", "CameraHold", c.mouseHold);
     c.cameraFreePitch = GetBool("Controls", "CameraFreePitch", c.cameraFreePitch);
-    c.lookUpFov = GetFloat("Display", "LookUpFov", c.lookUpFov);
+    c.cameraLookUp = GetBool("Controls", "CameraLookUp", c.cameraLookUp);
     c.mouseInLook = GetBool("Controls", "MouseInLookMode", c.mouseInLook);
     c.mouseInvertY = GetBool("Controls", "MouseInvertY", c.mouseInvertY);
     c.mouseSensY = GetFloat("Controls", "MouseSensY", c.mouseSensY);
@@ -422,7 +422,7 @@ bool SaveConfig() {
     ok &= PutInt("Controls", "MouseInvertX", c.mouseInvertX);
     ok &= PutFloat("Controls", "CameraHold", c.mouseHold);
     ok &= PutInt("Controls", "CameraFreePitch", c.cameraFreePitch);
-    ok &= PutFloat("Display", "LookUpFov", c.lookUpFov);
+    ok &= PutInt("Controls", "CameraLookUp", c.cameraLookUp);
     ok &= PutInt("Controls", "MouseInLookMode", c.mouseInLook);
     ok &= PutInt("Controls", "MouseInvertY", c.mouseInvertY);
     ok &= PutFloat("Controls", "MouseSensY", c.mouseSensY);

@@ -514,6 +514,21 @@ void Note(const char* what) {
     g_summaryTick = GetTickCount();
 }
 
+// the main camera of the frame, for WorldToScreen / CameraPos (object labels, the spring view):
+// recorded every frame, also with every post effect off (up to 0.35 it was only taken in Apply, so
+// those views drew nothing unless bloom, AA or the like was on)
+void NoteView(const Frame& f) {
+    if (!f.view) return;
+    // camera forward (world) = -(third row of the view rotation)
+    g_camFwd[0] = -f.view[8], g_camFwd[1] = -f.view[9], g_camFwd[2] = -f.view[10];
+    g_camFwdValid = true;
+    std::memcpy(g_lastView, f.view, sizeof(g_lastView));
+    std::memcpy(g_lastProj, f.proj, sizeof(g_lastProj));
+    g_lastVp = *reinterpret_cast<const D3DVIEWPORT9*>(f.vp);
+    g_lastW = f.w, g_lastH = f.h;
+    g_lastViewTick = GetTickCount();
+}
+
 void Apply(const Frame& f) {
     UpdateMap();
     DebugOverride();
@@ -521,16 +536,7 @@ void Apply(const Frame& f) {
     const bool aa = AAOn(f.msaa);
     const bool dofNow = g_cfg.dof && f.depthValid && InCutscene();
     const bool post = g_cfg.bloom || g_cfg.colorGrading || g_cfg.sunShafts || g_cfg.sharpen || dofNow;
-    if (f.view) {
-        // camera forward (world) = -(third row of the view rotation)
-        g_camFwd[0] = -f.view[8], g_camFwd[1] = -f.view[9], g_camFwd[2] = -f.view[10];
-        g_camFwdValid = true;
-        std::memcpy(g_lastView, f.view, sizeof(g_lastView));
-        std::memcpy(g_lastProj, f.proj, sizeof(g_lastProj));
-        g_lastVp = *reinterpret_cast<const D3DVIEWPORT9*>(f.vp);
-        g_lastW = f.w, g_lastH = f.h;
-        g_lastViewTick = GetTickCount();
-    }
+    NoteView(f);
     g_sunOn = false;
     if (!aa && !post) return Note("nothing on");
     g_dev = f.dev;
