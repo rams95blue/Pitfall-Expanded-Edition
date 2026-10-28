@@ -3,7 +3,7 @@
 //   music      data\Dee\<hash>.dee (Bink audio)      -> music\<hash>.wav    (decoded by the game's binkw32)
 //   movies     data\Smo\<name>.smo (Bink video)      -> movies\<name>.bik   (VLC / ffmpeg / RAD Video
 //                                                       Tools play it) + movies\<name>.wav (its audio)
-//   voices     data\Geb\<name>.geb (16-bit WAV)      -> voices\<name>.wav
+//   voices     data\Geb\<name>.geb (16-bit WAV)      -> voices\<name>.wav  (only with --only=voices: sounds\ has them)
 //   effects    Samples archive (Xbox ADPCM / PCM)    -> sounds\<name>.wav   (named after the Sounds
 //                                                       entries that use them, else by hash; sorted
 //                                                       into sounds\voice and sounds\effects, see
@@ -605,6 +605,61 @@ std::vector<std::pair<uint32_t, std::string>> SampleNames() {
 
 std::string Lower(std::string s);
 
+// Sample i as 16-bit PCM: the PC port's own copy (Data\Geb\<hash>.geb) when there is one (what the
+// game plays, with no ADPCM step), else the Xbox ADPCM sample decoded.
+bool SamplePcm(const std::string& data, const Section& smp, size_t i, std::vector<int16_t>& pcm, int& ch, int& rate) {
+    const Entry& e = smp.entries[i];
+    Bytes g;
+    if (ReadFile(data + "Geb\\" + Hex(e.hash) + ".geb", g) && g.size() > 44 && !std::memcmp(&g[0], "RIFF", 4)) {
+        int gch = 0, grate = 0, bits = 0;
+        const uint8_t* pd = nullptr;
+        size_t plen = 0;
+        for (size_t p = 12; p + 8 <= g.size();) {
+            const uint32_t len = U32(&g[p + 4]);
+            const size_t body = p + 8, avail = std::min<size_t>(len, g.size() - body);
+            if (!std::memcmp(&g[p], "fmt ", 4) && avail >= 16 && U16(&g[body]) == 1)
+                gch = U16(&g[body + 2]), grate = static_cast<int>(U32(&g[body + 4])), bits = U16(&g[body + 14]);
+            else if (!std::memcmp(&g[p], "data", 4))
+                pd = &g[body], plen = avail;
+            p = body + len + (len & 1);
+        }
+        if (pd && bits == 16 && gch >= 1 && gch <= 2 && grate >= 1000) {
+            pcm.resize(plen / 2);
+            std::memcpy(pcm.data(), pd, pcm.size() * 2);
+            ch = gch, rate = grate;
+            return true;
+        }
+    }
+    Bytes b;
+    return ReadEntry(smp, e, b) && DecodeSample(b, pcm, ch, rate);
+}
+
+// Samples whose sound is the very same (the same PCM, channels and rate) under different hashes: the
+// game ships many twice, e.g. a cutscene's copy of a voice line ("cine_78_harry_238f" and
+// "78_harry_238f"), or one effect used under two names. -> for each sample index, the index of the
+// first sample with that sound (itself when it is the first).
+std::vector<size_t> SameSound(const std::string& data, const Section& smp) {
+    std::vector<size_t> first(smp.entries.size());
+    std::map<std::pair<uint64_t, size_t>, size_t> seen;  // (FNV-1a of the sound, length) -> index
+    std::vector<int16_t> pcm;
+    for (size_t i = 0; i < smp.entries.size() && !g_cancel; ++i) {
+        first[i] = i;
+        int ch = 0, rate = 0;
+        if (!SamplePcm(data, smp, i, pcm, ch, rate) || pcm.empty()) continue;
+        uint64_t h = 1469598103934665603ull;
+        auto mix = [&](const void* p, size_t n) {
+            const uint8_t* b = static_cast<const uint8_t*>(p);
+            for (size_t k = 0; k < n; ++k) h = (h ^ b[k]) * 1099511628211ull;
+        };
+        mix(&ch, sizeof(ch)), mix(&rate, sizeof(rate)), mix(pcm.data(), pcm.size() * 2);
+        const auto key = std::make_pair(h, pcm.size());
+        auto it = seen.find(key);
+        if (it == seen.end()) seen[key] = i;
+        else first[i] = it->second;
+    }
+    return first;
+}
+
 DWORD WINAPI Worker(void*) {
     const HRESULT co = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
     CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_IWICImagingFactory, reinterpret_cast<void**>(&g_wic));
@@ -659,34 +714,35 @@ DWORD WINAPI Worker(void*) {
         std::string csv = "file,kind,why,voiced,pitch_hz\r\n";
         if (g_sfxSort) MakeDir(out + "sounds\\voice"), MakeDir(out + "sounds\\effects");
         int voices = 0;
+        // every sound once: the samples that are the same sound as another are not written again
+        // (sounds\duplicates.csv lists them; the import gives them the upscale of the one written)
+        Status("Sound effects: finding the samples that are the same sound");
+        const std::vector<size_t> same = smp ? SameSound(data, *smp) : std::vector<size_t>();
+        std::string dupCsv = "duplicate,same_sound_as\r\n";
+        for (size_t i = 0; i < same.size(); ++i)
+            if (same[i] != i)
+                dupCsv += names[i].second + "__" + Hex(smp->entries[i].hash) + "," + names[same[i]].second + "__" + Hex(smp->entries[same[i]].hash) + "\r\n";
+        WriteFile(out + "sounds\\duplicates.csv", dupCsv.data(), dupCsv.size());
+        // the voices\ folder of exports up to 0.30: the same sounds again (every sample, voices and
+        // effects alike, named by hash); removed when it holds nothing but those
+        {
+            const auto old = List(out + "voices\\", "*.*");
+            bool ours = !old.empty();
+            for (const std::string& f : old) {
+                const std::string l = Lower(f);
+                ours = ours && l.size() == 12 && l.compare(8, 4, ".wav") == 0 && l.find_first_not_of("0123456789abcdef") == 8;
+            }
+            if (ours) {
+                for (const std::string& f : old) DeleteFileA((out + "voices\\" + f).c_str());
+                RemoveDirectoryA((out + "voices").c_str());
+            }
+        }
         for (size_t i = 0; smp && i < smp->entries.size() && !g_cancel; ++i) {
             const Entry& e = smp->entries[i];
             if (i % 50 == 0) Status("Sound effects %u / %u", static_cast<unsigned>(i + 1), static_cast<unsigned>(smp->entries.size()));
             int ch = 0, rate = 0;
-            // the PC port's own 16-bit PCM copy (Data\Geb\<hash>.geb) when there is one: what the game
-            // plays, with no ADPCM step; else the Xbox ADPCM sample decoded
-            bool fromGeb = false;
-            Bytes g;
-            if (ReadFile(data + "Geb\\" + Hex(e.hash) + ".geb", g) && g.size() > 44 && !std::memcmp(&g[0], "RIFF", 4)) {
-                int gch = 0, grate = 0, bits = 0;
-                const uint8_t* pd = nullptr;
-                size_t plen = 0;
-                for (size_t p = 12; p + 8 <= g.size();) {
-                    const uint32_t len = U32(&g[p + 4]);
-                    const size_t body = p + 8, avail = std::min<size_t>(len, g.size() - body);
-                    if (!std::memcmp(&g[p], "fmt ", 4) && avail >= 16 && U16(&g[body]) == 1)
-                        gch = U16(&g[body + 2]), grate = static_cast<int>(U32(&g[body + 4])), bits = U16(&g[body + 14]);
-                    else if (!std::memcmp(&g[p], "data", 4))
-                        pd = &g[body], plen = avail;
-                    p = body + len + (len & 1);
-                }
-                if (pd && bits == 16 && gch >= 1 && gch <= 2 && grate >= 1000) {
-                    pcm.resize(plen / 2);
-                    std::memcpy(pcm.data(), pd, pcm.size() * 2);
-                    ch = gch, rate = grate, fromGeb = true;
-                }
-            }
-            if (!fromGeb && (!ReadEntry(*smp, e, b) || !DecodeSample(b, pcm, ch, rate))) continue;
+            if (i < same.size() && same[i] != i) continue;  // the same sound as an earlier sample (duplicates.csv)
+            if (!SamplePcm(data, *smp, i, pcm, ch, rate)) continue;
             std::string dir = out + "sounds\\";
             if (g_sfxSort) {
                 const soundkind::Voicing v = soundkind::Measure(pcm.data(), pcm.size() / ch, ch, rate);
@@ -1269,6 +1325,7 @@ DWORD WINAPI ImportWorker(void*) {
     const bool index = LoadIndex(data);
     const Section* smp = index ? Find("Samples") : nullptr;
     std::vector<std::pair<uint32_t, std::string>> sampleNames;
+    std::vector<size_t> same;  // SameSound, made when the first sound effect comes
     if (smp) {
         sampleNames = SampleNames();
         for (size_t i = 0; i < sampleNames.size(); ++i) {
@@ -1555,6 +1612,15 @@ DWORD WINAPI ImportWorker(void*) {
         const std::string dst = tgt + "sounds\\" + hx + ".wav";
         if (!WriteWav(g_game + dst, s16.data(), pcm.Frames(), pcm.ch, pcm.rate)) continue;
         ++n[4], wrote(dst);
+        // the samples that are the same sound get the same file (the export wrote that sound once)
+        if (same.empty()) same = SameSound(data, *smp);
+        for (size_t k = 0; k < same.size(); ++k) {
+            if (k == it->second || same[k] != same[it->second]) continue;
+            char hk[16];
+            std::snprintf(hk, sizeof(hk), "%08X", sampleNames[k].first);
+            const std::string dk = tgt + "sounds\\" + hk + ".wav";
+            if (CopyFileA((g_game + dst).c_str(), (g_game + dk).c_str(), FALSE)) wrote(dk);
+        }
         // an earlier import of this effect as ADPCM (up to 0.26) would still load into the engine
         const std::string old = tgt + "res\\Samples\\" + hx + ".bin";
         if (manifest.find(old + "\r\n") != std::string::npos && DeleteFileA((g_game + old).c_str())) {

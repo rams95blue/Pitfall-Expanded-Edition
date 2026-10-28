@@ -39,6 +39,13 @@ folder). It has the same settings as the F1 menu plus a Legacy tab with everythi
 launcher stored (resolution preset, all option bits including the hidden ones, clip distance,
 original keyboard and gamepad tables, gamepad device), and a Play button.
 
+**0.34.1:** **Sound export without duplicates.** The game ships 214 sounds twice under different
+hashes (a cutscene's copy of a voice line, "cine_78_harry_238f" next to "78_harry_238f", or one effect
+under two names); the export now writes each sound once (1870 files instead of 2084) and lists the
+others in sounds\duplicates.csv, and the import gives every copy the upscale of the one written. The
+voices\ folder of exports up to 0.30 (every sample again, effects included, named by hash: the same
+sounds as sounds\) is removed by the next sound export.
+
 **0.34.0:** **Map editor, in the game and in the launcher.** F1 > Maps and the launcher's Maps tab are
 the same editor: a top, front or side view of a map's blocks, ramps, lights and start point, where
 blocks are added, dragged and resized on a grid (1 to 128 inches), with their top and side materials
