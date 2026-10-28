@@ -4,7 +4,7 @@
 usage: package.py <build dir> <out dir> [--final] [--src]
 
 The zip holds what goes into the Game folder:
-    dinput8.dll, PTLE Launcher.exe, ptlefix.ini (dist/, CRLF),
+    dinput8.dll, PTLE Launcher.exe, PTLE Setup.exe, Expanded Edition Manual.pdf, ptlefix.ini (dist/, CRLF),
     dxvk/d3d9.dll + LICENSE.txt (third_party/dxvk: DXVK for [Display] Renderer=1),
     mods/plugins-examples/harry_info.dll, tools/{arc,level,mapc,media} (the Python modding tools)
 --final  ships DebugFeatures=0 (cheats and developer tools locked; build with -DPTLE_FINAL=ON too)
@@ -40,13 +40,18 @@ def main():
         z.writestr('ptlefix.ini', ini)
         z.write(os.path.join(build, 'dinput8.dll'), 'dinput8.dll')
         z.write(os.path.join(build, 'PTLE Launcher.exe'), 'PTLE Launcher.exe')
+        z.write(os.path.join(build, 'PTLE Setup.exe'), 'PTLE Setup.exe')  # the installer builder's template (launcher > Installer)
+        manual = os.path.join(ROOT, 'dist', 'Expanded Edition Manual.pdf')
+        if not os.path.exists(manual):
+            sys.exit('dist/Expanded Edition Manual.pdf missing (tools/manual/make_manual.py)')
+        z.write(manual, 'Expanded Edition Manual.pdf')
         z.write(os.path.join(build, 'harry_info.dll'), 'mods/plugins-examples/harry_info.dll')
         dxvk = os.path.join(ROOT, 'third_party', 'dxvk')
         if not os.path.exists(os.path.join(dxvk, 'd3d9.dll')):
             sys.exit('third_party/dxvk/d3d9.dll missing (tools/release/build_dxvk.sh)')
         z.write(os.path.join(dxvk, 'd3d9.dll'), 'dxvk/d3d9.dll')
         z.write(os.path.join(dxvk, 'LICENSE'), 'dxvk/LICENSE.txt')
-        for sub in ('arc', 'level', 'mapc', 'media'):
+        for sub in ('arc', 'level', 'mapc', 'media', 'manual'):
             base = os.path.join(ROOT, 'tools', sub)
             for dp, dn, fn in os.walk(base):
                 dn[:] = [d for d in dn if d != '__pycache__']

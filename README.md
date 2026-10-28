@@ -39,6 +39,22 @@ folder). It has the same settings as the F1 menu plus a Legacy tab with everythi
 launcher stored (resolution preset, all option bits including the hidden ones, clip distance,
 original keyboard and gamepad tables, gamepad device), and a Play button.
 
+**0.35.0:** **Installer builder** (launcher > Installer): makes an installer of the game as it is kept, in
+four steps. 1. What goes in: the launcher looks through the game folder and sorts it, with sizes: the
+game, the upscaled voices and sound effects (a part of their own), the files beside the Game folder
+(Start.exe, ReadMe), and what to leave out (exports, logs, frame and reflection dumps, the texture
+cache, backup copies; the imported prototype levels optional). Only the Game folder is needed to
+play: the game reads everything from there and needs no registry entry beyond the settings the
+launcher writes. 2. Other versions: the Wii disc image and the Xbox prototype's zip, archived as they
+are. 3. Look: the title, the suggested folder, the banner (the game's own from Start.exe, or a picture)
+and the game's icon on Setup.exe. 4. Build: Setup.exe and a payload folder (zip64 archives,
+Zstandard-compressed, which 7-Zip and WinZip read). **Setup** (PTLE Setup.exe) installs the parts
+picked, makes the desktop and Start menu shortcuts and an Installed apps entry, and its uninstaller
+removes only what it installed (saves, settings and mods made since stay unless asked). A 4.7 GB
+test install became a 2.4 GB installer (exports and dumps left out) and installed byte for byte in 20
+seconds. **The manual**: Expanded Edition Manual.pdf (tools/manual/make_manual.py), what the Expanded
+Edition adds and how to use it, goes into the installer and the Start menu.
+
 **0.34.1:** **Sound export without duplicates.** The game ships 214 sounds twice under different
 hashes (a cutscene's copy of a voice line, "cine_78_harry_238f" next to "78_harry_238f", or one effect
 under two names); the export now writes each sound once (1870 files instead of 2084) and lists the

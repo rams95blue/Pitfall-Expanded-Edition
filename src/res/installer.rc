@@ -1,0 +1,8 @@
+#define PTLE_FILE_DESC "Pitfall: The Lost Expedition - Expanded Edition setup"
+#define PTLE_INTERNAL  "ptle_setup"
+#define PTLE_ORIGINAL  "PTLE Setup.exe"
+#define PTLE_FILETYPE  VFT_APP
+#include "common.rc.inc"
+
+1 ICON "game.ico"
+1 24 "installer.manifest"

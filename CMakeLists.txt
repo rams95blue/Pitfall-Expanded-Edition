@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(ptlefix VERSION 0.34.1 LANGUAGES C CXX RC)
+project(ptlefix VERSION 0.35.0 LANGUAGES C CXX RC)
 option(PTLE_FINAL "Final build: cheats and developer tools locked by default" OFF)
 if(PTLE_FINAL)
   add_compile_definitions(PTLE_FINAL=1)
@@ -121,6 +121,7 @@ target_link_libraries(ptlefix PRIVATE user32 gdi32 shell32 dwmapi ole32 psapi ve
 add_executable(ptlefix_launcher WIN32
   src/launcher/main.cpp
   src/launcher/maps.cpp
+  src/launcher/builder.cpp
   src/mapcore/mapfile.cpp
   src/mapcore/compile.cpp
   src/mapcore/editor.cpp
@@ -165,6 +166,33 @@ else()
   target_link_options(ptlefix_launcher PRIVATE -static -static-libgcc -static-libstdc++ -mwindows -s)
 endif()
 target_link_libraries(ptlefix_launcher PRIVATE d3d9 user32 gdi32 shell32 advapi32 dxguid dwmapi ole32 windowscodecs comdlg32)
+
+# Setup: installs the game as kept (payload folder next to it, tools/release/make_installer.py)
+add_executable(ptle_setup WIN32
+  src/installer/main.cpp
+  src/installer/zip64.cpp
+  third_party/zstd/zstd.c
+  src/launcher/inflate.cpp
+  src/res/installer.rc
+  src/ui/theme.cpp
+  src/ui/fonts_data.cpp
+  third_party/imgui/imgui.cpp
+  third_party/imgui/imgui_draw.cpp
+  third_party/imgui/imgui_tables.cpp
+  third_party/imgui/imgui_widgets.cpp
+  third_party/imgui/backends/imgui_impl_dx9.cpp
+  third_party/imgui/backends/imgui_impl_win32.cpp
+)
+target_include_directories(ptle_setup PRIVATE third_party/imgui)
+set_target_properties(ptle_setup PROPERTIES OUTPUT_NAME "PTLE Setup")
+target_compile_definitions(ptle_setup PRIVATE PTLEFIX_VERSION="${PROJECT_VERSION}" WIN32_LEAN_AND_MEAN NOMINMAX _CRT_SECURE_NO_WARNINGS)
+if(MSVC)
+  set_property(TARGET ptle_setup PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+else()
+  target_compile_options(ptle_setup PRIVATE -Wall -Wextra -Wno-cast-function-type -O2)
+  target_link_options(ptle_setup PRIVATE -static -static-libgcc -static-libstdc++ -mwindows -s)
+endif()
+target_link_libraries(ptle_setup PRIVATE d3d9 user32 gdi32 shell32 ole32 uuid dwmapi windowscodecs)
 
 install(TARGETS ptlefix RUNTIME DESTINATION .)
 install(FILES dist/ptlefix.ini DESTINATION .)

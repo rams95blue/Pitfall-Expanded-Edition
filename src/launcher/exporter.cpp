@@ -1925,6 +1925,18 @@ std::string RunBlocking(bool raw, const char* only, bool sort) {
     return st;
 }
 
+// command line --xbox-levels: the Xbox prototype's levels (Mods > From the Xbox prototype > Import its levels)
+std::string XboxLevelsBlocking(const std::string& path) {
+    std::snprintf(g_xboxPath, sizeof(g_xboxPath), "%s", path.c_str());
+    g_cancel = 0;
+    InterlockedExchange(&g_running, 1);
+    XboxLevelsWorker(nullptr);
+    EnterCriticalSection(&g_cs);
+    const std::string st = g_status;
+    LeaveCriticalSection(&g_cs);
+    return st;
+}
+
 std::string ImportBlocking(const std::string& dir, bool keepRates, const std::string& pack) {
     std::snprintf(g_importDir, sizeof(g_importDir), "%s", dir.c_str());
     g_importPack = pack;

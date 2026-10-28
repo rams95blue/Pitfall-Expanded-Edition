@@ -30,6 +30,12 @@
 #include "../ui/theme.h"
 #include "legacy.h"
 
+namespace builder {
+void SetGameDir(const std::string& dir);
+void Tab();
+int MakeBlocking(const std::string& out, const std::string& wii, const std::string& xbox);
+}  // namespace builder
+
 namespace maps {
 void SetGameDir(const std::string& dir);
 void Tab();
@@ -534,6 +540,28 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR, int show) {
         exporter::RunBlocking(strstr(GetCommandLineA(), "--raw") != nullptr, only.c_str(), strstr(GetCommandLineA(), "--no-sort") == nullptr);
         return 0;
     }
+    // "--make-installer <out> [--wii <file>] [--xbox <file>]": the Installer tab with its defaults
+    if (const char* mi = strstr(GetCommandLineA(), "--make-installer ")) {
+        auto arg = [](const char* at) {
+            std::string v = at;
+            if (!v.empty() && v[0] == '"') return v.substr(1, v.find('"', 1) - 1);
+            return v.substr(0, v.find(" --"));
+        };
+        const char* w = strstr(GetCommandLineA(), "--wii ");
+        const char* x = strstr(GetCommandLineA(), "--xbox ");
+        CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+        builder::SetGameDir(g_gameDir);
+        return builder::MakeBlocking(arg(mi + 17), w ? arg(w + 6) : "", x ? arg(x + 7) : "");
+    }
+    // "--xbox-levels <proto.zip or default.xbe>": the Xbox prototype's levels (the installer runs it)
+    if (const char* xl = strstr(GetCommandLineA(), "--xbox-levels ")) {
+        std::string p = xl + 14;
+        if (!p.empty() && p[0] == '"') p = p.substr(1, p.find('"', 1) - 1);
+        else p = p.substr(0, p.find(" --"));
+        exporter::SetGameDir(g_gameDir);
+        exporter::XboxLevelsBlocking(p);
+        return 0;
+    }
     // "--import <folder> [--keep-rates] [--pack <name>]": the Export tab's import (result in Game\mods\import.log)
     if (const char* imp = strstr(GetCommandLineA(), "--import ")) {
         std::string dir = imp + 9;
@@ -611,6 +639,8 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR, int show) {
     menu::AddTab("Mods", exporter::Tab);
     maps::SetGameDir(g_gameDir);
     menu::AddTab("Maps", maps::Tab);
+    builder::SetGameDir(g_gameDir);
+    menu::AddTab("Installer", builder::Tab);
     DragAcceptFiles(g_hwnd, TRUE);
     LoadBanner();
 
