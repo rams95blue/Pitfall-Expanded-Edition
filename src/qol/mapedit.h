@@ -52,6 +52,7 @@ std::string SlotName(int i);
 bool SlotExists(int i);
 bool CreateMap(int i, std::string& msg);
 bool DeleteMap(int i, std::string& msg);
+bool BoxAvailable();  // the debug box (map "box") can be loaded
 void BuildUserDatasets();  // after the test map's dataset is ready (testscene calls it)
 void Install();
 

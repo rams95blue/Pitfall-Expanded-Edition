@@ -26,6 +26,7 @@
 #include "../core/log.h"
 #include "../core/patch.h"
 #include "leveldata.h"
+#include "debugbox_data.h"
 #include "resmod.h"
 #include "testscene.h"
 
@@ -477,16 +478,57 @@ bool UserDataset(int i, const Bytes& level, Bytes& out) {
     return true;
 }
 
+// The debug box: a small closed room of plain blocks (tools/mapc/examples/box.map: steps, ramps,
+// ledges, pillars, a climbable wall) for trying moves and features at a high frame rate. Its world
+// model and level file are built in (debugbox_data.h, tools/mapc/embed_box.py); its dataset is
+// the gym's, original from the archive (no test-map cast), under the name "box" with the gym's
+// field swapped for the box's model. Files of the player's own (mods\res\*\box.bin, from
+// tools/mapc --name box) replace the built-in ones.
+const uint32_t kBox = 0x9E0E0AB0;  // "box"
+bool g_boxBuiltin = false;
+
 void Provider() {
     for (int i = 0; i < kSlots; ++i) {
         const uint32_t h = leveldata::Crc32Upper(SlotName(i).c_str());
         if (!resmod::Exists("Levels", h)) resmod::Reserve("Levels", h, g_placeholder);
         if (!resmod::Exists("Datasets", h)) resmod::Reserve("Datasets", h, g_placeholder);
     }
+    if (!resmod::Exists("Datasets", kBox)) {
+        g_boxBuiltin = true;
+        if (!resmod::Exists("Levels", kBox)) resmod::Reserve("Levels", kBox, Bytes(debugbox::kLevel, debugbox::kLevel + sizeof(debugbox::kLevel)));
+        if (!resmod::Exists("Models", kBox)) resmod::Reserve("Models", kBox, Bytes(debugbox::kModel, debugbox::kModel + sizeof(debugbox::kModel)));
+        resmod::Reserve("Datasets", kBox, g_placeholder);
+    }
+}
+
+void BuildBox() {
+    if (!g_boxBuiltin) return;
+    g_boxBuiltin = false;  // once
+    Bytes base, level, model;
+    leveldata::Dataset ds;
+    if (!resmod::ReadOriginal("Datasets", kGym, base) || !ds.Parse(base.data(), base.size())) {
+        LOG("mapedit: debug box: the test map's dataset isn't readable");
+        return;
+    }
+    // the current level and model: the built-in ones, or a player's loose files
+    if (!resmod::ReadCurrent("Levels", kBox, level) || !resmod::ReadCurrent("Models", kBox, model)) return;
+    ds.name = "box";
+    if (leveldata::DsSection* lv = ds.Section("Levels")) lv->entries.clear();
+    ds.Put("Levels", kBox, level);
+    if (leveldata::DsSection* m = ds.Section("Models"))
+        m->entries.erase(std::remove_if(m->entries.begin(), m->entries.end(), [](const leveldata::DsEntry& e) { return e.hash == kGym; }),
+                         m->entries.end());
+    ds.Put("Models", kBox, model);
+    const Bytes out = ds.Build();
+    if (resmod::Replace("Datasets", kBox, out))
+        LOG("mapedit: debug box ready (dataset %u bytes)", static_cast<unsigned>(out.size()));
 }
 }  // namespace
 
+bool BoxAvailable() { return resmod::Exists("Datasets", kBox); }
+
 void BuildUserDatasets() {
+    BuildBox();
     for (int i = 0; i < kSlots; ++i) {
         Bytes level;
         if (!ReadFileAll(ResDir() + SlotName(i) + ".bin", level)) continue;
@@ -572,8 +614,10 @@ void __fastcall BuildDescs_H(void* self, void*) {
     }
     int added = 0;
     if (gymRec) {
-        for (int i = 0; i < kSlots; ++i) {
-            const uint32_t h = leveldata::Crc32Upper(SlotName(i).c_str());
+        // the slots, and the debug box (a map compiled with tools/mapc --name box: a level of its
+        // own on the gym's dataset, mods\res\*\box.bin)
+        for (int i = 0; i <= kSlots; ++i) {
+            const uint32_t h = leveldata::Crc32Upper(i < kSlots ? SlotName(i).c_str() : "box");
             void* have = nullptr;
             reinterpret_cast<Find_t>(0x6F3A50)(ctl + 0xC, h, &have);
             if (have) continue;
@@ -581,6 +625,13 @@ void __fastcall BuildDescs_H(void* self, void*) {
             std::memcpy(rec, gymRec, sizeof(rec));
             for (uint32_t& v : rec)  // every copy of the gym's hash (level, dataset) becomes the slot's
                 if (v == kGym) v = h;
+            // +0: the level's name, which the world model is looked up by (0x67CEA0 hashes it): the
+            // slots keep "gym" (their datasets carry the gym's field under both names), the box is
+            // its own ("box" model in its dataset)
+            static const char kBox[] = "box";
+            const char* gymName = *reinterpret_cast<const char* const*>(gymRec);
+            if (i == kSlots && gymName && !IsBadReadPtr(gymName, 4) && std::strcmp(gymName, "gym") == 0)
+                rec[0] = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(kBox));
             void* d = reinterpret_cast<Alloc_t>(0x6F9200)(0xCC);
             if (!d) break;
             reinterpret_cast<Ctor_t>(0x5084A0)(d, rec);
@@ -590,7 +641,7 @@ void __fastcall BuildDescs_H(void* self, void*) {
     }
     if (qd) reinterpret_cast<Release_t>(0x6180B0)(qd);
     if (!gymRec) LOG("mapedit: the gym's level description record isn't there; new maps can't load");
-    else LOG("mapedit: %d level descriptions added (u01..u%02d)", added, kSlots);
+    else LOG("mapedit: %d level descriptions added (u01..u%02d, box)", added, kSlots);
 }
 }  // namespace
 

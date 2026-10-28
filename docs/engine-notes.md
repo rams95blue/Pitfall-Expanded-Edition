@@ -590,3 +590,6 @@ from the middle) and recognises the buffer's contents.
 | Harry +0xB64 | movement mode bits: 1/2/4 = apply the animation's root motion on x/y/z (0x4C31FD; 0x10 scales it by +0xB4C); slingaim sets 3, DoMoveWalkRun 0x13 | sling.cpp (0 while walking) |
 | 0x4C66D0 | slingwalk's animate: slingwalkslow / slingwalkfast (walk blend table 0x8EC8D0 entry 6 = 0x8EC844) blended by speed +0x344; works unchanged when called from slingaim | sling.cpp |
 | 0x6298C0 | world sphere cast: thiscall(world = Harry +0xC, Harry +0x1940, from*, to*, radius, hit info*) ret 0x14, true on a hit | sling.cpp walls / ground |
+| 0x509B60 | the level controller's description lookup (thiscall(hash), tree at +0xC): NULL for a level with no LevelDescription; World::LevelChange (0x5ED1E2), its log (0x5ED0B5) and PreFetchLevel (0x5ED324) read the name (+0) unchecked, 0x5090E0 crashes at 0x50917C ("Level not found in Level Description List") | mapedit.cpp adds u01..u08 and box |
+| 0x67CEA0 | the world model is looked up by the level object's name (+4, from the level file's world-tree root, hashed by 0x621B60) in the model table 0x91A9B8; no model of that name: crash at 0x67CEB7 | mapc rename_world, mapedit box description name |
+| 0x575804 / 0x6478E8 | a level request through a front-end book that is gone (stale EPauseMain) / right after a load finished: crashes | levels.cpp Tick waits |

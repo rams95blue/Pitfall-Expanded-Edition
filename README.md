@@ -39,6 +39,16 @@ folder). It has the same settings as the F1 menu plus a Legacy tab with everythi
 launcher stored (resolution preset, all option bits including the hidden ones, clip distance,
 original keyboard and gamepad tables, gamepad device), and a Play button.
 
+**0.33.2:** **Debug box.** A small closed room of plain blocks for trying moves and features at a
+high frame rate (about 40 fps where the gym's wide views ran at 2 to 5 in testing): steps of 8 to 48
+inches, ramps of 15, 30 and 45 degrees, ledges of 64, 96 and 128, two pillars, a climbable crystal
+wall, a low box and a tall block with crates leading up. It loads in about 4 s (the gym takes 20).
+Book menu > Options > Expanded Edition > PLAY DEBUG BOX, F1 > Tuning > Play the debug box, or the dev
+command `map box`. It is built into dinput8.dll (its source map: `tools/mapc/examples/make_box.py`);
+`tools/mapc/mapc.py <map> <Game> --name box` compiles your own map in its place, a level of its own
+next to the gym. A map request made
+while a level is loading now waits for it instead of crashing.
+
 **0.33.1:** **Walking while aiming the sling.** The game cut the sling walk (already in the Nov 2003
 Xbox prototype: its logic is an empty function), but its animations and the function that plays them
 are still there. While aiming, the movement keys now walk (camera-relative, strafing included) and the

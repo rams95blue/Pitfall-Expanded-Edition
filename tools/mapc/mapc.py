@@ -244,7 +244,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('map', nargs='?')
     ap.add_argument('out', nargs='?', help='Game folder (writes mods\\res\\Models and Levels), or a .bin for the model only')
-    ap.add_argument('--name', default='gym', help='the level it replaces (gym = the test map)')
+    ap.add_argument('--name', default='gym', help='the level it replaces (gym = the test map), or "box": a level of its own on --base\'s dataset (the debug box; dev command "map box")')
+    ap.add_argument('--base', default='gym', help='for a new --name: the shipped level whose level file and dataset (scripts, materials, Harry\'s set-up) the map is built on')
     ap.add_argument('--template', help='the level file to build on (default: extracted from the game data)')
     ap.add_argument('--scale', type=float, default=1 / 12.0)
     ap.add_argument('--chunk', type=float, default=1024, help='editor units per model group (culling cell)')
@@ -289,18 +290,37 @@ def main():
         return
     import level, entities
     h = crc(a.name)
-    tmpl = open(a.template, 'rb').read() if a.template else extract_level(a.out, h)
+    sys.path.insert(0, os.path.join(HERE, '..', 'arc'))
+    import extract
+    from dataset import Dataset
+    data_dir = os.path.join(a.out, 'data')
+    new = h not in extract_hashes(data_dir, 'Levels')
+    base = crc(a.base) if new else h
+    if new and a.name.lower() != 'box':
+        print('note: the dll gives a level description (without which the game won\'t load a level) only to "box"')
+    if new and len(a.name) != len(a.base):
+        sys.exit('a new level needs a name as long as the base\'s (%r: %d letters)' % (a.base, len(a.base)))
+    tmpl = open(a.template, 'rb').read() if a.template else extract_level(a.out, base)
     lv = level.build_level(tmpl, h, bounds)
+    if new:
+        lv = rename_world(lv, a.base, a.name)
     outputs = [('Models', blob), ('Levels', lv)]
     world = next((e for e in ents if e.classname == 'worldspawn'), None)
     keep = world is not None and world.props.get('_keep_gym_objects', '0') not in ('0', '')
     placed = [e for e in ents if e.props.get('template') or e.classname in entities.PALETTE]
-    if placed or not keep:
+    if placed or not keep or new:
         # the map's own objects replace the gym's: the dataset gets the templates' resources
-        sys.path.insert(0, os.path.join(HERE, '..', 'arc'))
-        import extract
-        from dataset import Dataset
-        ds = Dataset(extract.read_resource(os.path.join(a.out, 'data'), 'Datasets', h))
+        ds = Dataset(extract.read_resource(data_dir, 'Datasets', base))
+        if new:
+            # a level of its own: the base's dataset under the new name, its level and world model
+            # re-keyed (the game finds both by the level's hash)
+            ds.name = a.name
+            for sname, items in ds.sections:
+                if sname in ('Models', 'Levels'):
+                    for it in items:
+                        if it[0] == base:
+                            it[0] = h
+                    items.sort(key=lambda it: it[0])
         lv, n = entities.build(a.out, lv, ds, placed, a.scale, keep_template_objects=keep)
         print('%d objects placed%s' % (n, ', the gym\'s kept' if keep else ' (the gym\'s removed: worldspawn _keep_gym_objects 1 keeps them)'))
         for sname, items in ds.sections:
@@ -313,6 +333,22 @@ def main():
         os.makedirs(d, exist_ok=True)
         open(os.path.join(d, a.name + '.bin'), 'wb').write(data)
         print('->', os.path.join(d, a.name + '.bin'), len(data), 'bytes')
+
+
+def extract_hashes(data, section):
+    import extract
+    return set(e[0] for e in extract.read_index(os.path.join(data, 'index.ind'), False)[section])
+
+
+def rename_world(lv, old, new):
+    """the world tree's root node is named after the level (the game looks the world model up by
+    it); same length only. The name stands alone (NUL before and after) near the start."""
+    o = old.encode() + b'\0'
+    hits = [i for i in range(1, min(len(lv), 0x4000) - len(o)) if lv[i:i + len(o)] == o and not chr(lv[i - 1]).isalnum()]
+    if len(hits) != 1:
+        sys.exit('the level template\'s world name %r: %d places, expected 1' % (old, len(hits)))
+    i = hits[0]
+    return lv[:i] + new.encode() + b'\0' + lv[i + len(o):]
 
 
 def extract_level(game, h):

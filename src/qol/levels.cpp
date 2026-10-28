@@ -22,7 +22,7 @@
 #include "../core/patch.h"
 #include "../core/verbose.h"
 
-namespace bookmenu { bool FrontEndNewGame(const char* level); }
+namespace bookmenu { bool FrontEndNewGame(const char* level); bool HasBook(); void ForgetBook(); }
 
 namespace enginemem { void Log(const char* when); }
 
@@ -56,6 +56,7 @@ volatile LONG g_redirect = 0;  // front end: the next level the game asks for be
 Request_t oRequest;
 
 DWORD g_loadStart = 0;
+DWORD g_loadEnd = 0;  // when the last level load finished
 uint32_t g_loadHash = 0;
 void __fastcall Request_H(void* self, void*, uint32_t hash, int flag) {
     if (InterlockedExchange(&g_redirect, 0)) {
@@ -75,6 +76,7 @@ void __fastcall WorldLoad_H(void* self, void*, uint32_t hash, int flag) {
         hash = HashOf(g_name);
     }
     enginemem::Log(NameOf(hash));
+    bookmenu::ForgetBook();  // the front end's book goes away with the load
     const DWORD t0 = GetTickCount();
     resmod::PrepareLevel(hash);
     const DWORD t1 = GetTickCount();
@@ -181,6 +183,7 @@ const char* NameOf(uint32_t hash) {
         if (Crc32Upper(kKnown[i]) == hash) return kTitle[i];
     for (int i = 0; i < kUnusedCount; ++i)
         if (HashOf(kUnused[i]) == hash) return kUnusedTitle[i];
+    if (hash == Crc32Upper("box")) return "box  Debug box";
     return "?";
 }
 
@@ -244,6 +247,7 @@ void WatchLoad() {
     LOG("levels: %s loaded in %.1f s", NameOf(g_loadHash), ms / 1000.0);
     verbose::Log("level", "loaded %08X %s in %lu ms", static_cast<unsigned>(g_loadHash), NameOf(g_loadHash), static_cast<unsigned long>(ms));
     g_loadStart = 0;
+    g_loadEnd = GetTickCount() | 1;
     sawLoading = false;
     loadprof::Stop();
 }
@@ -251,6 +255,12 @@ void WatchLoad() {
 // game thread (input poll)
 void Tick() {
     WatchLoad();
+    // a request while a level is loading, or loaded but not started yet (its "press a key" screen),
+    // waits: there is no front-end book then (a stale one crashed at 0x575804) and no level yet.
+    // Right after a load the level is still setting up (a request then crashed at 0x6478E8): 3 s.
+    if (g_pending && (*reinterpret_cast<const volatile uint8_t*>(0x923735) || g_loadStart ||
+                      (g_loadEnd && GetTickCount() - g_loadEnd < 3000) || (g_loadEnd && !InLevel() && !bookmenu::HasBook())))
+        return;
     if (!InterlockedExchange(&g_pending, 0)) return;
     if (!InLevel()) {  // front end: start a new game into it
         if (!bookmenu::FrontEndNewGame(g_name)) LOG("levels: \"%s\": open the book menu once first (no front end seen yet)", g_name);

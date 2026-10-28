@@ -35,7 +35,8 @@
 #include "ssao.h"
 
 namespace audio { void SetMasterVolume(int percent); }
-namespace levels { void TestMap(); void RedirectNext(const char*); bool InLevel(); }
+namespace levels { void TestMap(); void Request(const char*); void RedirectNext(const char*); bool InLevel(); }
+namespace mapedit { bool BoxAvailable(); }
 namespace cheats {
 bool Get(const char* key);
 void Put(const char* key, bool on);
@@ -243,6 +244,9 @@ Loc g_menuLabel = {L"EXPANDED EDITION"};
 Loc g_testLabel = {L"PLAY TEST MAP"};
 const char kTestRow[] = "ee.testmap";
 constexpr int kMsgTestMap = 0xF0;  // our button's message (the book's own ids end at 0xA3)
+Loc g_boxLabel = {L"PLAY DEBUG BOX"};
+const char kBoxRow[] = "ee.debugbox";
+constexpr int kMsgBox = 0xF1;  // the debug box (mapedit.cpp): a small room of blocks, light to draw
 const char kButton[] = "opt.expanded";
 const char kPage[] = "PauseOptionsExpanded";
 
@@ -319,6 +323,7 @@ void* __fastcall FindRow_H(void* proj, void*, Table* t, const char* name) {
                 for (const Page& pg : Pages())
                     if (g_cfg.devFeatures || std::strcmp(pg.menu, "PauseEECheats")) kids.push_back({2, pg.button, 0});
                 kids.push_back({2, kTestRow, 0});
+                if (mapedit::BoxAvailable()) kids.push_back({2, kBoxRow, 0});
                 At<void*>(row, 0x3C) = Counted(g_pageChildren, kids.data(), static_cast<uint32_t>(kids.size()), sizeof(Child));
                 if (const uint8_t* blank = static_cast<const uint8_t*>(oFindRow(proj, t, "PauseTest")))
                     At<const void*>(row, 0x38) = *reinterpret_cast<const void* const*>(blank + 0x38);
@@ -354,6 +359,16 @@ void* __fastcall FindRow_H(void* proj, void*, Table* t, const char* name) {
             At<uint32_t>(row, 0x14) = 0;      // opens no page
             At<const char*>(row, 0x18) = nullptr;
             At<const Loc*>(row, 0x20) = &g_testLabel;
+            At<float>(row, 0x2C) = 15.0f;
+        });
+    }
+    if (!std::strcmp(tn, "UIDDTextIconDef") && !std::strcmp(name, kBoxRow)) {
+        return Serve(proj, t, name, "opt.controls", [](void*, Table*, std::vector<uint8_t>& row) {
+            At<float>(row, 0x08) = 0.39f + 0.09f * static_cast<float>(Pages().size() - (g_cfg.devFeatures ? 0 : 1));
+            At<uint32_t>(row, 0x0C) = kMsgBox;
+            At<uint32_t>(row, 0x14) = 0;
+            At<const char*>(row, 0x18) = nullptr;
+            At<const Loc*>(row, 0x20) = &g_boxLabel;
             At<float>(row, 0x2C) = 15.0f;
         });
     }
@@ -420,14 +435,15 @@ Msg_t oMsg;
 void* volatile g_book = nullptr;  // the EPauseMain the last message went to
 int __fastcall Msg_H(void* self, void*, int msg, void* sender, int param) {
     g_book = self;
-    if (msg == kMsgTestMap) {
+    if (msg == kMsgTestMap || msg == kMsgBox) {
+        const char* map = msg == kMsgBox ? "box" : "gym";
         if (levels::InLevel()) {  // pause menu: load it and close the book
-            LOG("bookmenu: PLAY TEST MAP (from a level)");
-            levels::TestMap();
+            LOG("bookmenu: PLAY %s (from a level)", map);
+            levels::Request(map);
             return oMsg(self, 0x13, sender, 0);
         }
-        LOG("bookmenu: PLAY TEST MAP (front end: new game into the test map)");
-        levels::RedirectNext("gym");
+        LOG("bookmenu: PLAY %s (front end: new game into it)", map);
+        levels::RedirectNext(map);
         return oMsg(self, 0x7E, sender, 0);  // NEW GAME
     }
     return oMsg(self, msg, sender, param);
@@ -473,6 +489,9 @@ void __fastcall SetFloat_H(void* self, void*, const char* name, const float* pv)
 }  // namespace
 
 // F1 in the front end (game thread, levels::Tick): the same as the book's button
+bool HasBook() { return g_book != nullptr; }
+void ForgetBook() { g_book = nullptr; }
+
 bool FrontEndNewGame(const char* level) {
     if (!oMsg || !g_book) return false;
     levels::RedirectNext(level);

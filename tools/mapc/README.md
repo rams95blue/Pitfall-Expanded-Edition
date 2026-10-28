@@ -13,6 +13,15 @@
    next start of the game plays your map as the test map (book menu > PLAY TEST MAP). Delete the
    three files to get the gym back.
 
+### A level of its own
+
+`--name box` builds the map as a new level instead of replacing the gym: the gym's dataset (scripts,
+materials, Harry's set-up) under the new name, with the map's model and level. It writes
+`mods\res\{Models,Levels,Datasets}\box.bin`, and loads with the dev command `map box` or the book's
+PLAY DEBUG BOX (the dll knows the name "box" and has a built-in debug box that these files replace).
+Only `box` loads: the game needs a level description for a level, and the dll adds one for that name. `examples/make_box.py` writes the built-in box's source;
+`embed_box.py` turns its compiled files into `src/qol/debugbox_data.h`.
+
 ## Objects
 
 Point entities become the map's objects; the gym's own objects and the test map's cast are left
@@ -32,4 +41,4 @@ Faces take the material named by their texture (`tools/mapc/gym_shaders.txt`); t
 decides what the face collides as (ground, climbable...). `clip`/`nodraw` collide but don't draw,
 `sky`/`skip`/`hint`/`trigger` are dropped. Objects can also be moved afterwards with F1 > Objects.
 
-`examples/arena.map` is a small test room.
+`examples/arena.map` is a small test room; `examples/box.map` (from `examples/make_box.py`) is the debug box.

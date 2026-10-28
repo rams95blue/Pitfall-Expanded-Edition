@@ -249,6 +249,11 @@ void Tab() {
     if (ImGui::Button("Play the test map (gym)")) ::levels::TestMap();
     menu::Help("The developers' test level: flat grass with blocks marked in feet, for trying movement, jumps,\n"
                "graphics settings and plugins. Leave it by loading another map or a save.");
+    ImGui::SameLine();
+    if (ImGui::Button("Play the debug box")) ::levels::Request("box");
+    menu::Help("A small closed room of plain blocks: steps of 8 to 48 inches, ramps of 15, 30 and 45 degrees,\n"
+               "ledges, pillars and a climbable crystal wall. Nothing else to draw, so it runs fast: for trying\n"
+               "moves and features. tools/mapc/examples/make_box.py writes its source map.");
     static int pick = 0;
     ImGui::SetNextItemWidth(300 * menu::Scale());
     ImGui::Combo("##map", &pick, ::levels::kTitle, ::levels::kKnownCount);
