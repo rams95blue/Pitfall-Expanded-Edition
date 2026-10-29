@@ -229,10 +229,13 @@ void Apply(anim::Controller* c, const float* root) {
                 const float back = deg <= 110 ? 1.0f : deg >= 150 ? 0.0f : (150 - deg) / 40.0f;
                 const float lim = maxYaw / 57.29578f;
                 targetYaw = (ang > lim ? lim : ang < -lim ? -lim : ang) * back * w;
-                // looking down (forward.z < 0) bows the head: half the camera's pitch, at most 25 degrees
-                const float cp = std::asin(camFwd[2] < -1 ? -1 : camFwd[2] > 1 ? 1 : camFwd[2]) * 0.5f;
-                const float plim = 25.0f / 57.29578f;
-                targetPitch = (cp > plim ? plim : cp < -plim ? -plim : cp) * back * w;
+                // looking down (forward.z < 0) bows the head: half the camera's pitch, at most 25 degrees;
+                // looking up (the camera raised past its lowest point, mousecam) lifts it further: 0.7 of
+                // the camera's pitch, up to 38 degrees, so Harry looks up with the view
+                const float ca = std::asin(camFwd[2] < -1 ? -1 : camFwd[2] > 1 ? 1 : camFwd[2]);
+                const float cp = ca * (ca > 0 ? 0.7f : 0.5f);
+                const float plimUp = 38.0f / 57.29578f, plimDown = 25.0f / 57.29578f;
+                targetPitch = (cp > plimUp ? plimUp : cp < -plimDown ? -plimDown : cp) * back * w;
             }
         }
         const float k = dt > 0 ? 1.0f - std::exp(-dt / 0.18f) : 0.0f;

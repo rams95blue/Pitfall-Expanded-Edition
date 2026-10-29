@@ -70,6 +70,7 @@ void Revert();                      // reload from the ini
 std::string Export();               // the [PostFX.<map>] block as text
 bool SunScreen(float* x, float* y); // last projected sun position (back buffer pixels)
 bool WorldToScreen(const float* world, float* x, float* y, float* dist);  // back buffer pixels, main camera
+float HalfFovY();                   // the main view's vertical half FOV (radians), 0 = not known
 bool CameraPos(float* out);         // world position of the main camera
 bool InCutscene();
 void PointSunAtView();              // sun direction = current camera forward

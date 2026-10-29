@@ -35,7 +35,7 @@ struct FixConfig {
     bool hud43 = true;        // draw the 2D HUD / menu layer in a centred 4:3 area
     bool hudCorners = true;   // HUD pieces keep their 4:3 size but sit at the screen's corners (hud.cpp)
     // [HUD]
-    float hudScale = 0.45f;   // [HUD] Scale: size of the in-game HUD (1 = the game's)
+    float hudScale = 0.65f;   // [HUD] Scale: size of the in-game HUD (1 = the game's)
     // [HUD] TopLeft .. BottomCentre: "size x y" per screen region (size times Scale, x / y in % of the
     // screen, y down). Regions: 0 top-left, 1 top-right, 2 top-centre, 3 bottom-left, 4 bottom-right, 5 bottom-centre
     float hudRegion[6][3] = {{1, 0, 0}, {1, 0, 0}, {1, 0, 0}, {1, 0, 0}, {1, 0, 0}, {1, 0, 0}};
@@ -111,6 +111,8 @@ struct FixConfig {
     uint8_t itemMouseKey = 0x38;   // LAlt
     int itemMouseDir[5] = {1, 2, 0, 3, 5};  // per mouse button 1..5: 0 nothing, 1 up, 2 down, 3 left, 4 right, 5 circle
     uint8_t quickItemKeys[4] = {0x02, 0x03, 0x04, 0x05};  // 1 2 3 4
+    bool itemWheelKeys = true;     // [Controls] ItemWheelKeys: while Toggle Item is held, these keys are the item directions
+    uint8_t itemWheelKey[4] = {0x11, 0x1F, 0x1E, 0x20};  // up, down, left, right: W S A D
     bool mouseCamera = true;       // mouse look on the follow camera (ini: MouseLook)
     float mouseSens = 1.0f;
     bool mouseInvertX = false;
@@ -122,6 +124,7 @@ struct FixConfig {
     float mouseSensY = 1.0f;       // [Controls] MouseSensY: vertical sensitivity relative to horizontal
     bool slingMouse = true;        // [Controls] SlingMouse: the mouse aims the sling directly; its buttons fire without the item key
     bool slingWalk = true;         // [Controls] SlingWalk: the movement keys walk while aiming the sling (the mouse aims)
+    bool slingWalkLegs = true;     // [Controls] SlingWalkLegs: Harry's walk cycle on his legs while he walks with the sling up
     float slingWalkSpeed = 9.0f;   // [Controls] SlingWalkSpeed: units per second (run is 22)
     float slingSens = 1.0f;        // [Controls] SlingSens: sling aim sensitivity (times MouseSens)
     bool xinput = true;            // native Xbox/XInput controller (hides the DirectInput pad)

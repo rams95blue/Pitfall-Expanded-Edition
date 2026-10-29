@@ -38,6 +38,7 @@ Fn_t oAim = nullptr;
 Fn_t oAimAnim = nullptr;           // slingaim's animate (state table +0x14, 0x4C6C20)
 constexpr uintptr_t kWalkAnim = 0x4C66D0;  // slingwalk's animate: still whole in the port
 bool g_walking = false, g_walkAnim = false;
+float g_walkSpeed = 0, g_walkForward = 1;  // for legs.cpp: units / s, and how much of it is forward (-1 back .. 1)
 uint32_t g_savedMode = 3;
 
 float& F(void* h, int o) { return *reinterpret_cast<float*>(static_cast<char*>(h) + o); }
@@ -98,6 +99,13 @@ void Walk(void* h, float dirx, float diry) {
         else mv[0] = mv[1] = 0;
     }
     pos[0] += mv[0], pos[1] += mv[1];
+    {
+        // facing: the model looks down its -Y (matrix +0x840, rows: +0x850 = Y axis)
+        const float fx = -F(h, 0x850), fy = -F(h, 0x854), fl = std::sqrt(fx * fx + fy * fy);
+        const float ml = std::sqrt(mv[0] * mv[0] + mv[1] * mv[1]);
+        g_walkSpeed = dt > 0 ? ml / dt : 0.0f;
+        g_walkForward = fl > 1e-4f && ml > 1e-6f ? (mv[0] * fx + mv[1] * fy) / (fl * ml) : 1.0f;
+    }
     F(h, 0x320) += mv[0], F(h, 0x324) += mv[1];
     vel[0] = dt > 0 ? mv[0] / dt : 0, vel[1] = dt > 0 ? mv[1] / dt : 0;
     F(h, 0x344) = std::sqrt(vel[0] * vel[0] + vel[1] * vel[1]);
@@ -176,6 +184,15 @@ void __fastcall AimAnim_Hook(void* h) {
 
 // Harry holds the sling: his inventory (+0x93C) has it as the current item (+0x10); the sling's
 // item object is the first entry of the item table 0x8EEB94 (the one HarryAddInventoryItem uses)
+// walking with the sling up (legs.cpp plays the walk cycle on the legs)
+bool Walking(float* speed, float* forward) {
+    const uintptr_t h = *reinterpret_cast<const volatile uintptr_t*>(0x917034);
+    if (!g_walking || !h || State(reinterpret_cast<void*>(h)) != kSlingAim) return false;
+    if (speed) *speed = g_walkSpeed;
+    if (forward) *forward = g_walkForward;
+    return g_walkSpeed > 0.3f;
+}
+
 bool Equipped() {
     const uintptr_t h = *reinterpret_cast<const volatile uintptr_t*>(0x917034);
     if (h < 0x10000 || IsBadReadPtr(reinterpret_cast<void*>(h + 0x93C), 4)) return false;

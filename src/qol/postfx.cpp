@@ -437,6 +437,11 @@ bool WorldToScreen(const float* p, float* x, float* y, float* dist) {
     *y = g_lastVp.Y + (0.5f - ny * 0.5f) * g_lastVp.Height;
     return true;
 }
+// the main 3D view's vertical half field of view (radians), from the last projection, or 0
+float HalfFovY() {
+    if (!g_lastViewTick || !(g_lastProj[5] > 0.05f)) return 0.0f;
+    return std::atan(1.0f / g_lastProj[5]);
+}
 bool CameraPos(float* out) {
     if (!g_lastViewTick) return false;
     // view = [R | t] rows; camera = -R^T t

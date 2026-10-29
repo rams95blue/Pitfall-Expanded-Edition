@@ -177,7 +177,10 @@ const Ctx* Contexts(size_t* n) {
         // only the keys input.cpp adds to the swap dialog can reach), at a calm moment
         {"ctx.itemwheel", [](int16_t s, float) { return (s == 0 || s == 8) && OwnsItem("gasmask"); },
          [] {
-             const std::wstring dirs = Act(0) + L" " + Act(2) + L" " + Act(1) + L" " + Act(3);
+             // the item wheel keys (W A S D by default), else the item direction keys (the arrows)
+             const std::wstring dirs = g_cfg.itemWheelKeys ? Key(g_cfg.itemWheelKey[0]) + L" " + Key(g_cfg.itemWheelKey[2]) + L" " +
+                                                                 Key(g_cfg.itemWheelKey[1]) + L" " + Key(g_cfg.itemWheelKey[3])
+                                                           : Act(4) + L" " + Act(6) + L" " + Act(5) + L" " + Act(7);
              return std::wstring(kCenter) + L"Hold " + Act(18) + L" + " + dirs + L" to open the item wheel,<br>then " + dirs + L" pick the item<br>(the gas mask too).";
          }},
         {"ctx.quickitems", [](int16_t s, float) { return g_cfg.quickItems && (s == 23 || s == 24); },

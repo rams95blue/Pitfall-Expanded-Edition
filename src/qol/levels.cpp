@@ -27,6 +27,7 @@ namespace bookmenu { bool FrontEndNewGame(const char* level); bool HasBook(); vo
 
 namespace enginemem { void Log(const char* when); }
 
+namespace postfx { bool InCutscene(); }
 namespace levels {
 const char* NameOf(uint32_t hash);
 bool InLevel();
@@ -275,6 +276,14 @@ void Tick() {
     if (g_pending && (*reinterpret_cast<const volatile uint8_t*>(0x923735) || g_loadStart ||
                       (g_loadEnd && GetTickCount() - g_loadEnd < 3000) || (g_loadEnd && !InLevel() && !bookmenu::HasBook())))
         return;
+    // ... and a cutscene must finish first (or be skipped): a01's opening cockpit cutscene handed over
+    // to a camera that was gone when a load interrupted it (0x6478E8, then 0x528819). At most a minute.
+    if (g_pending && InLevel() && postfx::InCutscene()) {
+        static DWORD since = 0;
+        if (!since) since = GetTickCount() | 1, LOG("levels: \"%s\" waits for the cutscene to end", g_name);
+        if (GetTickCount() - since < 60000) return;
+        since = 0;
+    }
     if (!InterlockedExchange(&g_pending, 0)) return;
     if (!InLevel()) {  // front end: start a new game into it
         if (!bookmenu::FrontEndNewGame(g_name)) LOG("levels: \"%s\": open the book menu once first (no front end seen yet)", g_name);

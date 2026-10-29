@@ -23,7 +23,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, '..', '..')
 IMG = os.path.join(HERE, 'img')
 OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, 'dist', 'Expanded Edition Manual.pdf')
-VERSION = sys.argv[2] if len(sys.argv) > 2 else '0.35.1'
+VERSION = sys.argv[2] if len(sys.argv) > 2 else '0.36.0'
 
 pdfmetrics.registerFont(TTFont('Hand', os.path.join(ROOT, 'third_party', 'fonts', 'PatrickHandSC-Regular.ttf')))
 pdfmetrics.registerFont(TTFont('HandR', os.path.join(ROOT, 'third_party', 'fonts', 'PatrickHand-Regular.ttf')))
@@ -261,22 +261,22 @@ def build():
             'Ambient occlusion, bloom, sun shafts, colour grading per map, sharpening, depth of field in cutscenes.',
             'MSAA 2/4/8x, SMAA and FXAA, anisotropic filtering up to 16x, larger shadow textures.',
             'High-resolution water with real reflections, flowing currents, raft wakes and splashes.',
-            'The torch lights what is near it with flickering shadows.',
+            'The torch lights what is near it with flickering shadows; a lit stick of dynamite gives a faint, crackling glow.',
             'Natural motion: Harry looks where the camera looks; body physics.',
             'The launcher\'s hidden options (fog, particles, high-quality models, distance clipping).',
         ]),
         ('Controls and camera', [
-            'Mouse look that stays where you put it, free camera pitch, looking up from the lowest point (the view tilts, the camera stays), zoom keys, vertical sensitivity of its own.',
+            'Mouse look that stays where you put it, free camera pitch, looking up from the lowest point (the view rises with Harry kept in the picture, the camera stays), zoom keys, vertical sensitivity of its own.',
             'Rebindable keys and mouse buttons (two per action), XInput controllers, a modern preset.',
-            'Quick items on 1-4, item use with the mouse, mouse steering on ledges and vines, vine climbing keys.',
-            'Sling with the mouse, walking while aiming the sling (a move the port had cut).',
+            'Item wheel on Tab + W A S D, quick items on 1-4, item use with the mouse, mouse steering on ledges and vines, vine climbing keys.',
+            'Sling with the mouse, walking while aiming the sling (a move the port had cut), with Harry\'s own walk on his legs.',
             'Heroic moves in one key (breakdance strike, rising kick), heroic dive on a held Jump, Esc goes back in the book menus.',
             'Tips in context the first time a feature is used, with your own keys.',
         ]),
         ('Movement and gameplay', [
             'Optional momentum movement: Quake 3 / CPMA-style strafe jumping and bunny hopping, every move keeping its speed.',
             'The developers\' 70 tuning values live (run, jump, super run, falling damage...), camera distance.',
-            'Save anywhere (the game\'s own save screen), cutscene skipping.',
+            'Save anywhere (the game\'s own save screen), cutscene skipping; for testing, every item, upgrade and full health in one button.',
             'All 12 console cheats as switches (play as Nicole, the Native or 1982 Harry, the Atari 2600 Pitfall! games...).',
         ]),
         ('Audio', [

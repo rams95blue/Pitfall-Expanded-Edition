@@ -294,6 +294,14 @@ HRESULT STDMETHODCALLTYPE VSC_H(IDirect3DDevice9* d, UINT r, const float* f, UIN
 
 }  // namespace
 
+// a projection upload (c24..c27) of the HUD's or a menu's 3D window, not the world view's
+bool IsUiProjection(const float* c24) {
+    if (Same(g_hudProj, c24)) return true;
+    for (int i = 0; i < g_uiCount; ++i)
+        if (Same(g_uiProj[i], c24)) return true;
+    return false;
+}
+
 void NoteWindow(bool isHud, float fovDeg, float aspect, float zn, float zf) {
     const Proj p = Make(fovDeg, aspect, zn, zf);
     if (isHud) {

@@ -47,6 +47,7 @@
 #include "ssao_shaders_bin.h"
 
 namespace headlook { bool Grip(float* pos, float* dir); }
+namespace hud { bool IsUiProjection(const float* c24); }
 
 namespace ssao {
 namespace {
@@ -124,6 +125,11 @@ IDirect3DSurface9* g_bbId = nullptr;     // back buffer identity (not referenced
 float g_proj[16];      // c24..c27 of the last perspective projection uploaded this frame
 float g_view[16];      // c36..c39 (view matrix rows) uploaded with it
 bool g_viewOk = false;
+struct ProjView {
+    float proj[16], view[16];
+};
+ProjView g_pairs[4];  // this frame's projections that came with their view
+int g_pairCount = 0;
 D3DVIEWPORT9 g_projVP; // the viewport it was drawn with
 bool g_pending = false, g_done = false;
 int g_statRuns = 0;          // diagnostics: passes run / depth-copy draws since the last Stats()
@@ -436,6 +442,21 @@ bool Wanted() { return g_cfg.ao || g_cfg.torchLight || postfx::AnyOn(); }
 
 // ---- torch light ([Graphics] TorchLight): Harry holds the torch (the item in his hand is the item
 // table's second entry, 0x8EEB94 + 0x1C) -> the flame's position, in the main view's terms
+// the item Harry has in hand is the item table's entry named `name` (0x8EEB94, 9 x 0x1C: +0 item,
+// +4 name: sling, torch, pickaxe, tnt, shield, raft, gasmask, canteen, grenade)
+bool HoldingItem(const char* name) {
+    const uintptr_t h = *reinterpret_cast<const volatile uintptr_t*>(0x917034);
+    if (h < 0x10000 || IsBadReadPtr(reinterpret_cast<void*>(h + 0x93C), 4)) return false;
+    const uintptr_t inv = *reinterpret_cast<const uintptr_t*>(h + 0x93C);
+    if (inv < 0x10000 || IsBadReadPtr(reinterpret_cast<void*>(inv + 0x10), 4)) return false;
+    const uintptr_t cur = *reinterpret_cast<const uintptr_t*>(inv + 0x10);
+    if (!cur) return false;
+    for (int i = 0; i < 9; ++i) {
+        const char* n = *reinterpret_cast<const char* const*>(0x8EEB94 + i * 0x1C + 4);
+        if (n && !IsBadReadPtr(n, 8) && !std::strcmp(n, name)) return cur == *reinterpret_cast<const uintptr_t*>(0x8EEB94 + i * 0x1C);
+    }
+    return false;
+}
 bool TorchHeld() {
     const uintptr_t h = *reinterpret_cast<const volatile uintptr_t*>(0x917034);
     if (h < 0x10000 || IsBadReadPtr(reinterpret_cast<void*>(h + 0x93C), 4)) return false;
@@ -444,7 +465,7 @@ bool TorchHeld() {
     const uintptr_t cur = *reinterpret_cast<const uintptr_t*>(inv + 0x10);
     return cur && cur == *reinterpret_cast<const uintptr_t*>(0x8EEB94 + 0x1C);
 }
-void DrawTorch(IDirect3DDevice9* d, const D3DVIEWPORT9& vp);
+void DrawTorch(IDirect3DDevice9* d, const D3DVIEWPORT9& vp, bool sparks);
 
 void RunBody();
 void Run() {
@@ -583,8 +604,10 @@ void RunBody() {
         d->SetTexture(3, nullptr);
     }
 
-    if (g_cfg.torchLight && TorchHeld()) {
-        if (g_viewOk) DrawTorch(d, vp);
+    // the torch, and the burning fuse of the dynamite in Harry's hand (a faint, crackling spark light)
+    const bool torch = g_cfg.torchLight && TorchHeld(), sparks = g_cfg.torchLight && !torch && HoldingItem("tnt");
+    if (torch || sparks) {
+        if (g_viewOk) DrawTorch(d, vp, sparks);
         static int warn = 0;
         if (!g_viewOk && warn++ == 0) LOG("ssao: torch held but no view matrix this frame");
     }
@@ -625,7 +648,9 @@ void RunBody() {
     ds->Release();
 }
 
-void DrawTorch(IDirect3DDevice9* d, const D3DVIEWPORT9& vp) {
+// sparks: the dynamite's fuse instead of the torch's flame: closer to the hand, smaller, fainter,
+// yellow-white, crackling (fast, uneven flicker), no shadows
+void DrawTorch(IDirect3DDevice9* d, const D3DVIEWPORT9& vp, bool sparks) {
     float grip[3], dir[3];
     if (!g_psTorch || !headlook::Grip(grip, dir)) {
         static int warn = 0;
@@ -638,7 +663,7 @@ void DrawTorch(IDirect3DDevice9* d, const D3DVIEWPORT9& vp) {
     if (len > 1e-4f)
         for (int k = 0; k < 3; ++k) up[k] = 0.5f * dir[k] / len + (k == 2 ? 0.5f : 0.0f);
     float fl[3];
-    for (int k = 0; k < 3; ++k) fl[k] = grip[k] + up[k] * 1.4f;
+    for (int k = 0; k < 3; ++k) fl[k] = grip[k] + up[k] * (sparks ? 0.9f : 1.4f);
     // world -> view (c36..c39 rows: v = R p + t), then the Pos() convention (z = distance ahead)
     const float* v = g_view;
     const float vx = v[0] * fl[0] + v[1] * fl[1] + v[2] * fl[2] + v[3];
@@ -648,8 +673,20 @@ void DrawTorch(IDirect3DDevice9* d, const D3DVIEWPORT9& vp) {
     const float farZ = std::fabs(1.0f + A) > 1e-6f ? B / (1.0f + A) : 1e6f;
     const float wx = static_cast<float>(vp.Width) / g_w, wy = static_cast<float>(vp.Height) / g_h;
     const float t = static_cast<float>(GetTickCount() % 100000) * 0.001f;
-    const float flicker = 0.88f + 0.07f * std::sin(t * 13.0f) + 0.05f * std::sin(t * 31.0f + 1.3f);
-    const float radius = g_cfg.torchRadius > 1.0f ? g_cfg.torchRadius : 18.0f;
+    float flicker = 0.88f + 0.07f * std::sin(t * 13.0f) + 0.05f * std::sin(t * 31.0f + 1.3f);
+    float radius = g_cfg.torchRadius > 1.0f ? g_cfg.torchRadius : 18.0f;
+    float col[3] = {1.0f, 0.62f, 0.28f}, strength = g_cfg.torchStrength, shadow = g_cfg.torchShadow;
+    if (sparks) {
+        // crackle: a fast uneven flutter plus a random pop now and then
+        static uint32_t rng = 0x9E3779B9u;
+        rng = rng * 1664525u + 1013904223u;
+        const float pop = (rng >> 24) < 40 ? 0.25f : 0.0f;
+        flicker = 0.7f + 0.15f * std::sin(t * 41.0f) + 0.1f * std::sin(t * 67.0f + 2.1f) + pop;
+        radius *= 0.45f;
+        strength *= 0.4f;
+        shadow = 0.0f;
+        col[0] = 1.0f, col[1] = 0.82f, col[2] = 0.5f;
+    }
     const float pc[4 * 8] = {
         A, B, 1.0f / px, 1.0f / py,
         1.0f / g_w, 1.0f / g_h, 0, 0,
@@ -657,8 +694,8 @@ void DrawTorch(IDirect3DDevice9* d, const D3DVIEWPORT9& vp) {
         0, 0, 0, 0,
         static_cast<float>(vp.X) / g_w, static_cast<float>(vp.Y) / g_h, 1.0f / wx, 1.0f / wy,
         vx, vy, -vz, radius,
-        1.0f, 0.62f, 0.28f, g_cfg.torchStrength,
-        g_cfg.torchShadow, 10, 4.0f, flicker,
+        col[0], col[1], col[2], strength,
+        shadow, 10, 4.0f, flicker,
     };
     d->SetPixelShaderConstantF(0, pc, 8);
     d->SetDepthStencilSurface(nullptr);
@@ -674,7 +711,9 @@ void DrawTorch(IDirect3DDevice9* d, const D3DVIEWPORT9& vp) {
     d->SetRenderState(D3DRS_COLORWRITEENABLE, 0xF);
     d->SetTexture(0, nullptr);
     static bool once = false;
-    if (!once) once = true, LOG("ssao: torch light on (flame at %.1f %.1f %.1f)", fl[0], fl[1], fl[2]);
+    static bool onceSparks = false;
+    if (!sparks && !once) once = true, LOG("ssao: torch light on (flame at %.1f %.1f %.1f)", fl[0], fl[1], fl[2]);
+    if (sparks && !onceSparks) onceSparks = true, LOG("ssao: dynamite fuse light on (at %.1f %.1f %.1f)", fl[0], fl[1], fl[2]);
 }
 
 // ---------------------------------------------------------------- the main camera, for other threads
@@ -688,16 +727,33 @@ HRESULT STDMETHODCALLTYPE VSC_H(IDirect3DDevice9* d, UINT r, const float* f, UIN
     // the 3D windows upload their projection to c24..c27 (render 0x6A0762)
     // (only into the back buffer: the hi-res water renders its reflection into a render surface
     // with a mirrored camera, which must not replace the main view's projection)
-    if (r == 24 && n >= 4 && f && !g_done && (!g_bb || g_curRT == g_bb) && std::fabs(f[14] + 1.0f) < 1e-3f && std::fabs(f[15]) < 1e-4f && f[11] < 0.0f) {
+    // (not the HUD's or a menu's 3D window: drawn after the world into the same back buffer, its
+    // projection took the world's place, and the frame's view matrix was then counted as missing,
+    // so the torch light never drew while the HUD showed)
+    if (r == 24 && n >= 4 && f && !g_done && (!g_bb || g_curRT == g_bb) && std::fabs(f[14] + 1.0f) < 1e-3f && std::fabs(f[15]) < 1e-4f && f[11] < 0.0f &&
+        !hud::IsUiProjection(f)) {
+        // The world's projection comes several times a frame (the world, a pass with another near
+        // plane, then the world's again right before the depth clear this pass runs at, with its
+        // view only after that). A projection seen earlier this frame with its view gets that view
+        // back: resetting it there meant the view was always missing when the pass ran, and the
+        // torch light (and the fuse light, the spring and label views with post effects off) never drew.
         std::memcpy(g_proj, f, sizeof(g_proj));
         d->GetViewport(&g_projVP);
         g_pending = true;
         g_viewOk = false;
+        for (int p = g_pairCount; p-- > 0 && !g_viewOk;) {
+            bool eq = true;
+            for (int i = 0; i < 16 && eq; ++i) eq = std::fabs(g_pairs[p].proj[i] - f[i]) <= 1e-4f * (1.0f + std::fabs(f[i]));
+            if (eq) g_viewOk = true, std::memcpy(g_view, g_pairs[p].view, sizeof(g_view));
+        }
     }
     // ... followed by the view matrix (c36..c39, 0x6A08E9): the sun shafts project the sun with it
     if (r == 36 && n >= 4 && f && g_pending && !g_done && (!g_bb || g_curRT == g_bb)) {
         std::memcpy(g_view, f, sizeof(g_view));
         g_viewOk = true;
+        ProjView& pv = g_pairs[g_pairCount < 4 ? g_pairCount++ : 3];
+        std::memcpy(pv.proj, g_proj, sizeof(pv.proj));
+        std::memcpy(pv.view, f, sizeof(pv.view));
         // the main camera, kept for the game thread (headlook.cpp): position = -R^T t, forward = -row 2
         float cam[6];
         for (int j = 0; j < 3; ++j) cam[j] = -(f[0 * 4 + j] * f[3] + f[1 * 4 + j] * f[7] + f[2 * 4 + j] * f[11]);
@@ -961,6 +1017,7 @@ HRESULT STDMETHODCALLTYPE Present_H(IDirect3DDevice9* d, const RECT* a, const RE
     }
     DebugOverride();
     g_pending = g_done = false;
+    g_pairCount = 0;
     g_maskUsed = false;
 
     return oPresent(d, a, b, w, r);

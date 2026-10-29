@@ -42,6 +42,7 @@ long LoadCount();
 }
 
 namespace bhop { int FilterSwitch(void* h, int from, int to); }
+namespace objedit { void LogNear(float radius); }
 
 namespace dev {
 namespace {
@@ -56,6 +57,38 @@ constexpr uintptr_t kDt = 0x8FB968, kTimeScale = 0x8F1E98;
 
 bool g_noclip = false;
 volatile LONG g_saveHere = 0;  // save anywhere (SaveHereTick)
+volatile LONG g_giveAll = 0;   // F1 > Tuning "Give everything" (GiveAll, game thread)
+
+// Everything for testing: every inventory item (sling, torch, pickaxes, dynamite, shield, raft, gas
+// mask, canteen, smoke bomb: the table at 0x8EEB94, 9 x 0x1C: item, name, id hash...; 0x5076F0 is the
+// item's Add, what HarryAddInventoryItem does), the canteen full (+0x78 uses, +0x7C most), the six
+// heroic upgrades (+0x1904 .. +0x192C, every 8 bytes) and full health ([0x9170A0] +0x638, the most
+// from Harry's vf +0x1E0).
+void GiveAll(void* h) {
+    using Add_t = void(__thiscall*)(void*);
+    int n = 0;
+    for (int i = 0; i < 9; ++i) {
+        void* item = *reinterpret_cast<void* const*>(0x8EEB94 + i * 0x1C);
+        const char* name = *reinterpret_cast<const char* const*>(0x8EEB94 + i * 0x1C + 4);
+        if (!item || IsBadReadPtr(item, 0x80)) continue;
+        reinterpret_cast<Add_t>(0x5076F0)(item);
+        ++n;
+        if (name && !IsBadReadPtr(name, 8) && !std::strcmp(name, "canteen")) {
+            int32_t* uses = reinterpret_cast<int32_t*>(static_cast<char*>(item) + 0x78);
+            const int32_t most = uses[1];
+            if (most > 0 && most <= 10) uses[0] = most;
+        }
+    }
+    if (h) {
+        for (int i = 0; i < 6; ++i) *reinterpret_cast<uint32_t*>(static_cast<char*>(h) + 0x1904 + 8 * i) = 1;
+        using Int_t = int(__thiscall*)(void*);
+        const int most = reinterpret_cast<Int_t>((*reinterpret_cast<void***>(h))[0x1E0 / 4])(h);
+        const uintptr_t pl = *reinterpret_cast<const volatile uintptr_t*>(0x9170A0);
+        if (pl >= 0x10000 && !IsBadReadPtr(reinterpret_cast<void*>(pl + 0x638), 4) && most > 0 && most <= 20)
+            *reinterpret_cast<int32_t*>(pl + 0x638) = most;
+    }
+    LOG("dev: everything given (%d items, heroics, canteen full, health full)", n);
+}
 const char* g_saveMsg = "";
 float g_speed = 30.0f;
 int g_keyNoclip = 'V', g_keySave = VK_F6, g_keyLoad = VK_F7;
@@ -260,18 +293,10 @@ void PollCommandFile(void* h) {
         // "heroics": the six heroic upgrades owned (+0x1904 .. +0x192C, every 8 bytes; HarryHasHeroic 0x4EA610)
         for (int i = 0; i < 6; ++i) *reinterpret_cast<uint32_t*>(static_cast<char*>(h) + 0x1904 + 8 * i) = 1;
         LOG("dev: command: heroics");
-    } else if (std::strncmp(line, "give", 4) == 0) {
-        // "give": every inventory item (sling, torch, shield, pickaxes, canteen, gas mask...). The
-        // table at 0x8EEB94 (9 x 0x1C: item, name, id hash, ...) is what HarryAddInventoryItem
-        // (script native 0x4E9E00 -> 0x506170) looks up; 0x5076F0 is the item's Add.
-        using Add_t = void(__thiscall*)(void*);
-        for (int i = 0; i < 9; ++i) {
-            void* item = *reinterpret_cast<void* const*>(0x8EEB94 + i * 0x1C);
-            const char* name = *reinterpret_cast<const char* const*>(0x8EEB94 + i * 0x1C + 4);
-            if (!item || IsBadReadPtr(item, 8)) continue;
-            reinterpret_cast<Add_t>(0x5076F0)(item);
-            LOG("dev: command: give %s", name && !IsBadReadPtr(name, 1) ? name : "?");
-        }
+    } else if (std::strncmp(line, "give", 4) == 0) {  // "give": everything (GiveAll)
+        GiveAll(h);
+    } else if (std::strncmp(line, "objs", 4) == 0) {  // instances near Harry, logged
+        objedit::LogNear(line[4] ? static_cast<float>(std::atof(line + 4)) : 30.0f);
     } else if (std::strncmp(line, "springs", 7) == 0) {  // the jiggle springs' debug view on / off
         g_cfg.jiggleView = !g_cfg.jiggleView;
         LOG("dev: command: springs %s", g_cfg.jiggleView ? "on" : "off");
@@ -377,6 +402,7 @@ void __fastcall RunState_H(void* h) {
     g_lastHarryPoll = GetTickCount();
     tutorials::FeatureTick();
     SaveHereTick(h);
+    if (InterlockedExchange(&g_giveAll, 0)) GiveAll(h);
     if (g_cfg.devFeatures) PollCommandFile(h);
     if (g_goPending && levels::InLevel() && lstrcmpiA(LoadedMap().c_str(), g_goMap) == 0 && levels::LoadCount() > g_goAfter) {
         g_goPending = false;
@@ -456,6 +482,7 @@ const char* KeyName(int vk) {
 
 bool Noclip() { return g_noclip; }
 void FrameTick() { PollCommandFileFromFrame(); }
+void RequestGiveAll() { InterlockedExchange(&g_giveAll, 1); }
 void RequestSaveHere() {
     g_saveMsg = "";
     InterlockedExchange(&g_saveHere, 1);

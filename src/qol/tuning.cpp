@@ -49,6 +49,7 @@ namespace tutorials { void ResetSeen(); }
 
 namespace dev {
 void RequestSaveHere();
+void RequestGiveAll();
 const char* SaveHereMessage();
 }  // namespace dev
 
@@ -249,6 +250,10 @@ void Tab() {
         ImGui::SameLine();
         ImGui::TextDisabled("%s", m);
     }
+    ImGui::SeparatorText("Testing");
+    if (ImGui::Button("Give everything")) ::dev::RequestGiveAll();
+    menu::Help("Every item (sling, torch, pickaxes, dynamite, shield, raft, gas mask, canteen, smoke bomb),\n"
+               "the canteen full, the six heroic upgrades and full health, at once. In a level.");
     ImGui::SeparatorText("Maps");
     if (ImGui::Button("Play the test map (gym)")) ::levels::TestMap();
     menu::Help("The developers' test level: flat grass with blocks marked in feet, for trying movement, jumps,\n"

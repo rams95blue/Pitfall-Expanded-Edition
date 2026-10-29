@@ -157,6 +157,11 @@ void LoadConfig(const char* ini) {
         snprintf(k, sizeof(k), "QuickItem%d", i + 1);
         c.quickItemKeys[i] = GetKey("Controls", k, c.quickItemKeys[i]);
     }
+    c.itemWheelKeys = GetBool("Controls", "ItemWheelKeys", c.itemWheelKeys);
+    {
+        static const char* kDir[4] = {"ItemWheelUp", "ItemWheelDown", "ItemWheelLeft", "ItemWheelRight"};
+        for (int i = 0; i < 4; ++i) c.itemWheelKey[i] = GetKey("Controls", kDir[i], c.itemWheelKey[i]);
+    }
     c.itemMouse = GetBool("Controls", "ItemMouse", c.itemMouse);
     c.itemMouseKey = GetKey("Controls", "ItemMouseKey", c.itemMouseKey);
     {
@@ -179,6 +184,7 @@ void LoadConfig(const char* ini) {
     c.slingSens = GetFloat("Controls", "SlingSens", c.slingSens);
     c.slingWalk = GetBool("Controls", "SlingWalk", c.slingWalk);
     c.slingWalkSpeed = GetFloat("Controls", "SlingWalkSpeed", c.slingWalkSpeed);
+    c.slingWalkLegs = GetBool("Controls", "SlingWalkLegs", c.slingWalkLegs);
     c.xinput = GetBool("Gamepad", "XInput", c.xinput);
     c.padDeadzone = GetFloat("Gamepad", "Deadzone", c.padDeadzone);
     c.padCameraSpeed = GetFloat("Gamepad", "CameraSpeed", c.padCameraSpeed);
@@ -409,6 +415,11 @@ bool SaveConfig() {
         snprintf(k, sizeof(k), "QuickItem%d", i + 1);
         ok &= PutStr("Controls", k, keys::Name(c.quickItemKeys[i]));
     }
+    ok &= PutInt("Controls", "ItemWheelKeys", c.itemWheelKeys);
+    {
+        static const char* kDir[4] = {"ItemWheelUp", "ItemWheelDown", "ItemWheelLeft", "ItemWheelRight"};
+        for (int i = 0; i < 4; ++i) ok &= PutStr("Controls", kDir[i], keys::Name(c.itemWheelKey[i]));
+    }
     ok &= PutInt("Controls", "ItemMouse", c.itemMouse);
     ok &= PutStr("Controls", "ItemMouseKey", keys::Name(c.itemMouseKey));
     {
@@ -430,6 +441,7 @@ bool SaveConfig() {
     ok &= PutFloat("Controls", "SlingSens", c.slingSens);
     ok &= PutInt("Controls", "SlingWalk", c.slingWalk);
     ok &= PutFloat("Controls", "SlingWalkSpeed", c.slingWalkSpeed);
+    ok &= PutInt("Controls", "SlingWalkLegs", c.slingWalkLegs);
     ok &= PutInt("Gamepad", "XInput", c.xinput);
     ok &= PutFloat("Gamepad", "Deadzone", c.padDeadzone);
     ok &= PutFloat("Gamepad", "CameraSpeed", c.padCameraSpeed);

@@ -39,6 +39,30 @@ folder). It has the same settings as the F1 menu plus a Legacy tab with everythi
 launcher stored (resolution preset, all option bits including the hidden ones, clip distance,
 original keyboard and gamepad tables, gamepad device), and a Play button.
 
+**0.36.0:** **Item wheel on Tab + W A S D**: while Toggle Item is held, W A S D are the item
+directions like the arrows (a tap takes out that slot's item, held half a second opens the item
+wheel); the keys are set in F1 > Controls > Item wheel ([Controls] ItemWheelKeys, ItemWheelUp ..
+Right), and Harry does not walk with them while Tab is down. The tip after the gas mask names them.
+**Walking legs while aiming the sling**: Harry's own walk cycle (recorded from the game: each leg
+bone relative to the pelvis, tools/legs) plays on his legs while he walks with the sling up, paced by
+the distance he covers and backwards when he backs up; the upper body keeps the aim ([Controls]
+SlingWalkLegs). **Looking up keeps Harry in the picture**: past the camera's lowest point the view
+rises only as far as keeps his head and chest above the bottom edge, and his head looks up with it
+(0.35.1 framed him out). **Camera zoom after a map load**: the game turns the camera's position back
+into an orbit distance after a load and when cameras hand over; that zoomed distance was zoomed again
+each time, so the camera crept in until Z / X reset it. Distances the game derives from the camera's
+position, or copies from another (zoomed) camera, no longer become the base. **Dynamite fuse light**:
+a faint, crackling yellow-white light at the fuse while Harry holds a lit stick (with the torch light
+setting). **Torch light and AO camera**: the world's projection is uploaded several times a frame;
+each upload threw away the view matrix, so at the moment the AO pass ran there was never one, and the
+torch light, the fuse light and the screen-space debug views did not draw on some systems. A
+projection seen earlier in the frame now gets its view back, and the HUD's and menus' 3D windows no
+longer count as the world's camera. **Level requests wait for a cutscene** (the F1 map loader, the
+test commands): one made during a01's opening cockpit cutscene crashed the game (0x6478E8, also in
+0.35.0); it now loads once the cutscene ends or is skipped. **HUD Scale** defaults to 0.65. **Debug**: F1 > Tuning > Testing
+"Give everything" (every item, the canteen full, the heroic upgrades, full health); the test commands
+`give` (the same), `objs <radius>` (instances near Harry) and `springs` (the spring view).
+
 **0.35.1:** **The mod's HUD pieces follow the HUD size**: the status panel, Harry's lines, the FPS
 counter and the timer now scale with [HUD] Scale and move and resize with their corner's settings,
 like the game's hearts and item cross (text stays at least 9 px). **Water (canteen) meter**: it

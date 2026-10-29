@@ -774,6 +774,24 @@ void TabControls() {
         }
     }
 
+    ImGui::SeparatorText("Item wheel");
+    ImGui::Checkbox("Toggle Item + these keys pick items", &g_cfg.itemWheelKeys);
+    Help("While Toggle Item (Tab) is held, these keys are the item directions, like the arrow keys:\n"
+         "tap one to take out the item in that slot, hold it half a second to open the item wheel\n"
+         "(\"Map which item to...\"), then move with them and confirm with Jump. Harry does not walk\n"
+         "with them while Toggle Item is held.");
+    {
+        static const char* kDir[4] = {"Up", "Down", "Left", "Right"};
+        for (int i = 0; i < 4; ++i) {
+            char id[16];
+            snprintf(id, sizeof(id), "iw%d", i);
+            if (i) ImGui::SameLine();
+            ImGui::TextUnformatted(kDir[i]);
+            ImGui::SameLine();
+            KeyButton(id, &g_cfg.itemWheelKey[i], "Item wheel");
+        }
+    }
+
     ImGui::SeparatorText("Quick items");
     ImGui::Checkbox("Number keys select items", &g_cfg.quickItems);
     Help("Each key presses Toggle Item + a direction for you (1 = up, 2 = right, 3 = down, 4 = left).");
@@ -811,6 +829,9 @@ void TabControls() {
             ImGui::SameLine();
             ImGui::SetNextItemWidth(140 * g_scale);
             ImGui::SliderFloat("speed##slingwalk", &g_cfg.slingWalkSpeed, 3.0f, 18.0f, "%.0f");
+            ImGui::Checkbox("Walking legs while aiming", &g_cfg.slingWalkLegs);
+            Help("Harry's own walk animation plays on his legs while he walks with the sling up, paced by his\n"
+                 "speed (backwards when he backs up); the upper body keeps the aim. Off: he glides.");
         }
     }
     ImGui::Checkbox("Hold a button to use the mouse for Harry's hands", &g_cfg.grabSteer);
@@ -836,8 +857,9 @@ void TabControls() {
          "lowest, where it is level with Harry (lower, it would go through the ground).");
     ImGui::Checkbox("Look up past the lowest point", &g_cfg.cameraLookUp);
     Help("Once the camera is down at its lowest (just above Harry's feet), keep moving the mouse / stick up\n"
-         "and the view tilts up from where the camera is, up to nearly straight up. The camera does not move\n"
-         "or come closer, and the field of view does not change. Moving back down levels the view first.");
+         "and the view rises from where the camera is, as far as keeps Harry's head and chest in the picture;\n"
+         "he looks up with it. The camera does not move or come closer, and the field of view does not change.\n"
+         "Moving back down levels the view first.");
 
     ImGui::SeparatorText("Gamepad (Xbox / XInput)");
     ImGui::Checkbox("Use XInput controllers", &g_cfg.xinput);

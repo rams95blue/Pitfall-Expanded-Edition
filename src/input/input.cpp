@@ -219,6 +219,25 @@ void __cdecl Keyboard_Poll_Hook() {
         if (code && b.secondary && b.secondary != steer && Down(b.secondary)) state[code] = 0x80;
     }
 
+    // [Controls] ItemWheelKeys: while Toggle Item is down, W A S D (configurable) are the item
+    // directions, like the arrows: a tap picks the item in that slot, held half a second opens the
+    // item-swap dialog (whose grid input.cpp already moves with W A S D). Only the arrows (Item
+    // Up/Down/Left/Right) did that: Tab + W walked Harry forward instead. The keys do not move him
+    // while Toggle Item is held.
+    if (g_cfg.itemWheelKeys) {
+        const uint8_t toggle = bindings::GameCode(18);
+        if (toggle && (state[toggle] & 0x80)) {
+            static const int dirSlot[4] = {4, 5, 6, 7};  // Item Up, Down, Left, Right
+            for (int i = 0; i < 4; ++i) {
+                const uint8_t k = g_cfg.itemWheelKey[i];
+                if (!k || keys::IsMouse(k) || !Down(k)) continue;
+                state[k] = 0;
+                const uint8_t dir = bindings::GameCode(dirSlot[i]);
+                if (dir) state[dir] = 0x80;
+            }
+        }
+    }
+
     // Quick items: 1..4 = Toggle Item + Up/Right/Down/Left.
     if (g_cfg.quickItems) {
         static const int dirSlot[4] = {4, 7, 5, 6};

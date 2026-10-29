@@ -326,6 +326,7 @@ void Kick(float speed) {
 
 namespace chest { void OnCompute(anim::Controller* c, const float* root); }
 namespace headlook { void Apply(anim::Controller* c, const float* root); }
+namespace legs { void Apply(anim::Controller* c, const float* root); }
 namespace dev { bool Noclip(); }
 
 namespace anim {
@@ -351,6 +352,7 @@ void PostCompute(Controller* c, const float* root) {
         for (int i = 0; i < c->skeleton->count; ++i) std::memcpy(c->world[i].m, root, 64);
         return;
     }
+    legs::Apply(c, root);      // the walk cycle on the legs while aiming the sling (before the springs)
     headlook::Apply(c, root);  // first: the hair springs follow the turned head
     jiggle::Apply(c, root);
     chest::OnCompute(c, root);

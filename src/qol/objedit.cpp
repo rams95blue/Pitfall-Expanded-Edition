@@ -968,6 +968,26 @@ void DrawClosedLabels() {
 // game thread (input poll)
 bool g_sawOut = false;  // out of a level since the last look (a reload of the same map keeps its address)
 
+// dev.cpp "objs <radius>": the level's instances within radius of Harry, logged (class, name, place)
+void LogNear(float radius) {
+    std::vector<Obj> v;
+    Enumerate(v);
+    const uintptr_t h = *reinterpret_cast<const volatile uintptr_t*>(0x917034);
+    if (!h) return;
+    const float* hp = reinterpret_cast<const float*>(h + 0x870);
+    int n = 0;
+    for (const Obj& o : v) {
+        if (!o.hasPos) continue;
+        const float dx = o.pos[0] - hp[0], dy = o.pos[1] - hp[1], dz = o.pos[2] - hp[2];
+        const float d = std::sqrt(dx * dx + dy * dy + dz * dz);
+        if (d > radius) continue;
+        LOG("objs: %08X %s '%s' at %.1f %.1f %.1f (%.1f away) inst %08X", o.key, o.cls.c_str(), o.name.c_str(), o.pos[0], o.pos[1], o.pos[2], d,
+            static_cast<unsigned>(o.inst));
+        ++n;
+    }
+    LOG("objs: %d of %u within %.0f", n, static_cast<unsigned>(v.size()), radius);
+}
+
 void Tick() {
     if (!levels::InLevel()) {
         g_sawOut = true;
