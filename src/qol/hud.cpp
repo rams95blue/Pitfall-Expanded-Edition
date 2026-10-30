@@ -411,9 +411,22 @@ void AutoHideTick() {
     const float d = g_cfg.hudHideDelay;
     g_hideDelay = d < 0.5f ? 0.5f : d > 120.0f ? 120.0f : d;
     volatile uint8_t& opt = *reinterpret_cast<volatile uint8_t*>(0x912B2C);
-    if (g_cfg.hudAutoHide == 1 || g_cfg.hudAutoHide == 2) {
+    // Health going down (damage) or up (healing, the canteen, a heart): the whole HUD comes out and
+    // stays the hide delay ([HUD] ShowOnHealth=1). The game only brought back the hearts, and not
+    // when healing slowly; the auto-hide option is switched off for that time.
+    static int lastHealth = -1;
+    static DWORD showUntil = 0;
+    {
+        const uintptr_t pl = *reinterpret_cast<const volatile uintptr_t*>(0x9170A0);
+        const int hp = pl >= 0x10000 && !IsBadReadPtr(reinterpret_cast<void*>(pl + 0x638), 4) ? *reinterpret_cast<const volatile int32_t*>(pl + 0x638) : -1;
+        if (hp >= 0 && lastHealth >= 0 && hp != lastHealth && g_cfg.hudShowOnHealth) showUntil = GetTickCount() + static_cast<DWORD>(g_hideDelay * 1000.0f) + 500;
+        lastHealth = hp;
+    }
+    const bool healthShow = showUntil && GetTickCount() < showUntil;
+    if (!healthShow) showUntil = 0;
+    if (g_cfg.hudAutoHide == 1 || g_cfg.hudAutoHide == 2 || (healthShow && opt == 1)) {
         if (saved < 0) saved = opt;
-        const uint8_t want = g_cfg.hudAutoHide == 1 ? 1 : 0;
+        const uint8_t want = healthShow ? 0 : g_cfg.hudAutoHide == 1 ? 1 : g_cfg.hudAutoHide == 2 ? 0 : static_cast<uint8_t>(saved);
         if (opt != want) opt = want;
     } else if (saved >= 0) {
         opt = static_cast<uint8_t>(saved);

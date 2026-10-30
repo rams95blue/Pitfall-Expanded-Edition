@@ -73,6 +73,7 @@ struct CamDbg {
     float eye[3] = {}, a = 0, b = 0, dist = 0, game = 0, blockedAt = 1;
 };
 CamDbg g_cd;
+int g_camProbe = 0;  // [Debug] CameraProbe
 void* LookAtInner(void* m, const float* e, const float* target, const float* up) {
     char* cam = static_cast<char*>(m) - 0xE0;
     // the look-up ends when the follow camera stops running (another camera, a cutscene: it was
@@ -162,7 +163,7 @@ float DistBase(const Dist* d);
 void* __fastcall LookAt_Hook(void* m, void* /*edx*/, const float* e, const float* target, const float* up) {
     static int probe = -1;
     static DWORD probeAt = 0;
-    if (GetTickCount() - probeAt > 2000) probeAt = GetTickCount(), probe = GetPrivateProfileIntA("Debug", "CameraProbe", 0, ConfigPath());
+    if (GetTickCount() - probeAt > 2000) probeAt = GetTickCount(), g_camProbe = probe = GetPrivateProfileIntA("Debug", "CameraProbe", 0, ConfigPath());
     if (probe <= 0) return LookAtInner(m, e, target, up);
     g_cd = CamDbg();
     void* r = LookAtInner(m, e, target, up);
@@ -200,7 +201,11 @@ void* __fastcall LookAt_Hook(void* m, void* /*edx*/, const float* e, const float
 struct Dist {
     void* cam;
     float base, set;
+    bool clip;        // the game's camera collision is shortening it (values under kClipDist)
+    float lastWant;   // the last value seen while clipped
+    double stableAt;  // since when it has not changed
 };
+constexpr float kClipDist = 3.0f;  // a distance the game writes below this is its wall/floor pull-in, not a setting
 Dist g_dists[8] = {};
 int g_nextDist = 0;
 // a distance the game copied from another camera's zoomed one (cameras hand over by copying their
@@ -214,7 +219,7 @@ Dist* DistFor(void* cam, float want) {
     for (Dist& e : g_dists)
         if (e.cam == cam) return &e;
     Dist* d = &g_dists[g_nextDist++ % 8];
-    d->cam = cam, d->base = want, d->set = -1;
+    d->cam = cam, d->base = want < kClipDist ? 8.0f : want, d->set = -1, d->clip = false, d->lastWant = 0, d->stableAt = 0;
     return d;
 }
 float Zoom() { return tuning::g_camDistance > 0.2f ? tuning::g_camDistance : 1.0f; }
@@ -340,11 +345,38 @@ void __fastcall Follow_Hook(void* self, void* /*edx*/, uint32_t arg) {
     if (!g_cfg.cameraLookUp) g_lookUp = 0;
     Dist* dd = DistFor(self, F(self, 0x144));
     float& want = F(self, 0x144);
+    // The game's camera collision pulls the camera in by shortening this distance (0.1 when it
+    // is boxed in) and lets it out again by itself. 0.37 took that short value as the camera's
+    // distance for good: the camera stayed inside Harry and the zoom keys scaled 0.1. Short
+    // values are now the game's to handle: left alone while they change, the setting kept, and
+    // when the shortening settles the setting comes back (the collision shortens it again if the
+    // wall is still there).
     if (want != dd->set) {  // the game wrote a new one
-        if (g_cfg.debugInputLog) LOG("mousecam: cam %p: the game set distance %.3f (base was %.3f)", self, want, dd->base);
-        dd->base = Unzoomed(self, want);
+        if (want < kClipDist && !dd->clip) {
+            dd->clip = true;
+            dd->lastWant = want;
+            dd->stableAt = now;
+            if (g_cfg.debugInputLog || g_camProbe) LOG("mousecam: cam %p: the game pulled the camera in to %.3f (setting %.3f kept)", self, want, dd->base);
+        } else if (!dd->clip) {
+            if (g_cfg.debugInputLog || g_camProbe) LOG("mousecam: cam %p: the game set distance %.3f (base was %.3f)", self, want, dd->base);
+            const float u = Unzoomed(self, want);
+            if (u >= kClipDist) dd->base = u;
+        }
     }
-    dd->set = want = dd->base * Zoom();
+    if (dd->clip) {
+        if (std::fabs(want - dd->lastWant) > 1e-4f) dd->lastWant = want, dd->stableAt = now;
+        const bool settled = now - dd->stableAt > 0.6, zoomed = input::ZoomChangedAt() > dd->stableAt;
+        if (!settled && !zoomed) {
+            dd->set = want;  // the game's own value this frame
+        } else {
+            dd->clip = false;  // settled or a zoom key: the setting again
+            if (g_cfg.debugInputLog || g_camProbe) LOG("mousecam: cam %p: pull-in over (%s at %.3f): back to %.3f", self, zoomed ? "zoom key" : "settled", want, dd->base * Zoom());
+            dd->set = want = dd->base * Zoom();
+        }
+    } else {
+        if (dd->base < kClipDist) dd->base = 8.0f;  // never a pulled-in value as the setting
+        dd->set = want = dd->base * Zoom();
+    }
     // Noclip: the follow camera's target (+0xB4, copy +0xC0) comes from Harry's movement code, which
     // does not run while flying, so it stayed where the flight began. Carry it along with Harry.
     {

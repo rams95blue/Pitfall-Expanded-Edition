@@ -39,6 +39,21 @@ folder). It has the same settings as the F1 menu plus a Legacy tab with everythi
 launcher stored (resolution preset, all option bits including the hidden ones, clip distance,
 original keyboard and gamepad tables, gamepad device), and a Play button.
 
+**0.38.2:** **The camera stuck inside Harry: found with the camera probe.** The game's camera collision
+pulls the camera in by shortening its distance (to 0.1 when boxed in, in the debug box's corners) and
+lets it out again by itself; the zoom code took that short value as the camera's distance for good, so
+the camera stayed inside Harry looking straight down and the zoom keys scaled 0.1. Distances under 3
+units are now the collision's: left to the game while they change, the setting kept, and once the
+pull-in settles (0.6 s) or a zoom key is pressed the setting comes back (the collision pulls in again
+if the wall is still there). The camera probe logs these pull-ins. **The HUD comes out on damage and
+healing** ([HUD] ShowOnHealth, Display tab): while it slides away when idle, losing or gaining health
+(a hit, the canteen, a heart) brings the whole HUD out for the hide delay. **Shooting while walking
+with the sling**: walking played the cut sling walk's animations on the whole body: the arms swung
+about instead of holding the aim, and the aim's charge and shot animations, which the shot waits for,
+never played, so he could not shoot while walking. The aim's own animation now keeps playing while he
+walks (the upper body aims, charges and shoots) with his walk cycle on the legs (SlingWalkLegs; off:
+the old sling walk animations). **See-through AO**: confirmed gone (0.38.1).
+
 **0.38.1:** **Probes for the two open problems** (F1 > Gameplay > Testing). **Probe the AO** records one
 frame: every projection, render target, depth buffer, clear and see-through draw that bears on the
 ambient occlusion, where its pass ran and with what (projection, depth source, mask), and the values

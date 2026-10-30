@@ -39,6 +39,7 @@ struct FixConfig {
     // [HUD] TopLeft .. BottomCentre: "size x y" per screen region (size times Scale, x / y in % of the
     // screen, y down). Regions: 0 top-left, 1 top-right, 2 top-centre, 3 bottom-left, 4 bottom-right, 5 bottom-centre
     float hudRegion[6][3] = {{1, 0, 0}, {1, 0, 0}, {1, 0, 0}, {1, 0, 0}, {1, 0, 0}, {1, 0, 0}};
+    bool hudShowOnHealth = true;  // [HUD] ShowOnHealth: the HUD comes out on damage and healing
     int hudAutoHide = 1;      // [HUD] AutoHide: 0 = the game's HUD option, 1 = slides away when idle, 2 = always shown
     float hudHideDelay = 4.0f;// [HUD] HideDelay: seconds before an idle HUD slides away (the game's is 5)
     bool hudNotes = true;     // [HUD] Notes: speed / camera notes drawn as part of the HUD (top-left, below the hearts)

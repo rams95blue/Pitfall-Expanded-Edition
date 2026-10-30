@@ -80,6 +80,7 @@ void LoadConfig(const char* ini) {
             for (int i = 0; i < 3; ++i) c.hudRegion[r][i] = v[i];
     }
     c.hudAutoHide = GetInt("HUD", "AutoHide", c.hudAutoHide);
+    c.hudShowOnHealth = GetBool("HUD", "ShowOnHealth", c.hudShowOnHealth);
     c.hudHideDelay = GetFloat("HUD", "HideDelay", c.hudHideDelay);
     c.hudNotes = GetBool("HUD", "Notes", c.hudNotes);
     c.fpsLimit = GetInt("Display", "FpsLimit", c.fpsLimit);
@@ -343,6 +344,7 @@ bool SaveConfig() {
         ok &= PutStr("HUD", kHudRegionKeys[r], b);
     }
     ok &= PutInt("HUD", "AutoHide", c.hudAutoHide);
+    ok &= PutInt("HUD", "ShowOnHealth", c.hudShowOnHealth);
     ok &= PutFloat("HUD", "HideDelay", c.hudHideDelay);
     ok &= PutInt("HUD", "Notes", c.hudNotes);
     ok &= PutInt("Display", "FpsLimit", c.fpsLimit);

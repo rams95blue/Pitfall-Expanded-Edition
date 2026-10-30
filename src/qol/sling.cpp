@@ -13,7 +13,8 @@
 // Here the mouse writes the heading and the aim directly (like a shooter, no turn-rate cap). With
 // SlingWalk the movement keys walk instead of turning: Harry is moved here (camera-relative, wall
 // test by the world's sphere cast, ground followed), the aim's root motion is off meanwhile, and the
-// sling walk's animate plays instead of the aim's. Walking off an edge is the aim's own ground test:
+// aim's animate keeps playing (the upper body aims, charges and shoots) with the walk on the legs
+// (legs.cpp). Walking off an edge is the aim's own ground test:
 // a fall. The mouse buttons work the item without holding the item key in the sling and throw
 // states (input.cpp, autoItem).
 #include <windows.h>
@@ -163,7 +164,12 @@ void __fastcall Aim_Hook(void* h) {
 // walk fades its two animations out again (the aim's animate does not know them).
 using Weight_t = void(__thiscall*)(void*, void*, float, float, float);  // 0x61D1A0: (anim, weight, rate, eps)
 void __fastcall AimAnim_Hook(void* h) {
-    if (g_walking && State(h) == kSlingAim) {
+    // The sling walk's own animations (slingwalkslow / fast, left from the cut sling walk) moved the
+    // whole body: the arms swung about instead of holding the aim, and the aim's charge and shot
+    // animations (which the shot waits for) never played, so he could not shoot while walking. The
+    // aim's own animate runs now while he walks too; legs.cpp walks his legs under it
+    // ([Controls] SlingWalkLegs). Without the walking legs, the sling walk's animations as before.
+    if (g_walking && State(h) == kSlingAim && !g_cfg.slingWalkLegs) {
         reinterpret_cast<Fn_t>(kWalkAnim)(h);
         g_walkAnim = true;
         return;

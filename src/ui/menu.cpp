@@ -353,6 +353,9 @@ void TabDisplay() {
             ImGui::SetNextItemWidth(220 * g_scale);
             ImGui::SliderFloat("Hide after", &g_cfg.hudHideDelay, 1.0f, 15.0f, "%.1f s");
         }
+        ImGui::Checkbox("Show the HUD on damage and healing", &g_cfg.hudShowOnHealth);
+        Help("While the HUD slides away when idle: losing or gaining health (a hit, the canteen, a heart) brings\n"
+             "the whole HUD out for the hide delay.");
     }
     ImGui::Checkbox("Speed and camera notes in the HUD", &g_cfg.hudNotes);
     Help("The mouse wheel's speed and camera-distance notes appear under the hearts, sized with the HUD.\nOff: in the bottom centre.");
