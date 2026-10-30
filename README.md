@@ -39,6 +39,19 @@ folder). It has the same settings as the F1 menu plus a Legacy tab with everythi
 launcher stored (resolution preset, all option bits including the hidden ones, clip distance,
 original keyboard and gamepad tables, gamepad device), and a Play button.
 
+**0.37.1:** **The camera stuck low and close to Harry**: looking up (the low camera under his chest)
+lasted as long as the mouse moved at all, so with mouse look it never ended, the camera stayed low and
+near Harry and the zoom keys did nothing. It now lasts while the view is pushed up and CameraHold
+seconds after, then levels off; a zoom key, a load or a cutscene ends it at once. In tight places
+(inside the plane wreck) it no longer pulls the camera into Harry: with no room behind him the game's own
+camera is used. **Ambient occlusion seams on characters (cutscenes)**: started over from 0.32's
+occlusion. The seams came from each of a character's flat faces getting its own occlusion, with hard
+lines along the edges between faces (worst in cutscene close-ups, faces and bodies cut across); the
+surface direction is now measured across several pixels and turns smoothly over those edges. 0.33's
+changes that left pixels unoccluded (steep parts counted as outlines, the fallback on outlines) are gone:
+only outline pixels with no matching neighbour at all take their own distance's occlusion, which keeps
+the half-resolution blocks off outlines. Harry's shadow no longer cuts the occlusion off his legs (0.37.0).
+
 **0.37.0:** **Level studio** (launcher > Levels): every level of the game, the 51 of the story, the 22
 unused ones and the Xbox prototype's 70, opened in a 3D view (its world model, the objects as coloured
 markers by kind) with a list of its objects. Objects are picked in the view or the list, moved (Ctrl+drag

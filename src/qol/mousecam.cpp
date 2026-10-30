@@ -55,6 +55,7 @@ volatile double g_pitchAt = -100;  // the player's follow camera last ran (postf
 // (headlook). The field of view never changes.
 volatile float g_lookUp = 0;      // radians the view is raised past the orbit's lowest point
 volatile float g_lookRoom = 1.25f; // the most it can be raised (72 degrees)
+double g_lookUpAt = 0;             // the last upward input that raised or kept it
 constexpr float kPivot = 3.4f;     // the pivot above Harry's feet (his chest; he is ~4.6 tall)
 constexpr float kClearance = 0.6f; // the camera's least height above his feet
 constexpr float kMaxDip = 0.55f;   // the boom dips at most this far under the pivot (31 degrees)
@@ -102,7 +103,11 @@ void* __fastcall LookAt_Hook(void* m, void* /*edx*/, const float* e, const float
             const float q[3] = {pv[0] + (eye[0] - pv[0]) * mid, pv[1] + (eye[1] - pv[1]) * mid, pv[2] + (eye[2] - pv[2]) * mid};
             (sling::Blocked(pv, q, 0.35f) ? hi : lo) = mid;
         }
-        for (int i = 0; i < 3; ++i) eye[i] = pv[i] + (eye[i] - pv[i]) * std::fmax(lo, 0.25f);
+        // no room behind him (a tight passage, inside the plane): the game's own camera, never one
+        // inside Harry (pulling it to a quarter of the boom put it in his chest)
+        const float len = std::sqrt((eye[0] - pv[0]) * (eye[0] - pv[0]) + (eye[1] - pv[1]) * (eye[1] - pv[1]) + (eye[2] - pv[2]) * (eye[2] - pv[2]));
+        if (lo * len < 2.2f) return LookAt_Orig(m, e, target, up);
+        for (int i = 0; i < 3; ++i) eye[i] = pv[i] + (eye[i] - pv[i]) * lo;
     }
     float t[3] = {eye[0] + v[0] * 10.0f, eye[1] + v[1] * 10.0f, eye[2] + v[2] * 10.0f};
     // the first 10 degrees blend from the game's own camera
@@ -200,6 +205,8 @@ void __fastcall Follow_Hook(void* self, void* /*edx*/, uint32_t arg) {
     const double now = Now();
     static double last = 0;
     const float dt = last > 0 ? static_cast<float>(Clamp(static_cast<float>(now - last), 0.0f, 0.1f)) : 0.0f;
+    // the follow camera did not run for a while (a load, a cutscene, another camera): looking up ends
+    if (last > 0 && now - last > 0.5) g_lookUp = 0;
     last = now;
 
     float turn = 0, tilt = 0;  // radians this frame
@@ -241,6 +248,7 @@ void __fastcall Follow_Hook(void* self, void* /*edx*/, uint32_t arg) {
         float np = pitch + tilt;
         if (np < lo && tilt < 0 && g_cfg.cameraLookUp && IsHarrys(self)) {
             g_lookUp = std::fmin(g_lookUp + (std::fmin(pitch, lo) - np), g_lookRoom);  // the part below the lowest point
+            g_lookUpAt = now;
         }
         pitch = Clamp(np, lo, hi);
         // the game eases the pitch back inside its own limits (+0x3B0): widen it too
@@ -250,9 +258,14 @@ void __fastcall Follow_Hook(void* self, void* /*edx*/, uint32_t arg) {
     if (holding) {
         F(self, 0x140) = yaw;    // desired yaw
         F(self, 0x148) = pitch;  // desired pitch
-    } else if (g_lookUp > 0 && IsHarrys(self)) {
-        // the game's follow logic took over again: the view levels off with the swing back
-        g_lookUp = std::fmax(0.0f, g_lookUp - 1.5f * dt);
+    }
+    // looking up lasts while the view is pushed up, and CameraHold seconds after (turning sideways
+    // does not keep it: with the mouse always moving it stayed up for good, the camera low and close
+    // with the zoom keys doing nothing); then it levels off. A zoom key levels it at once.
+    if (g_lookUp > 0 && IsHarrys(self)) {
+        const double hold = g_cfg.mouseHold > 0 ? g_cfg.mouseHold : 1.5;
+        if (input::ZoomChangedAt() > g_lookUpAt) g_lookUp = 0;
+        else if (now - g_lookUpAt > hold) g_lookUp = std::fmax(0.0f, g_lookUp - 1.5f * dt);
     }
     if (!g_cfg.cameraLookUp) g_lookUp = 0;
     Dist* dd = DistFor(self, F(self, 0x144));

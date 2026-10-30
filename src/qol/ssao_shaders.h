@@ -57,30 +57,32 @@ float4 main(float2 uv : TEXCOORD0, float2 vpos : VPOS) : COLOR0 {
     float dc = Dist(uv);
     [branch] if (dc >= P2.y) return float4(1, dc, 0, 0);  // past the fade: no occlusion, normal = facing
     float3 pc = Pos(uv, dc);
-    float2 t = P1.xy;
+    float R = P1.z;
+    // radius in uv units at this distance (projX/2 per unit at distance 1, times the window size), capped
+    float2 rUV = min(R / dc * 0.5 / P0.zw / P4.zw, P2.ww);
+    // The normal comes from depth differences a fair part of the radius apart (up to 10 pixels),
+    // not from the neighbouring pixels: characters are made of flat faces, and each face's own
+    // normal gave each face its own occlusion, with hard seams along the edges between faces (worst
+    // in cutscenes' close-ups). Measured wider, the normal turns smoothly across the edges; on a
+    // flat surface it is the same.
+    float span = clamp(rUV.y / P1.y * 0.3, 1, 10);
+    float2 t = P1.xy * span;
     float3 pr = Pos(uv + float2(t.x, 0), Dist(uv + float2(t.x, 0)));
     float3 pl = Pos(uv - float2(t.x, 0), Dist(uv - float2(t.x, 0)));
     float3 pd = Pos(uv + float2(0, t.y), Dist(uv + float2(0, t.y)));
     float3 pu = Pos(uv - float2(0, t.y), Dist(uv - float2(0, t.y)));
-    float3 dx = lerp(pc - pl, pr - pc, step(abs(pr.z - pc.z), abs(pc.z - pl.z)));
-    float3 dy = lerp(pc - pu, pd - pc, step(abs(pd.z - pc.z), abs(pc.z - pu.z)));
-    // a degenerate normal (both differences parallel or zero) normalized to NaN, and a NaN in the
-    // AO buffer turned into single black pixels on the outlines through the blur
+    // both sides on the same surface: the difference across (smooth over the faces between);
+    // a depth jump on one side (an outline): the other side only, so outlines do not smear
+    float jr = abs(pr.z - pc.z), jl = abs(pc.z - pl.z), jd = abs(pd.z - pc.z), ju = abs(pc.z - pu.z);
+    float3 dx = max(jr, jl) < 2 * min(jr, jl) + 0.02 * dc ? (pr - pl) * 0.5 : lerp(pc - pl, pr - pc, step(jr, jl));
+    float3 dy = max(jd, ju) < 2 * min(jd, ju) + 0.02 * dc ? (pd - pu) * 0.5 : lerp(pc - pu, pd - pc, step(jd, ju));
+    // a degenerate normal (both differences parallel or zero) normalized to NaN, which the blur
+    // spread as black pixels on the outlines: the direction to the camera stands in for it
     float3 cr = cross(dx, dy);
     float cl = dot(cr, cr);
-    float3 n = cr * rsqrt(max(cl, 1e-30));
+    float3 n = cl > 1e-12 ? cr * rsqrt(max(cl, 1e-30)) : -normalize(pc);
     n *= 1 - 2 * step(0, dot(n, pc));  // face the camera
-    // a silhouette pixel (a depth jump on both sides along x or y: thin parts of characters, hair,
-    // fingers) or a degenerate one (both differences parallel or zero: NaN, black pixels through
-    // the blur) has no usable normal: a guessed one made isolated dark pixels along characters'
-    // outlines, and leaving them unoccluded cut the shading off in patches (steep parts of a
-    // character's surface count as silhouettes). They take the direction to the camera instead.
-    float jx = min(abs(pr.z - pc.z), abs(pc.z - pl.z)), jy = min(abs(pd.z - pc.z), abs(pc.z - pu.z));
-    n = (cl > 1e-12 && max(jx, jy) <= 0.04 * dc + 0.05) ? n : -normalize(pc);
 
-    float R = P1.z;
-    // radius in uv units at this distance (projX/2 per unit at distance 1, times the window size), capped
-    float2 rUV = min(R / dc * 0.5 / P0.zw / P4.zw, P2.ww);
     float ang = Bayer4(vpos) * 6.2831853;
     float2 rot = float2(cos(ang), sin(ang));
     float sum = 0;
@@ -137,17 +139,15 @@ float4 main(float2 uv : TEXCOORD0) : COLOR0 {
     float2 tuv;
     float3 dv;
     float w;
-    // the plane test allows ~40 degrees between the surfaces (0.8 per unit along the surface):
-    // normals estimated from depth are noisy on surfaces seen edge-on, and characters are made of
-    // flat faces at angles to each other; with a tighter test the blur stopped at every edge
-    // between two faces and the occlusion changed in a hard line there (seams across characters)
-    // sum2: the same taps weighed by distance alone, for pixels the plane test finds no tap for
+    // the plane test allows ~11 degrees of normal error (0.2 per unit along the surface): normals
+    // estimated from depth are noisy on surfaces seen edge-on (as in 0.32). sum2: the taps at about
+    // this pixel's distance, for the outline pixels no tap passes the plane test for.
 #define TAP(x, y)                                                                         \
     tuv = uv + float2(x - 1.5, y - 1.5) * P3.xy;                                          \
     s = tex2Dlod(aoTex, float4(tuv, 0, 0));                                               \
     dv = Pos(tuv, s.g) - pc;                                                              \
-    w = saturate(1 - abs(dot(nc, dv)) / (tol + 0.8 * length(dv))) *                       \
-        saturate(dot(nc, Nrm(s.ba)) * 1.25 - 0.25) + 1e-4;                                \
+    w = saturate(1 - abs(dot(nc, dv)) / (tol + 0.2 * length(dv))) *                       \
+        saturate(dot(nc, Nrm(s.ba)) * 1.6 - 0.6) + 1e-4;                                  \
     sum += s.r * w;                                                                       \
     wsum += w;                                                                            \
     w = saturate(1 - abs(s.g - dc) / (3 * tol)) + 1e-4;                                   \
@@ -155,16 +155,15 @@ float4 main(float2 uv : TEXCOORD0) : COLOR0 {
     wsum2 += w;
     TAP(0, 0) TAP(1, 0) TAP(2, 0) TAP(3, 0) TAP(0, 1) TAP(1, 1) TAP(2, 1) TAP(3, 1)
     TAP(0, 2) TAP(1, 2) TAP(2, 2) TAP(3, 2) TAP(0, 3) TAP(1, 3) TAP(2, 3) TAP(3, 3)
-    float sv = sum / wsum, sv2 = sum2 / wsum2;
-    sv = (sv >= 0 && sv <= 1) ? sv : 1;  // a NaN from any tap: leave the pixel alone (it showed black)
+    float vis = sum / wsum, sv2 = sum2 / wsum2;
+    vis = (vis >= 0 && vis <= 1) ? vis : 1;  // a NaN from any tap: leave the pixel alone (it showed black)
     sv2 = (sv2 >= 0 && sv2 <= 1) ? sv2 : 1;
-    // no tap on this pixel's surface by the plane test (a crease or a tight curve on a character:
-    // going straight to "unoccluded" there cut the shading off along a line): the taps at about
-    // its distance instead; none of those either (a silhouette against something far behind:
-    // averaging the unrelated taps gave the outline the background's occlusion in half-resolution
-    // blocks): unoccluded
-    float fb = lerp(1, sv2, saturate(wsum2 * 4 - 0.1));
-    float vis = lerp(fb, sv, saturate(wsum * 4 - 0.05));
+    // Only where no tap at all passed the plane test (wsum is then the 16 x 1e-4 floor: an outline
+    // pixel against something far behind), the average of unrelated taps gave it the background's
+    // occlusion in half-resolution blocks (the "pixelated edges"): there the taps at its distance
+    // are used, or none. Any pixel with a tap on its surface keeps 0.32's blur untouched.
+    float fb = lerp(1, sv2, saturate((wsum2 - 0.0016) * 20));
+    vis = lerp(fb, vis, saturate((wsum - 0.0016) * 40));
     vis = lerp(vis, 1, saturate((dc - P2.x) / (P2.y - P2.x)));
     vis = lerp(1, vis, P3.z);
     // waterfalls, smoke, glass: nothing behind them shows its occlusion through them
