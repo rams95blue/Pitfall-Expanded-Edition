@@ -39,6 +39,26 @@ folder). It has the same settings as the F1 menu plus a Legacy tab with everythi
 launcher stored (resolution preset, all option bits including the hidden ones, clip distance,
 original keyboard and gamepad tables, gamepad device), and a Play button.
 
+**0.38.0:** **Ambient occlusion: the "transparent" seam on characters fixed.** With MSAA and the depth
+resolve (DXVK on NVIDIA tells the GPU is AMD's for it), the see-through mask that keeps occlusion off
+waterfalls and smoke was drawn without a depth test, so the sky and clouds behind a character counted
+as being in front of it: above the horizon line his occlusion was gone, below it there, a hard line
+across the face and body that moved with the horizon. The mask is now drawn multisampled against the
+game's own depth buffer and resolved before the pass. **Debug mode** (F1 > Gameplay > Testing, next to
+test mode; [Debug] DebugView): developer views: the world plain grey (textures off, baked light kept,
+cut-outs keep their shape), ambient occlusion only, AO on the grey world, the depth the AO reads as
+stripes, wireframe. **Camera stuck close to Harry**: the look-up camera's wall test also hit the
+ground right under the low camera and pulled it into Harry; it is now tested a little above the boom
+with a thinner sphere. Look-up also ends at once when the follow camera stops running (another camera
+took over) or a zoom key is pressed, so the zoom keys always work. **Aiming the sling while walking in
+any direction**: the legs used the forward walk whatever the direction; the pelvis and legs now turn
+towards the step (up to 70 degrees, the waist twisting like a strafing walk), and steps behind him use
+the walk backwards. **Launcher**: Maps and Levels are one tab (Maps and levels: the level studio and
+the new-map editor); the **Advanced** box in the footer shows an Advanced tab with every setting of
+ptlefix.ini, the hidden ones too (tuning values, debug and test switches, per-map overrides), filterable,
+each with its explanation, saved at once; on the first start the refresh rate is set to the most the
+monitor offers at the desktop resolution.
+
 **0.37.1:** **The camera stuck low and close to Harry**: looking up (the low camera under his chest)
 lasted as long as the mouse moved at all, so with mouse look it never ended, the camera stayed low and
 near Harry and the zoom keys did nothing. It now lasts while the view is pushed up and CameraHold

@@ -6,6 +6,7 @@
 #include <shellapi.h>
 
 #include <algorithm>
+#include <string>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -50,6 +51,7 @@ char g_status[160] = "";
 double g_statusUntil = 0;
 int g_forceTab = -1;
 std::vector<Tab> g_extraTabs;
+std::vector<std::string> g_hiddenTabs;
 
 // Capture state for rebinding: target byte to write, nullptr when idle.
 uint8_t* g_captureTarget = nullptr;
@@ -173,6 +175,11 @@ void Init(Host host, float scale) {
 void Snapshot() { g_startCfg = g_cfg; }
 void ForceTab(int index) { g_forceTab = index; }
 void AddTab(const char* name, void (*draw)()) { g_extraTabs.push_back({name, draw}); }
+void SetTabHidden(const char* name, bool hidden) {
+    auto it = std::find(g_hiddenTabs.begin(), g_hiddenTabs.end(), std::string(name));
+    if (hidden && it == g_hiddenTabs.end()) g_hiddenTabs.push_back(name);
+    if (!hidden && it != g_hiddenTabs.end()) g_hiddenTabs.erase(it);
+}
 volatile bool g_closeRequest = false;
 void (*g_resetTimer)() = nullptr;
 void SetTimerReset(void (*fn)()) { g_resetTimer = fn; }
@@ -1127,7 +1134,8 @@ void DrawTabs(float footer) {
     std::vector<Tab> tabs = {{"Display", TabDisplay}, {"Graphics", TabGraphics}, {"Controls", TabControls},
                              {"System", TabSystem}};
     if (g_host == Host::Game) tabs.insert(tabs.begin() + 2, {"Post FX", postfx::DrawDebugTab});
-    tabs.insert(tabs.end(), g_extraTabs.begin(), g_extraTabs.end());
+    for (const Tab& t : g_extraTabs)
+        if (std::find(g_hiddenTabs.begin(), g_hiddenTabs.end(), std::string(t.name)) == g_hiddenTabs.end()) tabs.push_back(t);
     tabs.push_back({"About", TabAbout});
     if (ImGui::BeginTabBar("tabs")) {
         for (int i = 0; i < static_cast<int>(tabs.size()); ++i) {

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(ptlefix VERSION 0.37.1 LANGUAGES C CXX RC)
+project(ptlefix VERSION 0.38.0 LANGUAGES C CXX RC)
 option(PTLE_FINAL "Final build: cheats and developer tools locked by default" OFF)
 if(PTLE_FINAL)
   add_compile_definitions(PTLE_FINAL=1)
@@ -125,6 +125,7 @@ target_link_libraries(ptlefix PRIVATE user32 gdi32 shell32 dwmapi ole32 psapi ve
 add_executable(ptlefix_launcher WIN32
   src/launcher/main.cpp
   src/launcher/maps.cpp
+  src/launcher/advanced.cpp
   src/game/levellist.cpp
   src/studio/studio.cpp
   src/studio/archive.cpp

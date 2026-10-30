@@ -42,6 +42,11 @@ void SetGameDir(const std::string& dir);
 void Tab();
 }  // namespace maps
 
+namespace advanced {
+void Init(const std::string& ini, bool (*saveAll)());
+void Tab();
+}  // namespace advanced
+
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
 
 namespace launcher {
@@ -311,6 +316,13 @@ void TabLegacy() {
 }
 
 // ---------------------------------------------------------------- actions
+bool g_advanced = false;  // [Launcher] Advanced: the Advanced tab (every ini setting)
+void SetAdvanced(bool on) {
+    g_advanced = on;
+    menu::SetTabHidden("Advanced", !on);
+    WritePrivateProfileStringA("Launcher", "Advanced", on ? "1" : "0", g_ini.c_str());
+}
+
 bool SaveAll() {
     bool ok = SaveConfig();
     ok &= legacy::Save();
@@ -402,7 +414,10 @@ void DrawUi() {
     const float sepY = ImGui::GetCursorScreenPos().y;  // the status line goes just above the separator
     ImGui::Separator();
 
-    const ImVec2 bsz(150 * s, ImGui::GetFrameHeight() * 1.4f);
+    // five buttons and the Advanced box share the width (narrower buttons in a narrow window)
+    const float advW = ImGui::CalcTextSize("Advanced (?)").x + ImGui::GetFrameHeight() + ImGui::GetStyle().ItemSpacing.x * 3;
+    const float fit = (io.DisplaySize.x - ImGui::GetStyle().WindowPadding.x * 2 - advW - ImGui::GetStyle().ItemSpacing.x * 5) / 5;
+    const ImVec2 bsz(std::min(150 * s, fit), ImGui::GetFrameHeight() * 1.4f);
     if (ImGui::Button("Quit", bsz)) g_quit = true;
     ImGui::SameLine();
     if (ImGui::Button("Save", bsz)) {
@@ -429,6 +444,14 @@ void DrawUi() {
         ImGui::SameLine();
         if (ImGui::Button("Cancel", ImVec2(120 * s, 0))) ImGui::CloseCurrentPopup();
         ImGui::EndPopup();
+    }
+    ImGui::SameLine();
+    {
+        bool adv = g_advanced;
+        ImGui::SetCursorPosY(ImGui::GetCursorPosY() + (bsz.y - ImGui::GetFrameHeight()) * 0.5f);
+        if (ImGui::Checkbox("Advanced", &adv)) SetAdvanced(adv);
+        menu::Help("Shows the Advanced tab: every setting of ptlefix.ini, the hidden ones too (tuning values,\n"
+                   "debug and test switches, per-map overrides, extras), with what each does.");
     }
     ImGui::SameLine();
     ImGui::SetCursorPosX(io.DisplaySize.x - bsz.x - ImGui::GetStyle().WindowPadding.x);
@@ -518,6 +541,48 @@ void ResetDevice() {
     ImGui_ImplDX9_CreateDeviceObjects();
 }
 
+// Maps and levels in one tab: the level studio (every level of the game) and the new-map editor
+void TabMapsLevels() {
+    if (ImGui::BeginTabBar("mapslevels")) {
+        if (ImGui::BeginTabItem("Levels of the game (studio)")) {
+            ImGui::BeginChild("studio");
+            studio::Tab();
+            ImGui::EndChild();
+            ImGui::EndTabItem();
+        }
+        if (ImGui::BeginTabItem("New maps (editor)")) {
+            ImGui::BeginChild("mapedit");
+            maps::Tab();
+            ImGui::EndChild();
+            ImGui::EndTabItem();
+        }
+        ImGui::EndTabBar();
+    }
+}
+
+
+// First start: the refresh rate set to the most the monitor offers at the desktop's resolution
+// (the default was 60 Hz, a 144 Hz monitor then ran the game at 60)
+void FirstRefresh() {
+    if (GetPrivateProfileIntA("Launcher", "RefreshChecked", 0, g_ini.c_str())) return;
+    DEVMODEA cur = {};
+    cur.dmSize = sizeof(cur);
+    if (!EnumDisplaySettingsA(nullptr, ENUM_CURRENT_SETTINGS, &cur)) return;
+    DWORD best = cur.dmDisplayFrequency;
+    DEVMODEA m = {};
+    m.dmSize = sizeof(m);
+    for (DWORD i = 0; EnumDisplaySettingsA(nullptr, i, &m); ++i)
+        if (m.dmPelsWidth == cur.dmPelsWidth && m.dmPelsHeight == cur.dmPelsHeight && m.dmDisplayFrequency > best && m.dmDisplayFrequency < 1000)
+            best = m.dmDisplayFrequency;
+    if (best > 1) {
+        g_cfg.refreshRate = static_cast<int>(best);
+        char b[16];
+        snprintf(b, sizeof(b), "%lu", best);
+        WritePrivateProfileStringA("Display", "RefreshRate", b, g_ini.c_str());
+    }
+    WritePrivateProfileStringA("Launcher", "RefreshChecked", "1", g_ini.c_str());
+}
+
 }  // namespace
 
 int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR, int show) {
@@ -582,6 +647,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR, int show) {
         return 0;
     }
     LoadConfig(g_ini.c_str());
+    FirstRefresh();
     g_legacyExisted = legacy::Load();
     EnumPads();
     if (!g_legacyExisted && !g_pads.empty()) legacy::g_legacy.padGuid = g_pads[0].guid;
@@ -641,13 +707,15 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR, int show) {
     exporter::SetGameDir(g_gameDir);
     menu::AddTab("Mods", exporter::Tab);
     maps::SetGameDir(g_gameDir);
-    menu::AddTab("Maps", maps::Tab);
     studio::SetGameDir(g_gameDir);
     studio::SetDevice(g_dev);
     studio::SetPlay([] { Play(false); });
-    menu::AddTab("Levels", studio::Tab);
+    menu::AddTab("Maps and levels", TabMapsLevels);
     builder::SetGameDir(g_gameDir);
     menu::AddTab("Installer", builder::Tab);
+    advanced::Init(g_ini, SaveAll);
+    menu::AddTab("Advanced", advanced::Tab);
+    SetAdvanced(GetPrivateProfileIntA("Launcher", "Advanced", 0, g_ini.c_str()) != 0);
     DragAcceptFiles(g_hwnd, TRUE);
     LoadBanner();
 

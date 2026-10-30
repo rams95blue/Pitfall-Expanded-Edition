@@ -24,7 +24,7 @@
 #include "../game/anim.h"
 #include "legs_walk.h"
 
-namespace sling { bool Walking(float* speed, float* forward); }
+namespace sling { bool Walking(float* speed, float* forward); float WalkSide(); }
 
 namespace legs {
 namespace {
@@ -129,6 +129,7 @@ double g_phase = 0;        // walk cycles done
 float g_weight = 0;        // blend 0..1
 double g_last = 0;         // last world compute stepped
 bool g_backwards = false;
+float g_yaw = 0;           // the lower body's turn towards where he walks (radians, + = to his left)
 
 void Pose(float phase, int k, float* out) {  // node k's pose relative to the pelvis at `phase` (cycles)
     float f = phase - std::floor(phase);
@@ -169,20 +170,43 @@ void Apply(anim::Controller* c, const float* root) {
             g_weight += (walking ? 1.0f : -1.0f) * dt / 0.2f;
             g_weight = g_weight < 0 ? 0 : g_weight > 1 ? 1 : g_weight;
             if (walking) {
-                g_backwards = fwd < -0.3f;
+                // any direction: the walk (forwards, or backwards when the step points behind him)
+                // with the pelvis and legs turned towards the step, up to 70 degrees; the spine
+                // keeps the aim, so the body twists at the waist like a strafing walk
+                const float ang = std::atan2(sling::WalkSide(), fwd);  // the step's angle from his facing
+                const float lim = 1.2217f;                              // 70 degrees
+                const bool back = std::fabs(ang) > 1.8326f || (g_backwards && std::fabs(ang) > 1.5708f);  // 105 (90 to stay)
+                g_backwards = back;
+                float want = back ? (ang > 0 ? ang - 3.14159265f : ang + 3.14159265f) : ang;
+                want = want > lim ? lim : want < -lim ? -lim : want;
+                g_yaw += (want - g_yaw) * (dt / 0.12f > 1 ? 1 : dt / 0.12f);
+                // the legs cover the step's length along their own direction
                 g_phase += (g_backwards ? -1.0 : 1.0) * speed * dt / kWalkCycleDistance;
+            } else {
+                g_yaw += (0 - g_yaw) * (dt / 0.2f > 1 ? 1 : dt / 0.2f);
             }
         }
     }
     if (g_weight <= 0.001f) return;
-    const float* pel = c->world[g_rig.pelvis].m;
+    // the turn: about the vertical line through his root (row vectors: v' = (v - c) * Rz + c)
+    const float cy = std::cos(g_yaw * g_weight), sy = std::sin(g_yaw * g_weight);
+    const float cx0 = root[12], cy0 = root[13];
+    float q[16] = {cy, sy, 0, 0, -sy, cy, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+    q[12] = cx0 - (cx0 * cy - cy0 * sy);
+    q[13] = cy0 - (cx0 * sy + cy0 * cy);
+    const bool turn = std::fabs(g_yaw * g_weight) > 1e-3f;
+    float* pelm = c->world[g_rig.pelvis].m;
+    float pel[16];
+    std::memcpy(pel, pelm, sizeof(pel));
     for (int k = 0; k < kWalkNodes; ++k) {
         float r[16], s[16];
         Pose(static_cast<float>(g_phase - std::floor(g_phase)), k, r);
         Mul(r, pel, s);
+        if (turn) Mul(s, q, s);
         float* m = c->world[g_rig.nodes[k]].m;
         for (int i = 0; i < 16; ++i) m[i] += (s[i] - m[i]) * g_weight;
     }
+    if (turn) Mul(pel, q, pelm);
 }
 
 }  // namespace legs

@@ -9,6 +9,11 @@ void BeforeReset();
 void AfterReset();
 void Refresh();        // after a menu toggle
 const char* Status();
+// Debug mode (F1 > Gameplay > Testing, [Debug] DebugView): views for checking the graphics
+enum DebugView { kViewOff, kViewGrey, kViewAO, kViewAOGrey, kViewDistance, kViewWire, kViewCount };
+const char* DebugViewName(int v);
+int GetDebugView();
+void SetDebugView(int v);  // saved to the ini
 void* PresentEntry();          // ssao's Present hook (head of the chain), or null
 void ChainPresent(void* next); // what it calls next
 }  // namespace ssao

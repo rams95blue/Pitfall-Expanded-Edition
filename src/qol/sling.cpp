@@ -38,7 +38,7 @@ Fn_t oAim = nullptr;
 Fn_t oAimAnim = nullptr;           // slingaim's animate (state table +0x14, 0x4C6C20)
 constexpr uintptr_t kWalkAnim = 0x4C66D0;  // slingwalk's animate: still whole in the port
 bool g_walking = false, g_walkAnim = false;
-float g_walkSpeed = 0, g_walkForward = 1;  // for legs.cpp: units / s, and how much of it is forward (-1 back .. 1)
+float g_walkSpeed = 0, g_walkForward = 1, g_walkSide = 0;  // for legs.cpp: units / s, how much of it is forward (-1 back .. 1), to his left (-1 .. 1)
 uint32_t g_savedMode = 3;
 
 float& F(void* h, int o) { return *reinterpret_cast<float*>(static_cast<char*>(h) + o); }
@@ -105,6 +105,7 @@ void Walk(void* h, float dirx, float diry) {
         const float ml = std::sqrt(mv[0] * mv[0] + mv[1] * mv[1]);
         g_walkSpeed = dt > 0 ? ml / dt : 0.0f;
         g_walkForward = fl > 1e-4f && ml > 1e-6f ? (mv[0] * fx + mv[1] * fy) / (fl * ml) : 1.0f;
+        g_walkSide = fl > 1e-4f && ml > 1e-6f ? (fx * mv[1] - fy * mv[0]) / (fl * ml) : 0.0f;
     }
     F(h, 0x320) += mv[0], F(h, 0x324) += mv[1];
     vel[0] = dt > 0 ? mv[0] / dt : 0, vel[1] = dt > 0 ? mv[1] / dt : 0;
@@ -200,6 +201,8 @@ bool Walking(float* speed, float* forward) {
     if (forward) *forward = g_walkForward;
     return g_walkSpeed > 0.3f;
 }
+
+float WalkSide() { return g_walkSide; }
 
 bool Equipped() {
     const uintptr_t h = *reinterpret_cast<const volatile uintptr_t*>(0x917034);

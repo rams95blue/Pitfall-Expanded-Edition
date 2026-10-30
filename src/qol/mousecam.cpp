@@ -68,6 +68,9 @@ using LookAt_t = void*(__thiscall*)(void*, const float*, const float*, const flo
 const auto LookAt_Orig = reinterpret_cast<LookAt_t>(0x6EE560);
 void* __fastcall LookAt_Hook(void* m, void* /*edx*/, const float* e, const float* target, const float* up) {
     char* cam = static_cast<char*>(m) - 0xE0;
+    // the look-up ends when the follow camera stops running (another camera, a cutscene: it was
+    // left on and kept the camera low and close, the zoom keys dead) or a zoom key is pressed
+    if (g_lookUp > 0 && (input::Now() - g_lastFollow > 0.25 || input::ZoomChangedAt() > g_lookUpAt)) g_lookUp = 0;
     const float lu = g_lookUp;
     if (!g_cfg.cameraLookUp || lu <= 1e-3f || !IsHarrys(cam)) return LookAt_Orig(m, e, target, up);  // the game's own pointers
     const float* hp = reinterpret_cast<const float*>(Harry() + 0x870);
@@ -96,12 +99,19 @@ void* __fastcall LookAt_Hook(void* m, void* /*edx*/, const float* e, const float
     const float el = b + (below > 0 ? below : 0);
     const float v[3] = {f[0] * std::cos(el), f[1] * std::cos(el), std::sin(el)};
     // walls and slopes behind him: in front of whatever the boom passes through
-    if (sling::Blocked(pv, eye, 0.35f)) {
+    // (tested a little above the boom, with a thin sphere: the camera rides low over the ground,
+    // and the ground under it counted as a wall and pulled it into Harry)
+    const float lift = 0.45f, rad = 0.2f;
+    const float pvu[3] = {pv[0], pv[1], pv[2] + lift};
+    auto blocked = [&](float k) {
+        const float q[3] = {pv[0] + (eye[0] - pv[0]) * k, pv[1] + (eye[1] - pv[1]) * k, pv[2] + (eye[2] - pv[2]) * k + lift};
+        return sling::Blocked(pvu, q, rad);
+    };
+    if (blocked(1.0f)) {
         float lo = 0.0f, hi = 1.0f;
         for (int i = 0; i < 5; ++i) {
             const float mid = (lo + hi) * 0.5f;
-            const float q[3] = {pv[0] + (eye[0] - pv[0]) * mid, pv[1] + (eye[1] - pv[1]) * mid, pv[2] + (eye[2] - pv[2]) * mid};
-            (sling::Blocked(pv, q, 0.35f) ? hi : lo) = mid;
+            (blocked(mid) ? hi : lo) = mid;
         }
         // no room behind him (a tight passage, inside the plane): the game's own camera, never one
         // inside Harry (pulling it to a quarter of the boom put it in his chest)

@@ -31,6 +31,7 @@
 #include "../core/config.h"
 #include "../core/testmode.h"
 #include "levelrepair.h"
+#include "ssao.h"
 #include "../core/log.h"
 #include "../ui/menu.h"
 #include "protolevels.h"
@@ -319,6 +320,26 @@ void Tab() {
             }
         }
         ImGui::Unindent();
+    }
+    // debug mode: views for checking the graphics
+    {
+        int v = ssao::GetDebugView();
+        bool dm = v != 0;
+        if (ImGui::Checkbox("Debug mode: developer views", &dm)) ssao::SetDebugView(dm ? ssao::kViewGrey : ssao::kViewOff), v = ssao::GetDebugView();
+        menu::Help("Views for checking the graphics while testing. Grey world: every texture off (the baked light\n"
+                   "and vertex colours stay), so the ambient occlusion and the torch light show plainly. Ambient\n"
+                   "occlusion only, or on the grey world. AO distance stripes: the depth the AO reads, one stripe\n"
+                   "per unit (a jump in them is a depth problem). Wireframe. Off again with the same box.");
+        if (dm) {
+            ImGui::Indent();
+            ImGui::SetNextItemWidth(320 * menu::Scale());
+            if (ImGui::BeginCombo("view", ssao::DebugViewName(v))) {
+                for (int i = 1; i < ssao::kViewCount; ++i)
+                    if (ImGui::Selectable(ssao::DebugViewName(i), i == v)) ssao::SetDebugView(i);
+                ImGui::EndCombo();
+            }
+            ImGui::Unindent();
+        }
     }
     ImGui::SeparatorText("Maps");
     if (ImGui::Button("Play the developers' test map (gym)")) ::levels::TestMap();

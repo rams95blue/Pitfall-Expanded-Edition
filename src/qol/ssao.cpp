@@ -46,6 +46,7 @@
 #include "graphics.h"
 #include "postfx.h"
 #include "ssao_shaders_bin.h"
+#include "ssao.h"
 
 namespace headlook { bool Grip(float* pos, float* dir); }
 namespace hud { bool IsUiProjection(const float* c24); }
@@ -82,6 +83,7 @@ UINT g_w = 0, g_h = 0;
 const char* g_status = "not started";
 bool g_msaa = false;          // the back buffer is multisampled
 bool g_mirror = false;        // MSAA: depth is copied by re-drawing opaque geometry into g_depthSurf
+int g_debugView = -1;   // Debug mode view (DebugView), -1 = not read yet
 int g_aoDebugMode = 1;   // [Debug] AOTest view value: 1 occlusion, 2 distance stripes
 bool g_resz = false;          // MSAA: depth is copied with the RESZ resolve instead (g_mirror false)
 bool g_reszSupported = false;
@@ -112,6 +114,7 @@ IDirect3DTexture9* g_colorTex = nullptr;
 IDirect3DSurface9* g_colorSurf = nullptr;
 IDirect3DTexture9* g_maskTex = nullptr;   // see-through coverage of the frame (AO skips it)
 IDirect3DSurface9* g_maskSurf = nullptr;
+IDirect3DSurface9* g_maskMS = nullptr;     // with MSAA + resolve: the mask drawn multisampled, with the game's depth
 bool g_maskUsed = false;                  // drawn into this frame (cleared on first use)
 IDirect3DStateBlock9* g_sb = nullptr;
 // render-target depth fix (see FixDepthFor)
@@ -230,6 +233,7 @@ void ReleaseDefault() {
     Rel(g_colorTex);
     Rel(g_maskSurf);
     Rel(g_maskTex);
+    Rel(g_maskMS);
     g_maskUsed = false;
     Rel(g_sb);
     Rel(g_rtDepth);
@@ -335,6 +339,12 @@ void CreateDefault() {
     g_msaa = msaa;
     g_resz = msaa && g_reszSupported && g_cfg.aoDepthCopy != 2;
     g_mirror = msaa && !g_resz;
+    // With MSAA and the depth resolve there is no single-sample depth to test the see-through mask
+    // against while the scene is drawn: it was drawn untested, and the sky and clouds behind
+    // characters took their occlusion away above the horizon (the "transparent" seam, 0.33..0.37).
+    // A multisampled mask target uses the game's own depth buffer, and is resolved before the pass.
+    if (g_resz && FAILED(g_dev->CreateRenderTarget(g_w, g_h, D3DFMT_A8R8G8B8, bd.MultiSampleType, bd.MultiSampleQuality, FALSE, &g_maskMS, nullptr)))
+        g_maskMS = nullptr;
     if (msaa) {
         g_curDS = ds;  // the game keeps its multisampled depth buffer
     } else {
@@ -468,6 +478,8 @@ bool TorchHeld() {
 }
 void DrawTorch(IDirect3DDevice9* d, const D3DVIEWPORT9& vp, bool sparks);
 
+bool AODebug() { return g_cfg.aoDebugView || g_debugView == kViewAO || g_debugView == kViewDistance; }
+int AODebugMode() { return g_debugView == kViewDistance ? 2 : g_debugView == kViewAO ? 1 : g_aoDebugMode; }
 void RunBody();
 void Run() {
     g_inRun = true;
@@ -570,7 +582,7 @@ void RunBody() {
             A, B, 1.0f / px, 1.0f / py,
             1.0f / g_w, 1.0f / g_h, g_cfg.aoRadius, 1.6f,
             fadeStart, fadeEnd, 0.12f, 0.08f,
-            1.0f / aw, 1.0f / ah, g_cfg.aoStrength, g_cfg.aoDebugView ? static_cast<float>(g_aoDebugMode) : 0.0f,
+            1.0f / aw, 1.0f / ah, g_cfg.aoStrength, AODebug() ? static_cast<float>(AODebugMode()) : 0.0f,
             static_cast<float>(vp.X) / g_w, static_cast<float>(vp.Y) / g_h, 1.0f / wx, 1.0f / wy,
         };
         d->SetPixelShaderConstantF(0, pc, 5);
@@ -587,10 +599,11 @@ void RunBody() {
         d->SetRenderTarget(0, rt);
         SetQuad(vp, 1.0f);
         d->SetTexture(1, g_aoTex);
+        if (g_maskUsed && g_maskMS) d->StretchRect(g_maskMS, nullptr, g_maskSurf, nullptr, D3DTEXF_NONE);
         d->SetTexture(3, g_maskUsed ? g_maskTex : nullptr);
         const float maskOn[4] = {g_maskUsed ? 1.0f : 0.0f, 0, 0, 0};
         d->SetPixelShaderConstantF(5, maskOn, 1);
-        if (!g_cfg.aoDebugView) {
+        if (!AODebug()) {
             d->SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
             d->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_ZERO);
             d->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_SRCCOLOR);
@@ -842,9 +855,10 @@ struct MaskDraw {
         d->GetRenderState(D3DRS_SEPARATEALPHABLENDENABLE, &sep);
         d->GetRenderState(D3DRS_ZENABLE, &z);
         ds = g_curDS;
-        oSetRT(d, 0, g_maskSurf);
-        // depth: the scene's own (no MSAA), the per-draw copy (MSAA, redraw), none (MSAA, resolve)
-        IDirect3DSurface9* want = g_msaa ? (g_mirror ? g_depthSurf : nullptr) : g_depthSurf;
+        oSetRT(d, 0, g_maskMS ? g_maskMS : g_maskSurf);
+        // depth: the scene's own (no MSAA, or MSAA with the multisampled mask), the per-draw copy
+        // (MSAA, redraw), none (MSAA, resolve, no multisampled mask)
+        IDirect3DSurface9* want = g_msaa ? (g_maskMS ? g_autoDS : g_mirror ? g_depthSurf : nullptr) : g_depthSurf;
         if (want != ds) oSetDS(d, want);
         if (!want) d->SetRenderState(D3DRS_ZENABLE, FALSE);
         if (!g_maskUsed) {
@@ -902,8 +916,63 @@ HRESULT STDMETHODCALLTYPE Clear_H(IDirect3DDevice9* d, DWORD n, const D3DRECT* r
     return oClear(d, n, rc, flags, c, z, s);
 }
 
+
+// ---- debug views: the world drawn plain grey (the textures off, the baked light kept: what the
+// ambient occlusion does shows clearly), or as wireframe. Only the world's draws, between its
+// projection and the AO pass (the HUD and menus keep their looks).
+IDirect3DTexture9* g_greyTex = nullptr;  // debug grey world: 4x4 mid grey
+IDirect3DTexture9* GreyTex(IDirect3DDevice9* d) {
+    if (g_greyTex) return g_greyTex;
+    if (FAILED(d->CreateTexture(4, 4, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &g_greyTex, nullptr))) return g_greyTex = nullptr;
+    D3DLOCKED_RECT lr;
+    if (SUCCEEDED(g_greyTex->LockRect(0, &lr, nullptr, 0))) {
+        for (int y = 0; y < 4; ++y)
+            for (int x = 0; x < 4; ++x) reinterpret_cast<uint32_t*>(static_cast<uint8_t*>(lr.pBits) + y * lr.Pitch)[x] = 0xFFA0A0A0;
+        g_greyTex->UnlockRect(0);
+    }
+    return g_greyTex;
+}
+struct DebugDraw {
+    IDirect3DDevice9* d;
+    bool wire = false;
+    IDirect3DBaseTexture9* old = nullptr;
+    bool swapped = false;
+    DWORD fill = 0;
+    explicit DebugDraw(IDirect3DDevice9* dev) : d(dev) {
+        if (g_debugView != kViewGrey && g_debugView != kViewAOGrey && g_debugView != kViewWire) return;
+        if (!g_pending || g_done || g_inRun || (g_bb && g_curRT != g_bb)) return;
+        if (g_debugView == kViewWire) {
+            wire = true;
+            d->GetRenderState(D3DRS_FILLMODE, &fill);
+            d->SetRenderState(D3DRS_FILLMODE, D3DFILL_WIREFRAME);
+            return;
+        }
+        // cut-outs and see-through draws (leaves, fences, water, smoke) keep their texture: its alpha
+        // is their shape
+        DWORD at = 0, ab = 0;
+        d->GetRenderState(D3DRS_ALPHATESTENABLE, &at);
+        d->GetRenderState(D3DRS_ALPHABLENDENABLE, &ab);
+        if (at || ab) return;
+        IDirect3DTexture9* g = GreyTex(d);
+        if (!g || FAILED(d->GetTexture(0, &old)) || !old) {
+            if (old) old->Release(), old = nullptr;
+            return;
+        }
+        d->SetTexture(0, g);
+        swapped = true;
+    }
+    ~DebugDraw() {
+        if (wire) d->SetRenderState(D3DRS_FILLMODE, fill);
+        if (swapped) d->SetTexture(0, old);
+        if (old) old->Release();
+    }
+};
 HRESULT STDMETHODCALLTYPE DP_H(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, UINT sv, UINT pc) {
-    const HRESULT hr = oDP(d, t, sv, pc);
+    HRESULT hr;
+    {
+        DebugDraw dd(d);
+        hr = oDP(d, t, sv, pc);
+    }
     if (diag::On()) diag::CountDraw();
     if (MaskWanted(d)) {
         MaskDraw md(d);
@@ -918,7 +987,11 @@ HRESULT STDMETHODCALLTYPE DP_H(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, UINT sv,
 }
 
 HRESULT STDMETHODCALLTYPE DIP_H(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, INT bv, UINT mi, UINT nv, UINT si, UINT pc) {
-    const HRESULT hr = oDIP(d, t, bv, mi, nv, si, pc);
+    HRESULT hr;
+    {
+        DebugDraw dd(d);
+        hr = oDIP(d, t, bv, mi, nv, si, pc);
+    }
     if (diag::On()) diag::CountDraw();
     if (MaskWanted(d)) {
         MaskDraw md(d);
@@ -933,7 +1006,11 @@ HRESULT STDMETHODCALLTYPE DIP_H(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, INT bv,
 }
 
 HRESULT STDMETHODCALLTYPE DPUP_H(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, UINT pc, const void* v, UINT stride) {
-    const HRESULT hr = oDPUP(d, t, pc, v, stride);
+    HRESULT hr;
+    {
+        DebugDraw dd(d);
+        hr = oDPUP(d, t, pc, v, stride);
+    }
     if (diag::On()) diag::CountDraw();
     if (stride != 28 && MaskWanted(d)) {
         MaskDraw md(d);
@@ -1092,6 +1169,23 @@ HRESULT STDMETHODCALLTYPE SetDS_H(IDirect3DDevice9* d, IDirect3DSurface9* s) {
 
 }  // namespace
 
+const char* DebugViewName(int v) {
+    static const char* const k[] = {"Off", "Grey world (textures off, light kept)", "Ambient occlusion only",
+                                    "Grey world with ambient occlusion", "AO distance stripes (depth check)", "Wireframe"};
+    return v >= 0 && v < kViewCount ? k[v] : "?";
+}
+int GetDebugView() {
+    if (g_debugView < 0) g_debugView = GetPrivateProfileIntA("Debug", "DebugView", 0, ConfigPath());
+    if (g_debugView < 0 || g_debugView >= kViewCount) g_debugView = 0;
+    return g_debugView;
+}
+void SetDebugView(int v) {
+    g_debugView = v >= 0 && v < kViewCount ? v : 0;
+    char b[8];
+    std::snprintf(b, sizeof(b), "%d", g_debugView);
+    WritePrivateProfileStringA("Debug", "DebugView", b, ConfigPath());
+}
+
 const char* Status() { return g_status; }
 void Stats(diag::RenderStats& out) {
     out.runs = g_statRuns;
@@ -1106,6 +1200,7 @@ void ChainPresent(void* next) { oPresent = reinterpret_cast<Present_t>(next); }
 void RememberBackBuffer();
 
 void OnDevice(IDirect3DDevice9* dev) {
+    GetDebugView();
     if (oPresent) {
         // a second device (the hooks are on the shared vtable already): move the resources over
         if (dev != g_dev) {

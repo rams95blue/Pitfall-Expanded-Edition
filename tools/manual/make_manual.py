@@ -23,7 +23,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, '..', '..')
 IMG = os.path.join(HERE, 'img')
 OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, 'dist', 'Expanded Edition Manual.pdf')
-VERSION = sys.argv[2] if len(sys.argv) > 2 else '0.37.1'
+VERSION = sys.argv[2] if len(sys.argv) > 2 else '0.38.0'
 
 pdfmetrics.registerFont(TTFont('Hand', os.path.join(ROOT, 'third_party', 'fonts', 'PatrickHandSC-Regular.ttf')))
 pdfmetrics.registerFont(TTFont('HandR', os.path.join(ROOT, 'third_party', 'fonts', 'PatrickHand-Regular.ttf')))
@@ -199,8 +199,8 @@ def build():
         ['System', 'Desktop-friendly mode, Alt+Tab and focus, audio, cutscene skipping, mods on/off, logs and diagnostics.'],
         ['Legacy (launcher)', "Everything the original Start.exe stored, including its hidden options."],
         ['Mods (launcher)', 'Mod packs, import (upscaled textures and sounds, the Wii disc, the Xbox prototype) and export.'],
-        ['Maps', 'The map editor (section 6).'],
-        ['Levels (launcher)', 'The level studio: every level of the game in 3D, edited as a copy (section 6).'],
+        ['Maps and levels (launcher)', 'The level studio (every level of the game in 3D, edited as a copy) and the new-map editor (section 6).'],
+        ['Advanced (launcher)', 'With the Advanced box ticked: every setting of ptlefix.ini, the hidden ones too, with what each does.'],
         ['Installer (launcher)', 'Makes an installer of your game (section 9).'],
         ['Gameplay, Cheats, Objects, Post FX, Audio (F1)', 'Tuning values, the console cheats, the object editor, the look '
                                                           'settings per map, the sound mixer; maps to load.'],
@@ -314,7 +314,7 @@ def build():
                'degrees, ledges, pillars, a climbable crystal wall. It is the place to try moves and settings.'))
     s.append(pic('debugbox.jpg', W * 0.55, 'The debug box.'))
     s.append(P('The map editor', 'h2'))
-    s.append(P('<b>F1 > Maps</b> in the game and the launcher\'s <b>Maps</b> tab are the same editor. It edits the new-map slots '
+    s.append(P('<b>F1 > Maps</b> in the game and the launcher\'s <b>Maps and levels</b> tab (New maps) are the same editor. It edits the new-map slots '
                '<b>u01</b> to <b>u08</b> and the debug box. A map is a set of blocks and ramps, lights and a start point, seen from the '
                'top, the front or the side:'))
     s.append(table([
@@ -342,7 +342,7 @@ def build():
                'it out and starts itself again straight into the level, until the level loads and stays up a minute (at most 12 '
                'tries). What was left out is listed there, with Put them back; the notes are in Game\\mods\\repair.'))
     s.append(P('The level studio', 'h2'))
-    s.append(P('The launcher\'s <b>Levels</b> tab opens any level: the 51 of the story, the 22 unused ones and the Xbox '
+    s.append(P('The launcher\'s <b>Maps and levels</b> tab (Levels of the game) opens any level: the 51 of the story, the 22 unused ones and the Xbox '
                'prototype\'s 70. The level is shown in 3D with its objects as coloured markers (characters red, platforms blue, '
                'lights yellow, effects and scenery green, logic and pickups purple, cameras grey). Changes are saved to a copy, '
                '<b>Game\\mods\\packs\\Edited &lt;level&gt;</b> (on and off in Mods like any pack; for a prototype level '
@@ -366,7 +366,9 @@ def build():
                'does it every time, for testing). F1 > Gameplay > Testing also has <b>Test mode</b>: while it is on, the heavy '
                'graphics additions (ambient occlusion, post effects, anti-aliasing, torch light, water, draw distance, body '
                'physics) are off except the ones ticked to keep, for a faster game while one thing is tested; your own settings '
-               'are kept and come back when it is turned off.'))
+               'are kept and come back when it is turned off. <b>Debug mode</b> next to it switches developer views: the world '
+               'plain grey (textures off, light kept: the ambient occlusion and torch light show plainly), the ambient '
+               'occlusion alone or on the grey world, the depth the occlusion reads as stripes, and wireframe.'))
 
     # ---------------------------------------------------------------- 7
     s.append(P('7. The other versions: Wii and Xbox prototype', 'h1'))
