@@ -39,6 +39,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "../studio/classes_data.h"
 #include "../../third_party/imgui/imgui.h"
 #include "../core/config.h"
 #include "../core/log.h"
@@ -154,7 +155,11 @@ const char* ClassName(uint32_t vt) {
         case 0x896C10: return "EIShaman";
         default: break;
     }
-    return vtables::ClassOf(vt);
+    if (const char* c = vtables::ClassOf(vt)) return c;
+    // the classes the game registers (tools/re, also the level studio's): their main vtables
+    for (unsigned i = 0; i < studio::kClassCount; ++i)
+        if (studio::kClasses[i].vtable == vt) return studio::kClasses[i].name;
+    return nullptr;
 }
 
 // Instance names are only stored as hashes. Exported names follow "<Class><nn>" (GamePlatform03,
@@ -987,6 +992,34 @@ void LogNear(float radius) {
     }
     LOG("objs: %d of %u within %.0f", n, static_cast<unsigned>(v.size()), radius);
 }
+
+// levelrepair.cpp (crash filter): the level instance whose object contains address `a` (an object
+// pointer on the stack, in a register). Walks the level's instance map without allocating.
+bool InstanceAt(uintptr_t a, uint32_t* hash, const char** cls) {
+    if (a < 0x10000) return false;
+    const uintptr_t mgr = *reinterpret_cast<const volatile uintptr_t*>(0x91F858);
+    if (!Readable(mgr + 0x1C, 4)) return false;
+    const uintptr_t lvl = *reinterpret_cast<const uintptr_t*>(mgr + 0x1C);
+    if (!Readable(lvl + 0x59C, 0x14)) return false;
+    const uintptr_t buckets = *reinterpret_cast<const uintptr_t*>(lvl + 0x59C + 8);
+    const uint32_t count = *reinterpret_cast<const uint32_t*>(lvl + 0x59C + 0xC);
+    if (count == 0 || count > 65536 || !Readable(buckets, count * 4)) return false;
+    for (uint32_t b = 0; b < count; ++b) {
+        uintptr_t e = reinterpret_cast<const uintptr_t*>(buckets)[b];
+        for (int guard = 0; e && guard < 4096; ++guard) {
+            if (!Readable(e, 0x14)) break;
+            const uintptr_t inst = *reinterpret_cast<const uintptr_t*>(e + 0x10);
+            e = *reinterpret_cast<const uintptr_t*>(e + 8);
+            if (a >= inst && a < inst + 0x400 && Readable(inst, 8)) {
+                if (hash) *hash = *reinterpret_cast<const uint32_t*>(inst + 4);
+                if (cls) *cls = ClassName(*reinterpret_cast<const uint32_t*>(inst));
+                return true;
+            }
+        }
+    }
+    return false;
+}
+const char* ClassOfVtable(uint32_t vt) { return ClassName(vt); }
 
 void Tick() {
     if (!levels::InLevel()) {

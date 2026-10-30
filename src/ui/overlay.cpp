@@ -378,28 +378,30 @@ void DrawStatus() {
 // Speed wheel / zoom note: bottom centre, fades out 1.2 s after the last change.
 char g_noteText[128] = "";
 volatile double g_noteAt = -10;
+volatile double g_noteDur = 2.0;  // seconds shown
 bool NoteActive() {
     const double now = input::Now();
-    return now - input::SpeedChangedAt() < 1.2 || now - input::ZoomChangedAt() < 1.2 || now - g_noteAt < 2.0;
+    return now - input::SpeedChangedAt() < 1.2 || now - input::ZoomChangedAt() < 1.2 || now - g_noteAt < g_noteDur;
 }
 
 void DrawNote() {
     const double now = input::Now();
     const double ts = input::SpeedChangedAt(), tz = input::ZoomChangedAt();
     char buf[48];
-    double t;
+    double t, start;
     char nb[128];
     const char* text = buf;
-    if (g_noteAt >= ts && g_noteAt >= tz && now - g_noteAt < 2.0) {  // a message (screenshot saved...)
+    if (g_noteAt >= ts && g_noteAt >= tz && now - g_noteAt < g_noteDur) {  // a message (screenshot saved...)
         lstrcpynA(nb, g_noteText, sizeof(nb));
         text = nb;
-        t = g_noteAt - 0.8;  // shown 2 s like the others' 1.2
+        t = g_noteAt + g_noteDur - 1.2;  // shown g_noteDur (2 s) where the others show 1.2
+        start = g_noteAt;
     } else if (ts >= tz) {
         snprintf(buf, sizeof(buf), "Speed %.0f%%", input::SpeedLevel() * 100.0f);
-        t = ts;
+        t = start = ts;
     } else {
         snprintf(buf, sizeof(buf), "Camera %.2fx", ::tuning::g_camDistance);
-        t = tz;
+        t = start = tz;
     }
     const float age = static_cast<float>(now - t);
     if (age >= 1.2f) return;
@@ -412,7 +414,7 @@ void DrawNote() {
     if (::hud::NoteAnchor(disp.x, disp.y, hx, hy, hs)) {
         ImFont* hf = theme::Heading();
         const float size = std::max(13.0f, disp.y * 0.075f * hs);
-        const float in = std::min(1.0f, age / 0.18f), out = age > 0.9f ? (age - 0.9f) / 0.3f : 0.0f;
+        const float in = std::min(1.0f, static_cast<float>(now - start) / 0.18f), out = age > 0.9f ? (age - 0.9f) / 0.3f : 0.0f;
         const float ease = 1.0f - (1.0f - in) * (1.0f - in) * (1.0f - in);
         const ImVec2 tsz = hf->CalcTextSizeA(size, FLT_MAX, 0, text);
         const float slide = (tsz.x + hx + 8.0f) * ((1.0f - ease) + out * out);
@@ -906,8 +908,10 @@ bool IsOpen() { return g_open; }
 void ResetTimer() {
     g_timerTotal = g_timerZone = 0;
 }
-void ShowNote(const char* text) {
+void ShowNote(const char* text) { ShowNoteFor(text, 2.0); }
+void ShowNoteFor(const char* text, double seconds) {
     lstrcpynA(g_noteText, text, sizeof(g_noteText));
+    g_noteDur = seconds;
     g_noteAt = input::Now();
 }
 

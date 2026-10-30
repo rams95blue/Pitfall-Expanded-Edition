@@ -22,7 +22,9 @@
 
 #include "../../third_party/imgui/imgui.h"
 #include "../core/config.h"
+#include "../core/testmode.h"
 #include "protolevels.h"
+#include "levelrepair.h"
 #include "../core/log.h"
 #include "../core/verbose.h"
 #include "../core/patch.h"
@@ -43,6 +45,7 @@ long LoadCount();
 
 namespace bhop { int FilterSwitch(void* h, int from, int to); }
 namespace objedit { void LogNear(float radius); }
+namespace bookmenu { bool HasBook(); }
 
 namespace dev {
 namespace {
@@ -297,6 +300,11 @@ void PollCommandFile(void* h) {
         GiveAll(h);
     } else if (std::strncmp(line, "objs", 4) == 0) {  // instances near Harry, logged
         objedit::LogNear(line[4] ? static_cast<float>(std::atof(line + 4)) : 30.0f);
+    } else if (std::strncmp(line, "testmode", 8) == 0) {  // "testmode off", or "testmode <keep list>" (e.g. torch,ao)
+        const char* arg = line + 8;
+        while (*arg == ' ') ++arg;
+        if (std::strncmp(arg, "off", 3) == 0) testmode::Set(false);
+        else testmode::Only(arg);
     } else if (std::strncmp(line, "springs", 7) == 0) {  // the jiggle springs' debug view on / off
         g_cfg.jiggleView = !g_cfg.jiggleView;
         LOG("dev: command: springs %s", g_cfg.jiggleView ? "on" : "off");
@@ -481,7 +489,52 @@ const char* KeyName(int vk) {
 }  // namespace
 
 bool Noclip() { return g_noclip; }
-void FrameTick() { PollCommandFileFromFrame(); }
+// [Debug] BootMap=<map> (F1 > Tuning > Testing "Start in"): at startup, straight into that map: the
+// title screen's Esc is pressed until the book menu is up, then a new game is started into the map.
+// For testing (the debug box loads in seconds); empty = the normal start. [Debug] BootOnce (written
+// by the launcher's level studio and the level repair's restarts) does the same for one start only.
+void BootTick() {
+    static int stage = 0;  // 0 read the setting, 1 waiting for the book, 2 done
+    static char map[32] = "";
+    static DWORD next = 0, since = 0;
+    if (stage == 2) return;
+    if (stage == 0) {
+        GetPrivateProfileStringA("Debug", "BootOnce", "", map, sizeof(map), ConfigPath());
+        if (map[0]) {
+            WritePrivateProfileStringA("Debug", "BootOnce", "", ConfigPath());
+            stage = 1;
+        } else {
+            GetPrivateProfileStringA("Debug", "BootMap", "", map, sizeof(map), ConfigPath());
+            stage = map[0] && g_cfg.devFeatures ? 1 : 2;
+        }
+        if (stage == 1) LOG("dev: starting in \"%s\"", map), since = GetTickCount();
+        return;
+    }
+    const DWORD now = GetTickCount();
+    if (now < next) return;
+    next = now + 2000;
+    if (levels::InLevel() || now - since > 180000) {  // in a level (from a save, or done), or given up
+        stage = 2;
+        return;
+    }
+    if (*reinterpret_cast<const volatile uint8_t*>(0x923735)) return;  // loading
+    if (!bookmenu::HasBook()) {
+        input::PulsePause();  // "Press [Esc] to Begin", or the next logo movie
+        return;
+    }
+    if (std::strncmp(map, "proto:", 6) == 0) {
+        if (!protolevels::PlayLevel(levels::Hash(map + 6))) LOG("dev: BootMap %s: no prototype level of it imported", map);
+    } else {
+        levels::Request(map);
+    }
+    stage = 2;
+}
+
+void FrameTick() {
+    PollCommandFileFromFrame();
+    BootTick();
+    levelrepair::Tick();
+}
 void RequestGiveAll() { InterlockedExchange(&g_giveAll, 1); }
 void RequestSaveHere() {
     g_saveMsg = "";

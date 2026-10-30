@@ -39,6 +39,46 @@ folder). It has the same settings as the F1 menu plus a Legacy tab with everythi
 launcher stored (resolution preset, all option bits including the hidden ones, clip distance,
 original keyboard and gamepad tables, gamepad device), and a Play button.
 
+**0.37.0:** **Level studio** (launcher > Levels): every level of the game, the 51 of the story, the 22
+unused ones and the Xbox prototype's 70, opened in a 3D view (its world model, the objects as coloured
+markers by kind) with a list of its objects. Objects are picked in the view or the list, moved (Ctrl+drag
+or typed), duplicated and removed, and brought in from any other level, lights included, with every
+resource they need from their level (model, animations, scripts, sounds, textures). The Scripts tab shows
+the level's scripts as the game's commands (1043 named functions), editable and put back together. Check
+and repair lists what keeps a level from playing right (kinds of objects the game skips, resources the
+objects need that the level lacks, brought in from the game's files with one button, no start point, what
+the in-game repair left out) and starts the in-game repair. Changes are saved to a copy, never over the
+game's files: a mod pack, Game\mods\packs\Edited <level> (for a prototype level
+mods\ports\proto\<hash>-edit), which the game loads instead; Play it starts the game straight in the
+level. The prototype's packed datasets are unpacked for it. **Repair and load** (F1 > Gameplay > Maps,
+unused and prototype levels): the game loads the level; when it crashes, the object being read or run is
+noted (Game\mods\repair) and left out, a second object of the same kind leaves the whole kind out, and the
+game starts itself again straight into the level, until it loads and stays up a minute (12 tries at most).
+What was left out is listed there with Put them back. Notes are only made by a repair run. **Known
+problems are told**: the levels testing found still not right (a few prototype levels that may crash in
+play, two that did not finish loading, four that load too slowly to finish testing, one that stays on a
+black screen, the unused 050bf177) are marked (!) in F1 > Gameplay > Maps with the problem written under
+them, and loading one writes "KNOWN PROBLEM" to ptlefix.log and shows it on screen once the level is up. **Unused and
+prototype levels that crashed** (all 70 prototype levels were booted; 51 loaded, the rest crashed or
+hung): 0-derek (be1eae73) crashed after a few seconds on a particle emitter whose
+far particle type is leftover memory (it now uses its near type); most prototype levels crashed as they
+started on cinematics whose data is laid out another way in the prototype (a cinematic missing from its
+level's data now does nothing), and some crashed in the physics overlap tracker on an object that
+was already gone (it is now ignored). **Ambient occlusion seams on characters**: the see-through mask that
+keeps occlusion off waterfalls and smoke counted Harry's shadow (drawn with plain alpha blending, before
+he is drawn) and cut the occlusion off over his legs in its shape; the mask now counts the light a draw
+adds (shadows add none) and only draws in front of the scene. The blur no longer stops at every edge
+between two of a character's faces (hard lines across the chest and shoulders), and pixels whose normal
+can't be told (steep parts of characters) take the direction to the camera instead of no occlusion. The
+torch light's shadow steps are soft, and the torch light is off in cutscenes. **Looking up**: the camera
+drops under a pivot at Harry's chest and moves in as it tips back (never closer than 4.5 units, pulled in
+front of walls), so he stays in the frame while the view looks up. **Test mode** (F1 > Gameplay > Testing,
+[Debug] TestMode): the heavy graphics additions (ambient occlusion, post effects, anti-aliasing, torch
+light, water, draw distance, body physics) are off except the ones ticked to keep, for speed while one
+thing is tested; the player's own settings are kept and saved. **The debug box is the test ground**: Play
+the debug box is first in Testing, and "Start the game in the debug box" ([Debug] BootMap=box) starts
+every game in it. Test commands: `testmode off|<features>`.
+
 **0.36.0:** **Item wheel on Tab + W A S D**: while Toggle Item is held, W A S D are the item
 directions like the arrows (a tap takes out that slot's item, held half a second opens the item
 wheel); the keys are set in F1 > Controls > Item wheel ([Controls] ItemWheelKeys, ItemWheelUp ..

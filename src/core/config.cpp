@@ -1,4 +1,5 @@
 #include "config.h"
+#include "testmode.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -310,10 +311,13 @@ void LoadConfig(const char* ini) {
     c.debugDumpKey = GetBool("Debug", "DumpKey", c.debugDumpKey);
 
     bindings::Load(g_path);
+    testmode::AfterLoad();
 }
 
 bool SaveConfig() {
-    const FixConfig& c = g_cfg;
+    FixConfig user = g_cfg;
+    testmode::UserValues(user);  // test mode's values are never saved: the player's are
+    const FixConfig& c = user;
     bool ok = true;
     ok &= PutInt("Display", "Width", c.width);
     ok &= PutInt("Display", "Height", c.height);

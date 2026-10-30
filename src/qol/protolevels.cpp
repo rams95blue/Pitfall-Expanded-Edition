@@ -108,7 +108,10 @@ void BeforeLoad(uint32_t hash) {
         g_want = 0;
         if (g_active && g_active != hash) PutBack();
         resmod::Bytes ds, lv;
-        if (!ReadAll(File(hash, ".bin"), ds) || !ReadAll(File(hash, ".lvl"), lv)) {
+        // the launcher's level studio saves its edits as <hash>-edit.bin/.lvl: those win
+        const bool edit = ReadAll(File(hash, "-edit.bin"), ds) && ReadAll(File(hash, "-edit.lvl"), lv);
+        if (edit) LOG("protolevels: %08X: the edited copy (level studio)", static_cast<unsigned>(hash));
+        if (!edit && (!ReadAll(File(hash, ".bin"), ds) || !ReadAll(File(hash, ".lvl"), lv))) {
             LOG("protolevels: %08X: files not readable", static_cast<unsigned>(hash));
             return;
         }

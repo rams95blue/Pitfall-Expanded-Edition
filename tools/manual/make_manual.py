@@ -23,7 +23,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, '..', '..')
 IMG = os.path.join(HERE, 'img')
 OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, 'dist', 'Expanded Edition Manual.pdf')
-VERSION = sys.argv[2] if len(sys.argv) > 2 else '0.36.0'
+VERSION = sys.argv[2] if len(sys.argv) > 2 else '0.37.0'
 
 pdfmetrics.registerFont(TTFont('Hand', os.path.join(ROOT, 'third_party', 'fonts', 'PatrickHandSC-Regular.ttf')))
 pdfmetrics.registerFont(TTFont('HandR', os.path.join(ROOT, 'third_party', 'fonts', 'PatrickHand-Regular.ttf')))
@@ -200,6 +200,7 @@ def build():
         ['Legacy (launcher)', "Everything the original Start.exe stored, including its hidden options."],
         ['Mods (launcher)', 'Mod packs, import (upscaled textures and sounds, the Wii disc, the Xbox prototype) and export.'],
         ['Maps', 'The map editor (section 6).'],
+        ['Levels (launcher)', 'The level studio: every level of the game in 3D, edited as a copy (section 6).'],
         ['Installer (launcher)', 'Makes an installer of your game (section 9).'],
         ['Gameplay, Cheats, Objects, Post FX, Audio (F1)', 'Tuning values, the console cheats, the object editor, the look '
                                                           'settings per map, the sound mixer; maps to load.'],
@@ -337,7 +338,35 @@ def build():
     s.append(P('Other maps', 'h2'))
     s.append(P('F1 > Gameplay > Maps loads any level of the game by name, the 22 levels no script loads (development versions '
                'and cut areas) and, once imported, the Xbox prototype\'s versions of the levels. Progress is not meant to be saved '
-               'in those.'))
+               'in those. A level that crashes can be <b>repaired and loaded</b>: the game notes the object it crashed in, leaves '
+               'it out and starts itself again straight into the level, until the level loads and stays up a minute (at most 12 '
+               'tries). What was left out is listed there, with Put them back; the notes are in Game\\mods\\repair.'))
+    s.append(P('The level studio', 'h2'))
+    s.append(P('The launcher\'s <b>Levels</b> tab opens any level: the 51 of the story, the 22 unused ones and the Xbox '
+               'prototype\'s 70. The level is shown in 3D with its objects as coloured markers (characters red, platforms blue, '
+               'lights yellow, effects and scenery green, logic and pickups purple, cameras grey). Changes are saved to a copy, '
+               '<b>Game\\mods\\packs\\Edited &lt;level&gt;</b> (on and off in Mods like any pack; for a prototype level '
+               'mods\\ports\\proto\\&lt;hash&gt;-edit), and the game loads the copy instead of its own level. The game\'s '
+               'files are never written; Back to the game\'s own deletes the copy.'))
+    s.append(table([
+        ['Tab', 'What it does'],
+        ['3D view and objects', 'Drag to turn, right drag to pan, wheel to zoom. Click a marker or a name in the list to pick it; '
+                                'Ctrl+drag moves it, or type its position. Duplicate, Remove.'],
+        ['Add objects', 'Pick any level (story, unused, prototype) and add its objects, lights included, at the centre of the '
+                        'view. Each comes with the resources it needs from its level: model, animations, scripts, sounds.'],
+        ['Scripts', 'The level\'s scripts (doors, cutscenes, triggers...) as the game\'s commands, editable; Apply puts them '
+                    'back together. Calls name the game\'s 1043 functions.'],
+        ['Check and repair', 'What would keep the level from playing right: kinds of objects the game skips, resources the '
+                             'objects need that the level lacks (brought in from the game\'s files), no start point, what the '
+                             'in-game repair left out. Repair in the game runs the repair described above.'],
+    ], [36 * mm, W - 36 * mm]))
+    s.append(Spacer(1, 6))
+    s.append(pic('levels_studio.jpg', W * 0.6, 'Launcher > Levels: Altar of Huitaca with a spider picked.'))
+    s.append(P('Play it starts the game straight in the level (once; F1 > Gameplay > Testing <i>Start the game in the debug box</i> '
+               'does it every time, for testing). F1 > Gameplay > Testing also has <b>Test mode</b>: while it is on, the heavy '
+               'graphics additions (ambient occlusion, post effects, anti-aliasing, torch light, water, draw distance, body '
+               'physics) are off except the ones ticked to keep, for a faster game while one thing is tested; your own settings '
+               'are kept and come back when it is turned off.'))
 
     # ---------------------------------------------------------------- 7
     s.append(P('7. The other versions: Wii and Xbox prototype', 'h1'))

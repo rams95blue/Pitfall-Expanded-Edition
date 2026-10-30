@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(ptlefix VERSION 0.36.0 LANGUAGES C CXX RC)
+project(ptlefix VERSION 0.37.0 LANGUAGES C CXX RC)
 option(PTLE_FINAL "Final build: cheats and developer tools locked by default" OFF)
 if(PTLE_FINAL)
   add_compile_definitions(PTLE_FINAL=1)
@@ -20,6 +20,7 @@ add_library(ptlefix SHARED
   src/dinput8.def
   src/res/ptlefix.rc
   src/core/config.cpp
+  src/core/testmode.cpp
   src/core/modroots.cpp
   src/core/laa.cpp
   src/core/verbose.cpp
@@ -51,6 +52,7 @@ add_library(ptlefix SHARED
   src/qol/postfx.cpp
   src/qol/bookmenu.cpp
   src/qol/levels.cpp
+  src/game/levellist.cpp
   src/qol/objedit.cpp
   src/qol/resmod.cpp
   src/qol/leveldata.cpp
@@ -63,6 +65,7 @@ add_library(ptlefix SHARED
   src/qol/mapedit.cpp
   src/qol/maptab.cpp
   src/qol/protolevels.cpp
+  src/qol/levelrepair.cpp
   src/mapcore/mapfile.cpp
   src/mapcore/compile.cpp
   src/mapcore/editor.cpp
@@ -122,6 +125,14 @@ target_link_libraries(ptlefix PRIVATE user32 gdi32 shell32 dwmapi ole32 psapi ve
 add_executable(ptlefix_launcher WIN32
   src/launcher/main.cpp
   src/launcher/maps.cpp
+  src/game/levellist.cpp
+  src/studio/studio.cpp
+  src/studio/archive.cpp
+  src/studio/mesh.cpp
+  src/studio/leveldoc.cpp
+  src/studio/viewport.cpp
+  src/studio/analysis.cpp
+  src/studio/script.cpp
   src/launcher/builder.cpp
   src/mapcore/mapfile.cpp
   src/mapcore/compile.cpp
@@ -142,6 +153,7 @@ add_executable(ptlefix_launcher WIN32
   src/ui/theme.cpp
   src/ui/fonts_data.cpp
   src/core/config.cpp
+  src/core/testmode.cpp
   src/core/modroots.cpp
   src/core/laa.cpp
   src/core/log.cpp

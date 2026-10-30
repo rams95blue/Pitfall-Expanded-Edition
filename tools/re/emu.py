@@ -121,6 +121,12 @@ class Emu:
                 s = STUB_BASE + 0x2000 + 0x10 * i
                 self.uc.mem_write(s, b'\xc3')
                 def h(e, name=name):
+                    if name == 'HeapAlloc':
+                        return e.alloc(e.arg(2)), 12
+                    if name == 'HeapReAlloc':
+                        return e.alloc(e.arg(3)), 16
+                    if name in ('HeapFree', 'GetProcessHeap', 'HeapSize'):
+                        return (0x100 if name == 'HeapSize' else 1), {'HeapFree': 12, 'GetProcessHeap': 0, 'HeapSize': 12}[name]
                     if name not in Emu.API:
                         esp = e.uc.reg_read(UC_X86_REG_ESP)
                         st = [e.u32(esp + 4 * k) for k in range(200)]

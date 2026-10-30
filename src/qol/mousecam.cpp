@@ -27,6 +27,7 @@
 namespace tuning { extern float g_camDistance; }
 namespace dev { bool Noclip(); }
 namespace postfx { float HalfFovY(); }
+namespace sling { bool Blocked(const float* a, const float* b, float radius); }
 
 namespace mousecam {
 namespace {
@@ -43,16 +44,21 @@ volatile float g_pitchNow = 0;      // the player's follow camera's pitch (radia
 volatile double g_pitchAt = -100;  // the player's follow camera last ran (postfx: cutscene = it stopped)
 
 // [Controls] CameraLookUp. The follow camera builds its view matrix in 0x448E50 with
-// LookAt(eye +0xCC, look point +0x758, up) (0x6EE560, called at 0x449B9A / 0x449BC4). The orbit
+// LookAt(eye +0xCC, look point +0x758, up) (0x6EE560, called at 0x449B9A / 0x449BC4). Its orbit
 // cannot go below just above Harry's feet (lower, it is in the ground), so it could not look up.
-// Past that point the rest of the upward input raises the look point around the eye, as far as keeps
-// Harry in the picture: his head and chest stay above the bottom edge (0.35.1 turned the view freely
-// and framed him out). Harry's head follows the view (headlook), so he looks up with it. The camera
-// does not move and the field of view never changes (0.32 - 0.35.0 widened it).
+// Past that point the rest of the upward input becomes a low camera: it swings down behind a pivot
+// at Harry's chest and looks up through it. The boom shortens as it dips so the camera stays a
+// little above the ground (distance <= (pivot height - clearance) / sin(angle)), which brings it
+// closer to Harry the steeper it looks (GTA / Mario style): the sky fills the picture with Harry
+// at its bottom, seen from below. The world's sphere cast pulls it in front of walls and slopes
+// behind him. The first 10 degrees blend from the game's own camera. Harry's head follows the view
+// (headlook). The field of view never changes.
 volatile float g_lookUp = 0;      // radians the view is raised past the orbit's lowest point
-volatile float g_lookRoom = 1.0f;  // how far it can be raised with Harry still in the picture (LookAt_Hook)
-constexpr float kMaxElevation = 1.40f;  // the view's own elevation stops at 80 degrees (LookAt degenerates at 90)
-constexpr float kHarryChest = 2.6f;     // world units above Harry's feet kept in the picture: his head and chest (he is ~4.6 tall)
+volatile float g_lookRoom = 1.25f; // the most it can be raised (72 degrees)
+constexpr float kPivot = 3.4f;     // the pivot above Harry's feet (his chest; he is ~4.6 tall)
+constexpr float kClearance = 0.6f; // the camera's least height above his feet
+constexpr float kMaxDip = 0.55f;   // the boom dips at most this far under the pivot (31 degrees)
+constexpr float kMinDist = 4.5f;   // ... and stays at least this far from it
 
 uintptr_t Harry() { return *reinterpret_cast<volatile uintptr_t*>(0x917034); }
 bool IsHarrys(const void* cam) { const uintptr_t h = Harry(); return h && *reinterpret_cast<const uintptr_t*>(static_cast<const char*>(cam) + 0x64C) == h; }
@@ -61,33 +67,53 @@ using LookAt_t = void*(__thiscall*)(void*, const float*, const float*, const flo
 const auto LookAt_Orig = reinterpret_cast<LookAt_t>(0x6EE560);
 void* __fastcall LookAt_Hook(void* m, void* /*edx*/, const float* e, const float* target, const float* up) {
     char* cam = static_cast<char*>(m) - 0xE0;
-    float t[3] = {target[0], target[1], target[2]};
-    if (g_cfg.cameraLookUp && IsHarrys(cam)) {
-        const float d[3] = {t[0] - e[0], t[1] - e[1], t[2] - e[2]};
-        const float h = std::sqrt(d[0] * d[0] + d[1] * d[1]), len = std::sqrt(h * h + d[2] * d[2]);
-        if (h > 1e-3f && len > 1e-3f) {
-            const float el0 = std::atan2(d[2], h);
-            float half = postfx::HalfFovY();
-            if (!(half > 0.1f && half < 1.4f)) half = 0.6f;
-            // the point that must stay in: Harry's chest, as seen from the eye
-            const float* hp = reinterpret_cast<const float*>(Harry() + 0x870);
-            const float c[3] = {hp[0] - e[0], hp[1] - e[1], hp[2] + kHarryChest - e[2]};
-            const float elChest = std::atan2(c[2], std::sqrt(c[0] * c[0] + c[1] * c[1]));
-            const float elMax = std::fmin(kMaxElevation, elChest + half - 0.06f);
-            g_lookRoom = std::fmax(0.0f, elMax - el0);
-            const float lu = g_lookUp;
-            if (lu > 1e-3f) {
-                float el = el0 + lu;
-                if (el > elMax) el = elMax;
-                if (el > el0) {
-                    const float cs = std::cos(el) * len / h, sn = std::sin(el) * len;
-                    t[0] = e[0] + d[0] * cs, t[1] = e[1] + d[1] * cs, t[2] = e[2] + sn;
-                    return LookAt_Orig(m, e, t, up);
-                }
-            }
+    const float lu = g_lookUp;
+    if (!g_cfg.cameraLookUp || lu <= 1e-3f || !IsHarrys(cam)) return LookAt_Orig(m, e, target, up);  // the game's own pointers
+    const float* hp = reinterpret_cast<const float*>(Harry() + 0x870);
+    // facing: the game's camera's horizontal direction to its look point
+    float f[2] = {target[0] - e[0], target[1] - e[1]};
+    const float fl = std::sqrt(f[0] * f[0] + f[1] * f[1]);
+    if (fl < 1e-3f) return LookAt_Orig(m, e, target, up);
+    f[0] /= fl, f[1] /= fl;
+    const float pv[3] = {hp[0], hp[1], hp[2] + kPivot};
+    const float a = lu > g_lookRoom ? g_lookRoom : lu;
+    // the boom dips under the pivot by b (at most kMaxDip), shortened so the camera stays above the
+    // ground, but never nearer than kMinDist: Harry stays a figure, not a close-up
+    const float b = a < kMaxDip ? a : kMaxDip;
+    const float cb = std::cos(b), sb = std::sin(b);
+    const float g[3] = {e[0] - pv[0], e[1] - pv[1], e[2] - pv[2]};
+    const float game = std::sqrt(g[0] * g[0] + g[1] * g[1] + g[2] * g[2]);
+    float dist = game;
+    if (sb > 1e-3f) dist = std::fmin(dist, (kPivot - kClearance) / sb);
+    dist = std::fmax(dist, std::fmin(kMinDist, game));
+    float eye[3] = {pv[0] - f[0] * cb * dist, pv[1] - f[1] * cb * dist, pv[2] - sb * dist};
+    if (eye[2] < hp[2] + 0.3f) eye[2] = hp[2] + 0.3f;  // (a long boom at the steepest dip)
+    // the view: up by b, plus as much more as keeps the pivot (his chest) above the picture's bottom
+    float half = postfx::HalfFovY();
+    if (!(half > 0.1f && half < 1.4f)) half = 0.6f;
+    const float below = std::fmin(half - 0.15f, 0.12f + (a - b));  // the pivot's angle below the centre
+    const float el = b + (below > 0 ? below : 0);
+    const float v[3] = {f[0] * std::cos(el), f[1] * std::cos(el), std::sin(el)};
+    // walls and slopes behind him: in front of whatever the boom passes through
+    if (sling::Blocked(pv, eye, 0.35f)) {
+        float lo = 0.0f, hi = 1.0f;
+        for (int i = 0; i < 5; ++i) {
+            const float mid = (lo + hi) * 0.5f;
+            const float q[3] = {pv[0] + (eye[0] - pv[0]) * mid, pv[1] + (eye[1] - pv[1]) * mid, pv[2] + (eye[2] - pv[2]) * mid};
+            (sling::Blocked(pv, q, 0.35f) ? hi : lo) = mid;
         }
+        for (int i = 0; i < 3; ++i) eye[i] = pv[i] + (eye[i] - pv[i]) * std::fmax(lo, 0.25f);
     }
-    return LookAt_Orig(m, e, target, up);  // untouched otherwise: the game's own pointers
+    float t[3] = {eye[0] + v[0] * 10.0f, eye[1] + v[1] * 10.0f, eye[2] + v[2] * 10.0f};
+    // the first 10 degrees blend from the game's own camera
+    const float w = a >= 0.17f ? 1.0f : (a / 0.17f) * (a / 0.17f) * (3 - 2 * a / 0.17f);
+    if (w < 1.0f) {
+        const float tl = std::sqrt((target[0] - e[0]) * (target[0] - e[0]) + (target[1] - e[1]) * (target[1] - e[1]) + (target[2] - e[2]) * (target[2] - e[2]));
+        const float gt[3] = {e[0] + (target[0] - e[0]) * 10.0f / std::fmax(tl, 1e-3f), e[1] + (target[1] - e[1]) * 10.0f / std::fmax(tl, 1e-3f),
+                             e[2] + (target[2] - e[2]) * 10.0f / std::fmax(tl, 1e-3f)};
+        for (int i = 0; i < 3; ++i) eye[i] = e[i] + (eye[i] - e[i]) * w, t[i] = gt[i] + (t[i] - gt[i]) * w;
+    }
+    return LookAt_Orig(m, eye, t, up);
 }
 
 // Zoom (Z / X, Gameplay > Camera distance): a factor on the follow camera's desired distance

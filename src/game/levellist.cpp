@@ -1,0 +1,88 @@
+// The game's level names and titles (dll: levels.cpp, F1 > Gameplay; launcher: the level editor).
+#include "levellist.h"
+
+namespace levels {
+
+extern const char* const kKnown[] = {"a02", "a03", "a100", "a70", "a01", "a50", "a04", "a202", "m05", "a63", "a14", "a05", "a55", "b03", "b01", "b52", "b60", "b05", "b62", "b09", "b15", "s50", "s51", "s57", "s58", "c06", "c07", "c09", "c02", "c01", "c53", "s13", "s14", "s04", "s01", "s19", "s06", "s60", "m01", "b70", "b63", "b04", "a17", "a53", "a62", "o01", "o02", "o03", "o04", "o05", "gym"};
+extern const char* const kTitle[] = {"a02  Ruins of El Dorado (opening)",
+    "a03  Crash Site",
+    "a100  Jungle Valley",
+    "a70  Punchau Shrine",
+    "a01  Chameleon Temple (plane cockpit)",
+    "a50  Native Jungle",
+    "a04  Altar of Huitaca",
+    "a202  The Great Tree",
+    "m05  Bittenbinder's Camp",
+    "a63  Mouth of Inti",
+    "a14  Battered Bridge",
+    "a05  Mama-Oullo Tower",
+    "a55  Jungle Trail",
+    "b03  Flooded Monkey Courtyard",
+    "b01  Monkey Temple",
+    "b52  Twin Villages",
+    "b60  Turtle Battleground",
+    "b05  Native Village",
+    "b62  Butterfly Glade",
+    "b09  Renegade Stronghold",
+    "b15  Renegade Outpost",
+    "s50  Penguin Cave",
+    "s51  Snowy Canyon",
+    "s57  Cavern Lake",
+    "s58  Mountain Sled Run",
+    "c06  Underground River",
+    "c07  Abandoned Cavern",
+    "c09  Crystal Cavern",
+    "c02  Eyes of Doom",
+    "c01  Scorpion Temple",
+    "c53  Mountain Overlook",
+    "s13  Cold Cave",
+    "s14  Spinja Cave",
+    "s04  Viracocha Ruins",
+    "s01  Penguin Temple",
+    "s19  Valley of the Spirits",
+    "s06  Copacanti Lake",
+    "s60  Ekkeko Ice Cavern",
+    "m01  Hidden Temple",
+    "b70  Flooded Cave",
+    "b63  St. Claire's Excavation Camp",
+    "b04  St. Claire's Excavation Camp (inside)",
+    "a17  Fire-bombed Temple",
+    "a53  Gates of El Dorado",
+    "a62  Ancient El Dorado",
+    "o01  Whack-a-Tuco (minigame)",
+    "o02  Raft Bowling (minigame)",
+    "o03  KaBOOM! (minigame)",
+    "o04  Ice Race (minigame)",
+    "o05  Tuco Shoot (minigame)",
+    "gym  Test map (developers)"};
+extern const int kKnownCount = sizeof(kKnown) / sizeof(kKnown[0]);
+
+// Levels in levels.arc that no script loads: development versions and cut areas, found by size;
+// names recovered by trying CRC32s of short names (a03b, s01a...), the rest by hash ("#47508760",
+// HashOf). They are as the developers left them: some have no start point or lack scripts.
+extern const char* const kUnused[] = {"#47508760", "a03b", "s01a", "a202b", "#303e8832", "c01a", "b01a", "#be1eae73", "#050bf177", "s58b", "#619e1126", "#8ca7d952", "#e97cb47c", "m01a", "#720f5230", "#f43b5568", "#b252ee26", "a02b", "#d4e640b8", "#b8dccbfe", "#29c6e554", "b52a"};
+extern const char* const kUnusedTitle[] = {"47508760  (unnamed, 421 KB: jungle ruins with plane wreckage)",
+    "a03b  (286 KB: a cave version of the Crash Site area)",
+    "s01a  (275 KB: Penguin Temple variant)",
+    "a202b  (263 KB)",
+    "303e8832  (unnamed, 213 KB: cliffs and jungle)",
+    "c01a  (164 KB: Scorpion Temple variant)",
+    "b01a  (161 KB: Monkey Temple variant)",
+    "be1eae73  (0-derek: a developer's test area with the plane on ice; crashes after a few seconds)",
+    "050bf177  (unnamed, 123 KB)",
+    "s58b  (82 KB: Sled Run variant)",
+    "619e1126  (unnamed, 76 KB)",
+    "8ca7d952  (unnamed, 62 KB)",
+    "e97cb47c  (unnamed, 47 KB)",
+    "m01a  (43 KB: Hidden Temple variant)",
+    "720f5230  (unnamed, 34 KB)",
+    "f43b5568  (unnamed, 28 KB)",
+    "b252ee26  (unnamed, 27 KB)",
+    "a02b  (27 KB: El Dorado opening variant)",
+    "d4e640b8  (unnamed, 25 KB)",
+    "b8dccbfe  (unnamed, 25 KB)",
+    "29c6e554  (unnamed, 24 KB)",
+    "b52a  (23 KB: Twin Villages variant)"};
+extern const int kUnusedCount = sizeof(kUnused) / sizeof(kUnused[0]);
+
+}  // namespace levels

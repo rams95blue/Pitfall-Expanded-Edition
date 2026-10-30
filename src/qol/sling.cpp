@@ -184,6 +184,14 @@ void __fastcall AimAnim_Hook(void* h) {
 
 // Harry holds the sling: his inventory (+0x93C) has it as the current item (+0x10); the sling's
 // item object is the first entry of the item table 0x8EEB94 (the one HarryAddInventoryItem uses)
+// the world's sphere cast from a to b (Harry's collision filter): true when something is in the way
+// (mousecam.cpp keeps the low look-up camera out of walls and the ground)
+bool Blocked(const float* a, const float* b, float radius) {
+    const uintptr_t h = *reinterpret_cast<const volatile uintptr_t*>(0x917034);
+    if (h < 0x10000) return false;
+    return Cast(reinterpret_cast<void*>(h), a, b, radius);
+}
+
 // walking with the sling up (legs.cpp plays the walk cycle on the legs)
 bool Walking(float* speed, float* forward) {
     const uintptr_t h = *reinterpret_cast<const volatile uintptr_t*>(0x917034);

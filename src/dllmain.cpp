@@ -24,6 +24,8 @@
 #include "input/input.h"
 #include "qol/diag.h"
 #include "qol/graphics.h"
+#include "qol/levelrepair.h"
+#include "qol/protolevels.h"
 
 namespace desktop { void Install(); }
 namespace branding { void Install(); }
@@ -117,6 +119,7 @@ void Init() {
     testscene::Install();
     mapedit::Install();
     protolevels::Install();
+    levelrepair::Install();
     mods::Install();  // before anything opens data files
     movies::Install();
     gfx::Install();
@@ -230,8 +233,26 @@ LONG WINAPI CrashFilter(EXCEPTION_POINTERS* ep) {
             LOG("CRASH:   stack +%03X %s", i * 4, m);
             ++shown;
         }
+        // the call chain by frame pointers (the game's code keeps EBP frames): the real callers,
+        // where the scan above also shows stale return addresses
+        {
+            uintptr_t bp = ep->ContextRecord->Ebp;
+            char chain[512] = "";
+            size_t len = 0;
+            for (int i = 0; i < 12 && bp && !IsBadReadPtr(reinterpret_cast<void*>(bp), 8); ++i) {
+                const uintptr_t ret = reinterpret_cast<const uintptr_t*>(bp)[1];
+                const uintptr_t next = reinterpret_cast<const uintptr_t*>(bp)[0];
+                char m[64];
+                ModuleOf(ret, m, sizeof(m));
+                len += static_cast<size_t>(snprintf(chain + len, sizeof(chain) - len, "%s%s", i ? " < " : "", m));
+                if (len >= sizeof(chain) - 1 || next <= bp) break;
+                bp = next;
+            }
+            LOG("CRASH:   calls: %s", chain);
+        }
         diag::Event("CRASH %08lX at %s", static_cast<unsigned long>(ep->ExceptionRecord->ExceptionCode), where);
         diag::Flush();
+        levelrepair::OnCrash(ep);  // blame a level instance; a repair run starts the game again
     }
     return g_prevFilter ? g_prevFilter(ep) : EXCEPTION_CONTINUE_SEARCH;
 }

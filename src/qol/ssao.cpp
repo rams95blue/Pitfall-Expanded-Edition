@@ -35,6 +35,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <set>
 
 #include "../core/loadprof.h"
 #include "../core/config.h"
@@ -605,7 +606,11 @@ void RunBody() {
     }
 
     // the torch, and the burning fuse of the dynamite in Harry's hand (a faint, crackling spark light)
-    const bool torch = g_cfg.torchLight && TorchHeld(), sparks = g_cfg.torchLight && !torch && HoldingItem("tnt");
+    // Not in cutscenes: the torch is still the selected item, but the light is placed at the hand of
+    // Harry's game model, not the one the cutscene shows (often holding nothing), and its shadows
+    // cut across the characters.
+    const bool scene = !postfx::InCutscene();
+    const bool torch = scene && g_cfg.torchLight && TorchHeld(), sparks = scene && g_cfg.torchLight && !torch && HoldingItem("tnt");
     if (torch || sparks) {
         if (g_viewOk) DrawTorch(d, vp, sparks);
         static int warn = 0;
@@ -798,23 +803,37 @@ struct DepthOnly {  // binds the single-sample targets for one call, then puts e
 
 // ---- see-through coverage. Waterfalls, smoke, glass and other blended draws write no depth, so the
 // AO computed from the depth behind them was multiplied over them (dark patches through a
-// waterfall, 0.31 report). Each blended world draw is run a second time into g_maskTex with MAX
-// blending: its alpha (alpha-blended) or colour (additive), depth-tested against the scene where the
-// depth is available. The composite fades the AO out by that coverage.
+// waterfall, 0.31 report). Each blended world draw is run a second time into g_maskTex, adding up
+// the light it adds to the picture (see MaskDraw), depth-tested against the scene where the depth
+// is available. The composite fades the AO out by that coverage.
 bool MaskWanted(IDirect3DDevice9* d) {
+    static int on = 1;  // [Debug] AOMask=0: test switch, re-read every 2 s
+    static DWORD next = 0;
+    if (GetTickCount() >= next) next = GetTickCount() + 2000, on = GetPrivateProfileIntA("Debug", "AOMask", 1, ConfigPath());
+    if (!on) return false;
     if (!g_active || !g_cfg.ao || !g_pending || g_done || g_inRun || !g_maskSurf || g_curRT != g_bb) return false;
     DWORD ab = 0, zw = 0;
     d->GetRenderState(D3DRS_ALPHABLENDENABLE, &ab);
     if (!ab) return false;
     d->GetRenderState(D3DRS_ZWRITEENABLE, &zw);
-    return !zw;
+    if (zw) return false;
+    // darkening blends (shadows: Harry's projected shadow, blob shadows) are not see-through: a
+    // shadow drawn on the ground before a character is drawn over it marked the character's legs
+    // and cut the occlusion off along the shadow's edges
+    DWORD src = 0, dst = 0;
+    d->GetRenderState(D3DRS_SRCBLEND, &src);
+    d->GetRenderState(D3DRS_DESTBLEND, &dst);
+    if (src == D3DBLEND_ZERO || src == D3DBLEND_DESTCOLOR || dst == D3DBLEND_SRCCOLOR) return false;
+    return true;
 }
 struct MaskDraw {
     IDirect3DDevice9* d;
     D3DVIEWPORT9 vp;
-    DWORD cw = 0xF, op = D3DBLENDOP_ADD, src = D3DBLEND_ONE, dst = D3DBLEND_ZERO, sep = 0, z = 1;
+    DWORD cw = 0xF, op = D3DBLENDOP_ADD, src = D3DBLEND_ONE, dst = D3DBLEND_ZERO, sep = 0, z = 1, bias = 0, slope = 0;
     IDirect3DSurface9* ds = nullptr;
     explicit MaskDraw(IDirect3DDevice9* dev) : d(dev) {
+        d->GetRenderState(D3DRS_DEPTHBIAS, &bias);
+        d->GetRenderState(D3DRS_SLOPESCALEDEPTHBIAS, &slope);
         d->GetViewport(&vp);
         d->GetRenderState(D3DRS_COLORWRITEENABLE, &cw);
         d->GetRenderState(D3DRS_BLENDOP, &op);
@@ -835,12 +854,29 @@ struct MaskDraw {
             oClear(d, 0, nullptr, D3DCLEAR_TARGET, 0, 1.0f, 0);
         }
         d->SetViewport(&vp);
+        // what the draw adds to the picture, summed: alpha-blended ones their colour times their
+        // alpha, additive ones what they add. A dark blended draw (a shadow: Harry's is drawn with
+        // plain alpha blending, before he is) adds next to nothing and keeps the occlusion; it
+        // used to count by its alpha alone and cut the occlusion off over his legs in its shape.
         const bool additive = dst == D3DBLEND_ONE;
-        d->SetRenderState(D3DRS_COLORWRITEENABLE, additive ? 7 : 8);
+        d->SetRenderState(D3DRS_COLORWRITEENABLE, 7);
         d->SetRenderState(D3DRS_SEPARATEALPHABLENDENABLE, FALSE);
-        d->SetRenderState(D3DRS_BLENDOP, D3DBLENDOP_MAX);
-        d->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_ONE);
+        d->SetRenderState(D3DRS_BLENDOP, D3DBLENDOP_ADD);
+        d->SetRenderState(D3DRS_SRCBLEND, additive ? src : static_cast<DWORD>(D3DBLEND_SRCALPHA));
         d->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_ONE);
+        // only what is in front of the scene counts: a blended pass drawn onto a surface (the
+        // extra passes characters are drawn with, decals, Harry's shadow) lies at that surface's
+        // depth and is pushed just behind it, so the surface keeps its occlusion (it was cut off
+        // along those passes' edges: the seams across characters)
+        float b, sl;
+        std::memcpy(&b, &bias, 4);
+        std::memcpy(&sl, &slope, 4);
+        b += 0.00002f, sl += 1.0f;
+        DWORD bv, sv;
+        std::memcpy(&bv, &b, 4);
+        std::memcpy(&sv, &sl, 4);
+        d->SetRenderState(D3DRS_DEPTHBIAS, bv);
+        d->SetRenderState(D3DRS_SLOPESCALEDEPTHBIAS, sv);
     }
     ~MaskDraw() {
         oSetRT(d, 0, g_bb);
@@ -852,6 +888,8 @@ struct MaskDraw {
         d->SetRenderState(D3DRS_DESTBLEND, dst);
         d->SetRenderState(D3DRS_SEPARATEALPHABLENDENABLE, sep);
         d->SetRenderState(D3DRS_ZENABLE, z);
+        d->SetRenderState(D3DRS_DEPTHBIAS, bias);
+        d->SetRenderState(D3DRS_SLOPESCALEDEPTHBIAS, slope);
     }
 };
 

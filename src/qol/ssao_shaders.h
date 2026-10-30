@@ -68,14 +68,15 @@ float4 main(float2 uv : TEXCOORD0, float2 vpos : VPOS) : COLOR0 {
     // AO buffer turned into single black pixels on the outlines through the blur
     float3 cr = cross(dx, dy);
     float cl = dot(cr, cr);
-    [branch] if (!(cl > 1e-12)) return float4(1, dc, 0, 0);
-    float3 n = cr * rsqrt(cl);
+    float3 n = cr * rsqrt(max(cl, 1e-30));
     n *= 1 - 2 * step(0, dot(n, pc));  // face the camera
     // a silhouette pixel (a depth jump on both sides along x or y: thin parts of characters, hair,
-    // fingers) has no usable normal: the guessed one made isolated dark pixels along characters'
-    // outlines. Leave those unoccluded.
+    // fingers) or a degenerate one (both differences parallel or zero: NaN, black pixels through
+    // the blur) has no usable normal: a guessed one made isolated dark pixels along characters'
+    // outlines, and leaving them unoccluded cut the shading off in patches (steep parts of a
+    // character's surface count as silhouettes). They take the direction to the camera instead.
     float jx = min(abs(pr.z - pc.z), abs(pc.z - pl.z)), jy = min(abs(pd.z - pc.z), abs(pc.z - pu.z));
-    [branch] if (max(jx, jy) > 0.04 * dc + 0.05) return float4(1, dc, 0, 0);
+    n = (cl > 1e-12 && max(jx, jy) <= 0.04 * dc + 0.05) ? n : -normalize(pc);
 
     float R = P1.z;
     // radius in uv units at this distance (projX/2 per unit at distance 1, times the window size), capped
@@ -131,28 +132,39 @@ float4 main(float2 uv : TEXCOORD0) : COLOR0 {
     float3 pc = Pos(uv, dc);
     float3 nc = Nrm(tex2Dlod(aoTex, float4(uv, 0, 0)).ba);
     float tol = 0.02 * dc + 0.04;
-    float sum = 0, wsum = 0;
+    float sum = 0, wsum = 0, sum2 = 0, wsum2 = 0;
     float4 s;
     float2 tuv;
     float3 dv;
     float w;
-    // the plane test allows ~11 degrees of normal error (0.2 per unit along the surface): normals
-    // estimated from depth are noisy on surfaces seen edge-on
+    // the plane test allows ~40 degrees between the surfaces (0.8 per unit along the surface):
+    // normals estimated from depth are noisy on surfaces seen edge-on, and characters are made of
+    // flat faces at angles to each other; with a tighter test the blur stopped at every edge
+    // between two faces and the occlusion changed in a hard line there (seams across characters)
+    // sum2: the same taps weighed by distance alone, for pixels the plane test finds no tap for
 #define TAP(x, y)                                                                         \
     tuv = uv + float2(x - 1.5, y - 1.5) * P3.xy;                                          \
     s = tex2Dlod(aoTex, float4(tuv, 0, 0));                                               \
     dv = Pos(tuv, s.g) - pc;                                                              \
-    w = saturate(1 - abs(dot(nc, dv)) / (tol + 0.2 * length(dv))) *                       \
-        saturate(dot(nc, Nrm(s.ba)) * 1.6 - 0.6) + 1e-4;                                  \
+    w = saturate(1 - abs(dot(nc, dv)) / (tol + 0.8 * length(dv))) *                       \
+        saturate(dot(nc, Nrm(s.ba)) * 1.25 - 0.25) + 1e-4;                                \
     sum += s.r * w;                                                                       \
-    wsum += w;
+    wsum += w;                                                                            \
+    w = saturate(1 - abs(s.g - dc) / (3 * tol)) + 1e-4;                                   \
+    sum2 += s.r * w;                                                                      \
+    wsum2 += w;
     TAP(0, 0) TAP(1, 0) TAP(2, 0) TAP(3, 0) TAP(0, 1) TAP(1, 1) TAP(2, 1) TAP(3, 1)
     TAP(0, 2) TAP(1, 2) TAP(2, 2) TAP(3, 2) TAP(0, 3) TAP(1, 3) TAP(2, 3) TAP(3, 3)
-    // no tap on this pixel's surface (a silhouette against something far behind): averaging the
-    // unrelated taps gave the outline the background's occlusion in half-resolution blocks
-    float sv = sum / wsum;
+    float sv = sum / wsum, sv2 = sum2 / wsum2;
     sv = (sv >= 0 && sv <= 1) ? sv : 1;  // a NaN from any tap: leave the pixel alone (it showed black)
-    float vis = lerp(1, sv, saturate(wsum * 8 - 0.1));
+    sv2 = (sv2 >= 0 && sv2 <= 1) ? sv2 : 1;
+    // no tap on this pixel's surface by the plane test (a crease or a tight curve on a character:
+    // going straight to "unoccluded" there cut the shading off along a line): the taps at about
+    // its distance instead; none of those either (a silhouette against something far behind:
+    // averaging the unrelated taps gave the outline the background's occlusion in half-resolution
+    // blocks): unoccluded
+    float fb = lerp(1, sv2, saturate(wsum2 * 4 - 0.1));
+    float vis = lerp(fb, sv, saturate(wsum * 4 - 0.05));
     vis = lerp(vis, 1, saturate((dc - P2.x) / (P2.y - P2.x)));
     vis = lerp(1, vis, P3.z);
     // waterfalls, smoke, glass: nothing behind them shows its occlusion through them
@@ -203,7 +215,10 @@ float4 main(float2 uv : TEXCOORD0) : COLOR0 {
     float ndl = saturate(dot(n, ld) * 0.85 + 0.15);
     float att = 1 - d / L5.w;
     att *= att;
-    // shadow: 10 steps from just off the surface to just short of the light
+    // shadow: 10 steps from just off the surface to just short of the light. Each blocked step
+    // counts in gradually (how far the surface is in front of the ray point, and how far within
+    // the thickness), so a shadow's edge is a soft ramp: the hard on/off steps made straight seams
+    // across characters along the rows where the steps crossed an outline.
     float vis = 1;
     float3 s0 = pc + n * (0.02 * dc + 0.05);
     [loop] for (int i = 1; i <= 10; ++i) {
@@ -212,7 +227,8 @@ float4 main(float2 uv : TEXCOORD0) : COLOR0 {
             float2 suv = UV(q);
             float sd = Dist(suv);
             float gap = q.z - sd;  // > 0: the depth buffer has a surface in front of the ray point
-            vis -= 0.22 * step(0.08 + 0.01 * q.z, gap) * step(gap, L7.z);
+            float g0 = 0.08 + 0.01 * q.z;
+            vis -= 0.22 * smoothstep(g0, g0 + 0.25 + 0.02 * q.z, gap) * (1 - smoothstep(L7.z * 0.6, L7.z, gap));
         }
     }
     vis = saturate(vis);

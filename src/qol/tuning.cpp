@@ -29,6 +29,8 @@
 
 #include "../../third_party/imgui/imgui.h"
 #include "../core/config.h"
+#include "../core/testmode.h"
+#include "levelrepair.h"
 #include "../core/log.h"
 #include "../ui/menu.h"
 #include "protolevels.h"
@@ -37,6 +39,7 @@ namespace levels {
 void Request(const char* name);
 void TestMap();
 const char* NameOf(uint32_t hash);
+uint32_t Hash(const char* name);
 extern const char* const kKnown[];
 extern const char* const kTitle[];
 extern const int kKnownCount;
@@ -240,6 +243,24 @@ void Row(int i, const char* label, float lo, float hi, const char* help) {
     ImGui::PopID();
 }
 
+// what the repair left out of a level (mods\repair), with a button to put it all back
+void RepairLine(uint32_t h, bool proto) {
+    if (const char* k = levelrepair::KnownIssue(h, proto)) ImGui::TextColored(ImVec4(1, 0.65f, 0.3f, 1), "Known problem: %s", k);
+    int classes = 0;
+    const int n = levelrepair::Count(h, proto, &classes);
+    if (levelrepair::Running()) ImGui::TextColored(ImVec4(1, 0.8f, 0.3f, 1), "Repair run: the game restarts by itself after a crash...");
+    else if (levelrepair::Message()[0] && std::strstr(levelrepair::Message(), "stays up")) ImGui::TextDisabled("%s", levelrepair::Message());
+    if (!n && !classes) return;
+    ImGui::TextDisabled("Repaired: %d object(s)%s left out", n, classes ? (" and " + std::to_string(classes) + " kind(s) of object").c_str() : "");
+    if (ImGui::IsItemHovered()) {
+        std::string t;
+        for (const std::string& l : levelrepair::Lines(h, proto)) t += l;
+        ImGui::SetTooltip("%s", t.c_str());
+    }
+    ImGui::SameLine();
+    if (ImGui::SmallButton(proto ? "Put them back##p" : "Put them back##u")) levelrepair::Clear(h, proto);
+}
+
 void Tab() {
     ImGui::SeparatorText("Saving");
     if (ImGui::Button("Save the game here")) ::dev::RequestSaveHere();
@@ -251,18 +272,58 @@ void Tab() {
         ImGui::TextDisabled("%s", m);
     }
     ImGui::SeparatorText("Testing");
+    if (ImGui::Button("Play the debug box")) ::levels::Request("box");
+    menu::Help("The test ground: a small closed room of plain blocks (steps of 8 to 48 inches, ramps of 15, 30 and\n"
+               "45 degrees, ledges, pillars, a climbable crystal wall) that loads in seconds and runs fast, with\n"
+               "the HUD and the items. Try a feature there first. (tools/mapc/examples/make_box.py writes it.)");
+    ImGui::SameLine();
     if (ImGui::Button("Give everything")) ::dev::RequestGiveAll();
     menu::Help("Every item (sling, torch, pickaxes, dynamite, shield, raft, gas mask, canteen, smoke bomb),\n"
                "the canteen full, the six heroic upgrades and full health, at once. In a level.");
+    {
+        // [Debug] BootMap: start the game straight in a map
+        static char boot[32] = "";
+        static bool read = false;
+        if (!read) read = true, GetPrivateProfileStringA("Debug", "BootMap", "", boot, sizeof(boot), ConfigPath());
+        bool on = boot[0] != 0;
+        if (ImGui::Checkbox("Start the game in the debug box", &on)) {
+            lstrcpynA(boot, on ? "box" : "", sizeof(boot));
+            WritePrivateProfileStringA("Debug", "BootMap", boot, ConfigPath());
+        }
+        menu::Help("At startup the title screen and the book are passed by themselves and a new game starts in\n"
+                   "the debug box ([Debug] BootMap=box; any map name works there). Loading a save still works.");
+        if (on && std::strcmp(boot, "box") != 0) {
+            ImGui::SameLine();
+            ImGui::TextDisabled("(%s)", boot);
+        }
+    }
+    // test mode: the graphics additions off, but the ones under test
+    bool tm = testmode::Active();
+    if (ImGui::Checkbox("Test mode: graphics additions off", &tm)) {
+        testmode::Set(tm);
+        testmode::Save();
+    }
+    menu::Help("One switch for testing: ambient occlusion, post effects, anti-aliasing, the torch light, the water\n"
+               "shader, the longer draw distances and the body physics go off at once (more frames for the test),\n"
+               "except what is ticked below as under test. Your own settings come back when it is switched off,\n"
+               "and saving the settings while it is on keeps your values. MSAA and resolution stay as they are.");
+    if (tm) {
+        ImGui::Indent();
+        ImGui::TextDisabled("Keep on (under test):");
+        for (int i = 0; i < testmode::kCount; ++i) {
+            const auto f = static_cast<testmode::Feature>(i);
+            bool k = testmode::Keep(f);
+            if (ImGui::Checkbox(testmode::Name(f), &k)) {
+                testmode::SetKeep(f, k);
+                testmode::Save();
+            }
+        }
+        ImGui::Unindent();
+    }
     ImGui::SeparatorText("Maps");
-    if (ImGui::Button("Play the test map (gym)")) ::levels::TestMap();
+    if (ImGui::Button("Play the developers' test map (gym)")) ::levels::TestMap();
     menu::Help("The developers' test level: flat grass with blocks marked in feet, for trying movement, jumps,\n"
                "graphics settings and plugins. Leave it by loading another map or a save.");
-    ImGui::SameLine();
-    if (ImGui::Button("Play the debug box")) ::levels::Request("box");
-    menu::Help("A small closed room of plain blocks: steps of 8 to 48 inches, ramps of 15, 30 and 45 degrees,\n"
-               "ledges, pillars and a climbable crystal wall. Nothing else to draw, so it runs fast: for trying\n"
-               "moves and features. tools/mapc/examples/make_box.py writes its source map.");
     static int pick = 0;
     ImGui::SetNextItemWidth(300 * menu::Scale());
     ImGui::Combo("##map", &pick, ::levels::kTitle, ::levels::kKnownCount);
@@ -275,16 +336,27 @@ void Tab() {
     ImGui::Combo("##unused", &pickU, ::levels::kUnusedTitle, ::levels::kUnusedCount);
     ImGui::SameLine();
     if (ImGui::Button("Load unused map")) ::levels::Request(::levels::kUnused[pickU]);
+    ImGui::SameLine();
+    if (ImGui::Button("Repair and load##u")) {
+        levelrepair::Start(::levels::kUnused[pickU]);
+        ::levels::Request(::levels::kUnused[pickU]);
+    }
+    RepairLine(::levels::Hash(::levels::kUnused[pickU]), false);
     menu::Help("Levels that ship in the game's files but that no story script loads: development versions of\n"
                "known areas (a03b, s01a, c01a...) and cut ones (47508760: jungle ruins with plane wreckage).\n"
-               "They are as the developers left them: some may have no start point or crash; save first.");
+               "They are as the developers left them: some may have no start point or crash; save first.\n"
+               "Repair and load: when the level crashes, the object it crashed in is noted and left out, and the\n"
+               "game starts itself again straight into the level, until it loads and stays up (12 tries at most).\n"
+               "What was left out stays out on every load (mods\\repair); \"Put them back\" undoes it.");
 
     if (protolevels::Count() > 0) {
         static int pickP = 0;
         static std::vector<std::string> titles;
         if (titles.size() != static_cast<size_t>(protolevels::Count())) {
             titles.clear();
-            for (int i = 0; i < protolevels::Count(); ++i) titles.push_back(::levels::NameOf(protolevels::Original(i)));
+            for (int i = 0; i < protolevels::Count(); ++i)
+                titles.push_back(std::string(::levels::NameOf(protolevels::Original(i))) +
+                                 (levelrepair::KnownIssue(protolevels::Original(i), true) ? "  (!)" : ""));
         }
         if (pickP >= static_cast<int>(titles.size())) pickP = 0;
         ImGui::SetNextItemWidth(300 * menu::Scale());
@@ -295,6 +367,18 @@ void Tab() {
         }
         ImGui::SameLine();
         if (ImGui::Button("Load prototype version")) protolevels::Play(pickP);
+        ImGui::SameLine();
+        if (ImGui::Button("Repair and load##p")) {
+            // the level's internal name, for the restarts' BootMap
+            const char* t = titles[static_cast<size_t>(pickP)].c_str();
+            char name[32];
+            int n = 0;
+            while (t[n] && t[n] != ' ' && n < 31) name[n] = t[n], ++n;
+            name[n] = 0;
+            levelrepair::Start((std::string("proto:") + name).c_str());
+            protolevels::Play(pickP);
+        }
+        RepairLine(protolevels::Original(pickP), true);
         menu::Help("The level as it was in the November 2003 Xbox prototype (imported with the launcher: Mods > From the Xbox\n"
                    "prototype > Import its levels). Layouts, lighting, objects and scripts are the prototype's, a year before\n"
                    "release; some may be unfinished or crash: save first. It is played in place of the PC's level until another level loads\n"

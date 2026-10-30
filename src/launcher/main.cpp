@@ -29,6 +29,7 @@
 #include "../ui/menu.h"
 #include "../ui/theme.h"
 #include "legacy.h"
+#include "../studio/studio.h"
 
 namespace builder {
 void SetGameDir(const std::string& dir);
@@ -317,7 +318,7 @@ bool SaveAll() {
     return ok;
 }
 
-void Play() {
+void Play(bool quit = true) {
     if (!SaveAll()) {
         menu::SetStatus("Could not save the settings!");
         return;
@@ -335,7 +336,8 @@ void Play() {
     }
     CloseHandle(pi.hThread);
     CloseHandle(pi.hProcess);
-    g_quit = true;
+    if (quit) g_quit = true;
+    else menu::SetStatus("The game is starting.");
 }
 
 void RevertDefaults() {
@@ -511,6 +513,7 @@ bool CreateDevice() {
 
 void ResetDevice() {
     ImGui_ImplDX9_InvalidateDeviceObjects();
+    studio::OnDeviceLost();
     if (g_dev->Reset(&g_pp) == D3DERR_INVALIDCALL) return;
     ImGui_ImplDX9_CreateDeviceObjects();
 }
@@ -639,6 +642,10 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR, int show) {
     menu::AddTab("Mods", exporter::Tab);
     maps::SetGameDir(g_gameDir);
     menu::AddTab("Maps", maps::Tab);
+    studio::SetGameDir(g_gameDir);
+    studio::SetDevice(g_dev);
+    studio::SetPlay([] { Play(false); });
+    menu::AddTab("Levels", studio::Tab);
     builder::SetGameDir(g_gameDir);
     menu::AddTab("Installer", builder::Tab);
     DragAcceptFiles(g_hwnd, TRUE);
