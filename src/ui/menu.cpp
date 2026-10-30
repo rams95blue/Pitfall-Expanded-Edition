@@ -52,6 +52,7 @@ double g_statusUntil = 0;
 int g_forceTab = -1;
 std::vector<Tab> g_extraTabs;
 std::vector<std::string> g_hiddenTabs;
+void (*g_tabExtra)(const char*) = nullptr;
 
 // Capture state for rebinding: target byte to write, nullptr when idle.
 uint8_t* g_captureTarget = nullptr;
@@ -175,6 +176,7 @@ void Init(Host host, float scale) {
 void Snapshot() { g_startCfg = g_cfg; }
 void ForceTab(int index) { g_forceTab = index; }
 void AddTab(const char* name, void (*draw)()) { g_extraTabs.push_back({name, draw}); }
+void SetTabExtra(void (*fn)(const char* tab)) { g_tabExtra = fn; }
 void SetTabHidden(const char* name, bool hidden) {
     auto it = std::find(g_hiddenTabs.begin(), g_hiddenTabs.end(), std::string(name));
     if (hidden && it == g_hiddenTabs.end()) g_hiddenTabs.push_back(name);
@@ -1145,6 +1147,7 @@ void DrawTabs(float footer) {
                 ImGui::BeginChild(id, ImVec2(0, -footer));
                 if (tabs[i].drawUser) tabs[i].drawUser(tabs[i].user);
                 else tabs[i].draw();
+                if (g_tabExtra) g_tabExtra(tabs[i].name);
                 ImGui::EndChild();
                 ImGui::EndTabItem();
             }

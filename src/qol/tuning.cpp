@@ -341,6 +341,27 @@ void Tab() {
             ImGui::Unindent();
         }
     }
+    // probes: what the AO pass and the follow camera did, into ptlefix.log
+    if (ImGui::Button("Probe the AO (this frame)")) ssao::Probe();
+    menu::Help("Records the next frame: every projection, render target, clear and see-through draw that bears on the\n"
+               "ambient occlusion, where its pass ran and what it read, and the values down the screen's centre (put the\n"
+               "character there). The log gets the details (aoprobe), and three pictures are written next to it:\n"
+               "ptlefix_probe_depth.bmp, ptlefix_probe_mask.bmp, ptlefix_probe_ao.bmp. Close the menu first for a clean frame:\n"
+               "[Debug] AOProbe=1 in the ini does the same from outside (it is read every 1.5 s).");
+    ImGui::SameLine();
+    {
+        static int cp = -1;
+        if (cp < 0) cp = GetPrivateProfileIntA("Debug", "CameraProbe", 0, ConfigPath());
+        bool c = cp > 0;
+        if (ImGui::Checkbox("Camera probe log", &c)) {
+            cp = c ? 1 : 0;
+            WritePrivateProfileStringA("Debug", "CameraProbe", c ? "1" : "0", ConfigPath());
+        }
+        menu::Help("Logs the follow camera 4 times a second (camprobe in ptlefix.log): which camera drew the view (the game's\n"
+                   "or the look-up one, and why), where the eye is and how far from Harry's chest, the distances (wanted,\n"
+                   "current, base, zoom), pitch and yaw, the wall test. Whenever the camera comes within 3 units of Harry it\n"
+                   "logs every frame, marked CLOSE. Turn it on, reproduce the problem, send ptlefix.log.");
+    }
     ImGui::SeparatorText("Maps");
     if (ImGui::Button("Play the developers' test map (gym)")) ::levels::TestMap();
     menu::Help("The developers' test level: flat grass with blocks marked in feet, for trying movement, jumps,\n"

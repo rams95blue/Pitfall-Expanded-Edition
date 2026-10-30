@@ -14,6 +14,7 @@ enum DebugView { kViewOff, kViewGrey, kViewAO, kViewAOGrey, kViewDistance, kView
 const char* DebugViewName(int v);
 int GetDebugView();
 void SetDebugView(int v);  // saved to the ini
+void Probe();              // record the next frame for the AO probe (log + ptlefix_probe_*.bmp)
 void* PresentEntry();          // ssao's Present hook (head of the chain), or null
 void ChainPresent(void* next); // what it calls next
 }  // namespace ssao

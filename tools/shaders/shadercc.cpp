@@ -88,6 +88,7 @@ int main(int argc, char** argv) {
         {"kTorch_bin", ssao::kTorch, "ps_3_0"},
         {"kFXAA_bin", ssao::kFXAA, "ps_3_0"},
         {"kProbe_bin", ssao::kProbe, "ps_3_0"},
+        {"kDump_bin", ssao::kDump, "ps_3_0"},
     };
     const std::string vs = std::string(post::kSmaaHeadVS) + smaa + "\n", ps = std::string(post::kSmaaHeadPS) + smaa + "\n";
     const Item postItems[] = {

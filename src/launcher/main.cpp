@@ -45,6 +45,7 @@ void Tab();
 namespace advanced {
 void Init(const std::string& ini, bool (*saveAll)());
 void Tab();
+void TabExtra(const char* tab);
 }  // namespace advanced
 
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
@@ -320,6 +321,7 @@ bool g_advanced = false;  // [Launcher] Advanced: the Advanced tab (every ini se
 void SetAdvanced(bool on) {
     g_advanced = on;
     menu::SetTabHidden("Advanced", !on);
+    menu::SetTabExtra(on ? advanced::TabExtra : nullptr);
     WritePrivateProfileStringA("Launcher", "Advanced", on ? "1" : "0", g_ini.c_str());
 }
 
@@ -450,8 +452,9 @@ void DrawUi() {
         bool adv = g_advanced;
         ImGui::SetCursorPosY(ImGui::GetCursorPosY() + (bsz.y - ImGui::GetFrameHeight()) * 0.5f);
         if (ImGui::Checkbox("Advanced", &adv)) SetAdvanced(adv);
-        menu::Help("Shows the Advanced tab: every setting of ptlefix.ini, the hidden ones too (tuning values,\n"
-                   "debug and test switches, per-map overrides, extras), with what each does.");
+        menu::Help("Advanced: the Advanced tab (every setting of ptlefix.ini, the hidden ones too: tuning values,\n"
+                   "debug and test switches, per-map overrides, extras, with what each does), and at the end of the\n"
+                   "Display, Graphics, Controls and System tabs every setting of their part, with exact values.");
     }
     ImGui::SameLine();
     ImGui::SetCursorPosX(io.DisplaySize.x - bsz.x - ImGui::GetStyle().WindowPadding.x);

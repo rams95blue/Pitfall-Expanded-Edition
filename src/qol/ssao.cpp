@@ -36,6 +36,9 @@
 #include <cstdio>
 #include <cstring>
 #include <set>
+#include <string>
+#include <vector>
+#include <cstdarg>
 
 #include "../core/loadprof.h"
 #include "../core/config.h"
@@ -47,6 +50,7 @@
 #include "postfx.h"
 #include "ssao_shaders_bin.h"
 #include "ssao.h"
+namespace levels { std::string CurrentTitle(); }
 
 namespace headlook { bool Grip(float* pos, float* dir); }
 namespace hud { bool IsUiProjection(const float* c24); }
@@ -83,6 +87,8 @@ UINT g_w = 0, g_h = 0;
 const char* g_status = "not started";
 bool g_msaa = false;          // the back buffer is multisampled
 bool g_mirror = false;        // MSAA: depth is copied by re-drawing opaque geometry into g_depthSurf
+float g_curNear = 1;    // the near plane of the world projection in use (the sky is drawn with 33)
+int g_probeErase = 0;
 int g_debugView = -1;   // Debug mode view (DebugView), -1 = not read yet
 int g_aoDebugMode = 1;   // [Debug] AOTest view value: 1 occlusion, 2 distance stripes
 bool g_resz = false;          // MSAA: depth is copied with the RESZ resolve instead (g_mirror false)
@@ -101,6 +107,7 @@ IDirect3DPixelShader9* g_psComp = nullptr;
 IDirect3DPixelShader9* g_psTorch = nullptr;
 IDirect3DPixelShader9* g_psFxaa = nullptr;
 IDirect3DPixelShader9* g_psProbe = nullptr;
+IDirect3DPixelShader9* g_psDump = nullptr;
 bool g_reszChecked = false;
 IDirect3DVertexDeclaration9* g_decl = nullptr;
 IDirect3DVertexBuffer9* g_vb = nullptr;  // managed
@@ -253,7 +260,8 @@ bool CreateShared() {
         FAILED(g_dev->CreatePixelShader(reinterpret_cast<const DWORD*>(kComposite_bin), &g_psComp)) ||
         FAILED(g_dev->CreatePixelShader(reinterpret_cast<const DWORD*>(kTorch_bin), &g_psTorch)) ||
         FAILED(g_dev->CreatePixelShader(reinterpret_cast<const DWORD*>(kFXAA_bin), &g_psFxaa)) ||
-        FAILED(g_dev->CreatePixelShader(reinterpret_cast<const DWORD*>(kProbe_bin), &g_psProbe))) {
+        FAILED(g_dev->CreatePixelShader(reinterpret_cast<const DWORD*>(kProbe_bin), &g_psProbe)) ||
+        FAILED(g_dev->CreatePixelShader(reinterpret_cast<const DWORD*>(kDump_bin), &g_psDump))) {
         g_status = "the GPU rejected the shaders (needs shader model 3)";
         return false;
     }
@@ -478,6 +486,127 @@ bool TorchHeld() {
 }
 void DrawTorch(IDirect3DDevice9* d, const D3DVIEWPORT9& vp, bool sparks);
 
+
+// ---- AO probe (F1 > Gameplay > Testing "Probe the AO", [Debug] AOProbe=1): one frame recorded. The
+// log gets every event of that frame that bears on the pass (projections uploaded, render targets
+// and depth buffers set, clears, draws counted between them, see-through draws, where the pass ran
+// and with what), and the values along the screen's centre column; ptlefix_probe_*.bmp get what the
+// pass read: the depth as distance, the see-through mask, the occlusion before the blur.
+volatile LONG g_probeArm = 0;   // a probe asked for: the next frame is recorded
+bool g_probeRec = false;        // recording this frame
+int g_probeDraws = 0, g_probeMaskDraws = 0;
+std::string g_probeLog;
+void ProbeNote(const char* fmt, ...) {
+    if (!g_probeRec) return;
+    char b[256];
+    va_list ap;
+    va_start(ap, fmt);
+    std::vsnprintf(b, sizeof(b), fmt, ap);
+    va_end(ap);
+    if (g_probeDraws) {
+        char c[48];
+        std::snprintf(c, sizeof(c), "  ... %d draw(s)\n", g_probeDraws);
+        g_probeLog += c;
+        g_probeDraws = 0;
+    }
+    if (g_probeLog.size() < 60000) g_probeLog += std::string("  ") + b + "\n";
+}
+std::string ProbePath(const char* name) {
+    std::string p = ConfigPath();
+    return p.substr(0, p.find_last_of("\\/") + 1) + name;
+}
+void SaveBmp(const std::string& path, const uint8_t* rgb, int w, int h) {  // rgb rows top-down, 3 bytes per pixel
+    FILE* f = std::fopen(path.c_str(), "wb");
+    if (!f) return;
+    const int row = (w * 3 + 3) & ~3;
+    const uint32_t size = 54 + static_cast<uint32_t>(row * h);
+    uint8_t hd[54] = {'B', 'M'};
+    std::memcpy(hd + 2, &size, 4);
+    hd[10] = 54;
+    hd[14] = 40;
+    std::memcpy(hd + 18, &w, 4);
+    std::memcpy(hd + 22, &h, 4);
+    hd[26] = 1;
+    hd[28] = 24;
+    std::fwrite(hd, 1, 54, f);
+    std::vector<uint8_t> line(static_cast<size_t>(row), 0);
+    for (int y = h - 1; y >= 0; --y) {
+        for (int x = 0; x < w; ++x) {
+            const uint8_t* p = rgb + (static_cast<size_t>(y) * w + x) * 3;
+            line[x * 3] = p[2], line[x * 3 + 1] = p[1], line[x * 3 + 2] = p[0];
+        }
+        std::fwrite(line.data(), 1, line.size(), f);
+    }
+    std::fclose(f);
+}
+// draws the dump shader into a full-size A8R8G8B8 target and writes the three images
+void ProbeDump(IDirect3DDevice9* d, const D3DVIEWPORT9& vp) {
+    if (!g_psDump) return;
+    IDirect3DTexture9* t = nullptr;
+    IDirect3DSurface9 *ts = nullptr, *sys = nullptr;
+    if (FAILED(d->CreateTexture(g_w, g_h, 1, D3DUSAGE_RENDERTARGET, D3DFMT_A8R8G8B8, D3DPOOL_DEFAULT, &t, nullptr)) || FAILED(t->GetSurfaceLevel(0, &ts)) ||
+        FAILED(d->CreateOffscreenPlainSurface(g_w, g_h, D3DFMT_A8R8G8B8, D3DPOOL_SYSTEMMEM, &sys, nullptr))) {
+        if (ts) ts->Release();
+        if (t) t->Release();
+        LOG("aoprobe: could not create the dump target");
+        return;
+    }
+    IDirect3DSurface9* rt = nullptr;
+    d->GetRenderTarget(0, &rt);
+    if (g_maskUsed && g_maskMS) d->StretchRect(g_maskMS, nullptr, g_maskSurf, nullptr, D3DTEXF_NONE);
+    d->SetRenderTarget(0, ts);
+    d->Clear(0, nullptr, D3DCLEAR_TARGET, 0, 1.0f, 0);
+    SetQuad(vp, 1.0f);
+    d->SetTexture(0, g_depthTex);
+    d->SetTexture(1, g_aoTex);
+    d->SetTexture(3, g_maskUsed ? g_maskTex : nullptr);
+    d->SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE);
+    d->SetRenderState(D3DRS_COLORWRITEENABLE, 0xF);
+    d->SetPixelShader(g_psDump);
+    d->DrawPrimitive(D3DPT_TRIANGLESTRIP, 0, 2);
+    d->SetRenderTarget(0, rt);
+    if (rt) rt->Release();
+    if (SUCCEEDED(d->GetRenderTargetData(ts, sys))) {
+        D3DLOCKED_RECT lr;
+        if (SUCCEEDED(sys->LockRect(&lr, nullptr, D3DLOCK_READONLY))) {
+            const int w = static_cast<int>(g_w), h = static_cast<int>(g_h);
+            std::vector<uint8_t> img[3];
+            for (auto& v : img) v.resize(static_cast<size_t>(w) * h * 3);
+            for (int y = 0; y < h; ++y) {
+                const uint32_t* px = reinterpret_cast<const uint32_t*>(static_cast<const uint8_t*>(lr.pBits) + static_cast<size_t>(y) * lr.Pitch);
+                for (int x = 0; x < w; ++x) {
+                    const uint32_t c = px[x];
+                    const uint8_t ch[3] = {static_cast<uint8_t>(c >> 16), static_cast<uint8_t>(c >> 8), static_cast<uint8_t>(c)};
+                    for (int k = 0; k < 3; ++k) {
+                        uint8_t* o = &img[k][(static_cast<size_t>(y) * w + x) * 3];
+                        o[0] = o[1] = o[2] = ch[k];
+                    }
+                }
+            }
+            // the centre column, every 40 px: distance, mask, occlusion
+            std::string col;
+            for (int y = static_cast<int>(vp.Y) + 20; y < static_cast<int>(vp.Y + vp.Height); y += 40) {
+                const uint32_t c = reinterpret_cast<const uint32_t*>(static_cast<const uint8_t*>(lr.pBits) + static_cast<size_t>(y) * lr.Pitch)[w / 2];
+                const float r = ((c >> 16) & 255) / 255.0f;
+                char b[96];
+                std::snprintf(b, sizeof(b), "  y %4d: distance %7.1f  mask %.2f  occlusion %.2f\n", y, r > 0.004f ? 20.0f * (1.0f / r - 1.0f) : -1.0f,
+                              ((c >> 8) & 255) / 255.0f, (c & 255) / 255.0f);
+                col += b;
+            }
+            sys->UnlockRect();
+            SaveBmp(ProbePath("ptlefix_probe_depth.bmp"), img[0].data(), w, h);
+            SaveBmp(ProbePath("ptlefix_probe_mask.bmp"), img[1].data(), w, h);
+            SaveBmp(ProbePath("ptlefix_probe_ao.bmp"), img[2].data(), w, h);
+            g_probeLog += "  centre column (x " + std::to_string(w / 2) + "):\n" + col;
+            g_probeLog += "  images: ptlefix_probe_depth.bmp (white near .. dark far), ptlefix_probe_mask.bmp (white = see-through),\n"
+                          "          ptlefix_probe_ao.bmp (dark = occluded, before the blur)\n";
+        }
+    }
+    sys->Release();
+    ts->Release();
+    t->Release();
+}
+
 bool AODebug() { return g_cfg.aoDebugView || g_debugView == kViewAO || g_debugView == kViewDistance; }
 int AODebugMode() { return g_debugView == kViewDistance ? 2 : g_debugView == kViewAO ? 1 : g_aoDebugMode; }
 void RunBody();
@@ -595,6 +724,13 @@ void RunBody() {
         d->SetPixelShader(g_psAOq[g_cfg.aoQuality < 0 ? 0 : g_cfg.aoQuality > 2 ? 2 : g_cfg.aoQuality]);
         d->DrawPrimitive(D3DPT_TRIANGLESTRIP, 0, 2);
 
+        if (g_probeRec) {
+            ProbeNote("AO PASS: projection near %.3f (A %.5f B %.4f) x %.3f y %.3f, viewport %lu,%lu %lux%lu of %ux%u, depth from %s, "
+                      "view %s, see-through mask %s (%d draws, erased by %d opaque draws after them), fade %.0f..%.0f, radius %.2f strength %.2f",
+                      std::fabs(B / A), A, B, px, py, vp.X, vp.Y, vp.Width, vp.Height, g_w, g_h,
+                      !g_msaa ? "the scene's depth buffer" : g_resz ? "the MSAA resolve (RESZ)" : "the redraw copy", g_viewOk ? "known" : "MISSING",
+                      g_maskUsed ? "used" : "empty", g_probeMaskDraws, g_probeErase, fadeStart, fadeEnd, g_cfg.aoRadius, g_cfg.aoStrength);
+        }
         // pass 2: blur + multiply into the back buffer
         d->SetRenderTarget(0, rt);
         SetQuad(vp, 1.0f);
@@ -613,6 +749,7 @@ void RunBody() {
         d->DrawPrimitive(D3DPT_TRIANGLESTRIP, 0, 2);
         d->SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE);
         d->SetRenderState(D3DRS_COLORWRITEENABLE, 0xF);
+        if (g_probeRec) ProbeDump(d, vp);
         d->SetTexture(0, nullptr);
         d->SetTexture(1, nullptr);
         d->SetTexture(3, nullptr);
@@ -742,6 +879,13 @@ DWORD g_camTick = 0;
 
 // ---------------------------------------------------------------- hooks
 HRESULT STDMETHODCALLTYPE VSC_H(IDirect3DDevice9* d, UINT r, const float* f, UINT n) {
+    if (g_probeRec && r == 24 && n >= 4 && f)
+        ProbeNote("projection: near %.3f (A %.5f B %.4f) x %.3f y %.3f, into %s%s%s", std::fabs(f[11] / f[10]), f[10], f[11], f[0], f[5],
+                  g_curRT == g_bb ? "the back buffer" : "another target", hud::IsUiProjection(f) ? ", HUD/menu (ignored)" : "",
+                  g_done ? ", after the pass" : "");
+    if (r == 24 && n >= 4 && f && std::fabs(f[14] + 1.0f) < 1e-3f && f[10] != 0 && (!g_bb || g_curRT == g_bb) && !hud::IsUiProjection(f))
+        g_curNear = std::fabs(f[11] / f[10]);
+    if (g_probeRec && r == 36 && n >= 4 && f) ProbeNote("view matrix%s", g_done ? " (after the pass)" : "");
     // the 3D windows upload their projection to c24..c27 (render 0x6A0762)
     // (only into the back buffer: the hi-res water renders its reflection into a render surface
     // with a mirrored camera, which must not replace the main view's projection)
@@ -825,6 +969,10 @@ bool MaskWanted(IDirect3DDevice9* d) {
     if (GetTickCount() >= next) next = GetTickCount() + 2000, on = GetPrivateProfileIntA("Debug", "AOMask", 1, ConfigPath());
     if (!on) return false;
     if (!g_active || !g_cfg.ao || !g_pending || g_done || g_inRun || !g_maskSurf || g_curRT != g_bb) return false;
+    // the sky and its clouds (drawn first, with the far projection) are behind everything: they were
+    // drawn before the characters, so the depth test let them through, and the sky behind a
+    // character took its occlusion away (the "see-through" characters)
+    if (g_curNear > 10.0f) return false;
     DWORD ab = 0, zw = 0;
     d->GetRenderState(D3DRS_ALPHABLENDENABLE, &ab);
     if (!ab) return false;
@@ -839,12 +987,35 @@ bool MaskWanted(IDirect3DDevice9* d) {
     if (src == D3DBLEND_ZERO || src == D3DBLEND_DESTCOLOR || dst == D3DBLEND_SRCCOLOR) return false;
     return true;
 }
+// An opaque surface drawn after a see-through one, in front of it, hides it: the mask is erased
+// where an opaque draw lands after the first see-through draw (drawn again into the mask, writing
+// nothing but zero, with the game's depth test, which passes where it is the nearest surface).
+// Smoke drawn before a character in front of it no longer takes the character's occlusion away.
+bool MaskEraseWanted(IDirect3DDevice9* d) {
+    if (!g_maskUsed || !g_active || !g_cfg.ao || !g_pending || g_done || g_inRun || g_curRT != g_bb || g_curNear > 10.0f) return false;
+    if (!DepthWriting(d)) return false;
+    DWORD ab = 0;
+    d->GetRenderState(D3DRS_ALPHABLENDENABLE, &ab);
+    return !ab;
+}
 struct MaskDraw {
     IDirect3DDevice9* d;
     D3DVIEWPORT9 vp;
-    DWORD cw = 0xF, op = D3DBLENDOP_ADD, src = D3DBLEND_ONE, dst = D3DBLEND_ZERO, sep = 0, z = 1, bias = 0, slope = 0;
+    DWORD cw = 0xF, op = D3DBLENDOP_ADD, src = D3DBLEND_ONE, dst = D3DBLEND_ZERO, sep = 0, z = 1, bias = 0, slope = 0, abl = 0, zf = 4, zwr = 1;
     IDirect3DSurface9* ds = nullptr;
-    explicit MaskDraw(IDirect3DDevice9* dev) : d(dev) {
+    bool erase;
+    explicit MaskDraw(IDirect3DDevice9* dev, bool er = false) : d(dev), erase(er) {
+        if (erase) ++g_probeErase;
+        if (g_probeRec && !erase) {
+            DWORD sb = 0, db = 0, zf = 0, ze = 0;
+            dev->GetRenderState(D3DRS_SRCBLEND, &sb);
+            dev->GetRenderState(D3DRS_DESTBLEND, &db);
+            dev->GetRenderState(D3DRS_ZFUNC, &zf);
+            dev->GetRenderState(D3DRS_ZENABLE, &ze);
+            ++g_probeMaskDraws;
+            ProbeNote("see-through draw into the mask (blend %lu/%lu, z test %lu func %lu, mask %s)", sb, db, ze, zf,
+                      g_maskMS ? "multisampled with the game's depth" : g_msaa ? (g_mirror ? "with the depth copy" : "WITHOUT depth") : "with the scene depth");
+        }
         d->GetRenderState(D3DRS_DEPTHBIAS, &bias);
         d->GetRenderState(D3DRS_SLOPESCALEDEPTHBIAS, &slope);
         d->GetViewport(&vp);
@@ -854,6 +1025,9 @@ struct MaskDraw {
         d->GetRenderState(D3DRS_DESTBLEND, &dst);
         d->GetRenderState(D3DRS_SEPARATEALPHABLENDENABLE, &sep);
         d->GetRenderState(D3DRS_ZENABLE, &z);
+        d->GetRenderState(D3DRS_ALPHABLENDENABLE, &abl);
+        d->GetRenderState(D3DRS_ZFUNC, &zf);
+        d->GetRenderState(D3DRS_ZWRITEENABLE, &zwr);
         ds = g_curDS;
         oSetRT(d, 0, g_maskMS ? g_maskMS : g_maskSurf);
         // depth: the scene's own (no MSAA, or MSAA with the multisampled mask), the per-draw copy
@@ -868,6 +1042,17 @@ struct MaskDraw {
             oClear(d, 0, nullptr, D3DCLEAR_TARGET, 0, 1.0f, 0);
         }
         d->SetViewport(&vp);
+        if (erase) {
+            d->SetRenderState(D3DRS_COLORWRITEENABLE, 7);
+            d->SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
+            d->SetRenderState(D3DRS_SEPARATEALPHABLENDENABLE, FALSE);
+            d->SetRenderState(D3DRS_BLENDOP, D3DBLENDOP_ADD);
+            d->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_ZERO);
+            d->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_ZERO);
+            d->SetRenderState(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
+            d->SetRenderState(D3DRS_ZWRITEENABLE, FALSE);
+            return;
+        }
         // what the draw adds to the picture, summed: alpha-blended ones their colour times their
         // alpha, additive ones what they add. A dark blended draw (a shadow: Harry's is drawn with
         // plain alpha blending, before he is) adds next to nothing and keeps the occlusion; it
@@ -904,10 +1089,16 @@ struct MaskDraw {
         d->SetRenderState(D3DRS_ZENABLE, z);
         d->SetRenderState(D3DRS_DEPTHBIAS, bias);
         d->SetRenderState(D3DRS_SLOPESCALEDEPTHBIAS, slope);
+        d->SetRenderState(D3DRS_ALPHABLENDENABLE, abl);
+        d->SetRenderState(D3DRS_ZFUNC, zf);
+        d->SetRenderState(D3DRS_ZWRITEENABLE, zwr);
     }
 };
 
 HRESULT STDMETHODCALLTYPE Clear_H(IDirect3DDevice9* d, DWORD n, const D3DRECT* rc, DWORD flags, D3DCOLOR c, float z, DWORD s) {
+    ProbeNote("clear%s%s%s z %.3f on %s%s", flags & D3DCLEAR_TARGET ? " colour" : "", flags & D3DCLEAR_ZBUFFER ? " depth" : "",
+              flags & D3DCLEAR_STENCIL ? " stencil" : "", z, g_curRT == g_bb ? "the back buffer" : "another target",
+              (flags & D3DCLEAR_ZBUFFER) && !(flags & D3DCLEAR_TARGET) && g_pending && !g_done ? " -> the AO pass runs here" : "");
     if ((flags & D3DCLEAR_ZBUFFER) && !(flags & D3DCLEAR_TARGET) && g_pending && !g_done) Run();
     if ((flags & D3DCLEAR_ZBUFFER) && Mirroring()) {
         DepthOnly dz(d);
@@ -973,9 +1164,13 @@ HRESULT STDMETHODCALLTYPE DP_H(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, UINT sv,
         DebugDraw dd(d);
         hr = oDP(d, t, sv, pc);
     }
+    if (g_probeRec) ++g_probeDraws;
     if (diag::On()) diag::CountDraw();
     if (MaskWanted(d)) {
         MaskDraw md(d);
+        oDP(d, t, sv, pc);
+    } else if (MaskEraseWanted(d)) {
+        MaskDraw md(d, true);
         oDP(d, t, sv, pc);
     }
     if (Mirroring() && DepthWriting(d)) {
@@ -992,9 +1187,13 @@ HRESULT STDMETHODCALLTYPE DIP_H(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, INT bv,
         DebugDraw dd(d);
         hr = oDIP(d, t, bv, mi, nv, si, pc);
     }
+    if (g_probeRec) ++g_probeDraws;
     if (diag::On()) diag::CountDraw();
     if (MaskWanted(d)) {
         MaskDraw md(d);
+        oDIP(d, t, bv, mi, nv, si, pc);
+    } else if (MaskEraseWanted(d)) {
+        MaskDraw md(d, true);
         oDIP(d, t, bv, mi, nv, si, pc);
     }
     if (Mirroring() && DepthWriting(d)) {
@@ -1011,9 +1210,13 @@ HRESULT STDMETHODCALLTYPE DPUP_H(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, UINT p
         DebugDraw dd(d);
         hr = oDPUP(d, t, pc, v, stride);
     }
+    if (g_probeRec) ++g_probeDraws;
     if (diag::On()) diag::CountDraw();
     if (stride != 28 && MaskWanted(d)) {
         MaskDraw md(d);
+        oDPUP(d, t, pc, v, stride);
+    } else if (stride != 28 && MaskEraseWanted(d)) {
+        MaskDraw md(d, true);
         oDPUP(d, t, pc, v, stride);
     }
     if (stride != 28 && Mirroring() && DepthWriting(d)) {
@@ -1086,6 +1289,11 @@ void FixDepthFor(IDirect3DDevice9* d, IDirect3DSurface9* rt) {
 }
 
 HRESULT STDMETHODCALLTYPE SetRT_H(IDirect3DDevice9* d, DWORD i, IDirect3DSurface9* s) {
+    if (g_probeRec && i == 0 && !g_inRun) {
+        D3DSURFACE_DESC sd = {};
+        if (s) s->GetDesc(&sd);
+        ProbeNote("render target: %s %ux%u ms %d", s == g_bb ? "back buffer" : s ? "surface" : "none", sd.Width, sd.Height, static_cast<int>(sd.MultiSampleType));
+    }
     if (i == 0) g_curRT = s;
     const HRESULT hr = oSetRT(d, i, s);
     if (i == 0 && s && !g_inRun && g_cfg.rtDepthFix && SUCCEEDED(hr)) FixDepthFor(d, s);
@@ -1096,6 +1304,7 @@ HRESULT STDMETHODCALLTYPE DIPUP_H(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, UINT 
                                   const void* v, UINT stride) {
     if (g_pending && !g_done && stride == 28) Run();  // 2D layer: FVF 0x144 (XYZRHW, DIFFUSE, TEX1)
     const HRESULT hr = oDIPUP(d, t, mi, nv, pc, idx, f, v, stride);
+    if (g_probeRec) ++g_probeDraws;
     if (diag::On()) diag::CountDraw();
     if (stride != 28 && Mirroring() && DepthWriting(d)) {
         ++g_statMirror;
@@ -1131,14 +1340,48 @@ HRESULT STDMETHODCALLTYPE Present_H(IDirect3DDevice9* d, const RECT* a, const RE
         if (SUCCEEDED(begin)) d->EndScene();
     }
     DebugOverride();
+    if (g_probeRec) {
+        ProbeNote("present");
+        LOG("aoprobe: one frame, %s:\n%s", levels::CurrentTitle().c_str(), g_probeLog.c_str());
+        g_probeRec = false;
+        g_probeLog.clear();
+    }
+    {
+        static DWORD next = 0;
+        if (GetTickCount() >= next) {
+            next = GetTickCount() + 1500;
+            if (GetPrivateProfileIntA("Debug", "AOProbe", 0, ConfigPath())) {
+                WritePrivateProfileStringA("Debug", "AOProbe", "0", ConfigPath());
+                InterlockedExchange(&g_probeArm, 1);
+            }
+        }
+    }
+    if (InterlockedExchange(&g_probeArm, 0)) {
+        g_probeRec = true;
+        g_probeDraws = g_probeMaskDraws = g_probeErase = 0;
+        g_probeLog.clear();
+        D3DSURFACE_DESC bd = {};
+        if (g_bb) g_bb->GetDesc(&bd);
+        char b[200];
+        std::snprintf(b, sizeof(b), "  setup: %ux%u ms %d, AO %s, %s, renderer %s, debug view %d\n", bd.Width, bd.Height, static_cast<int>(bd.MultiSampleType),
+                      g_cfg.ao ? "on" : "off", g_status, g_cfg.renderer ? "Vulkan (DXVK)" : "Direct3D 9", g_debugView);
+        g_probeLog = b;
+    }
     g_pending = g_done = false;
     g_pairCount = 0;
     g_maskUsed = false;
+    g_probeErase = 0;
 
     return oPresent(d, a, b, w, r);
 }
 
 HRESULT STDMETHODCALLTYPE SetDS_H(IDirect3DDevice9* d, IDirect3DSurface9* s) {
+    if (g_probeRec && !g_inRun) {
+        D3DSURFACE_DESC sd = {};
+        if (s) s->GetDesc(&sd);
+        ProbeNote("depth buffer: %s %ux%u ms %d", s == g_autoDS ? "the game's main one" : s == g_depthSurf ? "the AO's INTZ" : s ? "another" : "none", sd.Width,
+                  sd.Height, static_cast<int>(sd.MultiSampleType));
+    }
     // the game putting its depth buffer back: without MSAA that is now our INTZ texture. With MSAA
     // (redraw or RESZ) the game keeps its own multisampled one; 0.12 swapped it in the RESZ case
     // too, which paired a single-sample depth buffer with the multisampled back buffer: draws that
@@ -1185,6 +1428,8 @@ void SetDebugView(int v) {
     std::snprintf(b, sizeof(b), "%d", g_debugView);
     WritePrivateProfileStringA("Debug", "DebugView", b, ConfigPath());
 }
+
+void Probe() { InterlockedExchange(&g_probeArm, 1); }
 
 const char* Status() { return g_status; }
 void Stats(diag::RenderStats& out) {

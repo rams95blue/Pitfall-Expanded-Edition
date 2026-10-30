@@ -66,18 +66,36 @@ bool IsHarrys(const void* cam) { const uintptr_t h = Harry(); return h && *reint
 
 using LookAt_t = void*(__thiscall*)(void*, const float*, const float*, const float*);
 const auto LookAt_Orig = reinterpret_cast<LookAt_t>(0x6EE560);
-void* __fastcall LookAt_Hook(void* m, void* /*edx*/, const float* e, const float* target, const float* up) {
+// [Debug] CameraProbe=1 (F1 > Gameplay > Testing): what the follow camera did, logged 4 times a
+// second, and at once whenever the camera comes within 3 units of Harry's chest
+struct CamDbg {
+    const char* path = "";
+    float eye[3] = {}, a = 0, b = 0, dist = 0, game = 0, blockedAt = 1;
+};
+CamDbg g_cd;
+void* LookAtInner(void* m, const float* e, const float* target, const float* up) {
     char* cam = static_cast<char*>(m) - 0xE0;
     // the look-up ends when the follow camera stops running (another camera, a cutscene: it was
     // left on and kept the camera low and close, the zoom keys dead) or a zoom key is pressed
-    if (g_lookUp > 0 && (input::Now() - g_lastFollow > 0.25 || input::ZoomChangedAt() > g_lookUpAt)) g_lookUp = 0;
+    if (g_lookUp > 0 && (input::Now() - g_lastFollow > 0.25 || input::ZoomChangedAt() > g_lookUpAt)) {
+        g_cd.path = input::ZoomChangedAt() > g_lookUpAt ? "look-up ended (zoom key)" : "look-up ended (follow camera stopped)";
+        g_lookUp = 0;
+    }
+    std::memcpy(g_cd.eye, e, sizeof(g_cd.eye));
+    g_cd.blockedAt = 1;
     const float lu = g_lookUp;
-    if (!g_cfg.cameraLookUp || lu <= 1e-3f || !IsHarrys(cam)) return LookAt_Orig(m, e, target, up);  // the game's own pointers
+    if (!g_cfg.cameraLookUp || lu <= 1e-3f || !IsHarrys(cam)) {
+        if (!g_cd.path[0]) g_cd.path = "game camera";
+        return LookAt_Orig(m, e, target, up);  // the game's own pointers
+    }
     const float* hp = reinterpret_cast<const float*>(Harry() + 0x870);
     // facing: the game's camera's horizontal direction to its look point
     float f[2] = {target[0] - e[0], target[1] - e[1]};
     const float fl = std::sqrt(f[0] * f[0] + f[1] * f[1]);
-    if (fl < 1e-3f) return LookAt_Orig(m, e, target, up);
+    if (fl < 1e-3f) {
+        g_cd.path = "game camera (no facing)";
+        return LookAt_Orig(m, e, target, up);
+    }
     f[0] /= fl, f[1] /= fl;
     const float pv[3] = {hp[0], hp[1], hp[2] + kPivot};
     const float a = lu > g_lookRoom ? g_lookRoom : lu;
@@ -116,7 +134,11 @@ void* __fastcall LookAt_Hook(void* m, void* /*edx*/, const float* e, const float
         // no room behind him (a tight passage, inside the plane): the game's own camera, never one
         // inside Harry (pulling it to a quarter of the boom put it in his chest)
         const float len = std::sqrt((eye[0] - pv[0]) * (eye[0] - pv[0]) + (eye[1] - pv[1]) * (eye[1] - pv[1]) + (eye[2] - pv[2]) * (eye[2] - pv[2]));
-        if (lo * len < 2.2f) return LookAt_Orig(m, e, target, up);
+        g_cd.blockedAt = lo;
+        if (lo * len < 2.2f) {
+            g_cd.path = "look-up blocked: game camera";
+            return LookAt_Orig(m, e, target, up);
+        }
         for (int i = 0; i < 3; ++i) eye[i] = pv[i] + (eye[i] - pv[i]) * lo;
     }
     float t[3] = {eye[0] + v[0] * 10.0f, eye[1] + v[1] * 10.0f, eye[2] + v[2] * 10.0f};
@@ -128,7 +150,39 @@ void* __fastcall LookAt_Hook(void* m, void* /*edx*/, const float* e, const float
                              e[2] + (target[2] - e[2]) * 10.0f / std::fmax(tl, 1e-3f)};
         for (int i = 0; i < 3; ++i) eye[i] = e[i] + (eye[i] - e[i]) * w, t[i] = gt[i] + (t[i] - gt[i]) * w;
     }
+    g_cd.path = "look-up camera";
+    g_cd.a = a, g_cd.b = b, g_cd.dist = dist, g_cd.game = game;
+    std::memcpy(g_cd.eye, eye, sizeof(g_cd.eye));
     return LookAt_Orig(m, eye, t, up);
+}
+float Zoom();
+struct Dist;
+Dist* FindDist(void* cam);
+float DistBase(const Dist* d);
+void* __fastcall LookAt_Hook(void* m, void* /*edx*/, const float* e, const float* target, const float* up) {
+    static int probe = -1;
+    static DWORD probeAt = 0;
+    if (GetTickCount() - probeAt > 2000) probeAt = GetTickCount(), probe = GetPrivateProfileIntA("Debug", "CameraProbe", 0, ConfigPath());
+    if (probe <= 0) return LookAtInner(m, e, target, up);
+    g_cd = CamDbg();
+    void* r = LookAtInner(m, e, target, up);
+    char* cam = static_cast<char*>(m) - 0xE0;
+    if (!IsHarrys(cam)) return r;
+    const float* hp = reinterpret_cast<const float*>(Harry() + 0x870);
+    const float dx = g_cd.eye[0] - hp[0], dy = g_cd.eye[1] - hp[1], dz = g_cd.eye[2] - (hp[2] + 3.4f);
+    const float chestDist = std::sqrt(dx * dx + dy * dy + dz * dz);
+    static DWORD last = 0;
+    const bool close = chestDist < 3.0f;
+    if (!close && GetTickCount() - last < 250) return r;
+    last = GetTickCount();
+    auto F = [&](int off) { return *reinterpret_cast<const float*>(cam + off); };
+    const Dist* dd = FindDist(cam);
+    LOG("camprobe: %s%s: eye %.1f %.1f %.1f, %.2f from Harry's chest | look-up %.2f (a %.2f b %.2f dist %.2f game %.2f, wall at %.2f of the boom) | "
+        "distance want %.2f now %.2f base %.2f zoom %.2fx | pitch want %.3f now %.3f [%.3f..%.3f] yaw %.3f | follow ran %.2f s ago, steered %.2f s ago",
+        close ? "CLOSE " : "", g_cd.path, g_cd.eye[0], g_cd.eye[1], g_cd.eye[2], chestDist, g_lookUp, g_cd.a, g_cd.b, g_cd.dist, g_cd.game, g_cd.blockedAt,
+        F(0x144), F(0x14C), dd ? DistBase(dd) : -1.0f, Zoom(), F(0x148), F(0x150), F(0x3D0), F(0x3B0), F(0x154), input::Now() - g_lastFollow,
+        input::Now() - g_lookUpAt);
+    return r;
 }
 
 // Zoom (Z / X, Gameplay > Camera distance): a factor on the follow camera's desired distance
@@ -164,6 +218,12 @@ Dist* DistFor(void* cam, float want) {
     return d;
 }
 float Zoom() { return tuning::g_camDistance > 0.2f ? tuning::g_camDistance : 1.0f; }
+Dist* FindDist(void* cam) {
+    for (Dist& e : g_dists)
+        if (e.cam == cam) return &e;
+    return nullptr;
+}
+float DistBase(const Dist* d) { return d->base; }
 
 using Orbit_t = void(__thiscall*)(void*, const float*, const float*, char);
 const auto Orbit_Orig = reinterpret_cast<Orbit_t>(0x451D00);

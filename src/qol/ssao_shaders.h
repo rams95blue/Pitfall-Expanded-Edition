@@ -267,6 +267,20 @@ float4 main(float2 uv : TEXCOORD0) : COLOR0 {
 }
 )";
 
+// AO probe (F1 > Gameplay > Testing "Probe the AO"): what the pass reads, as images. r = the view
+// distance from the depth (1 / (1 + d / 20): white near, dark far, black = nothing), g = the
+// see-through mask, b = the half-resolution occlusion (pass 1, before the blur).
+inline const char kDump[] = PTLE_SSAO_COMMON R"(
+sampler2D aoTex : register(s1);
+sampler2D maskTex : register(s3);
+float4 main(float2 uv : TEXCOORD0) : COLOR0 {
+    float d = Dist(uv);
+    float4 m = tex2Dlod(maskTex, float4(uv, 0, 0));
+    float a = tex2Dlod(aoTex, float4(uv, 0, 0)).r;
+    return float4(1 / (1 + max(d, 0) / 20), saturate(max(m.a, max(m.r, max(m.g, m.b))) * 1.5), a, 1);
+}
+)";
+
 // RESZ check (once per device): the largest depth at a few points of the window, into a 1x1
 // target that is read back. All zero = the driver accepted the resolve but did nothing.
 inline const char kProbe[] = R"(

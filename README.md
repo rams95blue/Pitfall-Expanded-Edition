@@ -39,6 +39,23 @@ folder). It has the same settings as the F1 menu plus a Legacy tab with everythi
 launcher stored (resolution preset, all option bits including the hidden ones, clip distance,
 original keyboard and gamepad tables, gamepad device), and a Play button.
 
+**0.38.1:** **Probes for the two open problems** (F1 > Gameplay > Testing). **Probe the AO** records one
+frame: every projection, render target, depth buffer, clear and see-through draw that bears on the
+ambient occlusion, where its pass ran and with what (projection, depth source, mask), and the values
+down the screen's centre, into ptlefix.log (aoprobe), with three pictures next to it:
+ptlefix_probe_depth.bmp (the depth as distance), ptlefix_probe_mask.bmp (the see-through mask),
+ptlefix_probe_ao.bmp (the occlusion before the blur); [Debug] AOProbe=1 does the same from outside.
+**Camera probe log** ([Debug] CameraProbe=1) logs the follow camera 4 times a second (which camera
+drew the view and why, the eye and its distance from Harry's chest, distances wanted / current /
+base, zoom, pitch, yaw, the wall test), every frame marked CLOSE when the camera comes within 3 units
+of Harry. **See-through AO, found with the probe**: the sky and its clouds are drawn first (with a far
+projection) and were counted as see-through in front of characters drawn later; they no longer count,
+and any opaque surface drawn after a see-through one now erases it from the mask where it lands in
+front. **Advanced makes the launcher verbose**: besides the Advanced tab, the Display, Graphics,
+Controls and System tabs end with every setting of their part, exact values and explanations; the
+Advanced tab also lists every setting the game reads that the ini doesn't have yet (243 in all), as
+not set, with what it does.
+
 **0.38.0:** **Ambient occlusion: the "transparent" seam on characters fixed.** With MSAA and the depth
 resolve (DXVK on NVIDIA tells the GPU is AMD's for it), the see-through mask that keeps occlusion off
 waterfalls and smoke was drawn without a depth test, so the sky and clouds behind a character counted
