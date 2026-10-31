@@ -36,6 +36,7 @@
 #include "../ui/menu.h"
 #include "protolevels.h"
 
+namespace water { void Probe(); }
 namespace levels {
 void Request(const char* name);
 void TestMap();
@@ -362,6 +363,28 @@ void Tab() {
                    "current, base, zoom), pitch and yaw, the wall test. Whenever the camera comes within 3 units of Harry it\n"
                    "logs every frame, marked CLOSE. Turn it on, reproduce the problem, send ptlefix.log.");
     }
+    ImGui::SameLine();
+    {
+        static int sp = -1;
+        if (sp < 0) sp = GetPrivateProfileIntA("Debug", "SlingProbe", 0, ConfigPath());
+        bool c = sp > 0;
+        if (ImGui::Checkbox("Sling walk probe log", &c)) {
+            sp = c ? 1 : 0;
+            WritePrivateProfileStringA("Debug", "SlingProbe", c ? "1" : "0", ConfigPath());
+        }
+        menu::Help("Logs the sling walk 10 times a second (slingprobe in ptlefix.log): his speed, the step's angle from where he\n"
+                   "faces, forwards or backwards (and each switch), how far the legs are turned, the blend, the walk cycle,\n"
+                   "and the waist: how far the lower spine, the chest and the legs are turned from the hips, in the aim's\n"
+                   "own pose and after the walk is put on. Turn it on, walk with the sling up where the waist breaks, send\n"
+                   "ptlefix.log.");
+    }
+    if (ImGui::Button("Probe the water (4 s)")) ::water::Probe();
+    menu::Help("Records 4 seconds of the water (waterprobe in ptlefix.log): every water surface (hi-res or classic, flowing,\n"
+               "its wave grid, splashes queued, ripples), every ripple made or looked up and by whom (the raft, the eels,\n"
+               "Harry's wake) and whether it was found, the stand-in splashes; and one frame's water draws with their\n"
+               "shaders and textures, written next to the log as ptlefix_probe_water_<n>.bmp (wave height and normal, the\n"
+               "reflection, the water texture). Stand where the problem shows, close the menu: [Debug] WaterProbe=1 in\n"
+               "the ini does the same from outside (read every 1.5 s while water is on screen).");
     ImGui::SeparatorText("Maps");
     if (ImGui::Button("Play the developers' test map (gym)")) ::levels::TestMap();
     menu::Help("The developers' test level: flat grass with blocks marked in feet, for trying movement, jumps,\n"

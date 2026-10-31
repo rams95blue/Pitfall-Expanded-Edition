@@ -39,6 +39,31 @@ folder). It has the same settings as the F1 menu plus a Legacy tab with everythi
 launcher stored (resolution preset, all option bits including the hidden ones, clip distance,
 original keyboard and gamepad tables, gamepad device), and a Play button.
 
+**0.38.4:** **Dark squares on the water: fixed.** On hi-res water a ripple (Harry's wake, the raft's bow
+wave, the eels, every splash) is a quad drawn into the wave simulation, and its texture is blank: every
+splash dug a flat square pit, two or three cells wide on the fine wave grids, and the ripples the eels keep
+in place dug them deeper. Splashes now have a smooth round shape that rings out as waves, 1.5 units wide
+by default ([Graphics] WaterSplash, F1 > Graphics, 0 = the game's), at least 12 cells of the grid so they
+stay round. **The wave simulation reads its cells at their centres** (it read them at their corners, so
+which neighbour a cell saw depended on the GPU's rounding and a checkerboard grew where the water moved)
+and **computes its normals in full precision** (on the fine grids they fell below 16-bit range: still water
+could turn black on GPUs that honour the "half" hint). **Eels and raft keep their ripples**: the game's
+hi-res water only drops one listed ripple per tick, and a creator steering the listed copy moved nothing
+visible while its stand-in aged out; the stand-in now comes first. **Shaded water is no longer pitch
+black**: the water's light map multiplied it down to black under bridges and in shadow (raft bowling's
+pool), with only the glint and reflection showing; it keeps a floor now, like the original water, and
+there is no glint in its shadows. **Sling walk: the waist no longer twists past 65 degrees.** The probe
+showed the aim's stance already has the hips turned 47 degrees from the chest, and the turn towards the
+step came on top of it (91 degrees walking diagonally); the legs' turn now counts from the stance, and
+whether he walks forwards or backs off is chosen to keep the hips near it (sideways to his right he backs
+off, to his left he walks on), with the step's direction smoothed over a tenth of a second (wall slides
+flipped it) and the walk held at a slow creep (a light stick push faded it in and out). Fading in and out
+blends the legs' rotations properly instead of element by element (half-blended legs came out skewed).
+**Probes**: F1 > Gameplay > Testing **Sling walk probe log** ([Debug] SlingProbe=1: speed, step angle,
+forwards or backwards, the legs' turn, the waist's twist before and after, 10 times a second) and **Probe
+the water** ([Debug] WaterProbe=1: 4 seconds of every water patch, ripple calls by caller and whether they
+were found, and one frame's water draws with their textures written as ptlefix_probe_water_*.bmp).
+
 **0.38.3:** **Walking with the sling: forward and back were swapped** (his facing was read from the wrong
 side of his matrix): the legs walked backwards going forward. **The arms no longer swing** while he walks
 aiming: the aim's animation blends the cut sling walk in by his speed, so for it he now stands still

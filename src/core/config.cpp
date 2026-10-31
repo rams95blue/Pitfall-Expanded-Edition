@@ -123,6 +123,7 @@ void LoadConfig(const char* ini) {
     c.waterShader = GetBool("Graphics", "WaterShader", c.waterShader);
     c.waterGlint = GetFloat("Graphics", "WaterGlint", c.waterGlint);
     c.waterDetail = GetInt("Graphics", "WaterDetail", c.waterDetail);
+    c.waterSplash = GetFloat("Graphics", "WaterSplash", c.waterSplash);
     c.fog = GetInt("Game", "Fog", c.fog);
     c.particles = GetInt("Game", "Particles", c.particles);
     c.hqModels = GetInt("Game", "HighQualityModels", c.hqModels);
@@ -387,6 +388,7 @@ bool SaveConfig() {
     ok &= PutInt("Graphics", "WaterShader", c.waterShader);
     ok &= PutFloat("Graphics", "WaterGlint", c.waterGlint);
     ok &= PutInt("Graphics", "WaterDetail", c.waterDetail);
+    ok &= PutFloat("Graphics", "WaterSplash", c.waterSplash);
     ok &= PutInt("Game", "Fog", c.fog);
     ok &= PutInt("Game", "Particles", c.particles);
     ok &= PutInt("Game", "HighQualityModels", c.hqModels);

@@ -571,7 +571,15 @@ void TabGraphics() {
     RESTART(waterFix);
     Help("Hi-res water skips the original water's flowing textures and moving ripples (currents, some\n"
          "creature effects). With this on they come back on the hi-res surface: the current's texture\n"
-         "scrolls in its shader, under the reflection, and moving ripples are drawn into the wave simulation.");
+         "scrolls in its shader, under the reflection, and moving ripples are drawn into the wave simulation\n"
+         "as round splashes (the game's own were square pits: the dark squares on the water).");
+    if (g_cfg.waterFix) {
+        ImGui::SetNextItemWidth(160 * g_scale);
+        ImGui::SliderFloat("Water splash size", &g_cfg.waterSplash, 0.0f, 4.0f, g_cfg.waterSplash > 0 ? "%.1f units" : "game's (square)");
+        RESTART(waterSplash);
+        Help("How wide a splash (a ripple, the raft's bow wave, Harry's wake, the eels) is on hi-res water, in world\n"
+             "units; at least 12 cells of the wave grid so it stays round. 0 = the game's own: a blank square pit.");
+    }
     ImGui::Checkbox("Improved water shader", &g_cfg.waterShader);
     RESTART(waterShader);
     if (g_cfg.waterShader) {
@@ -590,7 +598,6 @@ void TabGraphics() {
              "triangles, at a growing GPU cost.");
     }
     Help("Hi-res water with a sun glint on the waves and a more physical reflection falloff.");
-    Help("Known issue: breaks some water effects (electric eels, raft bowling current).");
     TriState("Fog##opt", &g_cfg.fog);
     RESTART(fog);
     Help("Hidden in the launcher.");

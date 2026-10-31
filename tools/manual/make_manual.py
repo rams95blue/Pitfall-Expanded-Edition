@@ -23,7 +23,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, '..', '..')
 IMG = os.path.join(HERE, 'img')
 OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, 'dist', 'Expanded Edition Manual.pdf')
-VERSION = sys.argv[2] if len(sys.argv) > 2 else '0.38.3'
+VERSION = sys.argv[2] if len(sys.argv) > 2 else '0.38.4'
 
 pdfmetrics.registerFont(TTFont('Hand', os.path.join(ROOT, 'third_party', 'fonts', 'PatrickHandSC-Regular.ttf')))
 pdfmetrics.registerFont(TTFont('HandR', os.path.join(ROOT, 'third_party', 'fonts', 'PatrickHand-Regular.ttf')))
@@ -368,9 +368,10 @@ def build():
                'physics) are off except the ones ticked to keep, for a faster game while one thing is tested; your own settings '
                'are kept and come back when it is turned off. <b>Debug mode</b> next to it switches developer views: the world '
                'plain grey (textures off, light kept: the ambient occlusion and torch light show plainly), the ambient '
-               'occlusion alone or on the grey world, the depth the occlusion reads as stripes, and wireframe. <b>Probe the AO</b> '
-               'and <b>Camera probe log</b> write what the ambient occlusion pass and the follow camera did to ptlefix.log '
-               '(and three pictures, ptlefix_probe_*.bmp): turn them on, reproduce a problem, and send the log.'))
+               'occlusion alone or on the grey world, the depth the occlusion reads as stripes, and wireframe. <b>Probe the AO</b>, '
+               '<b>Camera probe log</b>, <b>Sling walk probe log</b> and <b>Probe the water</b> write what the ambient occlusion '
+               'pass, the follow camera, the sling walk and the water did to ptlefix.log (the AO and water probes also write '
+               'pictures next to it, ptlefix_probe_*.bmp): turn them on, reproduce a problem, and send the log.'))
 
     # ---------------------------------------------------------------- 7
     s.append(P('7. The other versions: Wii and Xbox prototype', 'h1'))

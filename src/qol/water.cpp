@@ -33,6 +33,8 @@
 #include <windows.h>
 #include <d3d9.h>
 
+#include <cctype>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -87,6 +89,8 @@ struct Shadow {
     double last, lastEmit, touched;
 };
 std::vector<Shadow*> g_shadows;
+uint32_t AddRipple_Test(void* patch, const float* pos, const float* vel);
+void* GetRipple_Test(void* patch, uint32_t id);
 volatile LONG g_shadowLookups = 0;
 float& RF(Shadow* sh, int o) { return *reinterpret_cast<float*>(sh->r + o); }
 double Seconds() {
@@ -134,7 +138,141 @@ Flow* FlowOf(void* patch, bool add) {
     return &g_flow[n];
 }
 
+// ---- water probe (F1 > Gameplay > Testing "Probe the water", [Debug] WaterProbe=1): 4 seconds of
+// what the water does, into ptlefix.log (waterprobe). Every wave patch (hi-res or classic, flowing,
+// its simulation grid, the splashes queued for it, the ripples in its list), every AddRipple and
+// GetRipple by who called it (the raft, the eels, Harry: their code addresses) and whether the
+// ripple was found in the game's list, in a stand-in or not at all, the stand-ins' splashes; and
+// from the render thread, the water's draws of one frame (shaders, render target, every texture
+// with its size and format) with the textures written next to the log as
+// ptlefix_probe_water_<n>.bmp (float textures scaled to their range, NaN magenta, Inf yellow).
+volatile LONG g_wpArm = 0;           // asked for
+volatile double g_wpUntil = 0;       // recording until (Seconds)
+volatile LONG g_wpRender = 0;        // the render thread records draws (draw budget left)
+volatile LONG g_wpDumps = 0;
+struct WpCaller {
+    void* at;
+    int add, getList, getShadow, getMiss;
+};
+WpCaller g_wpCallers[32];
+int g_wpCallerN = 0;
+int g_wpSplashes = 0, g_wpUpdates = 0;
+CRITICAL_SECTION g_wpLock;
+bool g_wpLockInit = false;
+WpCaller* WpCallerOf(void* at) {
+    for (int i = 0; i < g_wpCallerN; ++i)
+        if (g_wpCallers[i].at == at) return &g_wpCallers[i];
+    if (g_wpCallerN >= 32) return nullptr;
+    g_wpCallers[g_wpCallerN] = {at, 0, 0, 0, 0};
+    return &g_wpCallers[g_wpCallerN++];
+}
+bool WpOn() { return g_wpUntil > 0 && Seconds() < g_wpUntil; }
+int I32(const void* p, int o) { return *reinterpret_cast<const int*>(static_cast<const uint8_t*>(p) + o); }
+float F32(const void* p, int o) { return *reinterpret_cast<const float*>(static_cast<const uint8_t*>(p) + o); }
+void WpPatch(void* p, const char* when) {
+    if (!p || IsBadReadPtr(p, 0x2C0)) return;
+    const float* sp = reinterpret_cast<const float*>(static_cast<uint8_t*>(p) + kScrollSpeed);
+    int n = 0;
+    for (const uint8_t* r = *reinterpret_cast<uint8_t* const*>(static_cast<uint8_t*>(p) + 0x11C); r && n < 1000 && !IsBadReadPtr(r, 0x44);
+         r = *reinterpret_cast<uint8_t* const*>(r + 0x3C))
+        ++n;
+    int shadows = 0;
+    for (Shadow* sh : g_shadows) shadows += sh->patch == p;
+    const uint8_t* h = static_cast<uint8_t*>(p) + kHiRes;  // the hi-res part (EIWavePatch +0x2B0, 0x6810E0's this)
+    LOG("waterprobe: %s patch %p %s, %s, at %.1f %.1f %.1f, %.0f x %.0f units, grid %dx%d, cell scale %.3f %.3f, "
+        "scroll %.3f %.3f (speed %.3f %.3f), splashes queued %d, ripples listed %d (count %d), stand-ins %d, next id %d",
+        when, p, Classic(p) ? "CLASSIC" : "hi-res", sp[0] != 0 || sp[1] != 0 ? "flowing" : "still", F32(h, 0x1C4), F32(h, 0x1C8), F32(h, 0x1CC),
+        F32(h, 0x1DC), F32(h, 0x1E0), I32(h, 0x150), I32(h, 0x154), F32(h, 0x1E4), F32(h, 0x1E8), F32(p, 0x1B4), F32(p, 0x1B8), sp[0], sp[1],
+        I32(h, 0x208), n, I32(p, 0x238), shadows, I32(p, 0x2AC));
+}
+void WpArm() {
+    if (!g_wpLockInit) InitializeCriticalSection(&g_wpLock), g_wpLockInit = true;
+    EnterCriticalSection(&g_wpLock);
+    g_wpCallerN = 0;
+    g_wpSplashes = g_wpUpdates = 0;
+    LeaveCriticalSection(&g_wpLock);
+    LOG("waterprobe: start: hi-res water %s, fix %d, shader %d, flow shader %d, detail %d, reflection %d, %d stand-ins, %ld water draws so far, "
+        "flowing patches %ld, a flowing draw recognised %d",
+        HiResOn() ? "on" : "OFF", g_cfg.waterFix ? 1 : 0, g_cfg.waterShader ? 1 : 0, g_flowShader ? 1 : 0, g_cfg.waterDetail, g_cfg.waterReflectionSize,
+        static_cast<int>(g_shadows.size()), static_cast<long>(g_waterDraws), static_cast<long>(g_flowCount), g_anyMatch ? 1 : 0);
+    for (int k = 0; k < 16; ++k) {  // the hi-res patches' table (0x9233A8)
+        const uintptr_t wp = reinterpret_cast<const volatile uintptr_t*>(0x9233A8)[k];
+        if (wp >= 0x10000 && !IsBadReadPtr(reinterpret_cast<void*>(wp), 0x2C0)) LOG("waterprobe: hi-res table %d: %p", k, reinterpret_cast<void*>(wp));
+    }
+    g_wpUntil = Seconds() + 4.0;
+    InterlockedExchange(&g_wpDumps, 0);
+    InterlockedExchange(&g_wpRender, 400);
+}
+void WpEnd() {
+    EnterCriticalSection(&g_wpLock);
+    LOG("waterprobe: 4 s: %d patch updates, %d stand-in splashes, %d stand-ins now; ripple calls by caller:", g_wpUpdates, g_wpSplashes,
+        static_cast<int>(g_shadows.size()));
+    for (int i = 0; i < g_wpCallerN; ++i) {
+        const WpCaller& c = g_wpCallers[i];
+        LOG("waterprobe:   from %p: AddRipple %d, GetRipple found in the list %d, in a stand-in %d, NOT FOUND %d", c.at, c.add, c.getList, c.getShadow,
+            c.getMiss);
+    }
+    if (!g_wpCallerN) LOG("waterprobe:   (no AddRipple / GetRipple calls)");
+    LeaveCriticalSection(&g_wpLock);
+    LOG("waterprobe: end");
+}
+
+struct TestReq {
+    float x, y, vx, vy;
+    int n;
+    volatile LONG pending;
+} g_testReq = {};
+std::vector<std::pair<void*, uint32_t>> g_testSteer;  // test ripples kept alive (GetRipple each update, as the eels do)
+double g_testUntil = 0;
+
 void __fastcall Update_H(void* self, void*) {
+    if (g_testReq.pending) {
+        const uint8_t* h = static_cast<uint8_t*>(self) + kHiRes;
+        const float cx = F32(h, 0x1C4), cy = F32(h, 0x1C8), hx = F32(h, 0x1DC) / 2, hy = F32(h, 0x1E0) / 2;
+        if (std::fabs(g_testReq.x - cx) <= hx && std::fabs(g_testReq.y - cy) <= hy && InterlockedExchange(&g_testReq.pending, 0)) {
+            for (int i = 0; i < g_testReq.n; ++i) {
+                const float pos[2] = {g_testReq.x + (i % 4) * 2.0f, g_testReq.y + (i / 4) * 2.0f}, vel[2] = {g_testReq.vx, g_testReq.vy};
+                const uint32_t id = AddRipple_Test(self, pos, vel);
+                g_testSteer.push_back({self, id});
+            }
+            g_testUntil = Seconds() + 8.0;
+            LOG("water: test: %d ripple(s) at %.1f %.1f moving %.1f %.1f on patch %p, steered for 8 s", g_testReq.n, g_testReq.x, g_testReq.y, g_testReq.vx,
+                g_testReq.vy, self);
+        }
+    }
+    if (!g_testSteer.empty()) {
+        if (Seconds() > g_testUntil) g_testSteer.clear();
+        else
+            for (auto& t : g_testSteer)
+                if (t.first == self)
+                    if (uint8_t* r = static_cast<uint8_t*>(GetRipple_Test(self, t.second))) *reinterpret_cast<float*>(r + 0x24) = 0;  // kept alive
+    }
+    {
+        static DWORD next = 0;
+        if (GetTickCount() >= next) {
+            next = GetTickCount() + 1500;
+            if (GetPrivateProfileIntA("Debug", "WaterProbe", 0, ConfigPath())) {
+                WritePrivateProfileStringA("Debug", "WaterProbe", "0", ConfigPath());
+                InterlockedExchange(&g_wpArm, 1);
+            }
+        }
+        if (InterlockedExchange(&g_wpArm, 0)) WpArm();
+        if (g_wpUntil > 0) {
+            static std::vector<void*> seen;
+            if (WpOn()) {
+                EnterCriticalSection(&g_wpLock);
+                ++g_wpUpdates;
+                LeaveCriticalSection(&g_wpLock);
+                bool known = false;
+                for (void* s : seen) known |= s == self;
+                if (!known) seen.push_back(self), WpPatch(self, "updating");
+            } else {
+                g_wpUntil = 0;
+                seen.clear();
+                WpEnd();
+            }
+        }
+    }
     const float* sp = reinterpret_cast<const float*>(static_cast<uint8_t*>(self) + kScrollSpeed);
     const bool flowing = sp[0] != 0.0f || sp[1] != 0.0f;
     static bool once = false;
@@ -199,6 +337,13 @@ void __fastcall Update_H(void* self, void*) {
             const float pos[2] = {RF(sh, 0x14), RF(sh, 0x18)}, zero[2] = {0, 0};
             const float fade = 1.0f - age / (life + 0.25f);
             oAddRipple(self, pos, zero, sh->amp * 0.6f * (fade > 0.2f ? fade : 0.2f), 0.5f);
+            if (WpOn()) {
+                EnterCriticalSection(&g_wpLock);
+                if (g_wpSplashes++ < 3)
+                    LOG("waterprobe: stand-in %u (patch %p) splash at %.2f %.2f, amp %.4f, age %.2f of %.2f", sh->id, self, pos[0], pos[1],
+                        sh->amp * 0.6f * (fade > 0.2f ? fade : 0.2f), age, life);
+                LeaveCriticalSection(&g_wpLock);
+            }
             sh->lastPos[0] = pos[0], sh->lastPos[1] = pos[1];
             sh->lastEmit = now;
         }
@@ -208,6 +353,15 @@ void __fastcall Update_H(void* self, void*) {
 
 uint32_t __fastcall AddRipple_H(void* self, void*, const float* pos, const float* vel, float amp, float life) {
     const uint32_t id = oAddRipple(self, pos, vel, amp, life);
+    if (WpOn()) {
+        void* at = __builtin_return_address(0);
+        EnterCriticalSection(&g_wpLock);
+        WpCaller* c = WpCallerOf(at);
+        if (c && c->add++ < 3)
+            LOG("waterprobe: AddRipple from %p on patch %p at %.2f %.2f, velocity %.2f %.2f, amp %.4f, life %.2f -> id %u", at, self, pos ? pos[0] : 0.0f,
+                pos ? pos[1] : 0.0f, vel ? vel[0] : 0.0f, vel ? vel[1] : 0.0f, amp, life, id);
+        LeaveCriticalSection(&g_wpLock);
+    }
     if (g_cfg.waterFix && HiResOn() && !Classic(self) && pos && id && g_shadows.size() < 512) {
         Shadow* sh = new Shadow();
         std::memset(sh->r, 0, sizeof(sh->r));
@@ -232,17 +386,44 @@ uint32_t __fastcall AddRipple_H(void* self, void*, const float* pos, const float
 // GetRipple(id): the game's list first, then the stand-ins (the creator steering its ripple)
 using GetRipple_t = void*(__thiscall*)(void*, uint32_t);
 GetRipple_t oGetRipple;
+void WpGet(void* at, int what, uint32_t id, void* self) {  // what: 0 list, 1 stand-in, 2 not found
+    EnterCriticalSection(&g_wpLock);
+    if (WpCaller* c = WpCallerOf(at)) {
+        int& n = what == 0 ? c->getList : what == 1 ? c->getShadow : c->getMiss;
+        if (n++ < 2) LOG("waterprobe: GetRipple(%u) from %p on patch %p: %s", id, at, self, what == 0 ? "in the game's list" : what == 1 ? "a stand-in" : "NOT FOUND");
+    }
+    LeaveCriticalSection(&g_wpLock);
+}
 void* __fastcall GetRipple_H(void* self, void*, uint32_t id) {
-    if (void* r = oGetRipple(self, id)) return r;
+    // on hi-res water the stand-in first: the game's list only drops its ripples one per tick (the
+    // hi-res branch of 0x66CC30 deletes the first and stops), and a creator that steered the listed
+    // copy meanwhile moved nothing that shows, while the stand-in aged out unseen (eels, raft: no effect)
+    if (id && g_cfg.waterFix && HiResOn() && !Classic(self))
+        for (Shadow* sh : g_shadows)
+            if (sh->patch == self && sh->id == id) {
+                sh->touched = Seconds();
+                if (InterlockedIncrement(&g_shadowLookups) == 1) LOG("water: a ripple steered by its creator (raft, eels) follows on hi-res water");
+                if (WpOn()) WpGet(__builtin_return_address(0), 1, id, self);
+                return sh->r;
+            }
+    if (void* r = oGetRipple(self, id)) {
+        if (WpOn()) WpGet(__builtin_return_address(0), 0, id, self);
+        return r;
+    }
     if (!id) return nullptr;
     for (Shadow* sh : g_shadows)
         if (sh->patch == self && sh->id == id) {
             sh->touched = Seconds();
             if (InterlockedIncrement(&g_shadowLookups) == 1) LOG("water: a ripple steered by its creator (raft, eels) follows on hi-res water");
+            if (WpOn()) WpGet(__builtin_return_address(0), 1, id, self);
             return sh->r;
         }
+    if (WpOn()) WpGet(__builtin_return_address(0), 2, id, self);
     return nullptr;
 }
+
+uint32_t AddRipple_Test(void* patch, const float* pos, const float* vel) { return AddRipple_H(patch, nullptr, pos, vel, 1.0f, 2.0f); }
+void* GetRipple_Test(void* patch, uint32_t id) { return GetRipple_H(patch, nullptr, id); }
 
 // ---- improved pixel shaders (same inputs and constants as the originals; c30/c31 are free)
 const char kPS1[] =
@@ -292,6 +473,7 @@ const char kPS2[] =
     "def c9, 4.5, 0.2, 1.2, 0\n"
     "def c30, 0.36, 0.48, 0.80, 0\n"
     "def c31, 300, GLINT, 5, 0\n"
+    "def c32, 0.7, 0.08, 2, 0\n"     // the light map's floor (see below)
     "dcl_texcoord0 v2\n"
     "dcl_texcoord1 v3\n"
     "dcl_texcoord2 v4.xyz\n"
@@ -305,6 +487,11 @@ const char kPS2[] =
     "texld_pp r1, v2.xyxy, s1\n"
     "texld_pp r2, v2.zwzw, s2\n"
     "texld_pp r3, v3.xyxy, s3\n"
+    // s3 is the patch's light map (shadows, light pools), multiplied in twice: where it is black the
+    // water came out pitch black, with only the glint and the reflection on it, while the original
+    // water keeps its texture there, dimmed. A floor: max(l, 0.7 l + 0.08) (unchanged from 0.27 up)
+    "mad r10.xyz, r3, c32.x, c32.y\n"
+    "max r3.xyz, r3, r10\n"
     "nrm_pp r4.xyz, v5\n"
     "nrm_pp r7.xyz, v6\n"
     "add r8.xyz, r7, c30\n"
@@ -315,6 +502,10 @@ const char kPS2[] =
     "max_pp r8.w, r3.x, r3.y\n"
     "max_pp r8.w, r8.w, r3.z\n"     // reflection brightness: no glint where the reflection is dark
     "mul r9.w, r9.w, r8.w\n"
+    "max r10.w, r3.x, r3.y\n"
+    "max r10.w, r10.w, r3.z\n"      // and no glint in the light map's shadows
+    "mul_sat r10.w, r10.w, c32.z\n"
+    "mul r9.w, r9.w, r10.w\n"
     "dp3_pp r4.w, r7, r4\n"
     "add_pp r5.w, -r4_abs.w, c8.x\n"
     "pow_pp r4.z, r5.w, c31.z\n"
@@ -368,6 +559,101 @@ void __fastcall Setup_H(void* self, void*, const float* pos, float w, float h) {
     *reinterpret_cast<float*>(p + 0x1E8) = (ny / 2.0f + 1.0f) * *reinterpret_cast<float*>(p + 0x1E0) / ny;
     static int n = 0;
     if (n++ < 20) LOG("water: patch %p (%.0f x %.0f units): simulation grid %dx%d", self, w, h, nx, ny);
+}
+
+// ---- splashes. The simulation takes a ripple as a splash: a quad drawn into its height texture
+// (0x682560: the moving wake at H+0x1EC, then each queued splash; shader 0x8FE198 at 0x923414 /
+// 0x923418) that adds (its texture - 0.5) * frame time, the quad +-0.0011 of the patch's half size
+// (0x8AB578, read at 16 places). Its texture (64x64) is blank: every splash dug a flat square pit.
+// On the game's own grids the quad was a quarter of a cell, so most splashes drew nothing and the
+// rest one cell; on WaterDetail's fine grids two or three cells: small square pits, and the ripples
+// that stay in one place (the eels' stand-ins, every 0.3 s) dug them deeper: the dark squares on the
+// water. Now the splash texture holds a smooth round dip that rings out as waves, and [Graphics]
+// WaterSplash sets its size in world units (at least 12 cells, so its shape is smooth on the grid): the step reads its half size from g_splashHalf, set
+// for each patch before its step. 0 = the game's (and its blank texture).
+float g_splashHalf[2] = {0.0011f, 0.0011f};
+using Step_t = void(__thiscall*)(void*);
+Step_t oStep = nullptr;
+void __fastcall Step_H(void* h, void*) {
+    const uint8_t* p = static_cast<uint8_t*>(h);
+    const float sx = F32(p, 0x1DC), sy = F32(p, 0x1E0);
+    const int nx = I32(p, 0x150), ny = I32(p, 0x154);
+    float half[2] = {0.0011f, 0.0011f};
+    if (sx > 1 && sy > 1 && nx > 0 && ny > 0) {
+        const float w = g_cfg.waterSplash > 8 ? 8 : g_cfg.waterSplash;
+        const float size[2] = {sx, sy}, cells[2] = {static_cast<float>(nx), static_cast<float>(ny)};
+        for (int i = 0; i < 2; ++i) {
+            const float byWorld = w / size[i];       // w across: w / 2 of the half size (-1..1)
+            const float byCells = 12.0f / cells[i];  // 12 cells across (half: 6 of the 2 / cells per unit of -1..1)
+            half[i] = byWorld > half[i] ? byWorld : half[i];
+            half[i] = byCells > half[i] ? byCells : half[i];
+        }
+    }
+    g_splashHalf[0] = half[0], g_splashHalf[1] = half[1];
+    oStep(h);
+}
+
+// ---- the wave simulation's shader (HLSL at 0x8FD118, compiled at load for the step's vertex and pixel
+// shaders, pushed at 0x680E7E and 0x680EA3). Its normal is the sum of four cross products of
+// (cell size, height step, 0) and (0, height step, -cell size), in half precision. The cell size is
+// 4 / grid (c17): with [Graphics] WaterDetail's finer grids (up to 2048 cells) the products of two
+// cell sizes fall to ~4e-6, below what half precision holds; a GPU that computes "half" as 16-bit
+// (DXVK passes the hint on) gets a zero normal on still water, normalizes it to NaN, and the
+// surface draws black where the water is still. Now: every "half" is a float, and each cross
+// product is taken of (1, step / cell, 0) and (0, step / cell, -1): the same direction (the
+// original divided by cell size squared), no tiny numbers.
+std::string g_simText;
+bool HiResSimText() {
+    if (!patch::MatchesHex(0x680E7E, "68 18 D1 8F 00") || !patch::MatchesHex(0x680EA3, "68 18 D1 8F 00")) {
+        LOG("water: wave simulation shader sites not as expected: left alone");
+        return false;
+    }
+    std::string t = reinterpret_cast<const char*>(0x8FD118);
+    if (t.find("psSimulationGridSize") == std::string::npos) return false;
+    for (size_t at = 0; (at = t.find("half", at)) != std::string::npos;) {  // half, half3, half4 -> float...
+        const bool word = at == 0 || !(std::isalnum(static_cast<unsigned char>(t[at - 1])) || t[at - 1] == '_');
+        if (word) t.replace(at, 4, "float"), at += 5;
+        else at += 4;
+    }
+    int n = 0;
+    const std::string ax = "float3(psSimulationGridSize.x, ", az = "float3(0.0, ";
+    for (size_t at = 0; (at = t.find(ax, at)) != std::string::npos; ++n) {  // (g, d, 0) -> (1, d / g, 0)
+        const size_t e = t.find(", 0.0)", at + ax.size());
+        if (e == std::string::npos) return false;
+        const std::string d = t.substr(at + ax.size(), e - at - ax.size());
+        const std::string r = "float3(1.0, (" + d + ") / psSimulationGridSize.x, 0.0)";
+        t.replace(at, e + 6 - at, r);
+        at += r.size();
+    }
+    for (size_t at = 0; (at = t.find(az, at)) != std::string::npos;) {  // (0, d, -g) -> (0, d / g, -1)
+        const size_t e = t.find(", -psSimulationGridSize.z)", at + az.size());
+        if (e == std::string::npos || e - at > 80) {
+            at += az.size();
+            continue;
+        }
+        const std::string d = t.substr(at + az.size(), e - at - az.size());
+        const std::string r = "float3(0.0, (" + d + ") / psSimulationGridSize.z, -1.0)";
+        t.replace(at, e + std::strlen(", -psSimulationGridSize.z)") - at, r);
+        at += r.size();
+        ++n;
+    }
+    if (n != 8) {
+        LOG("water: wave simulation shader not as expected (%d of 8 normal terms): left alone", n);
+        return false;
+    }
+    // The step draws a quad from -1 to 1 with texture coordinates 0 to 1 (0x682BE0..), so in Direct3D 9
+    // each cell is read at its texel's corner, not its centre, with point sampling: which neighbour a
+    // cell reads then depends on rounding, differently from GPU to GPU, and the step mixes up
+    // neighbours: a checkerboard grows wherever the water moves. Half a cell moves the reads to the centres.
+    const std::string ps = "pixelShader(VertexShaderOutput v) : COLOR";
+    const size_t at = t.find(ps), brace = at == std::string::npos ? at : t.find('{', at);
+    if (brace == std::string::npos) {
+        LOG("water: wave simulation shader not as expected (no pixel shader): left alone");
+        return false;
+    }
+    t.insert(brace + 1, "\n  v.texCoord += 0.5 * float2(psSimulationTexCoordDelta_x2y1.x, psSimulationTexCoordDelta_x1y2.y);\n");
+    g_simText = t;
+    return true;
 }
 
 void PatchShader(uintptr_t pushSite, uintptr_t original, const char* replacement) {
@@ -434,7 +720,353 @@ bool PatchHas(const void* patch, const void* tex) {
     }
     return false;
 }
+// ---- the probe's render side: one frame's water draws, their textures written as pictures
+using SetPS_t = HRESULT(STDMETHODCALLTYPE*)(IDirect3DDevice9*, IDirect3DPixelShader9*);
+using DPUP_t = HRESULT(STDMETHODCALLTYPE*)(IDirect3DDevice9*, D3DPRIMITIVETYPE, UINT, const void*, UINT);
+SetPS_t oSetPS = nullptr;
+DPUP_t oDPUP = nullptr;
+IDirect3DPixelShader9* g_curPS = nullptr;
+DWORD g_wpRenderUntil = 0;
+std::vector<void*> g_wpDumped;
+int g_wpSurfaces = 0;
+float Half(uint16_t h) {
+    const uint32_t s = (h >> 15) & 1, e = (h >> 10) & 31, m = h & 1023;
+    uint32_t f;
+    if (e == 0) {
+        if (!m) f = s << 31;
+        else {
+            float v = std::ldexp(static_cast<float>(m), -24);
+            return s ? -v : v;
+        }
+    } else if (e == 31) f = (s << 31) | 0x7F800000 | (m << 13);
+    else f = (s << 31) | ((e + 112) << 23) | (m << 13);
+    float v;
+    std::memcpy(&v, &f, 4);
+    return v;
+}
+// one pixel's channels (r, g, b, a) as floats; false for a format not read here
+bool Texel(D3DFORMAT fmt, const uint8_t* row, UINT x, float* c) {
+    c[0] = c[1] = c[2] = 0, c[3] = 1;
+    switch (fmt) {
+    case D3DFMT_A8R8G8B8:
+    case D3DFMT_X8R8G8B8: {
+        const uint8_t* p = row + x * 4;
+        c[0] = p[2] / 255.0f, c[1] = p[1] / 255.0f, c[2] = p[0] / 255.0f, c[3] = fmt == D3DFMT_A8R8G8B8 ? p[3] / 255.0f : 1.0f;
+        return true;
+    }
+    case D3DFMT_R32F: std::memcpy(c, row + x * 4, 4); return true;
+    case D3DFMT_G32R32F: std::memcpy(c, row + x * 8, 8); return true;
+    case D3DFMT_A32B32G32R32F: std::memcpy(c, row + x * 16, 16); return true;
+    case D3DFMT_R16F: c[0] = Half(*reinterpret_cast<const uint16_t*>(row + x * 2)); return true;
+    case D3DFMT_G16R16F:
+        for (int i = 0; i < 2; ++i) c[i] = Half(reinterpret_cast<const uint16_t*>(row + x * 4)[i]);
+        return true;
+    case D3DFMT_A16B16G16R16F:
+        for (int i = 0; i < 4; ++i) c[i] = Half(reinterpret_cast<const uint16_t*>(row + x * 8)[i]);
+        return true;
+    case D3DFMT_L8: c[0] = c[1] = c[2] = row[x] / 255.0f; return true;
+    case D3DFMT_A8L8: c[0] = c[1] = c[2] = row[x * 2] / 255.0f, c[3] = row[x * 2 + 1] / 255.0f; return true;
+    case D3DFMT_A8: c[3] = row[x] / 255.0f; return true;
+    default: return false;
+    }
+}
+// DXT1/3/5 to A8R8G8B8 (the colour block; DXT3/5 alpha left at 1): the probe reads compressed
+// textures through this
+bool Undxt(D3DFORMAT fmt, const D3DLOCKED_RECT& lr, UINT w, UINT h, std::vector<uint8_t>& out) {
+    const int bs = fmt == D3DFMT_DXT1 ? 8 : (fmt == D3DFMT_DXT3 || fmt == D3DFMT_DXT5) ? 16 : 0;
+    if (!bs) return false;
+    out.assign(static_cast<size_t>(w) * h * 4, 255);
+    for (UINT by = 0; by < (h + 3) / 4; ++by)
+        for (UINT bx = 0; bx < (w + 3) / 4; ++bx) {
+            const uint8_t* b = static_cast<const uint8_t*>(lr.pBits) + static_cast<size_t>(by) * lr.Pitch + bx * bs + (bs == 16 ? 8 : 0);
+            const uint16_t c0 = static_cast<uint16_t>(b[0] | (b[1] << 8)), c1 = static_cast<uint16_t>(b[2] | (b[3] << 8));
+            uint8_t pal[4][4];
+            auto unpack = [](uint16_t v, uint8_t* o) {
+                o[0] = static_cast<uint8_t>(((v >> 11) & 31) * 255 / 31), o[1] = static_cast<uint8_t>(((v >> 5) & 63) * 255 / 63);
+                o[2] = static_cast<uint8_t>((v & 31) * 255 / 31), o[3] = 255;
+            };
+            unpack(c0, pal[0]);
+            unpack(c1, pal[1]);
+            for (int i = 0; i < 3; ++i) {
+                if (c0 > c1 || bs == 16) {
+                    pal[2][i] = static_cast<uint8_t>((2 * pal[0][i] + pal[1][i]) / 3), pal[3][i] = static_cast<uint8_t>((pal[0][i] + 2 * pal[1][i]) / 3);
+                } else {
+                    pal[2][i] = static_cast<uint8_t>((pal[0][i] + pal[1][i]) / 2), pal[3][i] = 0;
+                }
+            }
+            pal[2][3] = 255, pal[3][3] = (c0 > c1 || bs == 16) ? 255 : 0;
+            const uint32_t bits = b[4] | (b[5] << 8) | (b[6] << 16) | (static_cast<uint32_t>(b[7]) << 24);
+            for (int py = 0; py < 4; ++py)
+                for (int px = 0; px < 4; ++px) {
+                    const UINT x = bx * 4 + px, y = by * 4 + py;
+                    if (x >= w || y >= h) continue;
+                    const uint8_t* c = pal[(bits >> (2 * (py * 4 + px))) & 3];
+                    uint8_t* o = &out[(static_cast<size_t>(y) * w + x) * 4];
+                    o[0] = c[2], o[1] = c[1], o[2] = c[0], o[3] = c[3];  // B G R A
+                }
+        }
+    return true;
+}
+std::string WpPath(const char* name) {
+    std::string p = ConfigPath();
+    return p.substr(0, p.find_last_of("\\/") + 1) + name;
+}
+void WpSaveBmp(const std::string& path, const std::vector<uint8_t>& rgb, int w, int h) {
+    FILE* f = std::fopen(path.c_str(), "wb");
+    if (!f) return;
+    const int row = (w * 3 + 3) & ~3;
+    const uint32_t size = 54 + static_cast<uint32_t>(row * h);
+    uint8_t hd[54] = {'B', 'M'};
+    std::memcpy(hd + 2, &size, 4);
+    hd[10] = 54, hd[14] = 40;
+    std::memcpy(hd + 18, &w, 4);
+    std::memcpy(hd + 22, &h, 4);
+    hd[26] = 1, hd[28] = 24;
+    std::fwrite(hd, 1, 54, f);
+    std::vector<uint8_t> line(static_cast<size_t>(row), 0);
+    for (int y = h - 1; y >= 0; --y) {
+        for (int x = 0; x < w; ++x) {
+            const uint8_t* p = &rgb[(static_cast<size_t>(y) * w + x) * 3];
+            line[x * 3] = p[2], line[x * 3 + 1] = p[1], line[x * 3 + 2] = p[0];
+        }
+        std::fwrite(line.data(), 1, line.size(), f);
+    }
+    std::fclose(f);
+}
+// "512x512 fmt 21 (DEFAULT, RT, 1 levels)"
+std::string TexDesc(IDirect3DBaseTexture9* t) {
+    if (!t) return "none";
+    char b[128];
+    if (t->GetType() != D3DRTYPE_TEXTURE) {
+        std::snprintf(b, sizeof(b), "%p (type %d)", static_cast<void*>(t), static_cast<int>(t->GetType()));
+        return b;
+    }
+    D3DSURFACE_DESC sd = {};
+    static_cast<IDirect3DTexture9*>(t)->GetLevelDesc(0, &sd);
+    std::snprintf(b, sizeof(b), "%p %ux%u fmt %d (%s%s, %lu levels)", static_cast<void*>(t), sd.Width, sd.Height, static_cast<int>(sd.Format),
+                  sd.Pool == D3DPOOL_DEFAULT ? "default" : sd.Pool == D3DPOOL_MANAGED ? "managed" : "other", sd.Usage & D3DUSAGE_RENDERTARGET ? ", target" : "",
+                  static_cast<unsigned long>(t->GetLevelCount()));
+    return b;
+}
+// writes the texture's top level as ptlefix_probe_water_<n>.bmp and logs its channels' ranges
+void WpDump(IDirect3DDevice9* d, IDirect3DBaseTexture9* bt, const char* role) {
+    if (!bt || bt->GetType() != D3DRTYPE_TEXTURE || g_wpDumped.size() >= 16) return;
+    for (void* v : g_wpDumped)
+        if (v == bt) return;
+    g_wpDumped.push_back(bt);
+    const int n = static_cast<int>(g_wpDumped.size());
+    IDirect3DTexture9* t = static_cast<IDirect3DTexture9*>(bt);
+    D3DSURFACE_DESC sd = {};
+    t->GetLevelDesc(0, &sd);
+    IDirect3DSurface9 *s = nullptr, *sys = nullptr;
+    if (FAILED(t->GetSurfaceLevel(0, &s)) || !s) return;
+    D3DLOCKED_RECT lr = {};
+    bool locked = false;
+    if (sd.Pool == D3DPOOL_DEFAULT) {
+        // a render target texture: copied (point-sampled, at most 512 across) into a plain render
+        // target first, which is read back (Wine's wined3d crashed reading a big float texture directly)
+        UINT w = sd.Width, h = sd.Height;
+        while (w > 512 || h > 512) w = w > 1 ? w / 2 : 1, h = h > 1 ? h / 2 : 1;
+        IDirect3DSurface9* plain = nullptr;
+        if ((sd.Usage & D3DUSAGE_RENDERTARGET) && SUCCEEDED(d->CreateRenderTarget(w, h, sd.Format, D3DMULTISAMPLE_NONE, 0, FALSE, &plain, nullptr)) &&
+            SUCCEEDED(d->StretchRect(s, nullptr, plain, nullptr, D3DTEXF_POINT)) &&
+            SUCCEEDED(d->CreateOffscreenPlainSurface(w, h, sd.Format, D3DPOOL_SYSTEMMEM, &sys, nullptr)) && SUCCEEDED(d->GetRenderTargetData(plain, sys))) {
+            locked = SUCCEEDED(sys->LockRect(&lr, nullptr, D3DLOCK_READONLY));
+            sd.Width = w, sd.Height = h;
+        }
+        if (plain) plain->Release();
+    } else {
+        locked = SUCCEEDED(s->LockRect(&lr, nullptr, D3DLOCK_READONLY));
+    }
+    if (!locked) {
+        LOG("waterprobe:   texture %d (%s, %s) could not be read", n, role, TexDesc(bt).c_str());
+        if (sys) sys->Release();
+        s->Release();
+        return;
+    }
+    const UINT w = sd.Width, h = sd.Height;
+    std::vector<uint8_t> unpacked;
+    D3DLOCKED_RECT orig = lr;
+    if (Undxt(sd.Format, lr, w, h, unpacked)) {
+        lr.pBits = unpacked.data(), lr.Pitch = static_cast<INT>(w * 4);
+        sd.Format = D3DFMT_A8R8G8B8;
+    }
+    float lo[4] = {1e30f, 1e30f, 1e30f, 1e30f}, hi[4] = {-1e30f, -1e30f, -1e30f, -1e30f};
+    long nan = 0, inf = 0;
+    float c[4];
+    bool known = true;
+    for (UINT y = 0; y < h && known; ++y)
+        for (UINT x = 0; x < w; ++x) {
+            if (!Texel(sd.Format, static_cast<const uint8_t*>(lr.pBits) + static_cast<size_t>(y) * lr.Pitch, x, c)) {
+                known = false;
+                break;
+            }
+            for (int i = 0; i < 4; ++i) {
+                if (c[i] != c[i]) {
+                    ++nan;
+                    continue;
+                }
+                if (c[i] > 3e38f || c[i] < -3e38f) {
+                    ++inf;
+                    continue;
+                }
+                lo[i] = c[i] < lo[i] ? c[i] : lo[i], hi[i] = c[i] > hi[i] ? c[i] : hi[i];
+            }
+        }
+    if (!known) {
+        LOG("waterprobe:   texture %d (%s, %s): format not read", n, role, TexDesc(bt).c_str());
+    } else {
+        // the picture: r, g, b each scaled from its own range (a float texture's values are not colours)
+        const bool fl = sd.Format != D3DFMT_A8R8G8B8 && sd.Format != D3DFMT_X8R8G8B8;
+        std::vector<uint8_t> rgb(static_cast<size_t>(w) * h * 3);
+        for (UINT y = 0; y < h; ++y)
+            for (UINT x = 0; x < w; ++x) {
+                Texel(sd.Format, static_cast<const uint8_t*>(lr.pBits) + static_cast<size_t>(y) * lr.Pitch, x, c);
+                uint8_t* o = &rgb[(static_cast<size_t>(y) * w + x) * 3];
+                bool bad = false, big = false;
+                for (int i = 0; i < 3; ++i) {
+                    if (c[i] != c[i]) bad = true;
+                    else if (c[i] > 3e38f || c[i] < -3e38f) big = true;
+                    float v = fl ? (hi[i] > lo[i] ? (c[i] - lo[i]) / (hi[i] - lo[i]) : 0.5f) : c[i];
+                    v = v < 0 ? 0 : v > 1 ? 1 : v;
+                    o[i] = static_cast<uint8_t>(v * 255.0f + 0.5f);
+                }
+                if (bad) o[0] = 255, o[1] = 0, o[2] = 255;
+                else if (big) o[0] = 255, o[1] = 255, o[2] = 0;
+            }
+        char name[64];
+        std::snprintf(name, sizeof(name), "ptlefix_probe_water_%d.bmp", n);
+        WpSaveBmp(WpPath(name), rgb, static_cast<int>(w), static_cast<int>(h));
+        LOG("waterprobe:   texture %d (%s, %s) -> %s: r %.4g..%.4g g %.4g..%.4g b %.4g..%.4g a %.4g..%.4g, NaN %ld, Inf %ld", n, role, TexDesc(bt).c_str(),
+            name, lo[0], hi[0], lo[1], hi[1], lo[2], hi[2], lo[3], hi[3], nan, inf);
+    }
+    (void)orig;
+    if (sys) sys->UnlockRect(), sys->Release();
+    else s->UnlockRect();
+    s->Release();
+}
+// a water-related draw while the probe records: the hi-res water surface (its vertex shader), the
+// simulation's own draws (DrawPrimitiveUP into a texture: splashes, the wave step)
+void WpDraw(IDirect3DDevice9* d, const char* kind, UINT count) {
+    if (g_wpRender <= 0) return;
+    if (!g_wpRenderUntil) g_wpRenderUntil = GetTickCount() + 8000, g_wpDumped.clear(), g_wpSurfaces = 0;
+    if (GetTickCount() > g_wpRenderUntil) {
+        InterlockedExchange(&g_wpRender, 0);
+        g_wpRenderUntil = 0;
+        LOG("waterprobe: render side done");
+        return;
+    }
+    InterlockedDecrement(&g_wpRender);
+    IDirect3DSurface9* rt = nullptr;
+    d->GetRenderTarget(0, &rt);
+    D3DSURFACE_DESC rd = {};
+    if (rt) rt->GetDesc(&rd), rt->Release();
+    DWORD ab = 0, sb = 0, db = 0, ze = 0, zw = 0, cw = 0;
+    d->GetRenderState(D3DRS_ALPHABLENDENABLE, &ab);
+    d->GetRenderState(D3DRS_SRCBLEND, &sb);
+    d->GetRenderState(D3DRS_DESTBLEND, &db);
+    d->GetRenderState(D3DRS_ZENABLE, &ze);
+    d->GetRenderState(D3DRS_ZWRITEENABLE, &zw);
+    d->GetRenderState(D3DRS_COLORWRITEENABLE, &cw);
+    float c66[4] = {}, c22[4] = {};
+    d->GetVertexShaderConstantF(66, c66, 1);
+    d->GetPixelShaderConstantF(22, c22, 1);
+    LOG("waterprobe: draw %s (%u prims), vs %p%s ps %p, target %p %ux%u fmt %d, blend %lu %lu/%lu, z %lu write %lu, colour mask %lX, c66 %.3f %.3f, "
+        "ps c22 %.3f",
+        kind, count, static_cast<void*>(g_curVS), g_curVS && g_curVS == g_waterVS ? " (hi-res water)" : "", static_cast<void*>(g_curPS), static_cast<void*>(rt),
+        rd.Width, rd.Height, static_cast<int>(rd.Format), ab, sb, db, ze, zw, cw, c66[0], c66[1], c22[0]);
+    IDirect3DBaseTexture9* tx[5] = {g_vtex, nullptr, nullptr, nullptr, nullptr};
+    for (DWORD i = 0; i < 4; ++i) {
+        d->GetTexture(i, &tx[i + 1]);
+        if (tx[i + 1]) tx[i + 1]->Release();  // the stage still holds it
+    }
+    static const char* const kRole[5] = {"vertex sampler: wave height and normal", "s0", "s1", "s2", "s3"};
+    for (int i = 0; i < 5; ++i) {
+        if (!tx[i]) continue;
+        const DWORD st = i == 0 ? D3DVERTEXTEXTURESAMPLER0 : static_cast<DWORD>(i - 1);
+        DWORD mn = 0, mg = 0, mp = 0, au = 0, av = 0, an = 0;
+        d->GetSamplerState(st, D3DSAMP_MINFILTER, &mn);
+        d->GetSamplerState(st, D3DSAMP_MAGFILTER, &mg);
+        d->GetSamplerState(st, D3DSAMP_MIPFILTER, &mp);
+        d->GetSamplerState(st, D3DSAMP_ADDRESSU, &au);
+        d->GetSamplerState(st, D3DSAMP_ADDRESSV, &av);
+        d->GetSamplerState(st, D3DSAMP_MAXANISOTROPY, &an);
+        LOG("waterprobe:   %s: %s, filter min %lu mag %lu mip %lu (aniso %lu), address %lu %lu", kRole[i], TexDesc(tx[i]).c_str(), mn, mg, mp, an, au, av);
+    }
+    if (g_curVS && g_curVS == g_waterVS) {
+        // every patch's wave texture; the other textures of the first patch drawn only
+        WpDump(d, tx[0], kRole[0]);
+        if (g_wpSurfaces++ == 0)
+            for (int i = 1; i < 5; ++i) WpDump(d, tx[i], kRole[i]);
+    }
+    else  // the simulation's own small textures: the wave step's dampening map (s2), a splash's shape (s0)
+        for (int i = 1; i < 5; ++i) {
+            if (!tx[i] || tx[i]->GetType() != D3DRTYPE_TEXTURE) continue;
+            D3DSURFACE_DESC sd = {};
+            static_cast<IDirect3DTexture9*>(tx[i])->GetLevelDesc(0, &sd);
+            if (sd.Pool == D3DPOOL_MANAGED) WpDump(d, tx[i], i == 3 ? "s2 of the wave step: dampening" : i == 1 && db == D3DBLEND_ONE ? "s0 of a splash: its shape" : kRole[i]);
+        }
+}
+HRESULT STDMETHODCALLTYPE SetPS_H(IDirect3DDevice9* d, IDirect3DPixelShader9* ps) {
+    g_curPS = ps;
+    return oSetPS(d, ps);
+}
+// the splash's texture (our own: the game's blank one may be shared): a smooth round dip, r = 1 at
+// the quad's edges (a sharp-edged or single-cell one leaves a checkerboard the step can't carry away)
+IDirect3DTexture9* g_splashTex = nullptr;
+bool g_splashTried = false;
+IDirect3DTexture9* SplashTex(IDirect3DDevice9* d) {
+    if (g_splashTex || g_splashTried) return g_splashTex;
+    g_splashTried = true;
+    if (FAILED(d->CreateTexture(64, 64, 0, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &g_splashTex, nullptr))) {
+        LOG("water: splash texture not created: splashes keep the game's shape");
+        return g_splashTex = nullptr;
+    }
+    for (DWORD lv = 0; lv < g_splashTex->GetLevelCount(); ++lv) {
+        D3DSURFACE_DESC sd = {};
+        D3DLOCKED_RECT lr;
+        if (FAILED(g_splashTex->GetLevelDesc(lv, &sd)) || FAILED(g_splashTex->LockRect(lv, &lr, nullptr, 0))) continue;
+        for (UINT y = 0; y < sd.Height; ++y)
+            for (UINT x = 0; x < sd.Width; ++x) {
+                const float u = (x + 0.5f) / sd.Width * 2 - 1, w = (y + 0.5f) / sd.Height * 2 - 1;
+                const float r2 = u * u + w * w;
+                const float edge = r2 >= 1.0f ? 0.0f : (1.0f - r2) * (1.0f - r2);  // to zero at the quad's edge
+                const float h = std::exp(-r2 / (2.0f * 0.33f * 0.33f)) * edge;   // a smooth dip: the waves ring out from it
+                const float val = 0.5f - 0.3f * h;                                  // (val - 0.5): -0.3 at the centre (the game's pit: -0.5)
+                const uint32_t c = static_cast<uint32_t>(val < 0 ? 0 : val > 1 ? 255 : val * 255.0f + 0.5f);
+                reinterpret_cast<uint32_t*>(static_cast<uint8_t*>(lr.pBits) + y * lr.Pitch)[x] = 0xFF000000u | (c << 16) | (c << 8) | c;
+            }
+        g_splashTex->UnlockRect(lv);
+    }
+    LOG("water: splash shape made: a ripple instead of a square pit");
+    return g_splashTex;
+}
+HRESULT STDMETHODCALLTYPE DPUP_H(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, UINT cnt, const void* v, UINT stride) {
+    if (oStep && g_curPS && g_curPS == *reinterpret_cast<IDirect3DPixelShader9* const volatile*>(0x923418))
+        if (IDirect3DTexture9* sp = SplashTex(d)) {
+            IDirect3DBaseTexture9* old = nullptr;
+            d->GetTexture(0, &old);
+            d->SetTexture(0, sp);
+            if (g_wpRender > 0) WpDraw(d, "a splash (our shape)", cnt);
+            const HRESULT hr = oDPUP(d, t, cnt, v, stride);
+            d->SetTexture(0, old);
+            if (old) old->Release();
+            return hr;
+        }
+    if (g_wpRender > 0) {
+        IDirect3DSurface9* rt = nullptr;
+        d->GetRenderTarget(0, &rt);
+        IDirect3DSurface9* bb = nullptr;
+        d->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &bb);
+        if (rt != bb) WpDraw(d, "UP into a texture", cnt);
+        if (rt) rt->Release();
+        if (bb) bb->Release();
+    }
+    return oDPUP(d, t, cnt, v, stride);
+}
+
 void BeforeDraw(IDirect3DDevice9* d) {
+    if (g_wpRender > 0 && g_waterVS && g_curVS == g_waterVS) WpDraw(d, "water surface", 0);
     if (!g_waterVS || g_curVS != g_waterVS) return;
     if (g_waterDraws < 1000000) ++g_waterDraws;
     float c[4] = {0, 0, 0, 0};
@@ -466,12 +1098,23 @@ HRESULT STDMETHODCALLTYPE DP_H(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, UINT sta
 }  // namespace
 
 void OnDevice(IDirect3DDevice9* dev) {
+    g_splashTex = nullptr, g_splashTried = false;  // a new device: made again on its first splash
     if (!g_flowShader || !dev) return;
     patch::DeviceHook(dev, 91, reinterpret_cast<void*>(&CreateVS_H), &oCreateVS);
     patch::DeviceHook(dev, 92, reinterpret_cast<void*>(&SetVS_H), &oSetVS);
     patch::DeviceHook(dev, 65, reinterpret_cast<void*>(&SetTex_H), &oSetTex);
     patch::DeviceHook(dev, 82, reinterpret_cast<void*>(&DIP_H), &oDIP);
     patch::DeviceHook(dev, 81, reinterpret_cast<void*>(&DP_H), &oDP);
+    patch::DeviceHook(dev, 83, reinterpret_cast<void*>(&DPUP_H), &oDPUP);
+    patch::DeviceHook(dev, 107, reinterpret_cast<void*>(&SetPS_H), &oSetPS);
+}
+
+void Probe() { InterlockedExchange(&g_wpArm, 1); }
+
+void TestRipple(float x, float y, float vx, float vy, int n) {
+    g_testReq.x = x, g_testReq.y = y, g_testReq.vx = vx, g_testReq.vy = vy, g_testReq.n = n < 1 ? 1 : n > 16 ? 16 : n;
+    InterlockedExchange(&g_testReq.pending, 1);
+    LOG("water: test ripple asked for at %.1f %.1f", x, y);
 }
 
 void Install() {
@@ -523,6 +1166,29 @@ void Install() {
         } else {
             LOG("water: water vertex shader not as expected: flowing water falls back to classic water");
         }
+    }
+    if (g_cfg.waterFix && g_cfg.waterSplash > 0) {
+        static const uintptr_t kRefs[16] = {0x682F8C, 0x682FA4, 0x682FF2, 0x68300A, 0x683058, 0x683070, 0x6830BE, 0x6830D6,
+                                            0x683205, 0x683214, 0x683241, 0x683250, 0x68327D, 0x68328C, 0x6832B9, 0x6832C8};
+        int ok = 0;
+        for (uintptr_t a : kRefs) ok += patch::MatchesHex(a + 2, "78 B5 8A 00") && (patch::MatchesHex(a, "D8 25") || patch::MatchesHex(a, "D8 05"));
+        if (ok == 16) oStep = reinterpret_cast<Step_t>(patch::Detour(0x682560, "55 8B EC 81 EC 24 02 00 00", reinterpret_cast<void*>(&Step_H)));
+        if (oStep) {
+            // x (from H+0x1EC / +0x2AC) and y (H+0x1F0 / +0x2B0) alternate, y first in the wake's quad
+            static const bool kIsX[16] = {0, 1, 0, 1, 0, 1, 0, 1, 1, 0, 1, 0, 1, 0, 1, 0};
+            for (int i = 0; i < 16; ++i) {
+                const uint32_t to = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(&g_splashHalf[kIsX[i] ? 0 : 1]));
+                patch::Write(kRefs[i] + 2, &to, 4);
+            }
+            LOG("water: splashes at least %.2f units across (16/16 sites)", g_cfg.waterSplash);
+        } else {
+            LOG("water: splash sites not as expected (%d/16): splashes keep the game's size", ok);
+        }
+    }
+    if (g_cfg.waterFix && HiResSimText()) {
+        const uint32_t p = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(g_simText.c_str()));
+        const bool ok = patch::Write(0x680E7F, &p, 4) && patch::Write(0x680EA4, &p, 4);
+        LOG("water: wave simulation: cells read at their centres, normals in full precision and scale-free%s", ok ? "" : ": NOT patched");
     }
     if (g_cfg.waterShader) {
         // the sun glint's strength goes into the shader text ("GLINT")

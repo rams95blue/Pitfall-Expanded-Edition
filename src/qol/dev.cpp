@@ -45,6 +45,7 @@ long LoadCount();
 
 namespace bhop { int FilterSwitch(void* h, int from, int to); }
 namespace objedit { void LogNear(float radius); }
+namespace water { void TestRipple(float x, float y, float vx, float vy, int n); }
 namespace bookmenu { bool HasBook(); }
 
 namespace dev {
@@ -316,6 +317,12 @@ void PollCommandFile(void* h) {
     } else if (std::sscanf(line, "proto %31s", map) == 1) {
         LOG("dev: command: proto %s", map);
         if (!protolevels::PlayLevel(levels::Hash(map))) LOG("dev: %s: no prototype level of it imported", map);
+    } else if (std::strncmp(line, "ripple", 6) == 0) {
+        // "ripple <x> <y> [vx vy] [n]": n ripples (as the raft's or an eel's: velocity, steered by id)
+        // at x y on the water there, for testing hi-res water's effects
+        float r[4] = {0, 0, 0, 0};
+        int n = 1;
+        if (std::sscanf(line + 6, "%f %f %f %f %d", &r[0], &r[1], &r[2], &r[3], &n) >= 2) water::TestRipple(r[0], r[1], r[2], r[3], n);
     } else if (std::sscanf(line, "pos %f %f %f", &p[0], &p[1], &p[2]) == 3) {
         LOG("dev: command: pos %.1f %.1f %.1f", p[0], p[1], p[2]);
         SetPos(h, p);

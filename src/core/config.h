@@ -80,6 +80,7 @@ struct FixConfig {
     bool waterFix = true;     // patches with flowing water / moving ripples fall back to the original water
     bool waterShader = true;  // improved hi-res water pixel shader (sun glint, Schlick Fresnel)
     float waterGlint = 0.2f;
+    float waterSplash = 1.5f;     // hi-res water: a splash's (ripple, wake) size in world units (0 = the game's own: a square pit)
     int waterDetail = 8;          // hi-res water simulation grid multiplier (1 original, 2 double, up to 1024 cells)      // sun glint strength in the improved water shader (0 = none)
     int fog = 1;              // hidden in the launcher (part of the intended look)
     int particles = 1;        // hidden
