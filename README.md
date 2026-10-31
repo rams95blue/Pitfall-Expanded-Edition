@@ -39,6 +39,13 @@ folder). It has the same settings as the F1 menu plus a Legacy tab with everythi
 launcher stored (resolution preset, all option bits including the hidden ones, clip distance,
 original keyboard and gamepad tables, gamepad device), and a Play button.
 
+**0.38.3:** **Walking with the sling: forward and back were swapped** (his facing was read from the wrong
+side of his matrix): the legs walked backwards going forward. **The arms no longer swing** while he walks
+aiming: the aim's animation blends the cut sling walk in by his speed, so for it he now stands still
+and only the legs walk. **The waist no longer breaks**: when the legs turn towards a sideways step
+(now up to 55 degrees), the lower spine turns two thirds and one third of the way, a twist from the
+hips up instead of a kink at the belt.
+
 **0.38.2:** **The camera stuck inside Harry: found with the camera probe.** The game's camera collision
 pulls the camera in by shortening its distance (to 0.1 when boxed in, in the debug box's corners) and
 lets it out again by itself; the zoom code took that short value as the camera's distance for good, so

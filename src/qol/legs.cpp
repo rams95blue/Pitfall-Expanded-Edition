@@ -65,6 +65,7 @@ void Mul(const float* a, const float* b, float* o) {  // o = a * b
 struct Rig {
     const void* skeleton = nullptr;
     int pelvis = -1;
+    int spine[2] = {-1, -1};  // Bip01 Spine, Spine1: they take part of the turn (a twist, not a break)
     std::vector<int> nodes;  // the legs' nodes, in legs_walk.h's order (-1 = missing)
     bool ok = false;
 };
@@ -77,6 +78,8 @@ void Build(anim::Controller* c) {
     g_rig = Rig();
     g_rig.skeleton = c->skeleton;
     g_rig.pelvis = anim::FindNode(c, "Bip01 Pelvis");
+    g_rig.spine[0] = anim::FindNode(c, "Bip01 Spine");
+    g_rig.spine[1] = anim::FindNode(c, "Bip01 Spine1");
     int found = 0;
     for (int i = 0; i < kWalkNodes; ++i) {
         const int n = anim::FindNode(c, kWalkNodeNames[i]);
@@ -174,7 +177,7 @@ void Apply(anim::Controller* c, const float* root) {
                 // with the pelvis and legs turned towards the step, up to 70 degrees; the spine
                 // keeps the aim, so the body twists at the waist like a strafing walk
                 const float ang = std::atan2(sling::WalkSide(), fwd);  // the step's angle from his facing
-                const float lim = 1.2217f;                              // 70 degrees
+                const float lim = 0.96f;                                // 55 degrees
                 const bool back = std::fabs(ang) > 1.8326f || (g_backwards && std::fabs(ang) > 1.5708f);  // 105 (90 to stay)
                 g_backwards = back;
                 float want = back ? (ang > 0 ? ang - 3.14159265f : ang + 3.14159265f) : ang;
@@ -189,11 +192,16 @@ void Apply(anim::Controller* c, const float* root) {
     }
     if (g_weight <= 0.001f) return;
     // the turn: about the vertical line through his root (row vectors: v' = (v - c) * Rz + c)
-    const float cy = std::cos(g_yaw * g_weight), sy = std::sin(g_yaw * g_weight);
-    const float cx0 = root[12], cy0 = root[13];
-    float q[16] = {cy, sy, 0, 0, -sy, cy, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
-    q[12] = cx0 - (cx0 * cy - cy0 * sy);
-    q[13] = cy0 - (cx0 * sy + cy0 * cy);
+    auto TurnMatrix = [&](float ang, float* q) {
+        const float cy = std::cos(ang), sy = std::sin(ang);
+        const float cx0 = root[12], cy0 = root[13];
+        const float t[16] = {cy, sy, 0, 0, -sy, cy, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+        std::memcpy(q, t, sizeof(t));
+        q[12] = cx0 - (cx0 * cy - cy0 * sy);
+        q[13] = cy0 - (cx0 * sy + cy0 * cy);
+    };
+    float q[16];
+    TurnMatrix(g_yaw * g_weight, q);
     const bool turn = std::fabs(g_yaw * g_weight) > 1e-3f;
     float* pelm = c->world[g_rig.pelvis].m;
     float pel[16];
@@ -206,7 +214,20 @@ void Apply(anim::Controller* c, const float* root) {
         float* m = c->world[g_rig.nodes[k]].m;
         for (int i = 0; i < 16; ++i) m[i] += (s[i] - m[i]) * g_weight;
     }
-    if (turn) Mul(pel, q, pelm);
+    if (turn) {
+        Mul(pel, q, pelm);
+        // the waist: the lower spine turns two thirds and one third of the way, so the body twists
+        // from the hips up to the chest (the pelvis alone turned made a break at the waist)
+        static const float kShare[2] = {0.66f, 0.33f};
+        for (int i = 0; i < 2; ++i) {
+            const int n = g_rig.spine[i];
+            if (n < 0) continue;
+            float qs[16], m[16];
+            TurnMatrix(g_yaw * g_weight * kShare[i], qs);
+            Mul(c->world[n].m, qs, m);
+            std::memcpy(c->world[n].m, m, sizeof(m));
+        }
+    }
 }
 
 }  // namespace legs

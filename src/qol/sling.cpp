@@ -101,8 +101,9 @@ void Walk(void* h, float dirx, float diry) {
     }
     pos[0] += mv[0], pos[1] += mv[1];
     {
-        // facing: the model looks down its -Y (matrix +0x840, rows: +0x850 = Y axis)
-        const float fx = -F(h, 0x850), fy = -F(h, 0x854), fl = std::sqrt(fx * fx + fy * fy);
+        // facing: the matrix's Y row (+0x850). 0.38.x took -Y, which flipped forward and back (the
+        // legs walked backwards going forward and the other way round)
+        const float fx = F(h, 0x850), fy = F(h, 0x854), fl = std::sqrt(fx * fx + fy * fy);
         const float ml = std::sqrt(mv[0] * mv[0] + mv[1] * mv[1]);
         g_walkSpeed = dt > 0 ? ml / dt : 0.0f;
         g_walkForward = fl > 1e-4f && ml > 1e-6f ? (mv[0] * fx + mv[1] * fy) / (fl * ml) : 1.0f;
@@ -172,6 +173,18 @@ void __fastcall AimAnim_Hook(void* h) {
     if (g_walking && State(h) == kSlingAim && !g_cfg.slingWalkLegs) {
         reinterpret_cast<Fn_t>(kWalkAnim)(h);
         g_walkAnim = true;
+        return;
+    }
+    if (g_walking && State(h) == kSlingAim) {
+        // the aim's animate blends in the sling walk's animations by Harry's speed (+0x344, and the
+        // velocity +0x330): his arms swung with them. For the aim's animate he stands still; the
+        // legs walk in legs.cpp.
+        float* vel = &F(h, 0x330);
+        const float v0 = vel[0], v1 = vel[1], sp = F(h, 0x344);
+        vel[0] = vel[1] = 0.0f;
+        F(h, 0x344) = 0.0f;
+        oAimAnim(h);
+        vel[0] = v0, vel[1] = v1, F(h, 0x344) = sp;
         return;
     }
     if (g_walkAnim) {
