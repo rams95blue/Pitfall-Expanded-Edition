@@ -429,6 +429,15 @@ void TabGraphics() {
          "which is why the reflected edges are blocky at high resolutions. It is drawn a second time, so higher sizes\n"
          "cost some speed. 2048 or more keeps the edges sharp at 1080p and above.");
     {
+        static const char* items[] = {"Every frame", "Auto (every other frame when slow)", "Every other frame"};
+        ImGui::SetNextItemWidth(220 * g_scale);
+        ImGui::Combo("Water reflection updates", &g_cfg.waterReflectionRate, items, 3);
+        Help("Each water surface in view draws the scene a second time for its reflection; a level with several (the\n"
+             "Underground River) can draw it four or five times a frame, which native Direct3D 9 pays for in draw calls.\n"
+             "Auto redraws the reflections every other frame only while the frame rate is below its limit; the last one\n"
+             "stays on the water in between. Applies at once.");
+    }
+    {
         static const char* items[] = {"Original (64)", "256", "512", "1024"};
         static const int vals[] = {0, 256, 512, 1024};
         int ti = 0;

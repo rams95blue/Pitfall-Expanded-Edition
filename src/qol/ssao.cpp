@@ -124,6 +124,12 @@ IDirect3DSurface9* g_maskSurf = nullptr;
 IDirect3DSurface9* g_maskMS = nullptr;     // with MSAA + resolve: the mask drawn multisampled, with the game's depth
 bool g_maskUsed = false;                  // drawn into this frame (cleared on first use)
 IDirect3DStateBlock9* g_sb = nullptr;
+// water reflection update rate (see ReflectionRate)
+bool g_inRefl = false, g_reflSkip = false, g_reflHalf = false;
+unsigned g_frameNo = 0;
+double g_reflLastSeen = -10;
+long g_statReflDraws = 0, g_statReflSkipped = 0;
+int g_statReflPasses = 0;
 // render-target depth fix (see FixDepthFor)
 IDirect3DSurface9* g_rtDepth = nullptr;  // D24S8, single-sample, grown to the largest target seen
 UINT g_rtDepthW = 0, g_rtDepthH = 0;
@@ -1096,6 +1102,7 @@ struct MaskDraw {
 };
 
 HRESULT STDMETHODCALLTYPE Clear_H(IDirect3DDevice9* d, DWORD n, const D3DRECT* rc, DWORD flags, D3DCOLOR c, float z, DWORD s) {
+    if (g_reflSkip && !g_inRun) return D3D_OK;  // the reflection kept from its last frame
     ProbeNote("clear%s%s%s z %.3f on %s%s", flags & D3DCLEAR_TARGET ? " colour" : "", flags & D3DCLEAR_ZBUFFER ? " depth" : "",
               flags & D3DCLEAR_STENCIL ? " stencil" : "", z, g_curRT == g_bb ? "the back buffer" : "another target",
               (flags & D3DCLEAR_ZBUFFER) && !(flags & D3DCLEAR_TARGET) && g_pending && !g_done ? " -> the AO pass runs here" : "");
@@ -1159,6 +1166,13 @@ struct DebugDraw {
     }
 };
 HRESULT STDMETHODCALLTYPE DP_H(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, UINT sv, UINT pc) {
+    if (g_inRefl && !g_inRun) {
+        if (g_reflSkip) {
+            ++g_statReflSkipped;
+            return D3D_OK;
+        }
+        ++g_statReflDraws;
+    }
     HRESULT hr;
     {
         DebugDraw dd(d);
@@ -1182,6 +1196,13 @@ HRESULT STDMETHODCALLTYPE DP_H(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, UINT sv,
 }
 
 HRESULT STDMETHODCALLTYPE DIP_H(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, INT bv, UINT mi, UINT nv, UINT si, UINT pc) {
+    if (g_inRefl && !g_inRun) {
+        if (g_reflSkip) {
+            ++g_statReflSkipped;
+            return D3D_OK;
+        }
+        ++g_statReflDraws;
+    }
     HRESULT hr;
     {
         DebugDraw dd(d);
@@ -1205,6 +1226,13 @@ HRESULT STDMETHODCALLTYPE DIP_H(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, INT bv,
 }
 
 HRESULT STDMETHODCALLTYPE DPUP_H(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, UINT pc, const void* v, UINT stride) {
+    if (g_inRefl && !g_inRun) {
+        if (g_reflSkip) {
+            ++g_statReflSkipped;
+            return D3D_OK;
+        }
+        ++g_statReflDraws;
+    }
     HRESULT hr;
     {
         DebugDraw dd(d);
@@ -1253,6 +1281,70 @@ bool EnsureRtDepth(IDirect3DDevice9* d, const D3DSURFACE_DESC& rd, const D3DSURF
     LOG("ssao: depth buffer for the game's render targets: %ux%u (the back buffer's is %ux%u ms %d)", w, h, dd.Width, dd.Height,
         static_cast<int>(dd.MultiSampleType));
     return true;
+}
+
+// ---- how often the hi-res water's reflections are redrawn ([Graphics] WaterReflectionRate)
+// Each water surface in view renders the scene again into its reflection target (X8R8G8B8, square,
+// 512 or WaterReflectionSize): the Underground River drew 15,000-22,000 draws a frame with five or six
+// in view, which native Direct3D 9 pays for in driver time (35-45 fps there, DXVK much less). Every
+// other frame a reflection's clear and draws are dropped and the last one stays on the water; with
+// several surfaces they take turns, so each frame draws about half of them.
+struct RtKind {
+    IDirect3DSurface9* s;
+    bool refl;
+};
+RtKind g_rtKinds[32] = {};
+int g_rtKindNext = 0;
+bool IsRenderSurface(IDirect3DSurface9* s);
+int ReflSlot(IDirect3DSurface9* s) {  // the reflection target's slot (its turn), -1 = not one
+    for (int i = 0; i < 32; ++i)
+        if (g_rtKinds[i].s == s) return g_rtKinds[i].refl ? i : -1;
+    D3DSURFACE_DESC dd = {};
+    bool refl = false;
+    if (s && s != g_bb && s != g_bbId && SUCCEEDED(s->GetDesc(&dd)) && dd.Format == D3DFMT_X8R8G8B8 && (dd.Usage & D3DUSAGE_RENDERTARGET) &&
+        dd.Width == dd.Height && dd.MultiSampleType == D3DMULTISAMPLE_NONE && !IsRenderSurface(s)) {
+        const UINT want = g_cfg.waterReflectionSize >= 128 ? static_cast<UINT>(g_cfg.waterReflectionSize > 4096 ? 4096 : g_cfg.waterReflectionSize) : 512;
+        refl = dd.Width == 512 || dd.Width == want;
+    }
+    const int i = g_rtKindNext;
+    g_rtKinds[i] = {s, refl};
+    g_rtKindNext = (g_rtKindNext + 1) % 32;
+    return refl ? i : -1;
+}
+void ForgetRtKinds() {
+    for (RtKind& k : g_rtKinds) k = {};
+    g_inRefl = g_reflSkip = false;
+}
+double NowS() {
+    static LARGE_INTEGER f = {};
+    LARGE_INTEGER c;
+    if (!f.QuadPart) QueryPerformanceFrequency(&f);
+    QueryPerformanceCounter(&c);
+    return static_cast<double>(c.QuadPart) / static_cast<double>(f.QuadPart);
+}
+// once a frame (Present): the frame's time, and whether the reflections take turns from now on
+void ReflectionRate() {
+    static double last = 0;
+    static uint32_t slow = 0;  // the last 32 frames, a bit each: over the budget
+    const double now = NowS(), dt = last > 0 ? now - last : 0;
+    last = now;
+    ++g_frameNo;
+    const int lim = g_cfg.fpsLimit >= 30 ? g_cfg.fpsLimit : 60;
+    const double budget = 1.0 / lim;
+    slow = (slow << 1) | (dt > budget * 1.15 ? 1u : 0u);
+    const bool active = now - g_reflLastSeen < 1.0;  // a reflection drawn within the last second
+    const bool was = g_reflHalf;
+    if (g_cfg.waterReflectionRate == 2) g_reflHalf = active;
+    else if (g_cfg.waterReflectionRate == 1) {
+        int n = 0;
+        for (uint32_t b = slow; b; b &= b - 1) ++n;
+        if (!g_reflHalf) g_reflHalf = active && n >= 20;  // most of the last half second slow, with reflections drawn
+        else if (!active) g_reflHalf = false;              // no water in view: back to every frame
+    } else g_reflHalf = false;
+    if (g_reflHalf != was) {
+        static int logs = 0;
+        if (logs++ < 20) LOG("water: reflections %s", g_reflHalf ? "redrawn every other frame (frames over the budget)" : "redrawn every frame again");
+    }
 }
 
 // The game's render surfaces (RenderSurface: the character shadows, the hi-res water's texture
@@ -1332,6 +1424,15 @@ HRESULT STDMETHODCALLTYPE SetRT_H(IDirect3DDevice9* d, DWORD i, IDirect3DSurface
         ProbeNote("render target: %s %ux%u ms %d", s == g_bb ? "back buffer" : s ? "surface" : "none", sd.Width, sd.Height, static_cast<int>(sd.MultiSampleType));
     }
     if (i == 0) g_curRT = s;
+    if (i == 0 && !g_inRun) {
+        const int slot = s ? ReflSlot(s) : -1;
+        g_inRefl = slot >= 0;
+        g_reflSkip = g_inRefl && g_reflHalf && ((static_cast<unsigned>(slot) + g_frameNo) & 1u);
+        if (g_inRefl) {
+            ++g_statReflPasses;
+            g_reflLastSeen = NowS();
+        }
+    }
     const HRESULT hr = oSetRT(d, i, s);
     if (i == 0 && s && !g_inRun && g_cfg.rtDepthFix && SUCCEEDED(hr)) FixDepthFor(d, s);
     return hr;
@@ -1339,6 +1440,13 @@ HRESULT STDMETHODCALLTYPE SetRT_H(IDirect3DDevice9* d, DWORD i, IDirect3DSurface
 
 HRESULT STDMETHODCALLTYPE DIPUP_H(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, UINT mi, UINT nv, UINT pc, const void* idx, D3DFORMAT f,
                                   const void* v, UINT stride) {
+    if (g_inRefl && !g_inRun) {
+        if (g_reflSkip) {
+            ++g_statReflSkipped;
+            return D3D_OK;
+        }
+        ++g_statReflDraws;
+    }
     if (g_pending && !g_done && stride == 28) Run();  // 2D layer: FVF 0x144 (XYZRHW, DIFFUSE, TEX1)
     const HRESULT hr = oDIPUP(d, t, mi, nv, pc, idx, f, v, stride);
     if (g_probeRec) ++g_probeDraws;
@@ -1368,6 +1476,7 @@ void DebugOverride() {
 
 HRESULT STDMETHODCALLTYPE Present_H(IDirect3DDevice9* d, const RECT* a, const RECT* b, HWND w, const RGNDATA* r) {
     loadprof::NotePresentThread();
+    ReflectionRate();
     if (g_cfg.debugTrace != diag::On()) g_cfg.debugTrace ? diag::Start() : diag::Stop();
     if (diag::On()) diag::OnPresent(d);
     if (g_pending && !g_done && d == g_dev) {
@@ -1454,6 +1563,7 @@ void NoteRenderSurface(void* surface) {
     if (!surface) return;
     IDirect3DSurface9* s = static_cast<IDirect3DSurface9*>(surface);
     if (IsRenderSurface(s)) return;
+    ForgetRtKinds();
     g_rsSurf[g_rsNext] = s;
     g_rsNext = (g_rsNext + 1) % 16;
 }
@@ -1483,6 +1593,12 @@ void Stats(diag::RenderStats& out) {
     out.mirrorDraws = g_statMirror;
     out.projX = g_proj[0];
     out.projY = g_proj[5];
+    out.reflDraws = g_statReflDraws;
+    out.reflSkipped = g_statReflSkipped;
+    out.reflPasses = g_statReflPasses;
+    out.reflHalf = g_reflHalf;
+    g_statReflDraws = g_statReflSkipped = 0;
+    g_statReflPasses = 0;
     g_statRuns = 0;
     g_statMirror = 0;
 }
@@ -1545,6 +1661,7 @@ void OnDevice(IDirect3DDevice9* dev) {
 }
 
 void BeforeReset() {
+    ForgetRtKinds();
     if (g_dev) ReleaseDefault();
 }
 

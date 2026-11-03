@@ -10,6 +10,10 @@
 
 #include "../mapcore/mapfile.h"
 
+namespace leveldata {
+struct Dataset;
+}
+
 namespace editor {
 
 struct BackdropLevel {
@@ -21,7 +25,10 @@ struct BackdropLevel {
 
 struct BackdropTri {
     float p[3][3];
-    uint32_t c[3];  // ARGB, shaded
+    uint32_t c[3];     // ARGB, shaded (untextured view)
+    uint32_t lit[3];   // the model's own vertex colour (its baked light)
+    float uv[3][2];
+    uint32_t shader;   // its surface (gametex.h)
 };
 struct BackdropMarker {
     mapcore::Vec3 at;
@@ -40,6 +47,7 @@ struct Backdrop {
     bool in3d = true, in2d = true, objects = true;
     bool cull = true;      // the 3D view leaves the level's back faces out (see in from outside)
     float opacity = 1.0f;  // the 3D view's (below 1: see-through)
+    bool light2x = false;  // its vertex colours are half-scale (0x80 = full light): textures x2
 };
 extern Backdrop g_backdrop;
 
@@ -49,6 +57,8 @@ bool LoadBackdrop(const std::string& gameDir, const BackdropLevel& lv, std::stri
 bool LoadBackdropByName(const std::string& gameDir, const std::string& name, std::string& msg);  // "a04", "proto:a04"
 void ClearBackdrop();
 std::string BackdropKey(const BackdropLevel& lv);  // what worldspawn "ptle_backdrop" holds
+
+const leveldata::Dataset* BackdropDataset();  // the level's own resources (textures not in the archives)
 
 // nearest hit of a ray on the backdrop's triangles (editor units); false if none
 bool BackdropRay(mapcore::Vec3 o, mapcore::Vec3 dir, double& t, mapcore::Vec3& n);

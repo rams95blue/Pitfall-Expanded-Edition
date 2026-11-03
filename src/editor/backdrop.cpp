@@ -14,6 +14,7 @@
 #include "../studio/archive.h"
 #include "../studio/leveldoc.h"
 #include "../studio/mesh.h"
+#include "app.h"
 
 // the mod packs' order (modroots.cpp reads it): the editor has no config of its own, only this
 FixConfig g_cfg;
@@ -32,6 +33,7 @@ studio::Archive g_arc;
 std::string g_arcGame;
 bool g_arcTried = false;
 std::vector<BackdropLevel> g_levels;
+leveldata::Dataset g_bdDs;  // the backdrop level's dataset (its textures)
 
 uint32_t HashOfName(const char* n) {
     if (n[0] == '#') return static_cast<uint32_t>(std::strtoul(n + 1, nullptr, 16));
@@ -72,6 +74,12 @@ uint32_t Shade(uint32_t argb, double k) {
 
 }  // namespace
 
+studio::Archive* BackdropArchive() {
+    if (!g_arc.IsOpen() && !EnsureArchive(g_app.gameDir)) return nullptr;
+    return &g_arc;
+}
+const leveldata::Dataset* BackdropDataset() { return g_backdrop.loaded ? &g_bdDs : nullptr; }
+
 const std::vector<BackdropLevel>& BackdropLevels(const std::string& gameDir) {
     EnsureArchive(gameDir);
     return g_levels;
@@ -106,7 +114,14 @@ bool LoadBackdrop(const std::string& gameDir, const BackdropLevel& lv, std::stri
         return false;
     }
     ClearBackdrop();
+    g_bdDs = d.ds;
     Backdrop& B = g_backdrop;
+    // the shader of each triangle (the mesh's parts)
+    std::vector<uint32_t> triShader(mesh.index.size() / 3, 0);
+    for (const studio::MeshPart& part : mesh.parts)
+        for (uint32_t t = part.first; t < part.first + part.count && t < triShader.size(); ++t) triShader[t] = part.shader;
+    double lum = 0;
+    size_t lumN = 0;
     B.name = BackdropKey(lv), B.title = lv.title;
     const double inf = 1e30;
     B.lo = mapcore::V(inf, inf, inf), B.hi = mapcore::V(-inf, -inf, -inf);
@@ -133,8 +148,14 @@ bool LoadBackdrop(const std::string& gameDir, const BackdropLevel& lv, std::stri
         const mapcore::Vec3 n = cr * (1 / len);
         const double k = 0.62 + 0.38 * std::fabs(mapcore::Dot(n, light)) + 0.1 * std::fabs(n.z);
         BackdropTri tri;
+        tri.shader = t / 3 < triShader.size() ? triShader[t / 3] : 0;
         const mapcore::Vec3 p[3] = {a, b, c};
         for (int j = 0; j < 3; ++j) {
+            const studio::MeshVertex& mv = mesh.verts[i[j]];
+            tri.uv[j][0] = mv.u, tri.uv[j][1] = mv.v;
+            tri.lit[j] = mv.color;
+            lum += (((mv.color >> 16) & 0xFF) + ((mv.color >> 8) & 0xFF) + (mv.color & 0xFF)) / 765.0;
+            ++lumN;
             tri.p[j][0] = static_cast<float>(p[j].x), tri.p[j][1] = static_cast<float>(p[j].y), tri.p[j][2] = static_cast<float>(p[j].z);
             // the baked light (vertex colour) brightened: the game shows it over textures
             uint32_t col = mesh.verts[i[j]].color;
@@ -184,6 +205,8 @@ bool LoadBackdrop(const std::string& gameDir, const BackdropLevel& lv, std::stri
             B.edges.insert(B.edges.end(), e, e + 6);
         }
     }
+    // light baked at half scale (0x80 = lit as the texture is) shows as a dark level unless doubled
+    B.light2x = lumN && lum / lumN < 0.42;
     // the level's objects
     for (const studio::Ref& r : d.All()) {
         float xyz[3];

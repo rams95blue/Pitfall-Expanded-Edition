@@ -54,6 +54,21 @@ bool BuildLevel(const Bytes& tmpl, uint32_t modelHash, const char* name, const s
 // Everything for a map named `name` (3 letters, like "gym"): model and level; the level built on
 // `tmpl` (the gym's level, or the map's own saved level to keep its objects); keepInstances false
 // removes the template's game instances (a new map: the gym's objects go).
+// ---- water: func_water brush entities become the game's water (EIWaterType instances, 102-byte
+// records v1: +0 name hash, +4 size x, +8 size y, +12 depth, +16 position (the surface's centre),
+// +28 zeros, +40 a float (1.0), +44 1, +45 the water type (waterdata.qdp's table, 0..9), then the
+// QuickData path). Each makes a wave patch over the top of its brushes and water Harry swims in
+// below it; the brushes themselves are not drawn. Keys: "type" (default 6, the jungle river's).
+struct Water {
+    float size[3];  // x, y, depth (game units)
+    float pos[3];   // surface centre (game units, moved like the world: the start point at the spawn)
+    int type;
+    std::string name;
+};
+std::vector<Water> WatersOf(const Map& m, const Options& o);
+// a record for `w` made from a record of another level (`donor`, 102 bytes); false if it isn't one
+bool WaterRecord(const Bytes& donor, const Water& w, Bytes& out);
+
 bool CompileLevel(const Map& m, const char* name, const Bytes& tmpl, bool keepInstances, const Options& o, Bytes& model, Bytes& level,
                   std::string& log, std::string& err);
 

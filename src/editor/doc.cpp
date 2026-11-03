@@ -43,6 +43,33 @@ Map EmptyRoom() {
     return m;
 }
 
+// the empty room with a pond: a pit in the floor holding water (func_water) Harry can swim in, to try
+// the water (hi-res water, ripples, the reflection) in a map of one's own
+Map PondRoom() {
+    using mapcore::MakeBox;
+    using mapcore::V;
+    Map m = EmptyRoom();
+    Entity& w = m.ents[0];
+    w.brushes.erase(w.brushes.begin());  // the floor, made again around the pit
+    const double W = 1024, x0 = 128, x1 = 640, y0 = -256, y1 = 256, bottom = -192;
+    w.brushes.push_back(MakeBox(V(-W, -W, -32), V(x0, W, 0), "gym_dirt"));
+    w.brushes.push_back(MakeBox(V(x1, -W, -32), V(W, W, 0), "gym_dirt"));
+    w.brushes.push_back(MakeBox(V(x0, -W, -32), V(x1, y0, 0), "gym_dirt"));
+    w.brushes.push_back(MakeBox(V(x0, y1, -32), V(x1, W, 0), "gym_dirt"));
+    // the pit: its walls and bottom
+    w.brushes.push_back(MakeBox(V(x0 - 32, y0 - 32, bottom), V(x0, y1 + 32, -32), "c00_ws_rockwall"));
+    w.brushes.push_back(MakeBox(V(x1, y0 - 32, bottom), V(x1 + 32, y1 + 32, -32), "c00_ws_rockwall"));
+    w.brushes.push_back(MakeBox(V(x0, y0 - 32, bottom), V(x1, y0, -32), "c00_ws_rockwall"));
+    w.brushes.push_back(MakeBox(V(x0, y1, bottom), V(x1, y1 + 32, -32), "c00_ws_rockwall"));
+    w.brushes.push_back(MakeBox(V(x0, y0, bottom - 32), V(x1, y1, bottom), "gym_dirt"));
+    Entity water;
+    water.Set("classname", "func_water");
+    water.Set("type", "6");
+    water.brushes.push_back(MakeBox(V(x0, y0, bottom), V(x1, y1, -16), "gym_dirt"));
+    m.ents.push_back(water);
+    return m;
+}
+
 // ---------------------------------------------------------------- undo
 Doc::Snap Doc::Take(const std::string& label) const {
     Snap s;
@@ -551,7 +578,7 @@ int Doc::ClipSelection(Vec3 n, double d, int keep) {
 
 void Doc::GroupSelection(const std::string& cls) {
     if (!SelectedBrushes()) return;
-    Begin(cls == "func_detail" ? "Make detail" : "Group");
+    Begin(cls == "func_detail" ? "Make detail" : cls == "func_water" ? "Make water" : "Group");
     Entity g;
     g.Set("classname", cls);
     for (size_t ei = map.ents.size(); ei-- > 0;) {

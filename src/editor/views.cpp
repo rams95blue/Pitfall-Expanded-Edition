@@ -8,10 +8,12 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <map>
 
 #include "../mapcore/compile.h"
 #include "app.h"
 #include "backdrop.h"
+#include "gametex.h"
 
 namespace editor {
 
@@ -429,7 +431,9 @@ void Draw2DView(int which, ImVec2 size) {
             const Entity& e = map.ents[ei];
             if (e.ed & kHidden) continue;
             const std::string cls = e.Class();
-            const ImU32 base = cls == "worldspawn" ? IM_COL32(225, 225, 225, 255) : cls == "func_detail" ? IM_COL32(255, 170, 80, 255) : IM_COL32(110, 200, 255, 255);
+            const ImU32 base = cls == "worldspawn" ? IM_COL32(225, 225, 225, 255) : cls == "func_detail" ? IM_COL32(255, 170, 80, 255)
+                               : cls == "func_water"  ? IM_COL32(60, 140, 255, 255)
+                                                      : IM_COL32(110, 200, 255, 255);
             for (const Brush& b : e.brushes) {
                 if (b.ed & kHidden) continue;
                 const bool sel = (b.ed & kSel) != 0;
@@ -584,6 +588,7 @@ void Draw2DView(int which, ImVec2 size) {
         if (ImGui::MenuItem("Hollow", "Ctrl+H", false, doc.SelectedBrushes() > 0)) CmdHollow();
         if (ImGui::MenuItem("Group (func_group)", "Ctrl+G", false, doc.SelectedBrushes() > 0)) doc.GroupSelection("func_group");
         if (ImGui::MenuItem("Make detail (func_detail)", "Ctrl+T", false, doc.SelectedBrushes() > 0)) doc.GroupSelection("func_detail");
+        if (ImGui::MenuItem("Make water (func_water)", nullptr, false, doc.SelectedBrushes() > 0)) doc.GroupSelection("func_water");
         if (ImGui::MenuItem("Move to the world", "Ctrl+W", false, doc.SelectedBrushes() > 0)) doc.UngroupSelection();
         ImGui::Separator();
         if (ImGui::MenuItem("Hide", "H", false, sel)) doc.HideSelection();
@@ -839,6 +844,86 @@ struct Vtx {
 std::vector<Vtx> g_tris, g_lines, g_selTris, g_selLines, g_alphaTris;
 int g_built = -1;
 std::vector<Vtx> g_bdTris;  // the game level (backdrop)
+// textured: the game's own textures (gametex.h), one batch per texture
+struct TVtx {
+    float x, y, z;
+    D3DCOLOR c;
+    float u, v;
+};
+struct TBatch {
+    IDirect3DTexture9* tex = nullptr;
+    bool alpha = false;
+    std::vector<TVtx> v;
+};
+std::vector<TBatch> g_bdBatches, g_brushBatches;
+int g_bdTexBuilt = -1;
+void BuildBackdropTextured() {
+    g_bdBatches.clear();
+    std::map<uint32_t, size_t> at;
+    const leveldata::Dataset* ds = BackdropDataset();
+    for (const BackdropTri& t : g_backdrop.tris) {
+        auto it = at.find(t.shader);
+        if (it == at.end()) {
+            const GameTex& gt = GameTextureOfShader(t.shader, ds);
+            TBatch b;
+            b.tex = gt.tex, b.alpha = gt.alpha;
+            it = at.emplace(t.shader, g_bdBatches.size()).first;
+            g_bdBatches.push_back(std::move(b));
+        }
+        TBatch& b = g_bdBatches[it->second];
+        for (int j = 0; j < 3; ++j) {
+            // textured: the model's own baked light; untextured surfaces keep the shaded colour
+            D3DCOLOR c = b.tex ? (t.lit[j] & 0xFFFFFF ? t.lit[j] | 0xFF000000u : 0xFF808080u) : t.c[j];
+            b.v.push_back({t.p[j][0], t.p[j][1], t.p[j][2], c, t.uv[j][0], t.uv[j][1]});
+        }
+    }
+    g_bdTexBuilt = g_backdrop.stamp;
+}
+void DrawT(const std::vector<TVtx>& v) {
+    const size_t chunk = 3 * 20000;
+    for (size_t at = 0; at < v.size(); at += chunk) {
+        const size_t n = std::min(chunk, v.size() - at);
+        g_dev->DrawPrimitiveUP(D3DPT_TRIANGLELIST, static_cast<UINT>(n / 3), &v[at], sizeof(TVtx));
+    }
+}
+// draws batches: textured ones modulated by their colour (x2 for half-scale baked light), cut-outs
+// alpha-tested; untextured ones by colour alone
+void DrawBatches(const std::vector<TBatch>& bs, bool light2x) {
+    g_dev->SetFVF(D3DFVF_XYZ | D3DFVF_DIFFUSE | D3DFVF_TEX1);
+    for (DWORD k = D3DSAMP_ADDRESSU; k <= D3DSAMP_ADDRESSV; ++k) g_dev->SetSamplerState(0, static_cast<D3DSAMPLERSTATETYPE>(k), D3DTADDRESS_WRAP);
+    g_dev->SetSamplerState(0, D3DSAMP_MINFILTER, D3DTEXF_LINEAR);
+    g_dev->SetSamplerState(0, D3DSAMP_MAGFILTER, D3DTEXF_LINEAR);
+    g_dev->SetSamplerState(0, D3DSAMP_MIPFILTER, D3DTEXF_LINEAR);
+    g_dev->SetRenderState(D3DRS_ALPHAREF, 96);
+    g_dev->SetRenderState(D3DRS_ALPHAFUNC, D3DCMP_GREATEREQUAL);
+    for (const TBatch& b : bs) {
+        if (b.v.empty()) continue;
+        if (b.tex) {
+            g_dev->SetTexture(0, b.tex);
+            g_dev->SetTextureStageState(0, D3DTSS_COLOROP, light2x ? D3DTOP_MODULATE2X : D3DTOP_MODULATE);
+            g_dev->SetTextureStageState(0, D3DTSS_COLORARG1, D3DTA_TEXTURE);
+            g_dev->SetTextureStageState(0, D3DTSS_COLORARG2, D3DTA_DIFFUSE);
+            g_dev->SetTextureStageState(0, D3DTSS_ALPHAOP, D3DTOP_SELECTARG1);
+            g_dev->SetTextureStageState(0, D3DTSS_ALPHAARG1, D3DTA_TEXTURE);
+            g_dev->SetRenderState(D3DRS_ALPHATESTENABLE, b.alpha ? TRUE : FALSE);
+        } else {
+            g_dev->SetTexture(0, nullptr);
+            g_dev->SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_SELECTARG1);
+            g_dev->SetTextureStageState(0, D3DTSS_COLORARG1, D3DTA_DIFFUSE);
+            g_dev->SetTextureStageState(0, D3DTSS_ALPHAOP, D3DTOP_SELECTARG1);
+            g_dev->SetTextureStageState(0, D3DTSS_ALPHAARG1, D3DTA_DIFFUSE);
+            g_dev->SetRenderState(D3DRS_ALPHATESTENABLE, FALSE);
+        }
+        DrawT(b.v);
+    }
+    g_dev->SetTexture(0, nullptr);
+    g_dev->SetRenderState(D3DRS_ALPHATESTENABLE, FALSE);
+    g_dev->SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_SELECTARG1);
+    g_dev->SetTextureStageState(0, D3DTSS_COLORARG1, D3DTA_DIFFUSE);
+    g_dev->SetTextureStageState(0, D3DTSS_ALPHAOP, D3DTOP_SELECTARG1);
+    g_dev->SetTextureStageState(0, D3DTSS_ALPHAARG1, D3DTA_DIFFUSE);
+    g_dev->SetFVF(D3DFVF_XYZ | D3DFVF_DIFFUSE);
+}
 #ifndef BD_CULL
 #define BD_CULL D3DCULL_CW
 #endif
@@ -885,18 +970,43 @@ std::vector<Vec3> BoxPoly(Vec3 lo, Vec3 hi, int face) {  // the 6 faces of a box
 
 void Build3D() {
     g_tris.clear(), g_lines.clear(), g_selTris.clear(), g_selLines.clear(), g_alphaTris.clear();
+    g_brushBatches.clear();
+    std::map<IDirect3DTexture9*, size_t> batchOf;
     const Vec3 light = mapcore::Norm(V(0.35, 0.5, 0.8));
     for (const Entity& e : g_app.doc.map.ents) {
         if (e.ed & kHidden) continue;
         for (const Brush& b : e.brushes) {
             if (b.ed & kHidden) continue;
             const bool sel = (b.ed & kSel) != 0;
+            const bool water = e.Class() == "func_water";
             for (const Face& f : b.faces) {
                 const float shade = static_cast<float>(0.55 + 0.45 * std::max(0.0, mapcore::Dot(f.n, light)) + 0.1 * f.n.z);
-                const ImU32 ic = MaterialColor(f.tex, shade);
+                const ImU32 ic = water ? IM_COL32(40, 120, 220, 110) : MaterialColor(f.tex, shade);
                 const bool alpha = ((ic >> 24) & 0xFF) < 255;
                 D3DCOLOR col = ToD3D(ic);
-                AddPoly(alpha ? g_alphaTris : g_tris, f.poly, col);
+                const GameTex& gt = g_app.set.tex3d && !alpha && !water ? GameTextureOfMaterial(f.tex) : GameTex();
+                if (gt.tex) {
+                    auto it = batchOf.find(gt.tex);
+                    if (it == batchOf.end()) {
+                        TBatch nb;
+                        nb.tex = gt.tex, nb.alpha = gt.alpha;
+                        it = batchOf.emplace(gt.tex, g_brushBatches.size()).first;
+                        g_brushBatches.push_back(std::move(nb));
+                    }
+                    const int g = static_cast<int>(std::min(1.0f, shade * 0.9f) * 255);
+                    const D3DCOLOR lc = D3DCOLOR_ARGB(255, g, g, g);
+                    for (size_t i = 1; i + 1 < f.poly.size(); ++i) {
+                        const Vec3* q[3] = {&f.poly[0], &f.poly[i], &f.poly[i + 1]};
+                        for (const Vec3* pq : q) {
+                            double u = 0, vv = 0;
+                            f.Uv(*pq, gt.w, gt.h, u, vv);
+                            g_brushBatches[it->second].v.push_back(
+                                {static_cast<float>(pq->x), static_cast<float>(pq->y), static_cast<float>(pq->z), lc, static_cast<float>(u), static_cast<float>(vv)});
+                        }
+                    }
+                } else {
+                    AddPoly(alpha ? g_alphaTris : g_tris, f.poly, col);
+                }
                 AddEdges(sel ? g_selLines : g_lines, f.poly, sel ? D3DCOLOR_ARGB(255, 255, 40, 40) : D3DCOLOR_ARGB(110, 0, 0, 0));
                 if (sel || (f.ed & kSel)) AddPoly(g_selTris, f.poly, (f.ed & kSel) ? D3DCOLOR_ARGB(140, 255, 40, 40) : D3DCOLOR_ARGB(70, 255, 0, 0));
             }
@@ -1001,11 +1111,26 @@ void Render(UINT w, UINT h) {
             g_dev->SetRenderState(D3DRS_FILLMODE, D3DFILL_SOLID);
             // the level's back faces left out: its outer shell (cliffs, the sky dome) is see-through from outside
             g_dev->SetRenderState(D3DRS_CULLMODE, g_backdrop.cull ? BD_CULL : D3DCULL_NONE);
-            DrawList(D3DPT_TRIANGLELIST, g_bdTris, 3);
+            // a hair behind: where the map lies on the level's ground, the map's surface shows (no stripes)
+            const float bdBias = 0.00004f, bdSlope = 1.5f;
+            DWORD bb, bs;
+            std::memcpy(&bb, &bdBias, 4);
+            std::memcpy(&bs, &bdSlope, 4);
+            g_dev->SetRenderState(D3DRS_DEPTHBIAS, bb);
+            g_dev->SetRenderState(D3DRS_SLOPESCALEDEPTHBIAS, bs);
+            if (g_app.set.tex3d) {
+                if (g_bdTexBuilt != g_backdrop.stamp) BuildBackdropTextured();
+                DrawBatches(g_bdBatches, g_backdrop.light2x);
+            } else {
+                DrawList(D3DPT_TRIANGLELIST, g_bdTris, 3);
+            }
+            g_dev->SetRenderState(D3DRS_DEPTHBIAS, 0);
+            g_dev->SetRenderState(D3DRS_SLOPESCALEDEPTHBIAS, 0);
             g_dev->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
             g_dev->SetRenderState(D3DRS_FILLMODE, g_app.set.wire3d ? D3DFILL_WIREFRAME : D3DFILL_SOLID);
         }
         DrawList(D3DPT_TRIANGLELIST, g_tris, 3);
+        if (!g_brushBatches.empty()) DrawBatches(g_brushBatches, false);
         g_dev->SetRenderState(D3DRS_FILLMODE, D3DFILL_SOLID);
         g_dev->SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
         g_dev->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_SRCALPHA);
@@ -1095,7 +1220,10 @@ Pick3 Pick(Vec3 o, Vec3 dir) {
 }
 }  // namespace
 
-void Views3DSetDevice(IDirect3DDevice9* dev) { g_dev = dev; }
+void Views3DSetDevice(IDirect3DDevice9* dev) {
+    g_dev = dev;
+    GameTexSetDevice(dev);
+}
 void Views3DDeviceLost() {
     if (g_rts) g_rts->Release(), g_rts = nullptr;
     if (g_rt) g_rt->Release(), g_rt = nullptr;

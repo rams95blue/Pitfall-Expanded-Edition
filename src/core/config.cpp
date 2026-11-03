@@ -106,6 +106,7 @@ void LoadConfig(const char* ini) {
     c.dof = GetBool("Graphics", "DepthOfField", c.dof);
     c.rtDepthFix = GetBool("Graphics", "RenderTargetDepthFix", c.rtDepthFix);
     c.waterReflectionSize = GetInt("Graphics", "WaterReflectionSize", c.waterReflectionSize);
+    c.waterReflectionRate = GetInt("Graphics", "WaterReflectionRate", c.waterReflectionRate);
     c.waterTextureSize = GetInt("Graphics", "WaterTextureSize", c.waterTextureSize);
     c.aoDepthCopy = GetInt("Graphics", "AODepthCopy", c.aoDepthCopy);
     c.aoWithMsaa = GetInt("Graphics", "AOWithMSAA", c.aoWithMsaa);
@@ -377,6 +378,7 @@ bool SaveConfig() {
     ok &= PutInt("Graphics", "DepthOfField", c.dof);
     ok &= PutInt("Graphics", "RenderTargetDepthFix", c.rtDepthFix);
     ok &= PutInt("Graphics", "WaterReflectionSize", c.waterReflectionSize);
+    ok &= PutInt("Graphics", "WaterReflectionRate", c.waterReflectionRate);
     ok &= PutInt("Graphics", "WaterTextureSize", c.waterTextureSize);
     ok &= PutInt("Graphics", "AODepthCopy", c.aoDepthCopy);
     ok &= PutInt("Graphics", "AOWithMSAA", c.aoWithMsaa);

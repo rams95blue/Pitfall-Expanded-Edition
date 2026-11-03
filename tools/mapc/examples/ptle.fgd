@@ -5,6 +5,7 @@
 @SolidClass = worldspawn : "World" [ _ambient(color255) : "Ambient light" : "70 70 80" ]
 @SolidClass = func_detail : "Detail brushes" []
 @SolidClass = func_group : "Group" []
+@SolidClass = func_water : "Water: a wave patch over the top of the brushes, swimmable below (the game's own water, from the Jungle Valley)" [ type(integer) : "Water type (0..9, waterdata.qdp)" : 6 ]
 @PointClass size(-16 -16 0, 16 16 72) color(0 255 0) = info_player_start : "Harry's start (the map is moved so this lands on the test map's spawn)" []
 @PointClass size(-8 -8 -8, 8 8 8) color(255 255 128) = light : "Light (baked into vertex colours)" [ light(integer) : "Radius" : 300 _light(color255) : "Colour" : "255 255 255 300" ]
 @PointClass size(-16 -16 0, 16 16 64) color(200 120 40) = ptle_instance : "A record copied from a shipped level" [ template(string) : "Template (<level>:<name> or <level>:<Class>#<n>)" ]

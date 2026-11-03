@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <cstdlib>
 #include <functional>
 #include <map>
 
@@ -1090,6 +1091,57 @@ bool BuildLevel(const Bytes& tmpl, uint32_t modelHash, const char* name, const s
     h.objs = std::move(objs);
     h.root = lvlRef - 1;
     out = h.Build();
+    return true;
+}
+
+std::vector<Water> WatersOf(const Map& m, const Options& o) {
+    FpuDouble fpu;
+    std::vector<Water> out;
+    // the same move as CompileModel: the start point's feet onto the spawn
+    Vec3 d = V(0, 0, 0);
+    for (const Entity& e : m.ents)
+        if (e.Class() == "info_player_start" || e.Class() == "info_player_deathmatch") {
+            Vec3 so;
+            e.Origin(so);
+            so.z -= 24;
+            d = V(o.spawn[0] / o.scale - so.x, o.spawn[1] / o.scale - so.y, o.spawn[2] / o.scale - so.z);
+            break;
+        }
+    int n = 0;
+    for (const Entity& e : m.ents) {
+        if (e.Class() != "func_water" || e.brushes.empty()) continue;
+        Vec3 lo = V(1e30, 1e30, 1e30), hi = V(-1e30, -1e30, -1e30);
+        for (const Brush& b : e.brushes)
+            for (const Face& f : b.faces)
+                for (const Vec3& p : f.poly)
+                    for (int k = 0; k < 3; ++k) lo[k] = std::min(lo[k], p[k]), hi[k] = std::max(hi[k], p[k]);
+        if (hi.x <= lo.x || hi.y <= lo.y || hi.z <= lo.z) continue;
+        lo = lo + d, hi = hi + d;
+        Water w;
+        w.size[0] = static_cast<float>((hi.x - lo.x) * o.scale);
+        w.size[1] = static_cast<float>((hi.y - lo.y) * o.scale);
+        w.size[2] = static_cast<float>((hi.z - lo.z) * o.scale);
+        w.pos[0] = static_cast<float>((lo.x + hi.x) * 0.5 * o.scale);
+        w.pos[1] = static_cast<float>((lo.y + hi.y) * 0.5 * o.scale);
+        w.pos[2] = static_cast<float>(hi.z * o.scale);
+        const char* t = e.Get("type");
+        w.type = t && *t ? std::max(0, std::min(9, std::atoi(t))) : 6;
+        char nm[32];
+        std::snprintf(nm, sizeof(nm), "mapwater%02d", ++n);
+        w.name = nm;
+        out.push_back(w);
+    }
+    return out;
+}
+
+bool WaterRecord(const Bytes& donor, const Water& w, Bytes& out) {
+    if (donor.size() != 102) return false;
+    out = donor;
+    const uint32_t h = Crc32Upper(w.name.c_str());
+    std::memcpy(&out[0], &h, 4);
+    std::memcpy(&out[4], w.size, 12);
+    std::memcpy(&out[16], w.pos, 12);
+    out[45] = static_cast<uint8_t>(w.type);
     return true;
 }
 

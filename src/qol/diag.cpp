@@ -399,11 +399,12 @@ void OnPresent(IDirect3DDevice9* dev) {
         const double usedVa = static_cast<double>(ms.ullTotalVirtual - ms.ullAvailVirtual) / 1048576.0;
         const int fr = g_s.frames ? g_s.frames : 1;
         L('S', "%d fps, ms %.1f/%.1f/%.1f, draws %ld/%ld, map %s, %s(%d) pos %.1f %.1f %.1f v %.1f, fov %.0fx%.0f, %s%s%s, ao %s runs %d "
-               "copy-draws %ld, post %s, mem %.0f MB (va %.0f MB)",
+               "copy-draws %ld, post %s, reflections %d passes %ld draws (%ld skipped%s), mem %.0f MB (va %.0f MB)",
           g_s.frames, g_s.ftSum / fr * 1000, (g_s.ftMin < 1e8 ? g_s.ftMin : 0) * 1000, g_s.ftMax * 1000, g_s.draws / fr, g_s.drawsMax,
           inLevel ? MapName().c_str() : "-", hok ? StateName(st) : "-", st, pos[0], pos[1], pos[2], speed, hfov, fov,
           cut ? "scripted-cam " : "", menu ? "menu " : "", inLevel ? "level" : "loading/front end", ssao::Status(), rs.runs, rs.mirrorDraws,
-          postfx::Summary(), static_cast<double>(pm.PrivateUsage) / 1048576.0, usedVa);
+          postfx::Summary(), rs.reflPasses, rs.reflDraws, rs.reflSkipped, rs.reflHalf ? ", every other frame" : "",
+          static_cast<double>(pm.PrivateUsage) / 1048576.0, usedVa);
         g_s = Second();
         g_lastSecond = now;
         Flush();

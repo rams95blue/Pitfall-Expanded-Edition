@@ -470,6 +470,7 @@ Bytes g_placeholder(2048, 0);
 // F1 > Objects): a recompile keeps them. Worlds go to the new-map slots u01..u08 and to "box", the
 // debug box, whose built-in source (debugbox_data.h) is used while there is no box.map.
 const uint32_t kBox = 0x9E0E0AB0;  // "box"
+const uint32_t kWaterDonor = 0xDEDA69BC;  // "a100": func_water copies its water (see ApplyWaters)
 constexpr int kWorlds = kSlots + 1;
 struct World {
     bool on = false;
@@ -510,6 +511,22 @@ bool MapDataset(int i, const Bytes& level, const Bytes* model, Bytes& out) {
             if (n) LOG("mapedit: %s: %u resources from the test map's cast for its objects", WorldName(i).c_str(), static_cast<unsigned>(n));
         }
     }
+    {
+        // water: what the Jungle Valley's water needs (waterdata.qdp and the textures it names)
+        leveldata::LevelFile lf;
+        Bytes donorB;
+        leveldata::Dataset donor;
+        const leveldata::Group* wg = lf.Parse(level.data(), level.size()) ? lf.Find("EIWaterType") : nullptr;
+        if (wg && wg->count && resmod::ReadOriginal("Datasets", kWaterDonor, donorB) && donor.Parse(donorB.data(), donorB.size())) {
+            size_t n = 0;
+            for (const auto& r : leveldata::Closure(donor, wg->data, kWaterDonor)) {
+                if (ds.Find(r.sec->name.c_str(), r.ent->hash)) continue;
+                ds.Put(r.sec->name.c_str(), r.ent->hash, r.ent->data);
+                ++n;
+            }
+            LOG("mapedit: %s: %u resources for its water from the Jungle Valley", WorldName(i).c_str(), static_cast<unsigned>(n));
+        }
+    }
     const std::string name = WorldName(i);
     ds.name = name;
     if (leveldata::DsSection* lv = ds.Section("Levels")) lv->entries.clear();
@@ -528,6 +545,52 @@ bool MapDataset(int i, const Bytes& level, const Bytes* model, Bytes& out) {
     }
     out = ds.Build();
     return true;
+}
+
+// ---- water (func_water): EIWaterType instances made from the Jungle Valley's (a100) first one, with
+// its water's resources (waterdata.qdp, its textures) brought into the map's dataset
+bool DonorWaterRecord(Bytes& rec, uint16_t& version) {
+    Bytes lv;
+    leveldata::LevelFile f;
+    if (!resmod::ReadOriginal("Levels", kWaterDonor, lv) || !f.Parse(lv.data(), lv.size())) return false;
+    const leveldata::Group* g = f.Find("EIWaterType");
+    if (!g || !g->count || g->data.size() % g->count || g->data.size() / g->count != 102) return false;
+    rec.assign(g->data.begin(), g->data.begin() + 102);
+    version = g->version;
+    return true;
+}
+// the level's water group made again from the map's func_water entities (a recompile replaces it)
+void ApplyWaters(const mapcore::Map& m, const std::string& name, Bytes& level) {
+    const std::vector<mapcore::Water> ws = mapcore::WatersOf(m, mapcore::Options());
+    leveldata::LevelFile f;
+    if (!f.Parse(level.data(), level.size())) return;
+    const size_t before = f.groups.size();
+    f.groups.erase(std::remove_if(f.groups.begin(), f.groups.end(), [](const leveldata::Group& g) { return g.cls == "EIWaterType"; }), f.groups.end());
+    if (ws.empty()) {
+        if (f.groups.size() != before) level = f.Build();
+        return;
+    }
+    Bytes donor;
+    uint16_t ver = 1;
+    if (!DonorWaterRecord(donor, ver)) {
+        LOG("mapedit: %s: %zu water volume(s) left out: the Jungle Valley's water record isn't readable", name.c_str(), ws.size());
+        return;
+    }
+    leveldata::Group g;
+    g.cls = "EIWaterType";
+    g.version = ver;
+    for (const mapcore::Water& w : ws) {
+        Bytes r;
+        if (!mapcore::WaterRecord(donor, w, r)) continue;
+        g.data.insert(g.data.end(), r.begin(), r.end());
+        ++g.count;
+        LOG("mapedit: %s: water %s, %.1f x %.1f units, %.1f deep, surface at %.1f %.1f %.1f, type %d", name.c_str(), w.name.c_str(), w.size[0],
+            w.size[1], w.size[2], w.pos[0], w.pos[1], w.pos[2], w.type);
+    }
+    // groups stay in the game's (alphabetical) order
+    auto at = std::find_if(f.groups.begin(), f.groups.end(), [](const leveldata::Group& x) { return x.cls > std::string("EIWaterType"); });
+    f.groups.insert(at, g);
+    level = f.Build();
 }
 
 // compile world i: on the map's current level when it already has a world (its objects are kept),
@@ -551,6 +614,7 @@ bool CompileWorld(int i, const mapcore::Map& m, bool live, std::string& msg) {
         LOG("mapedit: world %s not compiled: %s", name.c_str(), err.c_str());
         return false;
     }
+    ApplyWaters(m, name, level);
     g_world[i].on = true;
     g_world[i].model = std::move(model);
     g_world[i].level = std::move(level);

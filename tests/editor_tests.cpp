@@ -296,6 +296,24 @@ int main() {
         }
         CHECK(Near(minz, 0) && Near(maxz, 128));
     }
+    {
+        // the pond template: one func_water, in game units, moved with the start point to the spawn
+        const Map pond = editor::PondRoom();
+        const mapcore::Options o;
+        const std::vector<mapcore::Water> ws = mapcore::WatersOf(pond, o);
+        CHECK(ws.size() == 1);
+        if (!ws.empty()) {
+            CHECK(Near(ws[0].size[0], 512 / 12.0, 1e-3) && Near(ws[0].size[1], 512 / 12.0, 1e-3) && Near(ws[0].size[2], 176 / 12.0, 1e-3));
+            // the start (0 0 24, feet at 0) goes to the spawn: the surface is 16 units below the floor
+            CHECK(Near(ws[0].pos[0], o.spawn[0] + 384 / 12.0, 1e-3) && Near(ws[0].pos[2], o.spawn[2] - 16 / 12.0, 1e-3));
+            mapcore::Bytes donor(102, 0), rec;
+            CHECK(mapcore::WaterRecord(donor, ws[0], rec) && rec.size() == 102 && rec[45] == 6);
+        }
+        std::string err;
+        mapcore::Model md;
+        CHECK(mapcore::CompileModel(pond, "u01", o, md, err));  // func_water adds no geometry, the rest compiles
+        CHECK(mapcore::CheckMap(pond).empty() || mapcore::CheckMap(pond)[0].severity != mapcore::Problem::Error);
+    }
     std::printf("%d passed, %d failed\n", g_pass, g_fail);
     return g_fail ? 1 : 0;
 }

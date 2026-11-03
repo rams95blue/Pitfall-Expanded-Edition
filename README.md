@@ -39,6 +39,22 @@ folder). It has the same settings as the F1 menu plus a Legacy tab with everythi
 launcher stored (resolution preset, all option bits including the hidden ones, clip distance,
 original keyboard and gamepad tables, gamepad device), and a Play button.
 
+**0.41.0:** **The water probe shows the dark squares' source**: the 0.39 probe's dump of the water's texture
+layer has a dark L in its top-left corner, the layer tiled across the water as the squares; only the part
+of a raised layer past the game's 64x64 corner is hit, as a depth test against what the screen's corner
+held would do (the 0.40 fix gives the layer a cleared depth buffer of its own). **Frame drops near water on Direct3D
+9**: every water surface in view draws the scene again for its reflection (15,000-22,000 draws a frame in
+the Underground River against 3,000 elsewhere, which native Direct3D 9 pays for in driver time); [Graphics]
+WaterReflectionRate (F1 > Graphics > Water reflection updates) redraws them every other frame, taking
+turns, while the frame rate is below its limit (Auto, the default), always, or never; the trace says how
+many reflection passes and draws each second had. **The status panel says what the level is**: retail
+(story level, minigame, the test map), unused, the Xbox prototype's version, a new map, and whether a
+modded copy of it is loaded. **Water in your own maps**: func_water brushes become the game's water (the
+Jungle Valley's, with what it needs copied into the map); File > New (a room with a pond of water) in the
+Map Editor, or tools/mapc/examples/pond.map. **Map Editor: the game's textures in the 3D view** (T), on your
+brushes and on a game level under the map with its baked light; the level sits a hair behind your
+brushes where they lie on its ground (no more stripes).
+
 **0.40.0:** **Water: the dark squares on hi-res water** (native Direct3D 9, sometimes DXVK), most likely: the
 water's texture layer is one of the game's small render surfaces, drawn mid-frame with the back buffer's
 depth buffer. At the game's 64x64 that only touched the screen's top-left corner (mostly sky); a raised

@@ -31,6 +31,7 @@ struct Settings {
     double hollowWall = 16;
     int clipKeep = 0;           // 0 both, 1 front, 2 back
     bool wire3d = false;        // the 3D view in wireframe
+    bool tex3d = true;          // the 3D view with the game's textures (and the levels' baked light)
     float sidebar = 360;
     std::vector<std::string> recent;
 };

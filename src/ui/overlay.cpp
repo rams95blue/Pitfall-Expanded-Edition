@@ -53,7 +53,7 @@ namespace dev { void FrameTick(); }
 namespace camfov { void Tick(); }
 namespace hud { bool NoteAnchor(float w, float h, float& x, float& y, float& scale); float OverlayXf(int r, float w, float h, float* ox, float* oy); }
 namespace mousecam { float PitchDeg(); float LookUpDeg(); }
-namespace levels { bool InLevel(); std::string CurrentTitle(); }
+namespace levels { bool InLevel(); std::string CurrentTitle(); std::string CurrentKind(int* kind); }
 namespace modcheck { std::vector<std::pair<std::string, std::string>> Live(); }
 namespace textures { void Counts(int& available, int& replaced); }
 namespace dsmix { int HiResFound(); int HiResActive(); }
@@ -296,6 +296,14 @@ void DrawStatus() {
     std::vector<Row> rows;
     const std::string title = ::levels::CurrentTitle();
     rows.push_back({"MAP", title.empty() ? "menu / loading" : title, -1, title.empty() ? cDim : cText});
+    if (!title.empty()) {
+        // where the level comes from: retail, unused, the Xbox prototype's, a new map; a modded copy
+        int kind = 4;
+        const std::string what = ::levels::CurrentKind(&kind);
+        static const ImU32 kc[] = {IM_COL32(150, 215, 140, 255), IM_COL32(255, 190, 90, 255), IM_COL32(110, 200, 255, 255),
+                                   IM_COL32(210, 150, 255, 255), IM_COL32(170, 170, 170, 255)};
+        if (!what.empty()) rows.push_back({"", what, -1, kc[kind >= 0 && kind <= 4 ? kind : 4]});
+    }
     char buf[200];
     const char* h = *reinterpret_cast<const char* const volatile*>(addr::g_pHarry);
     const int state = h ? *reinterpret_cast<const volatile int16_t*>(h + 0x3DC) : -1;

@@ -130,6 +130,7 @@ void LoadSettings() {
     s.entityClass = S("EntityClass", s.entityClass);
     s.sidebar = static_cast<float>(I("Sidebar", static_cast<int>(s.sidebar)));
     s.wire3d = I("Wireframe3D", 0) != 0;
+    s.tex3d = I("Textures3D", 1) != 0;
     s.recent.clear();
     for (int i = 0; i < 8; ++i) {
         char k[16];
@@ -158,6 +159,7 @@ void SaveSettings() {
     PS("EntityClass", s.entityClass);
     PI("Sidebar", static_cast<int>(s.sidebar));
     PI("Wireframe3D", s.wire3d ? 1 : 0);
+    PI("Textures3D", s.tex3d ? 1 : 0);
     for (int i = 0; i < 8; ++i) {
         char k[16];
         std::snprintf(k, sizeof(k), "Recent%d", i);
@@ -338,7 +340,7 @@ void CheckRecovery() {
 }
 
 // ---------------------------------------------------------------- pending actions behind "unsaved changes?"
-enum class Act { None, New, NewEmpty, Open, OpenPath, OpenSlot, Exit };
+enum class Act { None, New, NewEmpty, NewPond, Open, OpenPath, OpenSlot, Exit };
 bool g_levelsOpen = false;  // the Game levels window
 int g_levelLoad = -1;       // a level to load (next frame of the window)
 bool g_levelNew = false;    // ... into a new map
@@ -375,6 +377,13 @@ void Do(Act a, const std::string& path) {
             g_fileTime = {};
             FrameAll();
             Say("a new map: an empty room");
+            break;
+        case Act::NewPond:
+            if (g_backdrop.loaded) ClearBackdrop();
+            g_app.doc.New(PondRoom());
+            g_fileTime = {};
+            FrameAll();
+            Say("a new map: a room with a pond (F9 runs it in the game)");
             break;
         case Act::NewEmpty: {
             if (g_backdrop.loaded) ClearBackdrop();
@@ -464,6 +473,7 @@ void MenuBar() {
     if (ImGui::BeginMenu("File")) {
         if (ImGui::MenuItem("New (an empty room)", "Ctrl+N")) Ask(Act::New);
         if (ImGui::MenuItem("New (nothing)")) Ask(Act::NewEmpty);
+        if (ImGui::MenuItem("New (a room with a pond of water)")) Ask(Act::NewPond);
         if (ImGui::MenuItem("Open...", "Ctrl+O")) Ask(Act::Open);
         if (ImGui::BeginMenu("Open a game map slot", !g_app.gameDir.empty())) {
             for (int i = 0; i < 9; ++i) {
@@ -535,6 +545,7 @@ void MenuBar() {
         if (ImGui::MenuItem("Hollow", "Ctrl+H", false, b)) CmdHollow();
         if (ImGui::MenuItem("Group (func_group)", "Ctrl+G", false, b)) doc.GroupSelection("func_group");
         if (ImGui::MenuItem("Make detail (func_detail)", "Ctrl+T", false, b)) doc.GroupSelection("func_detail");
+        if (ImGui::MenuItem("Make water (func_water)", nullptr, false, b)) doc.GroupSelection("func_water");
         if (ImGui::MenuItem("Move to the world", "Ctrl+W", false, b)) doc.UngroupSelection();
         ImGui::Separator();
         const bool s = doc.HasSelection();
@@ -561,6 +572,7 @@ void MenuBar() {
         if (ImGui::MenuItem("Show the whole map", "Ctrl+Shift+E")) FrameAll();
         if (ImGui::MenuItem("One view / four views", "Shift+Z")) g_app.maximized = g_app.maximized >= 0 ? -1 : g_app.lastView;
         ImGui::MenuItem("3D view in wireframe", nullptr, &g_app.set.wire3d);
+        if (ImGui::MenuItem("3D view with the game's textures", "T", &g_app.set.tex3d)) g_app.doc.Touch();
         ImGui::Separator();
         ImGui::MenuItem("Game level: in the 3D view", nullptr, &g_backdrop.in3d, g_backdrop.loaded);
         ImGui::MenuItem("Game level: in the 2D views", nullptr, &g_backdrop.in2d, g_backdrop.loaded);
@@ -751,6 +763,7 @@ void Shortcuts() {
             if (K(ImGuiKey_RightBracket)) g_app.set.gridIdx = std::min(kGridCount - 1, g_app.set.gridIdx + 1);
             if (K(ImGuiKey_H)) doc.HideSelection();
             if (K(ImGuiKey_U)) doc.UnhideAll();
+            if (K(ImGuiKey_T)) g_app.set.tex3d = !g_app.set.tex3d, doc.Touch();
             if (g_app.tool == ToolClip && (K(ImGuiKey_Enter) || K(ImGuiKey_KeypadEnter))) ApplyClip();
             if (g_app.tool == ToolClip && K(ImGuiKey_Tab)) g_app.set.clipKeep = (g_app.set.clipKeep + 1) % 3;
         }
@@ -1037,6 +1050,7 @@ void KeysWindow() {
         {"", "Map"},
         {"Ctrl+E / Ctrl+Shift+E", "center on the selection / show the whole map"},
         {"Shift+Z", "one view / four views"},
+        {"T", "the 3D view with the game's textures, or flat colours"},
         {"Ctrl+Shift+L", "the game's levels (build over one)"},
         {"Alt+P, F7, F9", "check, build check, run in the game"},
         {"Ctrl+S, Ctrl+O, Ctrl+N", "save, open, new"},
@@ -1271,6 +1285,7 @@ void ScriptStep() {
         for (size_t k = 0; k < lv.size(); ++k)
             if (lv[k].name == a && !lv[k].proto) g_levelLoad = static_cast<int>(k), g_levelNew = true, g_levelsOpen = true;
     } else if (line == "keys") g_keysOpen = true;
+    else if (line == "pond") Do(Act::NewPond, "");
     else if (std::sscanf(line.c_str(), "slot %d", &i) == 1) OpenSlot(SlotPath(i));
     else if (std::sscanf(line.c_str(), "prim %d", &i) == 1) g_app.set.prim = i;
     else if (double q[6]; std::sscanf(line.c_str(), "addprimat %lf %lf %lf %lf %lf %lf", &q[0], &q[1], &q[2], &q[3], &q[4], &q[5]) == 6) {

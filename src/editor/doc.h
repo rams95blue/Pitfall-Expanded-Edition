@@ -104,5 +104,7 @@ private:
 
 // a new map: a floor, four walls, a light and the start point
 Map EmptyRoom();
+// the same room with a pond of water (func_water) in a pit
+Map PondRoom();
 
 }  // namespace editor

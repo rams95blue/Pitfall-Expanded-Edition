@@ -16,6 +16,7 @@
 #include <string>
 
 #include "../core/loadprof.h"
+#include "../core/modroots.h"
 #include "../core/log.h"
 #include "diag.h"
 #include "protolevels.h"
@@ -160,7 +161,68 @@ std::string CurrentTitle() {
     if (!b[0]) return "";
     for (int i = 0; i < kKnownCount; ++i)
         if (lstrcmpiA(kKnown[i], b) == 0) return kTitle[i];
-    return b;
+    const char* t = NameOf(HashOf(b));  // the unused ones, the debug box, the new-map slots
+    return t[0] != '?' ? std::string(t) : std::string(b);
+}
+
+// What the level loaded now is (status panel): a level of the retail game, one of the unused ones,
+// the Xbox prototype's version, a new map (Map Editor slot, the debug box), and whether a modded copy
+// of it (Game\mods\res or a mod pack's res\Levels\<hash>.bin: the level studio's edits) is loaded.
+// kind: 0 retail, 1 unused, 2 prototype, 3 new map, 4 not known; "" outside a level.
+std::string CurrentKind(int* kind) {
+    const uintptr_t mgr = *reinterpret_cast<const volatile uintptr_t*>(0x91F858);
+    if (kind) *kind = 4;
+    if (mgr < 0x10000 || IsBadReadPtr(reinterpret_cast<const void*>(mgr + 0x1C), 4)) return "";
+    const uintptr_t lvl = *reinterpret_cast<const uintptr_t*>(mgr + 0x1C);
+    if (!lvl || IsBadReadPtr(reinterpret_cast<const void*>(lvl + 4), 4)) return "";
+    const uintptr_t nm = *reinterpret_cast<const uintptr_t*>(lvl + 4);
+    char b[32] = {};
+    if (nm && !IsBadReadPtr(reinterpret_cast<void*>(nm), 1)) lstrcpynA(b, reinterpret_cast<const char*>(nm), sizeof(b));
+    if (!b[0]) return "";
+    const uint32_t h = HashOf(b);
+    static uint32_t cachedHash = 0, cachedProto = 0;
+    static std::string cached;
+    static int cachedKind = 4;
+    const uint32_t proto = protolevels::Active();
+    if (h == cachedHash && proto == cachedProto && !cached.empty()) {
+        if (kind) *kind = cachedKind;
+        return cached;
+    }
+    std::string k;
+    int kk = 4;
+    if (proto && proto == h) {
+        k = "Xbox prototype version", kk = 2;
+    } else if (h == Crc32Upper("box")) {
+        k = "the debug box (a built map)", kk = 3;
+    } else if ((b[0] == 'u' || b[0] == 'U') && std::isdigit(static_cast<unsigned char>(b[1])) && std::isdigit(static_cast<unsigned char>(b[2])) && !b[3]) {
+        k = "new map (Map Editor slot)", kk = 3;
+    } else if (lstrcmpiA(b, "gym") == 0) {
+        k = "retail: the developers' test map", kk = 0;
+    } else if ((b[0] == 'o' || b[0] == 'O') && b[1] == '0') {
+        k = "retail: minigame", kk = 0;
+    } else {
+        for (int i = 0; i < kKnownCount && kk == 4; ++i)
+            if (lstrcmpiA(kKnown[i], b) == 0) k = "retail: story level", kk = 0;
+        for (int i = 0; i < kUnusedCount && kk == 4; ++i)
+            if (HashOf(kUnused[i]) == h) k = "unused: no script loads it", kk = 1;
+        if (kk == 4) k = "not in the game's level list";
+    }
+    // a modded copy of it in front of the game's own (loose res folder first, then the packs)
+    if (kk != 3) {
+        char rel[48];
+        std::snprintf(rel, sizeof(rel), "res\\Levels\\%08x.bin", static_cast<unsigned>(h));
+        bool found = false;
+        for (const modroots::Root& r : modroots::Roots()) {
+            if (GetFileAttributesA((r.mods + rel).c_str()) == INVALID_FILE_ATTRIBUTES) continue;
+            k += r.name.empty() ? ", modded copy (mods\\res)" : ", modded copy (pack " + r.name + ")";
+            found = true;
+            break;
+        }
+        (void)found;
+    }
+    cachedHash = h, cachedProto = proto, cached = k, cachedKind = kk;
+    if (kind) *kind = kk;
+    return k;
 }
 
 void Install() {

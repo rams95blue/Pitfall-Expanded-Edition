@@ -23,7 +23,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, '..', '..')
 IMG = os.path.join(HERE, 'img')
 OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, 'dist', 'Expanded Edition Manual.pdf')
-VERSION = sys.argv[2] if len(sys.argv) > 2 else '0.40.0'
+VERSION = sys.argv[2] if len(sys.argv) > 2 else '0.41.0'
 
 pdfmetrics.registerFont(TTFont('Hand', os.path.join(ROOT, 'third_party', 'fonts', 'PatrickHandSC-Regular.ttf')))
 pdfmetrics.registerFont(TTFont('HandR', os.path.join(ROOT, 'third_party', 'fonts', 'PatrickHand-Regular.ttf')))
@@ -366,10 +366,16 @@ def build():
         ['Transform (Ctrl+M)', 'Exact move, rotation about x, y and z, and scale in percent, about the selection\'s centre '
                                'or the origin.'],
         ['Select by', 'Edit > Select brushes with the current material, or every entity of the current class.'],
+        ['Water (func_water)', 'Tools > Make water turns the selected brushes into the game\'s own water: a wave surface over '
+                               'their top (hi-res water, ripples, the reflection) and water Harry swims in below it. File > New '
+                               '(a room with a pond of water) is a ready one to try; tools\\mapc\\examples\\pond.map is the same.'],
+        ['Textures (T)', 'The 3D view shows the game\'s own textures on your brushes and on a game level under the map, with '
+                         'the level\'s baked light; T switches to flat colours.'],
         ['Game levels (Ctrl+Shift+L)', 'Any level of the game (story, unused, the Xbox prototype\'s) under the map, to scale '
                                        'and in place: its world in 3D, its outline in the 2D views, its objects as named '
                                        'dots. Build over it, or Start a new map over it (the start point goes where the '
-                                       'level\'s is). The map remembers the level; the level is never written into it.'],
+                                       'level\'s is). The map remembers the level; the level is never written into it, and the game '
+                                       'level itself is not changed: what you build is a new map (a slot).'],
         ['Check, build, run', 'Alt+P lists problems (broken brushes, unknown materials, a missing or buried start point...) with '
                               'Go to and Fix; F7 builds the world model as the game will; F9 puts the map in a slot and starts '
                               'the game in it.'],
