@@ -69,6 +69,7 @@ struct FixConfig {
     bool sharpen = false;     // contrast-adaptive sharpening
     float sharpenStrength = 0.5f;
     bool dof = false;         // depth of field in cutscenes
+    int waterTextureSize = 0;       // hi-res water's texture layer (shadows.cpp): 0 = the game's 64x64, 128..1024
     int waterReflectionSize = 2048; // hi-res water reflection target (original 512; water.cpp), texture layer up to 1024 (shadows.cpp)
     bool rtDepthFix = true;   // matching depth buffer for the game's render surfaces (ssao.cpp)
     bool aoDebugView = false; // [Debug] AOView: show the occlusion alone

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(ptlefix VERSION 0.38.4 LANGUAGES C CXX RC)
+project(ptlefix VERSION 0.39.0 LANGUAGES C CXX RC)
 option(PTLE_FINAL "Final build: cheats and developer tools locked by default" OFF)
 if(PTLE_FINAL)
   add_compile_definitions(PTLE_FINAL=1)
@@ -180,6 +180,38 @@ else()
   target_link_options(ptlefix_launcher PRIVATE -static -static-libgcc -static-libstdc++ -mwindows -s)
 endif()
 target_link_libraries(ptlefix_launcher PRIVATE d3d9 user32 gdi32 shell32 advapi32 dxguid dwmapi ole32 windowscodecs comdlg32)
+
+# Map editor: Hammer-style editor for the game's brush maps (src/editor), its own window
+add_executable(ptle_mapeditor WIN32
+  src/editor/main.cpp
+  src/editor/doc.cpp
+  src/editor/views.cpp
+  src/editor/panels.cpp
+  src/mapcore/mapfile.cpp
+  src/mapcore/compile.cpp
+  src/mapcore/geom.cpp
+  src/qol/leveldata.cpp
+  src/res/editor.rc
+  src/ui/theme.cpp
+  src/ui/fonts_data.cpp
+  third_party/imgui/imgui.cpp
+  third_party/imgui/imgui_draw.cpp
+  third_party/imgui/imgui_tables.cpp
+  third_party/imgui/imgui_widgets.cpp
+  third_party/imgui/backends/imgui_impl_dx9.cpp
+  third_party/imgui/backends/imgui_impl_win32.cpp
+)
+target_include_directories(ptle_mapeditor PRIVATE third_party/imgui third_party/imgui/backends)
+set_target_properties(ptle_mapeditor PROPERTIES OUTPUT_NAME "PTLE Map Editor")
+target_compile_definitions(ptle_mapeditor PRIVATE
+  PTLEFIX_VERSION="${PROJECT_VERSION}" WIN32_LEAN_AND_MEAN NOMINMAX _CRT_SECURE_NO_WARNINGS)
+if(MSVC)
+  set_property(TARGET ptle_mapeditor PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+else()
+  target_compile_options(ptle_mapeditor PRIVATE -Wall -Wextra -Wno-cast-function-type -O2)
+  target_link_options(ptle_mapeditor PRIVATE -static -static-libgcc -static-libstdc++ -mwindows -s)
+endif()
+target_link_libraries(ptle_mapeditor PRIVATE d3d9 user32 gdi32 shell32 advapi32 comdlg32 dwmapi)
 
 # Setup: installs the game as kept (payload folder next to it, tools/release/make_installer.py)
 add_executable(ptle_setup WIN32

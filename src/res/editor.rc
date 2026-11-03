@@ -1,0 +1,8 @@
+#define PTLE_FILE_DESC "Pitfall: The Lost Expedition - Expanded Edition map editor"
+#define PTLE_INTERNAL  "ptle_mapeditor"
+#define PTLE_ORIGINAL  "PTLE Map Editor.exe"
+#define PTLE_FILETYPE  VFT_APP
+#include "common.rc.inc"
+
+1 ICON "ptlefix.ico"
+1 24 "launcher.manifest"

@@ -7,6 +7,7 @@
 
 #include "../mapcore/compile.h"
 #include "../mapcore/editor.h"
+#include "imgui.h"
 #include "../qol/debugbox_data.h"
 
 namespace maps {
@@ -76,6 +77,27 @@ void SetGameDir(const std::string& dir) {
     g_game = dir;
     if (!g_game.empty() && g_game.back() != '\\' && g_game.back() != '/') g_game += '\\';
 }
-void Tab() { mapcore::DrawEditor(Host()); }
+void Tab() {
+    // the full editor (its own window: 3D and three 2D views, more tools, autosaves)
+    char self[MAX_PATH];
+    GetModuleFileNameA(nullptr, self, MAX_PATH);
+    std::string exe = self;
+    exe = exe.substr(0, exe.find_last_of("\\/") + 1) + "PTLE Map Editor.exe";
+    if (Exists(exe)) {
+        if (ImGui::Button("Open the Map Editor (full)")) {
+            std::string cmd = "\"" + exe + "\"";
+            STARTUPINFOA si = {};
+            si.cb = sizeof(si);
+            PROCESS_INFORMATION pi = {};
+            if (CreateProcessA(exe.c_str(), &cmd[0], nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi)) {
+                CloseHandle(pi.hThread);
+                CloseHandle(pi.hProcess);
+            }
+        }
+        ImGui::SameLine();
+        ImGui::TextDisabled("a 3D view and top / front / side views, clip, carve, hollow, autosaves; opens these maps too");
+    }
+    mapcore::DrawEditor(Host());
+}
 
 }  // namespace maps

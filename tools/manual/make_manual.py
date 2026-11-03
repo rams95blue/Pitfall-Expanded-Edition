@@ -23,7 +23,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, '..', '..')
 IMG = os.path.join(HERE, 'img')
 OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, 'dist', 'Expanded Edition Manual.pdf')
-VERSION = sys.argv[2] if len(sys.argv) > 2 else '0.38.4'
+VERSION = sys.argv[2] if len(sys.argv) > 2 else '0.39.0'
 
 pdfmetrics.registerFont(TTFont('Hand', os.path.join(ROOT, 'third_party', 'fonts', 'PatrickHandSC-Regular.ttf')))
 pdfmetrics.registerFont(TTFont('HandR', os.path.join(ROOT, 'third_party', 'fonts', 'PatrickHand-Regular.ttf')))
@@ -335,6 +335,37 @@ def build():
                '<b>Game\\mods\\maps\\&lt;map&gt;.map</b>, a format TrenchBroom also opens (Valve 220), so bigger maps can be made '
                'there. Characters, enemies and objects are placed with F1 > Objects and stay when the map is rebuilt. In the '
                'launcher a map is saved and checked; the game builds it when it starts.'))
+    s.append(P('PTLE Map Editor (its own window)', 'h2'))
+    s.append(P('<b>PTLE Map Editor.exe</b> (next to the launcher; the launcher\'s New maps tab opens it too) is the full editor, laid '
+               'out like Valve\'s Hammer: a 3D view and the top, front and side views, a side panel (Properties, Materials, Entities, '
+               'Problems, History, Map) and a status bar. It opens any Valve 220 or Standard .map (the game\'s slots are in File > '
+               'Open a game map slot) and saves the same format, so TrenchBroom and J.A.C.K. can share the files.'))
+    s.append(pic('mapeditor.jpg', W, 'The Map Editor: a new block selected (red) in the four views.'))
+    s.append(table([
+        ['Tool / command', 'What it does'],
+        ['Select (Shift+S)', 'Click picks (again on the same spot: the one under it), Ctrl adds, a box dragged in a 2D view takes what is '
+                             'inside. Drag moves, the white squares resize, Shift+drag moves a copy, arrows nudge.'],
+        ['Block (Shift+B)', 'Drag a rectangle in a 2D view: a box, ramp, cylinder or pyramid with the current materials; its depth '
+                            'follows the selection or the last block.'],
+        ['Entity (Shift+E)', 'Lights, the sun (light_environment) and the start point: click in a 2D view or on a surface in 3D.'],
+        ['Clip (Shift+X)', 'Draw a line across the selection in a 2D view; Enter cuts, Tab keeps both sides, the front or the back.'],
+        ['Faces (Shift+A)', 'Pick faces in the 3D view: material, shift, scale and rotation of the texture, align to the world.'],
+        ['Carve, Hollow', 'Ctrl+Shift+C cuts the selection out of every brush it touches (doorways); Ctrl+H turns a block into a '
+                          'room with walls of the given thickness.'],
+        ['Rotate, flip, snap', 'Ctrl+R / Ctrl+Shift+R, Ctrl+L / Ctrl+I in the 2D view last used; Ctrl+B puts the selection on the grid. '
+                               'Texture lock keeps textures where they were on the surface.'],
+        ['Groups', 'Ctrl+G func_group, Ctrl+T func_detail, Ctrl+W back to the world; H hides, Shift+H hides the rest, U shows all.'],
+        ['3D camera', 'Right drag looks, W A S D fly, Q / E down and up, Shift faster, the wheel moves along the view.'],
+        ['Check, build, run', 'Alt+P lists problems (broken brushes, unknown materials, a missing or buried start point...) with '
+                              'Go to and Fix; F7 builds the world model as the game will; F9 puts the map in a slot and starts '
+                              'the game in it.'],
+    ], [38 * mm, W - 38 * mm]))
+    s.append(Spacer(1, 6))
+    s.append(P('Work is kept safe: a save writes a new file and then swaps it in (the old one stays as .bak), the map is saved '
+               'to Game\\mods\\editor\\autosave every 3 minutes and when the window loses focus, the editor offers those '
+               'autosaves if it did not close normally, it saves the map before closing on an error, asks before unsaved '
+               'work is dropped, and notices when another program changes the open file. A damaged file still opens: broken '
+               'brushes are left out and listed under Problems. The log is Game\\mods\\editor\\editor.log.'))
     s.append(P('Other maps', 'h2'))
     s.append(P('F1 > Gameplay > Maps loads any level of the game by name, the 22 levels no script loads (development versions '
                'and cut areas) and, once imported, the Xbox prototype\'s versions of the levels. Progress is not meant to be saved '

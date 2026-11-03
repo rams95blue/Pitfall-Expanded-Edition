@@ -26,11 +26,22 @@ inline Vec3 Cross(Vec3 a, Vec3 b) { return {a.y * b.z - a.z * b.y, a.z * b.x - a
 double Length(Vec3 a);
 Vec3 Norm(Vec3 a);
 
+// Direct3D 9 puts the x87 FPU into single precision unless a device asks otherwise (the game's
+// does not): brush geometry computed in a game or a window with such a device came out up to 1/32
+// of a unit off (planes are clipped from 1e6-sized polygons). This guard keeps double precision
+// for as long as it lives (32-bit Windows; nothing elsewhere).
+struct FpuDouble {
+    unsigned old = 0;
+    FpuDouble();
+    ~FpuDouble();
+};
+
 struct Face {
     Vec3 p[3];           // plane points as written (Quake winding: n = (p2-p0) x (p1-p0) points out)
     std::string tex;
     double ua[4] = {1, 0, 0, 0}, va[4] = {0, -1, 0, 0};  // texture axes and offsets, as written
     double rot = 0, sx = 1, sy = 1;
+    uint8_t ed = 0;  // the editor's flags (selected), not in the file
     // derived by Brush::Build
     Vec3 n;
     double d = 0;
@@ -42,6 +53,7 @@ struct Face {
 
 struct Brush {
     std::vector<Face> faces;
+    uint8_t ed = 0;  // the editor's flags (1 selected, 2 hidden), not in the file
     bool Build();  // polygons; false if the brush is degenerate (fewer than 4 faces left)
     bool Bounds(Vec3& lo, Vec3& hi) const;
     void Translate(Vec3 d);  // planes, polygons and texture offsets (the texture stays on the face)
@@ -49,6 +61,7 @@ struct Brush {
 
 struct Entity {
     std::vector<std::pair<std::string, std::string>> props;
+    uint8_t ed = 0;  // the editor's flags (1 selected, 2 hidden), not in the file
     std::vector<Brush> brushes;
     const char* Get(const char* key, const char* def = nullptr) const;
     void Set(const char* key, const std::string& value);
@@ -64,11 +77,16 @@ struct Map {
     Entity* Find(const char* classname);
 };
 
-// Parse .map text; on failure returns false with a message (line number).
-bool Parse(const std::string& text, Map& out, std::string& err);
+// Parse .map text; on failure returns false with a message (line number). With `warnings`, the
+// parse goes on past a bad brush (it is left out, with a warning naming its line), and patches and
+// brushDef brushes (Quake 3 / Doom 3) are skipped the same way: a damaged or foreign file still opens.
+bool Parse(const std::string& text, Map& out, std::string& err, std::vector<std::string>* warnings = nullptr);
 std::string Write(const Map& m);
-bool Load(const std::string& path, Map& out, std::string& err);
+bool Load(const std::string& path, Map& out, std::string& err, std::vector<std::string>* warnings = nullptr);
+// written to <path>.tmp, flushed, then swapped in for the old file in one step (a crash or a full
+// disk never leaves a half-written map)
 bool Save(const std::string& path, const Map& m, std::string& err);
+bool WriteTextAtomic(const std::string& path, const std::string& text, std::string& err);
 
 // Brush helpers for the editors: an axis-aligned box, and a wedge on the box's floor rising to its
 // full height towards `dir` (0 +x, 1 -x, 2 +y, 3 -y). `top` is the texture of the upper face(s).

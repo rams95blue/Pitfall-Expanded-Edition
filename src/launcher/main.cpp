@@ -534,7 +534,7 @@ bool CreateDevice() {
     g_pp.EnableAutoDepthStencil = FALSE;
     g_pp.PresentationInterval = D3DPRESENT_INTERVAL_ONE;
     return SUCCEEDED(launcher::g_d3d->CreateDevice(D3DADAPTER_DEFAULT, D3DDEVTYPE_HAL, g_hwnd,
-                                                   D3DCREATE_SOFTWARE_VERTEXPROCESSING, &g_pp, &g_dev));
+                                                   D3DCREATE_SOFTWARE_VERTEXPROCESSING | D3DCREATE_FPU_PRESERVE, &g_pp, &g_dev));
 }
 
 void ResetDevice() {

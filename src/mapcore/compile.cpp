@@ -754,6 +754,7 @@ uint32_t ShaderOf(const std::string& tex, uint32_t def, bool* known) {
 }
 
 bool CompileModel(const Map& src, const char* name, const Options& o, Model& out, std::string& err) {
+    FpuDouble fpu;  // (see mapfile.h)
     Map m = src;
     // put the player start where the level spawns Harry: move the whole map
     const Entity* start = nullptr;
@@ -933,6 +934,7 @@ bool CompileModel(const Map& src, const char* name, const Options& o, Model& out
 }
 
 bool BuildLevel(const Bytes& tmpl, uint32_t modelHash, const char* name, const std::vector<GroupBounds>& bounds, Bytes& out, std::string& err) {
+    FpuDouble fpu;  // (see mapfile.h)
     Head h;
     if (!h.Parse(tmpl, err)) return false;
     std::vector<Obj>& old = h.objs;
@@ -1093,6 +1095,7 @@ bool BuildLevel(const Bytes& tmpl, uint32_t modelHash, const char* name, const s
 
 bool CompileLevel(const Map& m, const char* name, const Bytes& tmpl, bool keepInstances, const Options& o, Bytes& model, Bytes& level,
                   std::string& log, std::string& err) {
+    FpuDouble fpu;  // (see mapfile.h)
     Model md;
     if (!CompileModel(m, name, o, md, err)) return false;
     const uint32_t h = Crc32Upper(name);

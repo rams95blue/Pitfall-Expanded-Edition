@@ -4,7 +4,7 @@
 usage: package.py <build dir> <out dir> [--final] [--src]
 
 The zip holds what goes into the Game folder:
-    dinput8.dll, PTLE Launcher.exe, PTLE Setup.exe, Expanded Edition Manual.pdf, ptlefix.ini (dist/, CRLF),
+    dinput8.dll, PTLE Launcher.exe, PTLE Map Editor.exe, PTLE Setup.exe, Expanded Edition Manual.pdf, ptlefix.ini (dist/, CRLF),
     dxvk/d3d9.dll + LICENSE.txt (third_party/dxvk: DXVK for [Display] Renderer=1),
     mods/plugins-examples/harry_info.dll, tools/{arc,level,mapc,media} (the Python modding tools)
 --final  ships DebugFeatures=0 (cheats and developer tools locked; build with -DPTLE_FINAL=ON too)
@@ -40,6 +40,7 @@ def main():
         z.writestr('ptlefix.ini', ini)
         z.write(os.path.join(build, 'dinput8.dll'), 'dinput8.dll')
         z.write(os.path.join(build, 'PTLE Launcher.exe'), 'PTLE Launcher.exe')
+        z.write(os.path.join(build, 'PTLE Map Editor.exe'), 'PTLE Map Editor.exe')
         z.write(os.path.join(build, 'PTLE Setup.exe'), 'PTLE Setup.exe')  # the installer builder's template (launcher > Installer)
         manual = os.path.join(ROOT, 'dist', 'Expanded Edition Manual.pdf')
         if not os.path.exists(manual):

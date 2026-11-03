@@ -29,6 +29,8 @@
 
 namespace overlay { bool IsOpen(); }
 
+namespace legs { double LastStep(); double Clock(); bool ProbeOn(); }
+
 namespace sling {
 namespace {
 
@@ -110,6 +112,16 @@ void Walk(void* h, float dirx, float diry) {
         g_walkSide = fl > 1e-4f && ml > 1e-6f ? (fx * mv[1] - fy * mv[0]) / (fl * ml) : 0.0f;
     }
     F(h, 0x320) += mv[0], F(h, 0x324) += mv[1];
+    if (legs::ProbeOn()) {  // the sling probe: the walk as sling.cpp sees it, whether or not the legs run
+        static double at = 0;
+        const double now = legs::Clock();
+        if (now - at >= 0.25) {
+            at = now;
+            const double last = legs::LastStep();
+            LOG("slingprobe: walking: step %.2f %.2f (speed %.2f, forward %.2f, left %.2f), %s", mv[0], mv[1], g_walkSpeed, g_walkForward, g_walkSide,
+                last <= 0 ? "the legs have NOT run yet" : now - last > 0.3 ? "the legs have NOT run for a while" : "the legs run");
+        }
+    }
     vel[0] = dt > 0 ? mv[0] / dt : 0, vel[1] = dt > 0 ? mv[1] / dt : 0;
     F(h, 0x344) = std::sqrt(vel[0] * vel[0] + vel[1] * vel[1]);
     // stay on the ground: down to 1.5 below the feet, and follow it (slopes, steps)

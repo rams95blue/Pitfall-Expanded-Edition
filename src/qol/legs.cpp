@@ -223,6 +223,10 @@ void Pose(float phase, int k, float* out) {  // node k's pose relative to the pe
 
 }  // namespace
 
+double LastStep() { return g_last; }  // when the walk was last stepped (Now() seconds), 0 never
+double Clock() { return Now(); }
+bool ProbeOn() { return g_probe; }
+
 // after every ComputeMatrices (jiggle.cpp's anim::PostCompute), before the springs
 void Apply(anim::Controller* c, const float* root) {
     if (!c->skeleton || !c->world || !root) return;
@@ -237,9 +241,19 @@ void Apply(anim::Controller* c, const float* root) {
     static DWORD recAt = 0;
     if (GetTickCount() - recAt > 2000) recAt = GetTickCount(), recFlag = GetPrivateProfileIntA("Debug", "RecordWalk", 0, ConfigPath());
     if (recFlag > 0 && worldCall) Record(c);
+    {
+        // the probe's switch, read every 2 s; turning it on says so (and why the legs would not run)
+        static DWORD probeRead = 0;
+        if (GetTickCount() - probeRead > 2000) {
+            probeRead = GetTickCount();
+            const bool on = GetPrivateProfileIntA("Debug", "SlingProbe", 0, ConfigPath()) > 0;
+            if (on != g_probe)
+                LOG("slingprobe: %s (sling walk %s, its legs %s)", on ? "on: walk with the sling up, 10 lines a second" : "off", g_cfg.slingWalk ? "on" : "OFF",
+                    g_cfg.slingWalkLegs ? "on" : "OFF ([Controls] SlingWalkLegs=0)");
+            g_probe = on;
+        }
+    }
     if (!g_cfg.slingWalk || !g_cfg.slingWalkLegs || kWalkCycleDistance <= 0.0f) return;
-    static DWORD probeRead = 0;
-    if (GetTickCount() - probeRead > 2000) probeRead = GetTickCount(), g_probe = GetPrivateProfileIntA("Debug", "SlingProbe", 0, ConfigPath()) > 0;
 
     if (worldCall) {  // step the phase and the blend once per frame
         const double now = Now();

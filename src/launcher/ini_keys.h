@@ -160,6 +160,7 @@ inline const KnownKey kKnownKeys[] = {
     {"Graphics", "TorchRadius", "", "core/config.cpp"},
     {"Graphics", "TorchShadow", "", "core/config.cpp"},
     {"Graphics", "TorchStrength", "", "core/config.cpp"},
+    {"Graphics", "WaterTextureSize", "Hi-res water's texture layer: 0 = the game's 64x64, 128..1024 sharper (bigger ones showed dark rectangles on some machines).", "core/config.cpp"},
     {"Graphics", "WaterSplash", "Hi-res water: a splash's width in world units (ripples, wakes, the eels), at least 12 wave cells; 0 = the game's square pit.", "core/config.cpp"},
     {"Graphics", "WaterDetail", "", "core/config.cpp"},
     {"Graphics", "WaterFix", "", "core/config.cpp"},

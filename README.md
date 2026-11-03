@@ -39,6 +39,27 @@ folder). It has the same settings as the F1 menu plus a Legacy tab with everythi
 launcher stored (resolution preset, all option bits including the hidden ones, clip distance,
 original keyboard and gamepad tables, gamepad device), and a Play button.
 
+**0.39.0:** **PTLE Map Editor**: a full editor for new maps in its own window (PTLE Map Editor.exe, also
+opened from the launcher's New maps tab), laid out like Hammer: a 3D view (solid, coloured by material, a
+free camera) and top, front and side views, with Select (pick, box-select, move, resize, Shift+drag to copy),
+Block (box, ramp, cylinder, pyramid), Entity, Clip and Faces tools; carve, hollow, rotate, flip, snap to
+grid, groups (func_group / func_detail), hide / unhide, copy and paste as .map text (to and from TrenchBroom
+or J.A.C.K.), texture lock, a material browser, an entity list with every key, an undo history, a map check
+with fixes (broken or duplicate brushes, unknown materials, a missing, buried or floating start point), a
+build check, and Run in the game (into a slot, the game starts in it). Built to keep work: saves are
+written whole and swapped in (the old file kept as .bak), autosaves every 3 minutes and on losing focus,
+recovery of those after a crash, an emergency save if the editor itself fails, a prompt before unsaved work
+goes, a warning when another program changes the file, and damaged maps open with the broken brushes left
+out and listed. The geometry core (tests/editor_tests.cpp: 100 checks) runs natively. **Brushes computed
+under Direct3D are exact again**: Direct3D 9 drops the FPU to single precision, so brush corners built in
+the game (F1 > Maps) and in the launcher were up to 1/32 of a unit off; the map core keeps double
+precision now. **Water: dark rectangles repeating across hi-res water** (Underground Dam): the water's
+texture layer (its own textures tiled into a small texture) was enlarged with the reflection's setting,
+and on some machines parts of the bigger one were never drawn; it keeps the game's 64x64 unless [Graphics]
+WaterTextureSize (F1 > Graphics > Water texture layer) asks for more. **Sling walk probe**: it now says
+when it turns on (and whether the sling walk and its legs are on) and logs the walk itself 4 times a second
+with whether the legs ran, so an empty probe is no longer a mystery.
+
 **0.38.4:** **Dark squares on the water: fixed.** On hi-res water a ripple (Harry's wake, the raft's bow
 wave, the eels, every splash) is a quad drawn into the wave simulation, and its texture is blank: every
 splash dug a flat square pit, two or three cells wide on the fine wave grids, and the ripples the eels keep

@@ -1,5 +1,10 @@
 #include "mapfile.h"
 
+#ifdef _WIN32
+#include <float.h>
+#include <windows.h>
+#endif
+
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -128,6 +133,17 @@ std::string Num(double v) {
 }
 }  // namespace
 
+#if defined(_WIN32) && !defined(_WIN64)
+FpuDouble::FpuDouble() {
+    old = _controlfp(0, 0);
+    _controlfp(_PC_53, _MCW_PC);
+}
+FpuDouble::~FpuDouble() { _controlfp(old & _MCW_PC, _MCW_PC); }
+#else
+FpuDouble::FpuDouble() {}
+FpuDouble::~FpuDouble() {}
+#endif
+
 void Face::Plane() {
     n = Norm(Cross(p[2] - p[0], p[1] - p[0]));
     d = Dot(n, p[0]);
@@ -140,6 +156,7 @@ void Face::Uv(Vec3 q, double tw, double th, double& u, double& v) const {
 }
 
 bool Brush::Build() {
+    FpuDouble fpu;
     for (Face& f : faces) f.Plane();
     for (Face& f : faces) {
         const Vec3 n = f.n;
@@ -235,7 +252,7 @@ Entity* Map::Find(const char* cls) {
     return nullptr;
 }
 
-bool Parse(const std::string& text, Map& out, std::string& err) {
+bool Parse(const std::string& text, Map& out, std::string& err, std::vector<std::string>* warnings) {
     out.ents.clear();
     const std::vector<Tok> t = Tokens(text);
     size_t i = 0;
@@ -266,43 +283,80 @@ bool Parse(const std::string& text, Map& out, std::string& err) {
                 break;
             }
             if (t[i].s == "{") {  // a brush
+                const size_t brushAt = i;
                 ++i;
-                if (i < t.size() && (t[i].s == "brushDef" || t[i].s == "brushDef3" || t[i].s == "patchDef2"))
-                    return fail("brushDef / patch brushes are not supported (save as Valve 220 or Standard)");
+                std::string why;
                 Brush b;
-                while (i < t.size() && t[i].s != "}") {
-                    Face f;
-                    for (int k = 0; k < 3; ++k) {
-                        if (!expect("(") || !num(f.p[k].x) || !num(f.p[k].y) || !num(f.p[k].z) || !expect(")")) return fail("bad plane point");
+                auto brush = [&]() -> bool {
+                    if (i < t.size() && (t[i].s == "brushDef" || t[i].s == "brushDef3" || t[i].s == "patchDef2" || t[i].s == "patchDef3")) {
+                        why = "a " + t[i].s + " (Quake 3 / Doom 3 brush or patch) is not supported: save as Valve 220 or Standard";
+                        return false;
                     }
-                    if (i >= t.size()) return fail("unexpected end of file");
-                    f.tex = Unquote(t[i].s);
-                    ++i;
-                    if (i < t.size() && t[i].s == "[") {  // Valve 220
+                    while (i < t.size() && t[i].s != "}") {
+                        Face f;
+                        for (int k = 0; k < 3; ++k) {
+                            if (!expect("(") || !num(f.p[k].x) || !num(f.p[k].y) || !num(f.p[k].z) || !expect(")")) {
+                                why = "bad plane point";
+                                return false;
+                            }
+                        }
+                        if (i >= t.size()) {
+                            why = "unexpected end of file";
+                            return false;
+                        }
+                        f.tex = Unquote(t[i].s);
                         ++i;
-                        if (!num(f.ua[0]) || !num(f.ua[1]) || !num(f.ua[2]) || !num(f.ua[3]) || !expect("]") || !expect("[") || !num(f.va[0]) ||
-                            !num(f.va[1]) || !num(f.va[2]) || !num(f.va[3]) || !expect("]") || !num(f.rot) || !num(f.sx) || !num(f.sy))
-                            return fail("bad texture axes");
-                        if (!f.sx) f.sx = 1;
-                        if (!f.sy) f.sy = 1;
-                    } else {  // standard: xoff yoff rot sx sy -> Valve axes
-                        double xo, yo;
-                        if (!num(xo) || !num(yo) || !num(f.rot) || !num(f.sx) || !num(f.sy)) return fail("bad texture values");
-                        if (!f.sx) f.sx = 1;
-                        if (!f.sy) f.sy = 1;
-                        f.Plane();
-                        Vec3 u, v;
-                        QuakeAxes(f.n, u, v);
-                        const double a = f.rot * 3.14159265358979323846 / 180.0, c = std::cos(a), s = std::sin(a);
-                        const Vec3 u2 = u * c - v * s, v2 = u * s + v * c;
-                        f.ua[0] = u2.x, f.ua[1] = u2.y, f.ua[2] = u2.z, f.ua[3] = xo;
-                        f.va[0] = v2.x, f.va[1] = v2.y, f.va[2] = v2.z, f.va[3] = yo;
+                        if (i < t.size() && t[i].s == "[") {  // Valve 220
+                            ++i;
+                            if (!num(f.ua[0]) || !num(f.ua[1]) || !num(f.ua[2]) || !num(f.ua[3]) || !expect("]") || !expect("[") || !num(f.va[0]) ||
+                                !num(f.va[1]) || !num(f.va[2]) || !num(f.va[3]) || !expect("]") || !num(f.rot) || !num(f.sx) || !num(f.sy)) {
+                                why = "bad texture axes";
+                                return false;
+                            }
+                            if (!f.sx) f.sx = 1;
+                            if (!f.sy) f.sy = 1;
+                        } else {  // standard: xoff yoff rot sx sy -> Valve axes
+                            double xo, yo;
+                            if (!num(xo) || !num(yo) || !num(f.rot) || !num(f.sx) || !num(f.sy)) {
+                                why = "bad texture values";
+                                return false;
+                            }
+                            if (!f.sx) f.sx = 1;
+                            if (!f.sy) f.sy = 1;
+                            f.Plane();
+                            Vec3 u, v;
+                            QuakeAxes(f.n, u, v);
+                            const double a = f.rot * 3.14159265358979323846 / 180.0, c = std::cos(a), s = std::sin(a);
+                            const Vec3 u2 = u * c - v * s, v2 = u * s + v * c;
+                            f.ua[0] = u2.x, f.ua[1] = u2.y, f.ua[2] = u2.z, f.ua[3] = xo;
+                            f.va[0] = v2.x, f.va[1] = v2.y, f.va[2] = v2.z, f.va[3] = yo;
+                        }
+                        // Quake 3 extra flags on the same face
+                        while (i < t.size() && t[i].s != "(" && t[i].s != "}" && IsNum(t[i].s)) ++i;
+                        b.faces.push_back(f);
                     }
-                    // Quake 3 extra flags on the same face
-                    while (i < t.size() && t[i].s != "(" && t[i].s != "}" && IsNum(t[i].s)) ++i;
-                    b.faces.push_back(f);
+                    if (!expect("}")) {
+                        why = "unterminated brush";
+                        return false;
+                    }
+                    return true;
+                };
+                if (!brush()) {
+                    if (!warnings) return fail(why.c_str());
+                    // skip to this brush's closing brace (patches nest braces)
+                    i = brushAt + 1;
+                    int depth = 1;
+                    while (i < t.size() && depth > 0) {
+                        if (t[i].s == "{") ++depth;
+                        else if (t[i].s == "}") --depth;
+                        ++i;
+                    }
+                    char wb[200];
+                    std::snprintf(wb, sizeof(wb), "line %d: brush left out (%s)", t[brushAt].line, why.c_str());
+                    warnings->push_back(wb);
+                    if (depth > 0) return fail("unterminated brush");
+                    continue;
                 }
-                if (!expect("}")) return fail("unterminated brush");
                 b.Build();
                 e.brushes.push_back(std::move(b));
                 continue;
@@ -338,7 +392,7 @@ std::string Write(const Map& m) {
     return o;
 }
 
-bool Load(const std::string& path, Map& out, std::string& err) {
+bool Load(const std::string& path, Map& out, std::string& err, std::vector<std::string>* warnings) {
     std::ifstream f(path, std::ios::binary);
     if (!f) {
         err = "can't open " + path;
@@ -346,30 +400,43 @@ bool Load(const std::string& path, Map& out, std::string& err) {
     }
     std::stringstream ss;
     ss << f.rdbuf();
-    return Parse(ss.str(), out, err);
+    return Parse(ss.str(), out, err, warnings);
 }
 
-bool Save(const std::string& path, const Map& m, std::string& err) {
+bool WriteTextAtomic(const std::string& path, const std::string& text, std::string& err) {
     const std::string tmp = path + ".tmp";
     {
         std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
         if (!f) {
-            err = "can't write " + path;
+            err = "can't write " + tmp;
             return false;
         }
-        f << Write(m);
+        f << text;
+        f.flush();
         if (!f) {
-            err = "can't write " + path;
+            err = "can't write " + tmp + " (disk full?)";
+            f.close();
+            std::remove(tmp.c_str());
             return false;
         }
     }
-    std::remove(path.c_str());
-    if (std::rename(tmp.c_str(), path.c_str()) != 0) {
-        err = "can't replace " + path;
+#ifdef _WIN32
+    if (!MoveFileExA(tmp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+        err = "can't replace " + path + " (open in another program?)";
+        DeleteFileA(tmp.c_str());
         return false;
     }
+#else
+    if (std::rename(tmp.c_str(), path.c_str()) != 0) {
+        err = "can't replace " + path;
+        std::remove(tmp.c_str());
+        return false;
+    }
+#endif
     return true;
 }
+
+bool Save(const std::string& path, const Map& m, std::string& err) { return WriteTextAtomic(path, Write(m), err); }
 
 // ---------------------------------------------------------------- editor shapes
 namespace {

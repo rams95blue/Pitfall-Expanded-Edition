@@ -428,6 +428,19 @@ void TabGraphics() {
     Help("With hi-res water, the scene is mirrored into a texture that the water surface reflects: 512x512 originally,\n"
          "which is why the reflected edges are blocky at high resolutions. It is drawn a second time, so higher sizes\n"
          "cost some speed. 2048 or more keeps the edges sharp at 1080p and above.");
+    {
+        static const char* items[] = {"Original (64)", "256", "512", "1024"};
+        static const int vals[] = {0, 256, 512, 1024};
+        int ti = 0;
+        for (int i = 0; i < 4; ++i)
+            if (g_cfg.waterTextureSize == vals[i]) ti = i;
+        ImGui::SetNextItemWidth(220 * g_scale);
+        if (ImGui::Combo("Water texture layer", &ti, items, 4)) g_cfg.waterTextureSize = vals[ti];
+        RESTART(waterTextureSize);
+        Help("Hi-res water tiles the water's own textures into a small texture of its own (64x64). Bigger is sharper, but\n"
+             "on some machines (DXVK) parts of a bigger one were never drawn: dark rectangles repeating across the water.\n"
+             "Leave it at Original if you see them.");
+    }
 
     if (ImGui::Checkbox("Torch light and shadows", &g_cfg.torchLight)) ssao::Refresh();
     Help("The torch Harry holds lights what is near it (on top of the game's own glow) and things between\n"
