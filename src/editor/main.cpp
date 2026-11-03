@@ -20,8 +20,10 @@
 #include <vector>
 
 #include "../mapcore/compile.h"
+#include "../qol/debugbox_data.h"
 #include "../ui/theme.h"
 #include "app.h"
+#include "backdrop.h"
 #include "imgui.h"
 #include "imgui_impl_dx9.h"
 #include "imgui_impl_win32.h"
@@ -120,6 +122,9 @@ void LoadSettings() {
     s.snap = I("Snap", 1) != 0;
     s.autosaveMin = std::max(0, I("AutosaveMinutes", s.autosaveMin));
     s.cylinderSides = std::max(3, std::min(32, I("CylinderSides", s.cylinderSides)));
+    s.stairStep = std::max(1, std::min(256, I("StairStep", s.stairStep)));
+    s.archSegments = std::max(2, std::min(24, I("ArchPieces", s.archSegments)));
+    s.archThick = std::max(1, I("ArchThickness", static_cast<int>(s.archThick)));
     s.material = S("Material", s.material);
     s.topMaterial = S("TopMaterial", s.topMaterial);
     s.entityClass = S("EntityClass", s.entityClass);
@@ -145,6 +150,9 @@ void SaveSettings() {
     PI("Snap", s.snap ? 1 : 0);
     PI("AutosaveMinutes", s.autosaveMin);
     PI("CylinderSides", s.cylinderSides);
+    PI("StairStep", s.stairStep);
+    PI("ArchPieces", s.archSegments);
+    PI("ArchThickness", static_cast<int>(s.archThick));
     PS("Material", s.material);
     PS("TopMaterial", s.topMaterial);
     PS("EntityClass", s.entityClass);
@@ -189,6 +197,17 @@ bool OpenFile(const std::string& path) {
         return false;
     }
     g_app.openWarnings = warn;
+    {
+        // the game level the map was built over comes back with it
+        const Entity* w = g_app.doc.map.Find("worldspawn");
+        const char* bd = w ? w->Get("ptle_backdrop") : nullptr;
+        std::string m;
+        if (bd && *bd && !g_app.gameDir.empty()) {
+            if (!(g_backdrop.loaded && g_backdrop.name == bd) && !LoadBackdropByName(g_app.gameDir, bd, m)) Log("%s", m.c_str());
+        } else if (g_backdrop.loaded) {
+            ClearBackdrop();
+        }
+    }
     g_fileTime = WriteTime(path);
     g_changedOnDisk = false;
     AddRecent(path);
@@ -319,18 +338,46 @@ void CheckRecovery() {
 }
 
 // ---------------------------------------------------------------- pending actions behind "unsaved changes?"
-enum class Act { None, New, NewEmpty, Open, OpenPath, Exit };
+enum class Act { None, New, NewEmpty, Open, OpenPath, OpenSlot, Exit };
+bool g_levelsOpen = false;  // the Game levels window
+int g_levelLoad = -1;       // a level to load (next frame of the window)
+bool g_levelNew = false;    // ... into a new map
+bool g_keysOpen = false;    // Help > Keys and mouse
+bool g_xformOpen = false;   // the Transform dialog
+// a slot with no file of its own: the box's built-in source, or a new room that saves into the slot
+void OpenSlot(const std::string& path) {
+    Map m;
+    std::string err;
+    const bool box = BaseName(path) == "box.map";
+    if (box) {
+        if (!mapcore::Parse(debugbox::kMap, m, err)) {
+            Say("the built-in box does not parse: " + err);
+            return;
+        }
+    } else {
+        m = EmptyRoom();
+    }
+    if (g_backdrop.loaded) ClearBackdrop();
+    g_app.doc.New(m);
+    g_app.doc.path = path;
+    g_app.doc.dirty = true;
+    g_fileTime = {};
+    FrameAll();
+    Say(box ? "the debug box's built-in map: saving writes " + path : "a new room for " + BaseName(path) + ": saving writes it");
+}
 Act g_pending = Act::None;
 std::string g_pendingPath;
 void Do(Act a, const std::string& path) {
     switch (a) {
         case Act::New:
+            if (g_backdrop.loaded) ClearBackdrop();
             g_app.doc.New(EmptyRoom());
             g_fileTime = {};
             FrameAll();
             Say("a new map: an empty room");
             break;
         case Act::NewEmpty: {
+            if (g_backdrop.loaded) ClearBackdrop();
             Map m;
             m.World();
             g_app.doc.New(m);
@@ -345,6 +392,7 @@ void Do(Act a, const std::string& path) {
             break;
         }
         case Act::OpenPath: OpenFile(path); break;
+        case Act::OpenSlot: OpenSlot(path); break;
         case Act::Exit: g_quit = true; break;
         default: break;
     }
@@ -420,11 +468,12 @@ void MenuBar() {
         if (ImGui::BeginMenu("Open a game map slot", !g_app.gameDir.empty())) {
             for (int i = 0; i < 9; ++i) {
                 const std::string p = SlotPath(i);
-                const std::string lab = SlotName(i) + (i == 8 ? "  (the debug box)" : "") + (Exists(p) ? "" : "  (empty)");
-                if (ImGui::MenuItem(lab.c_str(), nullptr, false, Exists(p))) Ask(Act::OpenPath, p);
+                const std::string lab = SlotName(i) + (i == 8 ? "  (the debug box)" : "") + (Exists(p) ? "" : i == 8 ? "  (built in)" : "  (empty: a new room)");
+                if (ImGui::MenuItem(lab.c_str())) Ask(Exists(p) ? Act::OpenPath : Act::OpenSlot, p);
             }
             ImGui::EndMenu();
         }
+        if (ImGui::MenuItem("Game levels (build over one)...", "Ctrl+Shift+L", false, !g_app.gameDir.empty())) g_levelsOpen = true;
         if (ImGui::BeginMenu("Recent", !g_app.set.recent.empty())) {
             for (const std::string& r : g_app.set.recent)
                 if (ImGui::MenuItem(r.c_str())) Ask(Act::OpenPath, r);
@@ -459,6 +508,14 @@ void MenuBar() {
         if (ImGui::MenuItem("Select all", "Ctrl+A")) doc.SelectAll();
         if (ImGui::MenuItem("Select none", "Esc")) doc.ClearSelection();
         if (ImGui::MenuItem("Invert the selection")) doc.InvertSelection();
+        if (ImGui::MenuItem(("Select brushes with " + g_app.set.material).c_str())) {
+            const int n = doc.SelectByMaterial(g_app.set.material, ImGui::GetIO().KeyCtrl);
+            Say(std::to_string(n) + " brush(es) with " + g_app.set.material);
+        }
+        if (ImGui::MenuItem(("Select every " + g_app.set.entityClass).c_str())) {
+            const int n = doc.SelectByClass(g_app.set.entityClass, ImGui::GetIO().KeyCtrl);
+            Say(std::to_string(n) + " " + g_app.set.entityClass + "(s)");
+        }
         ImGui::MenuItem("Pick whole groups", nullptr, &doc.groupSelect);
         ImGui::MenuItem("Texture lock", nullptr, &doc.texLock);
         ImGui::Separator();
@@ -468,8 +525,8 @@ void MenuBar() {
         ImGui::EndMenu();
     }
     if (ImGui::BeginMenu("Tools")) {
-        static const char* names[] = {"Select", "Block", "Entity", "Clip", "Faces"};
-        static const char* keys[] = {"Shift+S", "Shift+B", "Shift+E", "Shift+X", "Shift+A"};
+        static const char* names[] = {"Select", "Block", "Entity", "Clip", "Faces", "Vertices"};
+        static const char* keys[] = {"Shift+S", "Shift+B", "Shift+E", "Shift+X", "Shift+A", "Shift+V"};
         for (int i = 0; i < ToolCount; ++i)
             if (ImGui::MenuItem(names[i], keys[i], g_app.tool == i)) g_app.tool = static_cast<Tool>(i);
         ImGui::Separator();
@@ -486,6 +543,7 @@ void MenuBar() {
         if (ImGui::MenuItem("Flip horizontally", "Ctrl+L", false, s)) CmdFlip(false);
         if (ImGui::MenuItem("Flip vertically", "Ctrl+I", false, s)) CmdFlip(true);
         if (ImGui::MenuItem("Snap to the grid", "Ctrl+B", false, s)) CmdSnapToGrid();
+        if (ImGui::MenuItem("Transform...", "Ctrl+M", false, s)) CmdTransform();
         ImGui::EndMenu();
     }
     if (ImGui::BeginMenu("Map")) {
@@ -503,15 +561,19 @@ void MenuBar() {
         if (ImGui::MenuItem("Show the whole map", "Ctrl+Shift+E")) FrameAll();
         if (ImGui::MenuItem("One view / four views", "Shift+Z")) g_app.maximized = g_app.maximized >= 0 ? -1 : g_app.lastView;
         ImGui::MenuItem("3D view in wireframe", nullptr, &g_app.set.wire3d);
+        ImGui::Separator();
+        ImGui::MenuItem("Game level: in the 3D view", nullptr, &g_backdrop.in3d, g_backdrop.loaded);
+        ImGui::MenuItem("Game level: in the 2D views", nullptr, &g_backdrop.in2d, g_backdrop.loaded);
+        ImGui::MenuItem("Game level: its objects", nullptr, &g_backdrop.objects, g_backdrop.loaded);
+        ImGui::MenuItem("Game level: see in from outside", nullptr, &g_backdrop.cull, g_backdrop.loaded);
+        if (ImGui::MenuItem("Game level: show all of it", nullptr, false, g_backdrop.loaded)) FrameBackdrop();
         ImGui::EndMenu();
     }
     if (ImGui::BeginMenu("Help")) {
-        static bool keys = false;
-        if (ImGui::MenuItem("Keys and mouse")) keys = true;
+        if (ImGui::MenuItem("Keys and mouse", "F1")) g_keysOpen = true;
         ImGui::MenuItem(g_app.gameDir.empty() ? "The game: not found" : ("The game: " + g_app.gameDir).c_str(), nullptr, false, false);
         ImGui::MenuItem(("Log: " + g_logPath).c_str(), nullptr, false, false);
         ImGui::EndMenu();
-        (void)keys;
     }
     ImGui::EndMenuBar();
 }
@@ -522,6 +584,7 @@ void Toolbar() {
     ToolButton("Entity", ToolEntity, "Place lights and the start point (Shift+E): click in a 2D view, or on a surface in 3D.");
     ToolButton("Clip", ToolClip, "Cut the selected brushes along a line drawn in a 2D view (Shift+X); Enter cuts, Tab picks the side kept.");
     ToolButton("Faces", ToolFaces, "Pick faces in the 3D view (Shift+A) to give them a material and texture placement.");
+    ToolButton("Vertices", ToolVertex, "Drag the corners of the selected brushes in a 2D view (Shift+V); each brush is rebuilt around its corners.");
     ImGui::TextDisabled("|");
     ImGui::SameLine();
     ImGui::SetNextItemWidth(70 * g_scale);
@@ -535,9 +598,29 @@ void Toolbar() {
     ImGui::Checkbox("groups", &g_app.doc.groupSelect);
     if (g_app.tool == ToolBlock) {
         ImGui::SameLine();
-        static const char* prims[] = {"box", "ramp", "cylinder", "pyramid"};
         ImGui::SetNextItemWidth(100 * g_scale);
-        ImGui::Combo("shape", &g_app.set.prim, prims, 4);
+        ImGui::Combo("shape", &g_app.set.prim, kPrimNames, PrimCount);
+        if (g_app.set.prim == PrimStairs || g_app.set.prim == PrimRamp) {
+            static const char* dirs[] = {"up to +x", "up to -x", "up to +y", "up to -y"};
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(90 * g_scale);
+            ImGui::Combo("##dir", &g_app.set.rampDir, dirs, 4);
+        }
+        if (g_app.set.prim == PrimStairs) {
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(70 * g_scale);
+            ImGui::InputInt("step", &g_app.set.stairStep, 0);
+            g_app.set.stairStep = std::max(1, std::min(256, g_app.set.stairStep));
+        }
+        if (g_app.set.prim == PrimArch) {
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(70 * g_scale);
+            ImGui::SliderInt("pieces", &g_app.set.archSegments, 2, 24);
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(70 * g_scale);
+            ImGui::InputDouble("thick", &g_app.set.archThick, 0, 0, "%.0f");
+            g_app.set.archThick = std::max(1.0, g_app.set.archThick);
+        }
     }
     if (g_app.tool == ToolEntity) {
         ImGui::SameLine();
@@ -637,13 +720,16 @@ void Shortcuts() {
     if (c && K(ImGuiKey_T)) doc.GroupSelection("func_detail");
     if (c && K(ImGuiKey_W)) doc.UngroupSelection();
     if (c && K(ImGuiKey_R)) CmdRotate(s ? 90 : -90);
-    if (c && K(ImGuiKey_L)) CmdFlip(false);
+    if (c && !s && K(ImGuiKey_L)) CmdFlip(false);
+    if (c && s && K(ImGuiKey_L) && !g_app.gameDir.empty()) g_levelsOpen = true;
     if (c && K(ImGuiKey_I)) CmdFlip(true);
     if (c && K(ImGuiKey_B)) CmdSnapToGrid();
     if (c && !s && K(ImGuiKey_E)) CmdCenterOnSelection();
     if (c && s && K(ImGuiKey_E)) FrameAll();
     if (a && K(ImGuiKey_P)) RunCheck();
     if (K(ImGuiKey_F7)) CmdBuild();
+    if (K(ImGuiKey_F1)) g_keysOpen = true;
+    if (c && K(ImGuiKey_M) && doc.HasSelection()) CmdTransform();
     if (K(ImGuiKey_F9) && !g_app.gameDir.empty()) g_runOpen = true;
     if (!c && !a) {
         // plain keys: not while flying the 3D camera (WASD, Q, E with Shift for speed)
@@ -655,6 +741,7 @@ void Shortcuts() {
             if (K(ImGuiKey_E)) g_app.tool = ToolEntity;
             if (K(ImGuiKey_X)) g_app.tool = ToolClip;
             if (K(ImGuiKey_A)) g_app.tool = ToolFaces;
+            if (K(ImGuiKey_V)) g_app.tool = ToolVertex;
             if (K(ImGuiKey_W)) g_app.set.snap = !g_app.set.snap;
             if (K(ImGuiKey_Z)) g_app.maximized = g_app.maximized >= 0 ? -1 : g_app.lastView;
             if (K(ImGuiKey_H)) doc.HideUnselected();
@@ -784,6 +871,244 @@ void StatusBar() {
     ImGui::TextUnformatted(right);
 }
 
+
+// ---------------------------------------------------------------- windows
+void LevelsWindow() {
+    if (!g_levelsOpen) return;
+    ImGui::SetNextWindowSize(ImVec2(520 * g_scale, 560 * g_scale), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowBgAlpha(0.97f);
+    if (!ImGui::Begin("Game levels", &g_levelsOpen)) {
+        ImGui::End();
+        return;
+    }
+    ImGui::TextWrapped("Any of the game's levels can lie under your map, to scale and in place: build over it, "
+                       "next to it, or copy its layout into brushes. It is never written into the .map (the map only "
+                       "remembers its name). The level's own objects are edited in the launcher's Levels tab.");
+    static char filter[64] = "";
+    static int pick = -1;
+    const std::vector<BackdropLevel>& lv = BackdropLevels(g_app.gameDir);
+    if (lv.empty()) {
+        ImGui::TextColored(ImVec4(1, 0.5f, 0.4f, 1), "The game's archives (data\\index.ind) could not be read.");
+        ImGui::End();
+        return;
+    }
+    ImGui::SetNextItemWidth(220 * g_scale);
+    ImGui::InputTextWithHint("##filter", "filter (name or title)", filter, sizeof(filter));
+    ImGui::SameLine();
+    if (g_backdrop.loaded) ImGui::Text("under the map: %s", g_backdrop.title.c_str());
+    else ImGui::TextDisabled("no level under the map");
+    const float listH = ImGui::GetContentRegionAvail().y - ImGui::GetFrameHeightWithSpacing() * 4.2f;
+    ImGui::BeginChild("levels", ImVec2(0, std::max(120.0f, listH)), true);
+    static const char* kinds[] = {"Story", "Unused", "Xbox prototype"};
+    for (int k = 0; k < 3; ++k) {
+        bool header = false;
+        for (size_t i = 0; i < lv.size(); ++i) {
+            if (lv[i].kind != k) continue;
+            std::string low = lv[i].title, f = filter;
+            for (char& ch : low) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+            for (char& ch : f) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+            if (!f.empty() && low.find(f) == std::string::npos) continue;
+            if (!header) ImGui::SeparatorText(kinds[k]), header = true;
+            const bool cur = g_backdrop.loaded && g_backdrop.name == BackdropKey(lv[i]);
+            if (ImGui::Selectable((lv[i].title + (cur ? "   (under the map)" : "") + "##" + std::to_string(i)).c_str(), pick == static_cast<int>(i),
+                                  ImGuiSelectableFlags_AllowDoubleClick)) {
+                pick = static_cast<int>(i);
+                if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) g_levelLoad = pick;
+            }
+        }
+    }
+    ImGui::EndChild();
+    const bool ok = pick >= 0 && pick < static_cast<int>(lv.size());
+    if (!ok) ImGui::BeginDisabled();
+    if (ImGui::Button("Put it under the map")) g_levelLoad = pick;
+    ImGui::SameLine();
+    if (ImGui::Button("Start a new map over it")) g_levelLoad = pick, g_levelNew = true;
+    if (!ok) ImGui::EndDisabled();
+    ImGui::SameLine();
+    if (!g_backdrop.loaded) ImGui::BeginDisabled();
+    if (ImGui::Button("Take it away")) {
+        ClearBackdrop();
+        Entity* w = g_app.doc.map.World();
+        if (w->Get("ptle_backdrop")) {
+            g_app.doc.Begin("No game level");
+            g_app.doc.map.World()->Erase("ptle_backdrop");
+        }
+        Say("no game level under the map");
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Show all of it")) FrameBackdrop();
+    ImGui::Checkbox("3D view", &g_backdrop.in3d);
+    ImGui::SameLine();
+    ImGui::Checkbox("2D views", &g_backdrop.in2d);
+    ImGui::SameLine();
+    ImGui::Checkbox("its objects", &g_backdrop.objects);
+    ImGui::SameLine();
+    ImGui::Checkbox("see in", &g_backdrop.cull);
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("The 3D view leaves out the level's surfaces seen from behind: its outer walls and sky\nbecome see-through from outside.");
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(120 * g_scale);
+    ImGui::SliderFloat("opacity", &g_backdrop.opacity, 0.15f, 1.0f, "%.2f");
+    if (!g_backdrop.loaded) ImGui::EndDisabled();
+    ImGui::End();
+    if (g_levelLoad >= 0 && g_levelLoad < static_cast<int>(lv.size()) ) {
+        const BackdropLevel L = lv[static_cast<size_t>(g_levelLoad)];
+        const bool fresh = g_levelNew;
+        g_levelLoad = -1, g_levelNew = false;
+        std::string msg;
+        SetCursor(LoadCursor(nullptr, IDC_WAIT));
+        if (!LoadBackdrop(g_app.gameDir, L, msg)) {
+            Say(msg);
+            return;
+        }
+        if (fresh) {
+            if (g_app.doc.dirty) Autosave(true), msg += "  (the map you had went into an autosave)";
+            // a new map: nothing but the start point, where the level's own start is (if it has one)
+            Map m;
+            Entity* w = m.World();
+            w->Set("ptle_backdrop", BackdropKey(L));
+            Entity st;
+            st.Set("classname", "info_player_start");
+            Vec3 at = (g_backdrop.lo + g_backdrop.hi) * 0.5;
+            for (const BackdropMarker& mk : g_backdrop.markers)
+                if (mk.label.find("PlayerStart") != std::string::npos) {
+                    at = mk.at;
+                    break;
+                }
+            st.SetOrigin(mapcore::V(std::nearbyint(at.x), std::nearbyint(at.y), std::nearbyint(at.z) + 24));
+            m.ents.push_back(st);
+            Entity light;
+            light.Set("classname", "light_environment");
+            light.SetOrigin(mapcore::V(std::nearbyint(at.x), std::nearbyint(at.y), std::nearbyint(at.z) + 512));
+            m.ents.push_back(light);
+            g_app.doc.New(m);
+            g_fileTime = {};
+        } else {
+            Entity* w = g_app.doc.map.World();
+            if (!w->Get("ptle_backdrop") || BackdropKey(L) != w->Get("ptle_backdrop")) {
+                g_app.doc.Begin("Game level " + L.name);
+                g_app.doc.map.World()->Set("ptle_backdrop", BackdropKey(L));
+            }
+        }
+        FrameBackdrop();
+        Say(msg);
+    }
+}
+
+void KeysWindow() {
+    if (!g_keysOpen) return;
+    ImGui::SetNextWindowSize(ImVec2(560 * g_scale, 520 * g_scale), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowBgAlpha(0.97f);
+    if (!ImGui::Begin("Keys and mouse", &g_keysOpen)) {
+        ImGui::End();
+        return;
+    }
+    struct Row {
+        const char *key, *what;
+    };
+    static const Row rows[] = {
+        {"", "2D views"},
+        {"Left click / drag", "pick (again on the same spot: what is under it) / move the selection, or a box to pick several"},
+        {"Shift+drag", "a copy moves"},
+        {"Handles", "resize (Select tool)"},
+        {"Right drag, wheel", "pan, zoom"},
+        {"Arrows (Shift: 1 unit)", "nudge the selection by the grid"},
+        {"Right click", "the selection's menu"},
+        {"", "3D view"},
+        {"Right drag + WASD / Q E", "look and fly (Shift faster); keys keep working while a button is held"},
+        {"Wheel, middle drag", "move along the view, slide"},
+        {"Left click / drag", "pick / move the selection over the floor (or a wall's plane); fly while dragging to carry it"},
+        {"Alt+click", "the face's material becomes the current one"},
+        {"Alt+right click", "the current material goes on the face"},
+        {"", "Tools"},
+        {"Shift+S B E X A V", "Select, Block, Entity, Clip, Faces, Vertices"},
+        {"Enter, Tab (Clip)", "cut, which side is kept"},
+        {"[  ]", "grid smaller / bigger;  Shift+W snap"},
+        {"", "Edit"},
+        {"Ctrl+Z / Ctrl+Y", "undo / redo"},
+        {"Ctrl+X C V, Ctrl+Shift+V", "cut, copy, paste, paste in place"},
+        {"Ctrl+D, Del", "duplicate, delete"},
+        {"Ctrl+M", "Transform (exact move, rotate, scale)"},
+        {"Ctrl+R / Ctrl+Shift+R", "rotate 90 right / left"},
+        {"Ctrl+L / Ctrl+I", "flip horizontally / vertically"},
+        {"Ctrl+B", "snap the selection to the grid"},
+        {"Ctrl+Shift+C, Ctrl+H", "carve, hollow"},
+        {"Ctrl+G / Ctrl+T / Ctrl+W", "group, detail, back to the world"},
+        {"H / Shift+H / U", "hide the selection / the rest, unhide all"},
+        {"", "Map"},
+        {"Ctrl+E / Ctrl+Shift+E", "center on the selection / show the whole map"},
+        {"Shift+Z", "one view / four views"},
+        {"Ctrl+Shift+L", "the game's levels (build over one)"},
+        {"Alt+P, F7, F9", "check, build check, run in the game"},
+        {"Ctrl+S, Ctrl+O, Ctrl+N", "save, open, new"},
+    };
+    if (ImGui::BeginTable("keys", 2, ImGuiTableFlags_RowBg)) {
+        ImGui::TableSetupColumn("key", ImGuiTableColumnFlags_WidthFixed, 210 * g_scale);
+        ImGui::TableSetupColumn("what", ImGuiTableColumnFlags_WidthStretch);
+        for (const Row& r : rows) {
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            if (!*r.key) {
+                ImGui::TextColored(ImVec4(1, 0.8f, 0.4f, 1), "%s", r.what);
+                continue;
+            }
+            ImGui::TextUnformatted(r.key);
+            ImGui::TableNextColumn();
+            ImGui::TextWrapped("%s", r.what);
+        }
+        ImGui::EndTable();
+    }
+    ImGui::End();
+}
+
+void TransformWindow() {
+    if (!g_xformOpen) return;
+    ImGui::OpenPopup("Transform");
+    g_xformOpen = false;
+}
+void TransformPopup() {
+    static double mv[3] = {0, 0, 0}, rot[3] = {0, 0, 0}, sc[3] = {100, 100, 100};
+    static int about = 0;
+    if (!ImGui::BeginPopupModal("Transform", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) return;
+    Doc& doc = g_app.doc;
+    Vec3 lo, hi;
+    const bool any = doc.SelectionBounds(lo, hi);
+    ImGui::TextDisabled("the selection: %g x %g x %g at %g %g %g", hi.x - lo.x, hi.y - lo.y, hi.z - lo.z, lo.x, lo.y, lo.z);
+    ImGui::SetNextItemWidth(260 * g_scale);
+    ImGui::InputScalarN("move (x y z)", ImGuiDataType_Double, mv, 3, nullptr, nullptr, "%.3g");
+    ImGui::SetNextItemWidth(260 * g_scale);
+    ImGui::InputScalarN("rotate (degrees about x y z)", ImGuiDataType_Double, rot, 3, nullptr, nullptr, "%.3g");
+    ImGui::SetNextItemWidth(260 * g_scale);
+    ImGui::InputScalarN("scale (%)", ImGuiDataType_Double, sc, 3, nullptr, nullptr, "%.4g");
+    ImGui::RadioButton("about the selection's centre", &about, 0);
+    ImGui::SameLine();
+    ImGui::RadioButton("about 0 0 0", &about, 1);
+    ImGui::Checkbox("texture lock", &doc.texLock);
+    bool apply = ImGui::Button("Apply");
+    ImGui::SameLine();
+    if (ImGui::Button("Reset")) {
+        for (int k = 0; k < 3; ++k) mv[k] = 0, rot[k] = 0, sc[k] = 100;
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Close") || ImGui::IsKeyPressed(ImGuiKey_Escape)) ImGui::CloseCurrentPopup();
+    if (ImGui::IsKeyPressed(ImGuiKey_Enter) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter)) apply = true;
+    if (apply && any) {
+        const Vec3 c = about == 0 ? (lo + hi) * 0.5 : mapcore::V(0, 0, 0);
+        bool bad = false;
+        for (int k = 0; k < 3; ++k) bad |= std::fabs(sc[k]) < 0.01;
+        if (bad) {
+            Say("a scale of 0 flattens the brushes: not done");
+        } else {
+            mapcore::Xform x = mapcore::ScaleAbout(mapcore::V(sc[0] / 100, sc[1] / 100, sc[2] / 100), c);
+            for (int k = 0; k < 3; ++k)
+                if (rot[k] != 0) x = mapcore::Compose(mapcore::RotationAbout(k, rot[k], c), x);
+            x = mapcore::Compose(mapcore::Translation(mapcore::V(mv[0], mv[1], mv[2])), x);
+            if (doc.TransformSelection(x, "Transform")) Say("transformed");
+            else Say("a brush would break: not transformed");
+        }
+    }
+    ImGui::EndPopup();
+}
+
 void DrawUi() {
     ImGuiIO& io = ImGui::GetIO();
     ImGui::SetNextWindowPos(ImVec2(0, 0));
@@ -815,6 +1140,10 @@ void DrawUi() {
     StatusBar();
     Shortcuts();
     Dialogs();
+    LevelsWindow();
+    KeysWindow();
+    TransformWindow();
+    TransformPopup();
     ImGui::End();
 }
 
@@ -932,6 +1261,29 @@ void ScriptStep() {
     else if (std::sscanf(line.c_str(), "saveas %511[^\n]", a) == 1) SaveFile(a);
     else if (line == "center") CmdCenterOnSelection();
     else if (line == "frame") FrameAll();
+    else if (line == "levels") g_levelsOpen = true;
+    else if (std::sscanf(line.c_str(), "level %511s", a) == 1) {
+        std::string m;
+        if (LoadBackdropByName(g_app.gameDir, a, m)) FrameBackdrop();
+        Say(m);
+    } else if (std::sscanf(line.c_str(), "newover %511s", a) == 1) {
+        const std::vector<BackdropLevel>& lv = BackdropLevels(g_app.gameDir);
+        for (size_t k = 0; k < lv.size(); ++k)
+            if (lv[k].name == a && !lv[k].proto) g_levelLoad = static_cast<int>(k), g_levelNew = true, g_levelsOpen = true;
+    } else if (line == "keys") g_keysOpen = true;
+    else if (std::sscanf(line.c_str(), "slot %d", &i) == 1) OpenSlot(SlotPath(i));
+    else if (std::sscanf(line.c_str(), "prim %d", &i) == 1) g_app.set.prim = i;
+    else if (double q[6]; std::sscanf(line.c_str(), "addprimat %lf %lf %lf %lf %lf %lf", &q[0], &q[1], &q[2], &q[3], &q[4], &q[5]) == 6) {
+        const std::vector<Brush> bs = MakePrimsAt(mapcore::V(q[0], q[1], q[2]), mapcore::V(q[3], q[4], q[5]));
+        doc.AddBrushes(bs, "Add");
+    } else if (std::sscanf(line.c_str(), "addprim %lf %lf %lf", &x, &y, &z) == 3) {
+        const std::vector<Brush> bs = MakePrimsAt(mapcore::V(0, 0, 0), mapcore::V(x, y, z));
+        doc.AddBrushes(bs, "Add");
+        Say("added " + std::to_string(bs.size()) + " brush(es)");
+    } else if (line == "transform") CmdTransform();
+    else if (double q[5] = {0, 0, 0, 45, -30}; std::sscanf(line.c_str(), "cam %lf %lf %lf %lf %lf", &q[0], &q[1], &q[2], &q[3], &q[4]) >= 3) {
+        SetCam(q[0], q[1], q[2], q[3], q[4]);
+    }
     else if (line == "quit") g_quit = true;
 }
 
@@ -1021,6 +1373,9 @@ void CmdCenterOnSelection() {
     Look3DAt(lo, hi);
 }
 void CmdDelete() { g_app.doc.DeleteSelection(); }
+void CmdTransform() {
+    if (g_app.doc.HasSelection()) g_xformOpen = true;
+}
 void CmdDuplicate() {
     const double g = std::max(Grid(), 16.0);
     g_app.doc.DuplicateSelection(mapcore::V(g, g, 0));

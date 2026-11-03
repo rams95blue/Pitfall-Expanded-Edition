@@ -11,6 +11,7 @@
 
 #include "../mapcore/compile.h"
 #include "app.h"
+#include "backdrop.h"
 
 namespace editor {
 
@@ -45,6 +46,8 @@ ImU32 MaterialColor(const std::string& tex, float shade, int alpha) {
                     static_cast<int>(std::min(1.0f, b * shade) * 255), alpha);
 }
 
+const char* const kPrimNames[] = {"box", "ramp", "cylinder", "pyramid", "stairs", "arch"};
+
 namespace {
 
 bool IsPoint(const Entity& e) { return !mapcore::BrushClass(e.Class()) && e.Class() != "worldspawn"; }
@@ -61,18 +64,24 @@ struct View2D {
     double pan[2] = {0, 0};
     double zoom = 0.25;  // pixels per unit
     bool fit = true;
+    bool fitBd = false;  // the fit takes the game level's bounds
 };
 View2D g_v2[3] = {{0, 1, 2, "Top (x / y)"}, {1, 2, 0, "Front (y / z)"}, {0, 2, 1, "Side (x / z)"}};
 
 struct Drag {
     int view = -1;
-    int kind = 0;  // 1 move, 2 scale, 3 marquee, 4 block, 5 clip line, 6 pan
+    int kind = 0;  // 1 move, 2 scale, 3 marquee, 4 block, 5 clip line, 6 pan, 7 vertices
     double start[2] = {0, 0}, cur[2] = {0, 0};
     ImVec2 startPx;
     Vec3 lo, hi;  // the selection's bounds when it started
     int handle = 0;
     bool active = false;  // past the threshold
     Map base;
+    struct VRef {
+        int ent, brush, corner;
+        Vec3 at;
+    };
+    std::vector<VRef> verts;  // the vertices being dragged (stacked in depth: one handle)
 };
 Drag g_drag;
 // the clip tool's line (in a view)
@@ -211,16 +220,48 @@ bool OnSelection(const Canvas& c, ImVec2 m) {
     return false;
 }
 
-Brush MakePrim(Vec3 lo, Vec3 hi) {
+std::vector<Brush> MakePrims(Vec3 lo, Vec3 hi) {
     const Settings& s = g_app.set;
     for (int k = 0; k < 3; ++k)
         if (hi[k] - lo[k] < 1) hi[k] = lo[k] + 1;
     switch (s.prim) {
-        case PrimRamp: return mapcore::MakeRamp(lo, hi, s.rampDir, s.material, s.topMaterial);
-        case PrimCylinder: return mapcore::MakeCylinder(lo, hi, s.cylinderSides, s.material, s.topMaterial);
-        case PrimPyramid: return mapcore::MakePyramid(lo, hi, s.material);
-        default: return mapcore::MakeBox(lo, hi, s.material, s.topMaterial);
+        case PrimRamp: return {mapcore::MakeRamp(lo, hi, s.rampDir, s.material, s.topMaterial)};
+        case PrimCylinder: return {mapcore::MakeCylinder(lo, hi, s.cylinderSides, s.material, s.topMaterial)};
+        case PrimPyramid: return {mapcore::MakePyramid(lo, hi, s.material)};
+        case PrimStairs: {
+            const int steps = std::max(1, static_cast<int>(std::nearbyint((hi.z - lo.z) / std::max(1, s.stairStep))));
+            return mapcore::MakeStairs(lo, hi, s.rampDir, steps, s.material, s.topMaterial);
+        }
+        case PrimArch: return mapcore::MakeArch(lo, hi, s.archSegments, s.archThick, s.material);
+        default: return {mapcore::MakeBox(lo, hi, s.material, s.topMaterial)};
     }
+}
+
+// the vertex tool's handles in a view: every corner of the selected brushes, those on one spot of
+// the screen (stacked in depth) moved together
+struct VHandle {
+    ImVec2 s;
+    std::vector<Drag::VRef> refs;
+};
+std::vector<VHandle> VertexHandles(const Canvas& c) {
+    std::vector<VHandle> hs;
+    const View2D& v = *c.v;
+    const Map& map = g_app.doc.map;
+    for (size_t ei = 0; ei < map.ents.size(); ++ei)
+        for (size_t bi = 0; bi < map.ents[ei].brushes.size(); ++bi) {
+            const Brush& b = map.ents[ei].brushes[bi];
+            if (!(b.ed & kSel) || (b.ed & kHidden)) continue;
+            const std::vector<Vec3> cs = mapcore::Corners(b);
+            for (size_t k = 0; k < cs.size(); ++k) {
+                const ImVec2 s = c.S(cs[k][v.u], cs[k][v.v]);
+                VHandle* h = nullptr;
+                for (VHandle& x : hs)
+                    if (std::fabs(x.s.x - s.x) < 2 && std::fabs(x.s.y - s.y) < 2) h = &x;
+                if (!h) hs.push_back({s, {}}), h = &hs.back();
+                h->refs.push_back({static_cast<int>(ei), static_cast<int>(bi), static_cast<int>(k), cs[k]});
+            }
+        }
+    return hs;
 }
 
 void PlaceEntity(Vec3 o) {
@@ -272,7 +313,28 @@ void CenterViewsOn(Vec3 lo, Vec3 hi) {
         v.pan[0] = (lo[v.u] + hi[v.u]) / 2, v.pan[1] = (lo[v.v] + hi[v.v]) / 2;
     }
 }
+void Look3DAt(Vec3 lo, Vec3 hi);
+void FrameBackdrop() {
+    if (!g_backdrop.loaded) return;
+    for (View2D& v : g_v2) v.fit = v.fitBd = true;
+    extern void SetCamAngles(double yaw, double pitch);
+    // the 3D view on the level's start (where Harry comes in), else on all of it
+    for (const BackdropMarker& m : g_backdrop.markers)
+        if (m.label.find("PlayerStart") != std::string::npos) {
+            SetCamAngles(45, -25);
+            Look3DAt(m.at - V(200, 200, 100), m.at + V(200, 200, 300));
+            return;
+        }
+    SetCamAngles(45, -35);
+    Look3DAt(g_backdrop.lo, g_backdrop.hi);
+}
 void FrameAll() {
+    // a map that is little more than its start point, over a game level: show the level
+    Vec3 lo, hi;
+    if (g_backdrop.loaded && (!MapBounds(lo, hi) || mapcore::Length(hi - lo) < 768)) {
+        FrameBackdrop();
+        return;
+    }
     for (View2D& v : g_v2) v.fit = true;
     extern void Frame3D();
     Frame3D();
@@ -297,8 +359,9 @@ void Draw2DView(int which, ImVec2 size) {
     Canvas c{&v, ImGui::GetItemRectMin(), size};
     if (v.fit) {
         Vec3 lo, hi;
-        if (MapBounds(lo, hi)) Fit2D(v, size, lo, hi);
-        v.fit = false;
+        if (v.fitBd && g_backdrop.loaded) Fit2D(v, size, g_backdrop.lo, g_backdrop.hi);
+        else if (MapBounds(lo, hi)) Fit2D(v, size, lo, hi);
+        v.fit = v.fitBd = false;
     }
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const ImVec2 p1(c.p0.x + size.x, c.p0.y + size.y);
@@ -322,6 +385,42 @@ void Draw2DView(int which, ImVec2 size) {
             const bool axis = std::fabs(y) < 1e-6, major = std::fabs(std::fmod(y, 1024.0)) < 1e-6, mid = std::fabs(std::fmod(y, 64.0)) < 1e-6;
             dl->AddLine(c.S(u0, y), c.S(u1, y),
                         axis ? IM_COL32(0, 100, 100, 255) : major ? IM_COL32(100, 46, 0, 255) : mid ? IM_COL32(68, 68, 68, 255) : IM_COL32(40, 40, 40, 255));
+        }
+    }
+    // ---- the game level under the map (its outline; lines too small to see are left out)
+    if (g_backdrop.loaded && g_backdrop.in2d) {
+        double u0, v0, u1, v1;
+        c.W(c.p0, u0, v1);
+        c.W(p1, u1, v0);
+        const float* e = g_backdrop.edges.data();
+        const size_t n = g_backdrop.edges.size() / 6;
+        const double minLen = 2.0 / v.zoom;
+        int drawn = 0;
+        for (size_t i = 0; i < n && drawn < 120000; ++i, e += 6) {
+            const double au = e[v.u], av = e[v.v], bu = e[3 + v.u], bv = e[3 + v.v];
+            if (std::max(au, bu) < u0 || std::min(au, bu) > u1 || std::max(av, bv) < v0 || std::min(av, bv) > v1) continue;
+            if (std::fabs(au - bu) + std::fabs(av - bv) < minLen) continue;
+            dl->AddLine(c.S(au, av), c.S(bu, bv), IM_COL32(60, 140, 80, 110));
+            ++drawn;
+        }
+        if (g_backdrop.objects && v.zoom > 0.02) {
+            const ImVec2 mp = ImGui::GetIO().MousePos;
+            const BackdropMarker* hot = nullptr;
+            for (const BackdropMarker& m : g_backdrop.markers) {
+                if (m.at[v.u] < u0 || m.at[v.u] > u1 || m.at[v.v] < v0 || m.at[v.v] > v1) continue;
+                const ImVec2 sp = c.S(m.at[v.u], m.at[v.v]);
+                dl->AddCircleFilled(sp, 2.5f, IM_COL32(200, 160, 255, 200));
+                if (hovered && std::fabs(mp.x - sp.x) < 5 && std::fabs(mp.y - sp.y) < 5) hot = &m;
+            }
+            if (hot) {
+                char b[64];
+                std::snprintf(b, sizeof(b), "  %.0f %.0f %.0f", hot->at.x, hot->at.y, hot->at.z);
+                const std::string t = hot->label + b;
+                const ImVec2 sp = c.S(hot->at[v.u], hot->at[v.v]);
+                const ImVec2 ts = ImGui::CalcTextSize(t.c_str());
+                dl->AddRectFilled(ImVec2(sp.x + 6, sp.y - ts.y - 6), ImVec2(sp.x + 10 + ts.x, sp.y - 2), IM_COL32(0, 0, 0, 200));
+                dl->AddText(ImVec2(sp.x + 8, sp.y - ts.y - 4), IM_COL32(220, 190, 255, 255), t.c_str());
+            }
         }
     }
     // ---- brushes (wireframe, selected last)
@@ -410,6 +509,21 @@ void Draw2DView(int which, ImVec2 size) {
             dl->AddText(ImVec2(z.x + 4, (a.y + z.y) / 2 - 7), IM_COL32(255, 255, 255, 200), b);
         }
     }
+    // ---- the vertex tool's handles
+    std::vector<VHandle> vhs;
+    if (g_app.tool == ToolVertex) {
+        vhs = VertexHandles(c);
+        for (const VHandle& h : vhs) {
+            const bool hot = std::fabs(ImGui::GetIO().MousePos.x - h.s.x) <= 5 && std::fabs(ImGui::GetIO().MousePos.y - h.s.y) <= 5;
+            dl->AddRectFilled(ImVec2(h.s.x - 3, h.s.y - 3), ImVec2(h.s.x + 4, h.s.y + 4), hot ? IM_COL32(255, 255, 0, 255) : IM_COL32(255, 255, 255, 255));
+            dl->AddRect(ImVec2(h.s.x - 4, h.s.y - 4), ImVec2(h.s.x + 5, h.s.y + 5), IM_COL32(0, 0, 0, 255));
+            if (h.refs.size() > 1 && hot) {
+                char n[16];
+                std::snprintf(n, sizeof(n), "x%zu", h.refs.size());
+                dl->AddText(ImVec2(h.s.x + 7, h.s.y - 16), IM_COL32(255, 255, 0, 255), n);
+            }
+        }
+    }
     // ---- input
     ImGuiIO& io = ImGui::GetIO();
     const ImVec2 m = io.MousePos;
@@ -484,7 +598,17 @@ void Draw2DView(int which, ImVec2 size) {
         g_drag.start[0] = mu, g_drag.start[1] = mv;
         g_drag.cur[0] = mu, g_drag.cur[1] = mv;
         g_drag.startPx = m;
-        switch (g_app.tool) {
+        // the vertex tool: a handle under the mouse drags its vertices; elsewhere it picks like Select
+        if (g_app.tool == ToolVertex)
+            for (const VHandle& h : vhs)
+                if (std::fabs(m.x - h.s.x) <= 5 && std::fabs(m.y - h.s.y) <= 5) {
+                    g_drag.kind = 7;
+                    g_drag.verts = h.refs;
+                    break;
+                }
+        if (g_drag.kind == 7) {
+        } else switch (g_app.tool) {
+            case ToolVertex:
             case ToolSelect:
             case ToolFaces: {
                 int h = 0;
@@ -531,11 +655,15 @@ void Draw2DView(int which, ImVec2 size) {
             default: break;
         }
     }
-    if (g_drag.view == which && g_drag.kind >= 1 && g_drag.kind <= 5) {
+    if (g_drag.view == which && ((g_drag.kind >= 1 && g_drag.kind <= 5) || g_drag.kind == 7)) {
         if (ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
             g_drag.cur[0] = mu, g_drag.cur[1] = mv;
             if (!g_drag.active && (std::fabs(m.x - g_drag.startPx.x) > 3 || std::fabs(m.y - g_drag.startPx.y) > 3)) {
                 g_drag.active = true;
+                if (g_drag.kind == 7) {
+                    doc.Begin("Move vertices");
+                    g_drag.base = doc.map;
+                }
                 if (g_drag.kind == 1 || g_drag.kind == 2) {
                     if (g_drag.kind == 1 && io.KeyShift) {  // Shift+drag: a copy moves (Hammer's clone)
                         doc.DuplicateSelection(V(0, 0, 0));
@@ -569,6 +697,29 @@ void Draw2DView(int which, ImVec2 size) {
                         x.t[k] = lo[k] - g_drag.lo[k] * s;
                     }
                     doc.PreviewTransform(g_drag.base, x);
+                } else if (g_drag.kind == 7) {
+                    // each brush with a dragged corner: the hull of its corners with those moved
+                    const Vec3 at = g_drag.verts.front().at;
+                    const double du = Snap(at[v.u] + mu - g_drag.start[0]) - at[v.u], dv = Snap(at[v.v] + mv - g_drag.start[1]) - at[v.v];
+                    doc.map = g_drag.base;
+                    std::vector<std::pair<int, int>> done;
+                    for (const Drag::VRef& r : g_drag.verts) {
+                        if (std::find(done.begin(), done.end(), std::make_pair(r.ent, r.brush)) != done.end()) continue;
+                        done.push_back({r.ent, r.brush});
+                        const Brush& b0 = g_drag.base.ents[static_cast<size_t>(r.ent)].brushes[static_cast<size_t>(r.brush)];
+                        std::vector<Vec3> cs = mapcore::Corners(b0);
+                        for (const Drag::VRef& q : g_drag.verts)
+                            if (q.ent == r.ent && q.brush == r.brush && q.corner < static_cast<int>(cs.size())) {
+                                cs[static_cast<size_t>(q.corner)][v.u] += du;
+                                cs[static_cast<size_t>(q.corner)][v.v] += dv;
+                            }
+                        Brush nb;
+                        if (mapcore::BrushFromPoints(cs, &b0, g_app.set.material, nb)) {
+                            nb.ed = b0.ed;
+                            doc.map.ents[static_cast<size_t>(r.ent)].brushes[static_cast<size_t>(r.brush)] = nb;
+                        }
+                    }
+                    doc.Touch();
                 } else if (g_drag.kind == 5) {
                     g_clip.b[0] = Snap(mu), g_clip.b[1] = Snap(mv);
                 }
@@ -608,7 +759,9 @@ void Draw2DView(int which, ImVec2 size) {
                     g_app.depthLo[k] = lo[g_v2[k].d];
                     g_app.depthHi[k] = hi[g_v2[k].d];
                 }
-                g_app.doc.AddBrush(MakePrim(lo, hi), "Add block");
+                const std::vector<Brush> made = MakePrims(lo, hi);
+                if (made.size() == 1) g_app.doc.AddBrush(made.front(), "Add block");
+                else g_app.doc.AddBrushes(made, std::string("Add ") + kPrimNames[g_app.set.prim]);
                 char b[96];
                 std::snprintf(b, sizeof(b), "block %g x %g x %g", hi.x - lo.x, hi.y - lo.y, hi.z - lo.z);
                 Say(b);
@@ -685,6 +838,19 @@ struct Vtx {
 };
 std::vector<Vtx> g_tris, g_lines, g_selTris, g_selLines, g_alphaTris;
 int g_built = -1;
+std::vector<Vtx> g_bdTris;  // the game level (backdrop)
+#ifndef BD_CULL
+#define BD_CULL D3DCULL_CW
+#endif
+int g_bdBuilt = -1;
+float g_bdOpacity = -1;
+void BuildBackdrop3D() {
+    g_bdTris.clear();
+    const DWORD a = static_cast<DWORD>(std::max(0.0f, std::min(1.0f, g_backdrop.opacity)) * 255) << 24;
+    for (const BackdropTri& t : g_backdrop.tris)
+        for (int j = 0; j < 3; ++j) g_bdTris.push_back({t.p[j][0], t.p[j][1], t.p[j][2], (t.c[j] & 0xFFFFFF) | a});
+    g_bdBuilt = g_backdrop.stamp, g_bdOpacity = g_backdrop.opacity;
+}
 
 Vec3 Fwd() {
     const double y = g_cam.yaw * 3.14159265358979 / 180, p = g_cam.pitch * 3.14159265358979 / 180;
@@ -803,7 +969,7 @@ void Render(UINT w, UINT h) {
     view._31 = static_cast<float>(r.z), view._32 = static_cast<float>(u.z), view._33 = static_cast<float>(f.z);
     view._41 = static_cast<float>(-mapcore::Dot(r, e)), view._42 = static_cast<float>(-mapcore::Dot(u, e)), view._43 = static_cast<float>(-mapcore::Dot(f, e));
     view._44 = 1;
-    const float zn = 4, zf = 65536, ys = static_cast<float>(1 / std::tan(g_cam.fov * 3.14159265358979 / 360)), xs = ys * h / w;
+    const float zn = 4, zf = 262144, ys = static_cast<float>(1 / std::tan(g_cam.fov * 3.14159265358979 / 360)), xs = ys * h / w;
     D3DMATRIX proj = {};
     proj._11 = xs, proj._22 = ys, proj._33 = zf / (zf - zn), proj._34 = 1, proj._43 = -zn * zf / (zf - zn);
     D3DMATRIX ident = {};
@@ -827,7 +993,18 @@ void Render(UINT w, UINT h) {
     g_dev->SetTextureStageState(0, D3DTSS_COLORARG1, D3DTA_DIFFUSE);
     g_dev->SetTextureStageState(0, D3DTSS_ALPHAOP, D3DTOP_SELECTARG1);
     g_dev->SetTextureStageState(0, D3DTSS_ALPHAARG1, D3DTA_DIFFUSE);
+    if (g_bdBuilt != g_backdrop.stamp || g_bdOpacity != g_backdrop.opacity) BuildBackdrop3D();
+    const bool bd = g_backdrop.loaded && g_backdrop.in3d && !g_bdTris.empty();
+    const bool bdSolid = g_backdrop.opacity >= 0.99f;
     if (SUCCEEDED(g_dev->BeginScene())) {
+        if (bd && bdSolid) {
+            g_dev->SetRenderState(D3DRS_FILLMODE, D3DFILL_SOLID);
+            // the level's back faces left out: its outer shell (cliffs, the sky dome) is see-through from outside
+            g_dev->SetRenderState(D3DRS_CULLMODE, g_backdrop.cull ? BD_CULL : D3DCULL_NONE);
+            DrawList(D3DPT_TRIANGLELIST, g_bdTris, 3);
+            g_dev->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
+            g_dev->SetRenderState(D3DRS_FILLMODE, g_app.set.wire3d ? D3DFILL_WIREFRAME : D3DFILL_SOLID);
+        }
         DrawList(D3DPT_TRIANGLELIST, g_tris, 3);
         g_dev->SetRenderState(D3DRS_FILLMODE, D3DFILL_SOLID);
         g_dev->SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
@@ -840,6 +1017,11 @@ void Render(UINT w, UINT h) {
         g_dev->SetRenderState(D3DRS_DEPTHBIAS, biasBits);
         DrawList(D3DPT_LINELIST, g_lines, 2);
         g_dev->SetRenderState(D3DRS_ZWRITEENABLE, FALSE);
+        if (bd && !bdSolid) {
+            g_dev->SetRenderState(D3DRS_DEPTHBIAS, 0);
+            DrawList(D3DPT_TRIANGLELIST, g_bdTris, 3);
+            g_dev->SetRenderState(D3DRS_DEPTHBIAS, biasBits);
+        }
         DrawList(D3DPT_TRIANGLELIST, g_alphaTris, 3);
         DrawList(D3DPT_TRIANGLELIST, g_selTris, 3);
         // the selection's edges show through everything, faintly
@@ -879,6 +1061,14 @@ struct Pick3 {
     int ent = -1, brush = -1, face = -1;
     double t = 1e30;
 };
+// a move dragged in the 3D view
+struct Drag3 {
+    bool armed = false, moving = false;
+    ImVec2 startPx;
+    Vec3 hit, n, lo, hi, camAt;
+    double dist = 0;
+    Map base;
+} g_drag3;
 Pick3 Pick(Vec3 o, Vec3 dir) {
     Pick3 best;
     const Map& map = g_app.doc.map;
@@ -922,6 +1112,9 @@ void Frame3D() {
     g_cam.pos = c - Fwd() * (r / std::tan(g_cam.fov * 3.14159265358979 / 360));
 }
 
+void SetCamAngles(double yaw, double pitch) { g_cam.yaw = yaw, g_cam.pitch = pitch; }
+void SetCam(double x, double y, double z, double yaw, double pitch) { g_cam.pos = V(x, y, z), g_cam.yaw = yaw, g_cam.pitch = pitch; }
+std::vector<Brush> MakePrimsAt(Vec3 lo, Vec3 hi) { return MakePrims(lo, hi); }
 void Look3DAt(Vec3 lo, Vec3 hi) {
     const Vec3 c = (lo + hi) * 0.5;
     const double r = std::max(96.0, mapcore::Length(hi - lo) * 0.7);
@@ -936,6 +1129,9 @@ void Draw3DView(ImVec2 size, bool) {
     if (ok) Render(w, h);
     ImGui::InvisibleButton("view3d", size, ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight | ImGuiButtonFlags_MouseButtonMiddle);
     const bool hovered = ImGui::IsItemHovered();
+    // a mouse button held on the view makes it the active item: flying and dragging go on then (only
+    // another active item, a text field, stops the keys)
+    const bool active = ImGui::IsItemActive();
     ImDrawList* dl = ImGui::GetWindowDrawList();
     dl->PushClipRect(p0, ImVec2(p0.x + size.x, p0.y + size.y), true);
     if (ok) dl->AddImage(reinterpret_cast<ImTextureID>(g_rt), p0, ImVec2(p0.x + size.x, p0.y + size.y));
@@ -949,17 +1145,50 @@ void Draw3DView(ImVec2 size, bool) {
         if (Project(o + V(0, 0, 20), p0, size, s) && mapcore::Length(o - g_cam.pos) < 3000)
             dl->AddText(ImVec2(s.x - ImGui::CalcTextSize(e.Class().c_str()).x / 2, s.y - 14), PointColor(e.Class()), e.Class().c_str());
     }
+    if (g_backdrop.loaded && g_backdrop.objects) {
+        // dots for the level's objects; names for the near ones and the one under the mouse
+        const ImVec2 mp = ImGui::GetIO().MousePos;
+        int named = 0;
+        for (const BackdropMarker& m : g_backdrop.markers) {
+            const double dist = mapcore::Length(m.at - g_cam.pos);
+            if (dist > 4000) continue;
+            ImVec2 s;
+            if (!Project(m.at, p0, size, s)) continue;
+            dl->AddCircleFilled(s, 3, IM_COL32(200, 160, 255, 220));
+            const bool hot = hovered && std::fabs(mp.x - s.x) < 5 && std::fabs(mp.y - s.y) < 5;
+            if (hot || (dist < 700 && named < 30)) {
+                dl->AddText(ImVec2(s.x + 5, s.y - 7), hot ? IM_COL32(255, 255, 255, 255) : IM_COL32(220, 190, 255, 200), m.label.c_str());
+                ++named;
+            }
+        }
+    }
     ImGuiIO& io = ImGui::GetIO();
     // camera: right drag looks, WASD (+ Q / E down, up) flies while over the view, Shift faster,
     // wheel moves along the view, middle drag slides
     static bool looking = false;
-    if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Right)) looking = true;
+    // Alt+click: the face's material becomes the current one; Alt+right click puts the current one on it
+    if (hovered && io.KeyAlt && (ImGui::IsMouseClicked(ImGuiMouseButton_Left) || ImGui::IsMouseClicked(ImGuiMouseButton_Right))) {
+        const Pick3 p = Pick(g_cam.pos, Ray(io.MousePos, p0, size));
+        if (p.brush >= 0) {
+            Face& f = g_app.doc.map.ents[static_cast<size_t>(p.ent)].brushes[static_cast<size_t>(p.brush)].faces[static_cast<size_t>(p.face)];
+            if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+                g_app.set.material = f.tex;
+                Say("current material: " + f.tex);
+            } else if (f.tex != g_app.set.material) {
+                g_app.doc.Begin("Material " + g_app.set.material);
+                g_app.doc.map.ents[static_cast<size_t>(p.ent)].brushes[static_cast<size_t>(p.brush)].faces[static_cast<size_t>(p.face)].tex =
+                    g_app.set.material;
+            }
+        }
+    }
+    const bool wasLooking = looking;
+    if (hovered && !io.KeyAlt && ImGui::IsMouseClicked(ImGuiMouseButton_Right)) looking = true;
     if (!ImGui::IsMouseDown(ImGuiMouseButton_Right)) looking = false;
-    if (looking) {
+    if (looking && wasLooking) {  // (not the press's own frame: the mouse may have jumped onto the view)
         g_cam.yaw -= io.MouseDelta.x * 0.25;
         g_cam.pitch = std::max(-89.0, std::min(89.0, g_cam.pitch - io.MouseDelta.y * 0.25));
     }
-    if ((hovered || looking) && !io.KeyCtrl && !ImGui::IsAnyItemActive()) {
+    if ((hovered || looking || active) && !io.KeyCtrl && (active || !ImGui::IsAnyItemActive()) && !io.WantTextInput) {
         const double sp = (io.KeyShift ? 2400.0 : 700.0) * io.DeltaTime;
         if (ImGui::IsKeyDown(ImGuiKey_W)) g_cam.pos = g_cam.pos + Fwd() * sp;
         if (ImGui::IsKeyDown(ImGuiKey_S)) g_cam.pos = g_cam.pos - Fwd() * sp;
@@ -980,10 +1209,19 @@ void Draw3DView(ImVec2 size, bool) {
         g_app.statusAt = -1;
     }
     // picking
-    if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+    if (hovered && !io.KeyAlt && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
         const Pick3 p = Pick(g_cam.pos, Ray(io.MousePos, p0, size));
         Doc& doc = g_app.doc;
-        if (g_app.tool == ToolEntity) {
+        g_drag3 = Drag3();
+        double bt = 0;
+        Vec3 bn;
+        const bool onBackdrop = g_backdrop.loaded && g_backdrop.in3d && g_app.tool == ToolEntity &&
+                                BackdropRay(g_cam.pos, Ray(io.MousePos, p0, size), bt, bn) && bt < p.t;
+        if (onBackdrop) {
+            const double lift = g_app.set.entityClass == "info_player_start" ? 24 : g_app.set.entityClass.compare(0, 5, "light") == 0 ? 64 : 16;
+            const Vec3 o = g_cam.pos + Ray(io.MousePos, p0, size) * bt + bn * lift;
+            PlaceEntity(V(Snap(o.x), Snap(o.y), Snap(o.z)));
+        } else if (g_app.tool == ToolEntity) {
             if (p.ent >= 0) {
                 const Vec3 hit = g_cam.pos + Ray(io.MousePos, p0, size) * p.t;
                 Vec3 n = V(0, 0, 1);
@@ -1003,10 +1241,75 @@ void Draw3DView(ImVec2 size, bool) {
             } else {
                 doc.SelectBrush(p.ent, p.brush, io.KeyCtrl);
             }
+            // pressed on what is selected now: a drag moves it (WASD keep flying meanwhile, carrying it)
+            if (p.ent >= 0 && !io.KeyCtrl && (g_app.tool == ToolSelect || g_app.tool == ToolVertex)) {
+                const Entity& e = doc.map.ents[static_cast<size_t>(p.ent)];
+                const bool sel = p.brush >= 0 ? (e.brushes[static_cast<size_t>(p.brush)].ed & kSel) != 0 : (e.ed & kSel) != 0;
+                if (sel) {
+                    g_drag3.armed = true;
+                    g_drag3.startPx = io.MousePos;
+                    g_drag3.hit = g_cam.pos + Ray(io.MousePos, p0, size) * p.t;
+                    // a floor or a ceiling: slide over the floor; a wall: in the wall's plane facing the camera
+                    g_drag3.n = V(0, 0, 1);
+                    if (p.brush >= 0) {
+                        const Vec3 fn = e.brushes[static_cast<size_t>(p.brush)].faces[static_cast<size_t>(p.face)].n;
+                        if (std::fabs(fn.z) < 0.7) {
+                            const Vec3 f = Fwd();
+                            if (std::fabs(f.x) + std::fabs(f.y) > 1e-3) g_drag3.n = mapcore::Norm(V(f.x, f.y, 0));
+                        }
+                    }
+                    doc.SelectionBounds(g_drag3.lo, g_drag3.hi);
+                }
+            }
+        }
+    }
+    if (g_drag3.armed) {
+        Doc& doc = g_app.doc;
+        if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+            if (g_drag3.moving) Say("moved");
+            g_drag3 = Drag3();
+        } else {
+            const ImVec2 dd = ImVec2(io.MousePos.x - g_drag3.startPx.x, io.MousePos.y - g_drag3.startPx.y);
+            const bool flying = ImGui::IsKeyDown(ImGuiKey_W) || ImGui::IsKeyDown(ImGuiKey_A) || ImGui::IsKeyDown(ImGuiKey_S) ||
+                                ImGui::IsKeyDown(ImGuiKey_D) || ImGui::IsKeyDown(ImGuiKey_Q) || ImGui::IsKeyDown(ImGuiKey_E);
+            if (!g_drag3.moving && (dd.x * dd.x + dd.y * dd.y > 16 || flying)) {
+                g_drag3.moving = true;
+                if (io.KeyShift && !flying) {  // Shift+drag: a copy moves
+                    doc.DuplicateSelection(V(0, 0, 0));
+                }
+                doc.Begin("Move");
+                g_drag3.base = doc.map;
+                // the grab point keeps its distance to the camera while flying
+                g_drag3.dist = mapcore::Length(g_drag3.hit - g_cam.pos);
+                g_drag3.camAt = g_cam.pos;
+            }
+            if (g_drag3.moving) {
+                const Vec3 dir = Ray(io.MousePos, p0, size);
+                // where the mouse ray meets the drag plane (moved with the camera when flying)
+                const Vec3 planeAt = g_drag3.hit + (g_cam.pos - g_drag3.camAt);
+                const double den = mapcore::Dot(dir, g_drag3.n);
+                Vec3 to;
+                if (std::fabs(den) > 1e-4) {
+                    double t = mapcore::Dot(planeAt - g_cam.pos, g_drag3.n) / den;
+                    t = std::max(0.0, std::min(t, g_drag3.dist * 4 + 4096));
+                    to = g_cam.pos + dir * t;
+                } else {
+                    to = g_cam.pos + dir * g_drag3.dist;
+                }
+                Vec3 d = to - g_drag3.hit;
+                if (g_drag3.n.z > 0.5) d.z = (g_cam.pos - g_drag3.camAt).z;  // the floor plane: up and down only by flying (Q / E)
+                // the selection's corner lands on the grid
+                for (int k = 0; k < 3; ++k) d[k] = Snap(g_drag3.lo[k] + d[k]) - g_drag3.lo[k];
+                doc.PreviewTransform(g_drag3.base, mapcore::Translation(d));
+                char b[96];
+                std::snprintf(b, sizeof(b), "moving %.0f %.0f %.0f", d.x, d.y, d.z);
+                g_app.status = b;
+                g_app.statusAt = -1;
+            }
         }
     }
     {
-        const char* lab = g_app.set.wire3d ? "3D (wireframe)   right drag look, WASD/QE fly, wheel" : "3D   right drag look, WASD/QE fly, wheel";
+        const char* lab = g_app.set.wire3d ? "3D (wireframe)   right drag look, WASD/QE fly, wheel" : "3D   right drag look, WASD/QE fly, wheel, drag the selection (fly to carry it)";
         dl->AddRectFilled(p0, ImVec2(p0.x + ImGui::CalcTextSize(lab).x + 10, p0.y + ImGui::GetTextLineHeight() + 4), IM_COL32(0, 0, 0, 160));
         dl->AddText(ImVec2(p0.x + 5, p0.y + 2), hovered ? IM_COL32(255, 255, 255, 255) : IM_COL32(170, 170, 170, 255), lab);
     }

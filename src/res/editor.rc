@@ -4,5 +4,5 @@
 #define PTLE_FILETYPE  VFT_APP
 #include "common.rc.inc"
 
-1 ICON "ptlefix.ico"
+1 ICON "game.ico"
 1 24 "launcher.manifest"

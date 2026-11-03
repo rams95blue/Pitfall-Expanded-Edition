@@ -39,6 +39,25 @@ folder). It has the same settings as the F1 menu plus a Legacy tab with everythi
 launcher stored (resolution preset, all option bits including the hidden ones, clip distance,
 original keyboard and gamepad tables, gamepad device), and a Play button.
 
+**0.40.0:** **Water: the dark squares on hi-res water** (native Direct3D 9, sometimes DXVK), most likely: the
+water's texture layer is one of the game's small render surfaces, drawn mid-frame with the back buffer's
+depth buffer. At the game's 64x64 that only touched the screen's top-left corner (mostly sky); a raised
+layer ([Graphics] WaterTextureSize 128..1024) reached into the scene's depth, and its draws failed wherever
+rocks and trees stood, leaving holes that repeat across the water with the texture. The game's render
+surfaces (the texture layer and the character shadows) now get a depth buffer of their own, cleared each
+time one is drawn, so WaterTextureSize and ShadowResolution are safe at any size; the water probe says in the
+log when it is asked for. **Debug views last one session** (0.38 kept a grey world in the ini, which looked like
+broken water and textures) and show a red DEBUG VIEW label at the top while on. **PTLE Map Editor**: **the game's own levels** (all 51 of the story, the unused
+ones, the Xbox prototype's) can lie under a map, to scale and in place, to build over: its world in the 3D
+view (seen in from outside), its outline in the 2D views, its objects as named dots; File > Game levels or
+Ctrl+Shift+L, or Start a new map over it (the start point goes where the level's is); the map remembers the
+level. Every game map slot opens (an empty one as a new room saved into it, the debug box from its built-in
+map). **The 3D view drags the selection** (over the floor, or in a wall's plane) and **WASD keep flying while
+a mouse button is held**, so a dragged selection can be carried; Alt+click picks a face's material, Alt+right
+click applies the current one. A **Vertices tool** (Shift+V: drag corners, the brush is rebuilt around them),
+**stairs** and **arch** block shapes, a **Transform dialog** (Ctrl+M: exact move, rotation, scale), select
+by material or class, a Keys and mouse window (F1), and the game's own icon.
+
 **0.39.0:** **PTLE Map Editor**: a full editor for new maps in its own window (PTLE Map Editor.exe, also
 opened from the launcher's New maps tab), laid out like Hammer: a 3D view (solid, coloured by material, a
 free camera) and top, front and side views, with Select (pick, box-select, move, resize, Shift+drag to copy),

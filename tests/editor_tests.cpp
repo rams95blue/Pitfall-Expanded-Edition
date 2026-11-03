@@ -257,6 +257,45 @@ int main() {
         CHECK(d.TransformSelection(RotationAbout(2, 90, V(0, 0, 0)), "Rotate"));
         CHECK(std::string(d.map.ents[static_cast<size_t>(start)].Get("angle")) == "180");
     }
+    // ---- hulls (the vertex tool), stairs, arches
+    {
+        Brush box = MakeBox(V(0, 0, 0), V(64, 64, 64), "gym_grass", "kg_walkway");
+        std::vector<Vec3> c = Corners(box);
+        CHECK(c.size() == 8);
+        Brush same;
+        CHECK(BrushFromPoints(c, &box, "x", same));
+        CHECK(same.faces.size() == 6 && Near(Volume(same), Volume(box)));
+        // the top keeps its material
+        bool topWalk = false;
+        for (const Face& f : same.faces)
+            if (f.n.z > 0.9) topWalk = f.tex == "kg_walkway";
+        CHECK(topWalk);
+        // raise one top corner: a sloped, still convex brush
+        for (Vec3& p : c)
+            if (Near(p.x, 64) && Near(p.y, 64) && Near(p.z, 64)) p.z = 96;
+        Brush moved;
+        CHECK(BrushFromPoints(c, &box, "x", moved));
+        Vec3 lo, hi;
+        moved.Bounds(lo, hi);
+        CHECK(Near(hi.z, 96));
+        for (const Face& f : moved.faces)
+            for (const Vec3& p : f.p) CHECK(Near(p.x, std::nearbyint(p.x), 1e-9));  // plane points stay on the grid
+        // a flat set has no volume
+        CHECK(!BrushFromPoints({V(0, 0, 0), V(1, 0, 0), V(0, 1, 0), V(1, 1, 0)}, nullptr, "x", moved));
+        std::vector<Brush> st = MakeStairs(V(0, 0, 0), V(128, 64, 64), 0, 4, "gym_grass", "kg_walkway");
+        CHECK(st.size() == 4);
+        CHECK(Near(Volume(st), 32.0 * 64 * (16 + 32 + 48 + 64)));
+        st.back().Bounds(lo, hi);
+        CHECK(Near(lo.x, 96) && Near(hi.z, 64));  // the highest step at +x
+        std::vector<Brush> arch = MakeArch(V(0, 0, 0), V(256, 32, 128), 8, 32, "c00_ws_rockwall");
+        CHECK(arch.size() == 8);
+        double minz = 1e9, maxz = -1e9;
+        for (const Brush& b : arch) {
+            b.Bounds(lo, hi);
+            minz = std::min(minz, lo.z), maxz = std::max(maxz, hi.z);
+        }
+        CHECK(Near(minz, 0) && Near(maxz, 128));
+    }
     std::printf("%d passed, %d failed\n", g_pass, g_fail);
     return g_fail ? 1 : 0;
 }

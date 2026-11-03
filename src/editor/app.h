@@ -13,8 +13,8 @@
 
 namespace editor {
 
-enum Tool { ToolSelect = 0, ToolBlock, ToolEntity, ToolClip, ToolFaces, ToolCount };
-enum Prim { PrimBox = 0, PrimRamp, PrimCylinder, PrimPyramid };
+enum Tool { ToolSelect = 0, ToolBlock, ToolEntity, ToolClip, ToolFaces, ToolVertex, ToolCount };
+enum Prim { PrimBox = 0, PrimRamp, PrimCylinder, PrimPyramid, PrimStairs, PrimArch, PrimCount };
 
 struct Settings {
     int gridIdx = 4;            // kGrids
@@ -22,7 +22,10 @@ struct Settings {
     int autosaveMin = 3;        // 0 = off
     int cylinderSides = 12;
     int prim = PrimBox;
-    int rampDir = 0;            // 0 +x, 1 -x, 2 +y, 3 -y
+    int rampDir = 0;            // 0 +x, 1 -x, 2 +y, 3 -y (ramps and stairs)
+    int stairStep = 16;         // the height of a step (stairs)
+    int archSegments = 8;
+    double archThick = 32;
     std::string material = "gym_grass", topMaterial = "kg_walkway";
     std::string entityClass = "light";
     double hollowWall = 16;
@@ -69,6 +72,9 @@ void Draw3DView(ImVec2 size, bool focused);
 void Draw2DView(int which, ImVec2 size);  // which: 0 top, 1 front, 2 side
 void CenterViewsOn(mapcore::Vec3 lo, mapcore::Vec3 hi);
 void FrameAll();
+void FrameBackdrop();
+void SetCam(double x, double y, double z, double yaw, double pitch);
+std::vector<mapcore::Brush> MakePrimsAt(mapcore::Vec3 lo, mapcore::Vec3 hi);  // the Block tool's current shape  // the views on the game level under the map
 
 // panels
 void DrawSidebar();
@@ -85,5 +91,7 @@ void CmdSnapToGrid();
 void CmdCenterOnSelection();
 void CmdDelete();
 void CmdDuplicate();
+void CmdTransform();  // the Transform dialog (Ctrl+M)
+extern const char* const kPrimNames[];
 
 }  // namespace editor

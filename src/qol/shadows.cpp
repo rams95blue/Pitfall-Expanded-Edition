@@ -17,6 +17,7 @@
 #include "../core/config.h"
 #include "../core/log.h"
 #include "../core/patch.h"
+#include "ssao.h"
 
 namespace shadows {
 namespace {
@@ -57,6 +58,10 @@ uint32_t __fastcall SetSize_Hook(void* self, void* /*edx*/, int w, int h, int fm
     }
     LOG("shadows: render surface %p %dx%d -> %dx%d fmt %d (from %p < %p)%s", self, w, h, nw, nh, fmt, r1, r2,
         reflection ? " (water texture layer)" : "");
+    // its Direct3D surface (SetSize: texture->GetSurfaceLevel(0, this + 0x2C)) gets a cleared depth
+    // buffer of its own when drawn (ssao.cpp NoteRenderSurface)
+    if ((ok & 0xFF) && g_cfg.rtDepthFix && !IsBadReadPtr(static_cast<char*>(self) + 0x2C, 4))
+        ssao::NoteRenderSurface(*reinterpret_cast<void**>(static_cast<char*>(self) + 0x2C));
     return ok;
 }
 

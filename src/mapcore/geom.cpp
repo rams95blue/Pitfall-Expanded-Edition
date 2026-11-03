@@ -315,6 +315,116 @@ Brush MakePyramid(Vec3 lo, Vec3 hi, const std::string& tex) {
     return b;
 }
 
+bool BrushFromPoints(const std::vector<Vec3>& in, const Brush* like, const std::string& tex, Brush& out) {
+    FpuDouble fpu;
+    // unique points
+    std::vector<Vec3> p;
+    for (const Vec3& q : in) {
+        bool dup = false;
+        for (const Vec3& r : p)
+            if (Length(q - r) < 1e-3) {
+                dup = true;
+                break;
+            }
+        if (!dup) p.push_back(q);
+    }
+    if (p.size() < 4 || p.size() > 160) return false;
+    struct Pl {
+        Vec3 n;
+        double d;
+        Vec3 a, b, c;
+    };
+    std::vector<Pl> planes;
+    const size_t n = p.size();
+    for (size_t i = 0; i < n; ++i)
+        for (size_t j = i + 1; j < n; ++j)
+            for (size_t k = j + 1; k < n; ++k) {
+                Vec3 nn = Cross(p[j] - p[i], p[k] - p[i]);
+                const double len = Length(nn);
+                if (len < 1e-6) continue;
+                nn = nn * (1.0 / len);
+                const double d = Dot(nn, p[i]);
+                bool above = false, below = false;
+                for (size_t m = 0; m < n && !(above && below); ++m) {
+                    const double s = Dot(nn, p[m]) - d;
+                    if (s > 1e-4) above = true;
+                    if (s < -1e-4) below = true;
+                }
+                if (above && below) continue;
+                if (!below && !above) return false;  // all in one plane: no volume
+                Pl pl{above ? nn * -1.0 : nn, above ? -d : d, p[i], p[j], p[k]};
+                bool dup = false;
+                for (const Pl& q : planes)
+                    if (Length(q.n - pl.n) < 1e-6 && std::fabs(q.d - pl.d) < 1e-4) {
+                        dup = true;
+                        break;
+                    }
+                if (!dup) planes.push_back(pl);
+            }
+    if (planes.size() < 4) return false;
+    Brush b;
+    for (const Pl& pl : planes) {
+        const Face* src = nullptr;
+        if (like)
+            for (const Face& f : like->faces)
+                if (!src || Dot(f.n, pl.n) > Dot(src->n, pl.n)) src = &f;
+        Face f = src ? *src : FaceOnPlane(pl.n, pl.d, tex);
+        // the hull's own corners as the plane points (exact on a grid), wound to face out
+        f.p[0] = pl.a, f.p[1] = pl.b, f.p[2] = pl.c;
+        if (Dot(Cross(f.p[2] - f.p[0], f.p[1] - f.p[0]), pl.n) < 0) std::swap(f.p[1], f.p[2]);
+        if (!src) f.tex = tex;
+        f.ed = 0;
+        f.Plane();
+        b.faces.push_back(f);
+    }
+    if (!b.Build()) return false;
+    out = std::move(b);
+    return true;
+}
+
+std::vector<Brush> MakeStairs(Vec3 lo, Vec3 hi, int dir, int steps, const std::string& tex, const std::string& top) {
+    std::vector<Brush> out;
+    steps = std::max(1, std::min(64, steps));
+    const int ax = dir < 2 ? 0 : 1;
+    const bool up = dir == 0 || dir == 2;  // rising towards +
+    const double run = hi[ax] - lo[ax], h = hi.z - lo.z;
+    for (int i = 0; i < steps; ++i) {
+        Vec3 a = lo, b = hi;
+        const int k = up ? i : steps - 1 - i;  // the i-th from the low end
+        a[ax] = lo[ax] + run * k / steps;
+        b[ax] = lo[ax] + run * (k + 1) / steps;
+        b.z = lo.z + h * (i + 1) / steps;
+        a[ax] = std::nearbyint(a[ax]), b[ax] = std::nearbyint(b[ax]), b.z = std::nearbyint(b.z);
+        if (b[ax] - a[ax] < 1 || b.z - a.z < 1) continue;
+        out.push_back(MakeBox(a, b, tex, top));
+    }
+    return out;
+}
+
+std::vector<Brush> MakeArch(Vec3 lo, Vec3 hi, int segments, double thick, const std::string& tex) {
+    std::vector<Brush> out;
+    segments = std::max(2, std::min(32, segments));
+    const int u = (hi.x - lo.x) >= (hi.y - lo.y) ? 0 : 1, w = 1 - u;
+    const double cu = (lo[u] + hi[u]) / 2, ru = (hi[u] - lo[u]) / 2, rz = hi.z - lo.z;
+    thick = std::max(1.0, std::min(thick, std::min(ru, rz) - 1));
+    for (int i = 0; i < segments; ++i) {
+        const double a0 = kPi * i / segments, a1 = kPi * (i + 1) / segments;
+        std::vector<Vec3> pts;
+        for (double a : {a0, a1})
+            for (double r : {0.0, thick})
+                for (double side : {lo[w], hi[w]}) {
+                    Vec3 q;
+                    q[u] = std::nearbyint(cu + (ru - r) * std::cos(a));
+                    q.z = std::nearbyint(lo.z + (rz - r) * std::sin(a));
+                    q[w] = side;
+                    pts.push_back(q);
+                }
+        Brush b;
+        if (BrushFromPoints(pts, nullptr, tex, b)) out.push_back(b);
+    }
+    return out;
+}
+
 bool RayHit(const Brush& b, Vec3 o, Vec3 dir, double& t, int& face) {
     bool hit = false;
     for (size_t i = 0; i < b.faces.size(); ++i) {

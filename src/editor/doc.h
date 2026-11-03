@@ -78,6 +78,9 @@ public:
     void UnhideAll();
     void SetMaterial(const std::string& tex);  // the selected faces, or every face of the selected brushes
     void AddBrush(const Brush& b, const std::string& label);  // into the world, selected alone
+    void AddBrushes(const std::vector<Brush>& bs, const std::string& label);
+    int SelectByMaterial(const std::string& tex, bool add);  // brushes with any face of it
+    int SelectByClass(const std::string& cls, bool add);
     void AddEntity(const Entity& e, const std::string& label);
     void ReplaceMap(Map m, const std::string& label);  // (a check's fix, a new map)
     int FixAll(const std::vector<mapcore::Problem>& problems);

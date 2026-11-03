@@ -1255,6 +1255,22 @@ bool EnsureRtDepth(IDirect3DDevice9* d, const D3DSURFACE_DESC& rd, const D3DSURF
     return true;
 }
 
+// The game's render surfaces (RenderSurface: the character shadows, the hi-res water's texture
+// layer) were made for a 64x64 target without a depth buffer of their own: they are drawn with the
+// back buffer's, in the middle of the frame, so their draws were depth-tested against whatever the
+// scene had left in its top-left corner. At 64x64 that corner is mostly sky; a raised surface
+// (WaterTextureSize, ShadowResolution) reaches into the scene's depth, and its draws failed where
+// rocks and trees were: the dark rectangles repeating across the water (native Direct3D 9 on
+// NVIDIA; on DXVK depending on what the depth held). Such a surface gets our depth buffer, cleared
+// each time the surface is bound.
+IDirect3DSurface9* g_rsSurf[16] = {};
+int g_rsNext = 0;
+bool IsRenderSurface(IDirect3DSurface9* s) {
+    for (IDirect3DSurface9* r : g_rsSurf)
+        if (r && r == s) return true;
+    return false;
+}
+
 void FixDepthFor(IDirect3DDevice9* d, IDirect3DSurface9* rt) {
     if (rt == g_bbId || (g_bb && rt == g_bb)) {
         if (g_dsSwapped) {
@@ -1270,6 +1286,27 @@ void FixDepthFor(IDirect3DDevice9* d, IDirect3DSurface9* rt) {
     rt->GetDesc(&rd);
     ds->GetDesc(&dd);
     ds->Release();
+    const bool own = rd.MultiSampleType == D3DMULTISAMPLE_NONE && IsRenderSurface(rt);
+    if (own) {
+        if (!EnsureRtDepth(d, rd, dd)) return;
+        if (!g_dsSwapped) {
+            g_savedDS = g_curDS ? g_curDS : nullptr;
+            if (!g_savedDS) {
+                IDirect3DSurface9* cur = nullptr;
+                if (SUCCEEDED(d->GetDepthStencilSurface(&cur)) && cur) {
+                    g_savedDS = cur;
+                    cur->Release();
+                }
+            }
+            g_dsSwapped = true;
+        }
+        oSetDS(d, g_rtDepth);
+        g_curDS = g_rtDepth;
+        oClear(d, 0, nullptr, D3DCLEAR_ZBUFFER | D3DCLEAR_STENCIL, 0, 1.0f, 0);  // (the viewport is the surface's now)
+        static int n = 0;
+        if (n++ < 3) LOG("ssao: render surface %ux%u drawn with a cleared depth buffer of its own", rd.Width, rd.Height);
+        return;
+    }
     if (dd.Width >= rd.Width && dd.Height >= rd.Height && dd.MultiSampleType == rd.MultiSampleType) return;
     if (rd.MultiSampleType != D3DMULTISAMPLE_NONE) return;  // (the game has no multisampled targets of its own)
     if (!EnsureRtDepth(d, rd, dd)) return;
@@ -1398,7 +1435,8 @@ HRESULT STDMETHODCALLTYPE SetDS_H(IDirect3DDevice9* d, IDirect3DSurface9* s) {
         if (SUCCEEDED(d->GetRenderTarget(0, &cur)) && cur) {
             D3DSURFACE_DESC rd, dd;
             if (cur != g_bbId && SUCCEEDED(cur->GetDesc(&rd)) && SUCCEEDED(s->GetDesc(&dd)) && rd.MultiSampleType == D3DMULTISAMPLE_NONE &&
-                (dd.Width < rd.Width || dd.Height < rd.Height || dd.MultiSampleType != rd.MultiSampleType) && EnsureRtDepth(d, rd, dd)) {
+                (dd.Width < rd.Width || dd.Height < rd.Height || dd.MultiSampleType != rd.MultiSampleType || (IsRenderSurface(cur) && s != g_rtDepth)) &&
+                EnsureRtDepth(d, rd, dd)) {
                 g_savedDS = s;
                 g_dsSwapped = true;
                 s = g_rtDepth;
@@ -1412,21 +1450,29 @@ HRESULT STDMETHODCALLTYPE SetDS_H(IDirect3DDevice9* d, IDirect3DSurface9* s) {
 
 }  // namespace
 
+void NoteRenderSurface(void* surface) {
+    if (!surface) return;
+    IDirect3DSurface9* s = static_cast<IDirect3DSurface9*>(surface);
+    if (IsRenderSurface(s)) return;
+    g_rsSurf[g_rsNext] = s;
+    g_rsNext = (g_rsNext + 1) % 16;
+}
+
 const char* DebugViewName(int v) {
     static const char* const k[] = {"Off", "Grey world (textures off, light kept)", "Ambient occlusion only",
                                     "Grey world with ambient occlusion", "AO distance stripes (depth check)", "Wireframe"};
     return v >= 0 && v < kViewCount ? k[v] : "?";
 }
+// The debug view lasts one session: 0.38 kept it in the ini, and a grey world left on (its textures
+// swapped for plain grey on every opaque draw) looked like a broken game in the next ones.
 int GetDebugView() {
-    if (g_debugView < 0) g_debugView = GetPrivateProfileIntA("Debug", "DebugView", 0, ConfigPath());
+    if (g_debugView < 0) g_debugView = 0;
     if (g_debugView < 0 || g_debugView >= kViewCount) g_debugView = 0;
     return g_debugView;
 }
 void SetDebugView(int v) {
     g_debugView = v >= 0 && v < kViewCount ? v : 0;
-    char b[8];
-    std::snprintf(b, sizeof(b), "%d", g_debugView);
-    WritePrivateProfileStringA("Debug", "DebugView", b, ConfigPath());
+    WritePrivateProfileStringA("Debug", "DebugView", nullptr, ConfigPath());  // (an old saved one goes)
 }
 
 void Probe() { InterlockedExchange(&g_probeArm, 1); }

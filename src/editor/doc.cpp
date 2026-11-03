@@ -637,6 +637,50 @@ void Doc::AddBrush(const Brush& b, const std::string& label) {
     map.World()->brushes.push_back(c);
 }
 
+void Doc::AddBrushes(const std::vector<Brush>& bs, const std::string& label) {
+    if (bs.empty()) return;
+    Begin(label);
+    ClearSelection();
+    Entity* w = map.World();
+    for (const Brush& b : bs) {
+        Brush c = b;
+        c.ed = kSel;
+        w->brushes.push_back(c);
+    }
+}
+
+int Doc::SelectByMaterial(const std::string& tex, bool add) {
+    if (!add) ClearSelection();
+    int n = 0;
+    for (Entity& e : map.ents) {
+        if (e.ed & kHidden) continue;
+        for (Brush& b : e.brushes) {
+            if (b.ed & kHidden) continue;
+            for (const Face& f : b.faces)
+                if (f.tex == tex) {
+                    b.ed |= kSel;
+                    ++n;
+                    break;
+                }
+        }
+    }
+    ++changes;
+    return n;
+}
+
+int Doc::SelectByClass(const std::string& cls, bool add) {
+    if (!add) ClearSelection();
+    int n = 0;
+    for (Entity& e : map.ents) {
+        if ((e.ed & kHidden) || e.Class() != cls) continue;
+        if (PointEnt(e)) e.ed |= kSel, ++n;
+        for (Brush& b : e.brushes)
+            if (!(b.ed & kHidden)) b.ed |= kSel, ++n;
+    }
+    ++changes;
+    return n;
+}
+
 void Doc::AddEntity(const Entity& e, const std::string& label) {
     Begin(label);
     ClearSelection();

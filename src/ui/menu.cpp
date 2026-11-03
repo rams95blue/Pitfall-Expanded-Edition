@@ -437,9 +437,9 @@ void TabGraphics() {
         ImGui::SetNextItemWidth(220 * g_scale);
         if (ImGui::Combo("Water texture layer", &ti, items, 4)) g_cfg.waterTextureSize = vals[ti];
         RESTART(waterTextureSize);
-        Help("Hi-res water tiles the water's own textures into a small texture of its own (64x64). Bigger is sharper, but\n"
-             "on some machines (DXVK) parts of a bigger one were never drawn: dark rectangles repeating across the water.\n"
-             "Leave it at Original if you see them.");
+        Help("Hi-res water tiles the water's own textures into a small texture of its own (64x64). Bigger is sharper.\n"
+             "Up to 0.39 a bigger one could show dark squares repeating across the water (it was depth-tested against the\n"
+             "scene); it has a depth buffer of its own now. If you still see them, set it back to Original and send the log.");
     }
 
     if (ImGui::Checkbox("Torch light and shadows", &g_cfg.torchLight)) ssao::Refresh();

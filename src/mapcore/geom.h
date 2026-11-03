@@ -49,6 +49,16 @@ std::vector<Brush> Hollow(const Brush& b, double wall);
 Brush MakeCylinder(Vec3 lo, Vec3 hi, int sides, const std::string& tex, const std::string& top = "");
 Brush MakePyramid(Vec3 lo, Vec3 hi, const std::string& tex);
 
+// the convex hull of points as a brush (the vertex tool, arches); each face takes its texture from
+// `like`'s face facing the most the same way (or `tex`). False if the points span no volume.
+bool BrushFromPoints(const std::vector<Vec3>& pts, const Brush* like, const std::string& tex, Brush& out);
+
+// several brushes in the box lo..hi: stairs rising towards `dir` (0 +x, 1 -x, 2 +y, 3 -y) in `steps`
+// solid steps; an arch (a half ellipse of `segments` blocks, `thick` thick) across the box's longer
+// horizontal side, standing on lo.z and reaching hi.z
+std::vector<Brush> MakeStairs(Vec3 lo, Vec3 hi, int dir, int steps, const std::string& tex, const std::string& top);
+std::vector<Brush> MakeArch(Vec3 lo, Vec3 hi, int segments, double thick, const std::string& tex);
+
 // the brush's corners (each once)
 std::vector<Vec3> Corners(const Brush& b);
 bool Contains(const Brush& b, Vec3 p, double eps = 0.01);       // inside or on the surface

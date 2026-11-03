@@ -1,0 +1,56 @@
+// PTLE Map Editor: one of the game's own levels (story, unused or the Xbox prototype's) shown under
+// the map as a backdrop: its world model in the 3D view, its outline in the 2D views, its objects as
+// labelled markers. It is for building against (to scale, in place: game units x 12), never written
+// into the .map; the map remembers which level it was built against (worldspawn "ptle_backdrop").
+// The level's own objects are edited in the launcher's Levels tab (the level studio).
+#pragma once
+#include <cstdint>
+#include <string>
+#include <vector>
+
+#include "../mapcore/mapfile.h"
+
+namespace editor {
+
+struct BackdropLevel {
+    std::string name, title;  // "a04", "a04  Altar of Huitaca"
+    uint32_t hash = 0;
+    bool proto = false;
+    int kind = 0;  // 0 story, 1 unused, 2 Xbox prototype
+};
+
+struct BackdropTri {
+    float p[3][3];
+    uint32_t c[3];  // ARGB, shaded
+};
+struct BackdropMarker {
+    mapcore::Vec3 at;
+    std::string label;
+};
+
+struct Backdrop {
+    bool loaded = false;
+    std::string name, title;
+    std::vector<BackdropTri> tris;
+    std::vector<float> edges;  // outline edges for the 2D views: x0 y0 z0 x1 y1 z1 ...
+    std::vector<BackdropMarker> markers;
+    mapcore::Vec3 lo, hi;
+    int stamp = 0;  // changes with every load / clear (the views rebuild)
+    // what shows
+    bool in3d = true, in2d = true, objects = true;
+    bool cull = true;      // the 3D view leaves the level's back faces out (see in from outside)
+    float opacity = 1.0f;  // the 3D view's (below 1: see-through)
+};
+extern Backdrop g_backdrop;
+
+// the levels of the game in `gameDir` (empty if its archives can't be read)
+const std::vector<BackdropLevel>& BackdropLevels(const std::string& gameDir);
+bool LoadBackdrop(const std::string& gameDir, const BackdropLevel& lv, std::string& msg);
+bool LoadBackdropByName(const std::string& gameDir, const std::string& name, std::string& msg);  // "a04", "proto:a04"
+void ClearBackdrop();
+std::string BackdropKey(const BackdropLevel& lv);  // what worldspawn "ptle_backdrop" holds
+
+// nearest hit of a ray on the backdrop's triangles (editor units); false if none
+bool BackdropRay(mapcore::Vec3 o, mapcore::Vec3 dir, double& t, mapcore::Vec3& n);
+
+}  // namespace editor

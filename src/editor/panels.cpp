@@ -335,9 +335,23 @@ void Properties() {
                        "several), or pick a tool above.");
     // the tool's options
     ImGui::SeparatorText("New blocks");
-    static const char* prims[] = {"Box", "Ramp", "Cylinder", "Pyramid"};
     ImGui::SetNextItemWidth(140);
-    ImGui::Combo("Shape", &g_app.set.prim, prims, 4);
+    ImGui::Combo("Shape", &g_app.set.prim, kPrimNames, PrimCount);
+    if (g_app.set.prim == PrimStairs) {
+        static const char* dirs[] = {"up to +x", "up to -x", "up to +y", "up to -y"};
+        ImGui::SetNextItemWidth(140);
+        ImGui::Combo("Climbs", &g_app.set.rampDir, dirs, 4);
+        ImGui::SetNextItemWidth(140);
+        ImGui::InputInt("Step height", &g_app.set.stairStep);
+        g_app.set.stairStep = std::max(1, std::min(256, g_app.set.stairStep));
+    }
+    if (g_app.set.prim == PrimArch) {
+        ImGui::SetNextItemWidth(140);
+        ImGui::SliderInt("Pieces", &g_app.set.archSegments, 2, 24);
+        ImGui::SetNextItemWidth(140);
+        ImGui::InputDouble("Thickness", &g_app.set.archThick, 8, 32, "%.0f");
+        g_app.set.archThick = std::max(1.0, g_app.set.archThick);
+    }
     if (g_app.set.prim == PrimRamp) {
         static const char* dirs[] = {"rising to +x", "rising to -x", "rising to +y", "rising to -y"};
         ImGui::SetNextItemWidth(140);

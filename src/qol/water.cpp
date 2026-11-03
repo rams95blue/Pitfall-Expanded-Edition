@@ -1109,7 +1109,13 @@ void OnDevice(IDirect3DDevice9* dev) {
     patch::DeviceHook(dev, 107, reinterpret_cast<void*>(&SetPS_H), &oSetPS);
 }
 
-void Probe() { InterlockedExchange(&g_wpArm, 1); }
+void Probe() {
+    // it records from the next wave patch update: said at once, so a probe with no water on screen
+    // (or none updating) still shows in the log
+    LOG("waterprobe: asked for: it records from the next update of a water surface (hi-res water %s, texture layer %d, "
+        "reflection %d, depth fix %d)", HiResOn() ? "on" : "OFF", g_cfg.waterTextureSize, g_cfg.waterReflectionSize, g_cfg.rtDepthFix ? 1 : 0);
+    InterlockedExchange(&g_wpArm, 1);
+}
 
 void TestRipple(float x, float y, float vx, float vy, int n) {
     g_testReq.x = x, g_testReq.y = y, g_testReq.vx = vx, g_testReq.vy = vy, g_testReq.n = n < 1 ? 1 : n > 16 ? 16 : n;

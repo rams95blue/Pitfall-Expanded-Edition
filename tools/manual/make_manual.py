@@ -23,7 +23,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, '..', '..')
 IMG = os.path.join(HERE, 'img')
 OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, 'dist', 'Expanded Edition Manual.pdf')
-VERSION = sys.argv[2] if len(sys.argv) > 2 else '0.39.0'
+VERSION = sys.argv[2] if len(sys.argv) > 2 else '0.40.0'
 
 pdfmetrics.registerFont(TTFont('Hand', os.path.join(ROOT, 'third_party', 'fonts', 'PatrickHandSC-Regular.ttf')))
 pdfmetrics.registerFont(TTFont('HandR', os.path.join(ROOT, 'third_party', 'fonts', 'PatrickHand-Regular.ttf')))
@@ -339,14 +339,18 @@ def build():
     s.append(P('<b>PTLE Map Editor.exe</b> (next to the launcher; the launcher\'s New maps tab opens it too) is the full editor, laid '
                'out like Valve\'s Hammer: a 3D view and the top, front and side views, a side panel (Properties, Materials, Entities, '
                'Problems, History, Map) and a status bar. It opens any Valve 220 or Standard .map (the game\'s slots are in File > '
-               'Open a game map slot) and saves the same format, so TrenchBroom and J.A.C.K. can share the files.'))
+               'Open a game map slot: every slot opens, an empty one as a new room that saves into it, the debug box from its '
+               'built-in map) and saves the same format, so TrenchBroom and J.A.C.K. can share the files.'))
     s.append(pic('mapeditor.jpg', W, 'The Map Editor: a new block selected (red) in the four views.'))
     s.append(table([
         ['Tool / command', 'What it does'],
         ['Select (Shift+S)', 'Click picks (again on the same spot: the one under it), Ctrl adds, a box dragged in a 2D view takes what is '
                              'inside. Drag moves, the white squares resize, Shift+drag moves a copy, arrows nudge.'],
-        ['Block (Shift+B)', 'Drag a rectangle in a 2D view: a box, ramp, cylinder or pyramid with the current materials; its depth '
-                            'follows the selection or the last block.'],
+        ['Block (Shift+B)', 'Drag a rectangle in a 2D view: a box, ramp, cylinder, pyramid, stairs (solid steps of the given '
+                            'height, climbing the chosen way) or arch (pieces and thickness) with the current materials; its '
+                            'depth follows the selection or the last block.'],
+        ['Vertices (Shift+V)', 'Drag a corner of the selected brushes in a 2D view (the corners stacked behind it go along); '
+                               'each brush is rebuilt around its corners, so a box becomes a wedge or a slope.'],
         ['Entity (Shift+E)', 'Lights, the sun (light_environment) and the start point: click in a 2D view or on a surface in 3D.'],
         ['Clip (Shift+X)', 'Draw a line across the selection in a 2D view; Enter cuts, Tab keeps both sides, the front or the back.'],
         ['Faces (Shift+A)', 'Pick faces in the 3D view: material, shift, scale and rotation of the texture, align to the world.'],
@@ -355,7 +359,17 @@ def build():
         ['Rotate, flip, snap', 'Ctrl+R / Ctrl+Shift+R, Ctrl+L / Ctrl+I in the 2D view last used; Ctrl+B puts the selection on the grid. '
                                'Texture lock keeps textures where they were on the surface.'],
         ['Groups', 'Ctrl+G func_group, Ctrl+T func_detail, Ctrl+W back to the world; H hides, Shift+H hides the rest, U shows all.'],
-        ['3D camera', 'Right drag looks, W A S D fly, Q / E down and up, Shift faster, the wheel moves along the view.'],
+        ['3D camera', 'Right drag looks, W A S D fly, Q / E down and up, Shift faster, the wheel moves along the view; the '
+                      'keys keep flying while a mouse button is held.'],
+        ['In the 3D view', 'Drag the selection over the floor (or in a wall\'s plane); fly with W A S D while dragging to carry '
+                           'it along. Alt+click takes a face\'s material, Alt+right click puts the current one on a face.'],
+        ['Transform (Ctrl+M)', 'Exact move, rotation about x, y and z, and scale in percent, about the selection\'s centre '
+                               'or the origin.'],
+        ['Select by', 'Edit > Select brushes with the current material, or every entity of the current class.'],
+        ['Game levels (Ctrl+Shift+L)', 'Any level of the game (story, unused, the Xbox prototype\'s) under the map, to scale '
+                                       'and in place: its world in 3D, its outline in the 2D views, its objects as named '
+                                       'dots. Build over it, or Start a new map over it (the start point goes where the '
+                                       'level\'s is). The map remembers the level; the level is never written into it.'],
         ['Check, build, run', 'Alt+P lists problems (broken brushes, unknown materials, a missing or buried start point...) with '
                               'Go to and Fix; F7 builds the world model as the game will; F9 puts the map in a slot and starts '
                               'the game in it.'],
@@ -365,7 +379,8 @@ def build():
                'to Game\\mods\\editor\\autosave every 3 minutes and when the window loses focus, the editor offers those '
                'autosaves if it did not close normally, it saves the map before closing on an error, asks before unsaved '
                'work is dropped, and notices when another program changes the open file. A damaged file still opens: broken '
-               'brushes are left out and listed under Problems. The log is Game\\mods\\editor\\editor.log.'))
+               'brushes are left out and listed under Problems. The log is Game\\mods\\editor\\editor.log. F1 lists every key.'))
+    s.append(pic('mapeditor_level.jpg', W, 'Altar of Huitaca under a new map, seen in from outside; the 2D views show its outline and objects.'))
     s.append(P('Other maps', 'h2'))
     s.append(P('F1 > Gameplay > Maps loads any level of the game by name, the 22 levels no script loads (development versions '
                'and cut areas) and, once imported, the Xbox prototype\'s versions of the levels. Progress is not meant to be saved '

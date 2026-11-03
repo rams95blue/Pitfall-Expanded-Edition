@@ -684,6 +684,15 @@ HRESULT STDMETHODCALLTYPE Present_Hook(IDirect3DDevice9* dev, const RECT* src, c
                 else if (g_cfg.showHarry) DrawHarryInfo();
                 if (!g_open && objedit::LabelsWanted()) objedit::DrawClosedLabels();
                 DrawNote();
+                if (ssao::GetDebugView() != ssao::kViewOff) {  // never mistaken for the game's own look
+                    char b[96];
+                    std::snprintf(b, sizeof(b), "DEBUG VIEW: %s  (F1 > Gameplay > Testing)", ssao::DebugViewName(ssao::GetDebugView()));
+                    const ImVec2 sz = ImGui::CalcTextSize(b);
+                    ImDrawList* fg = ImGui::GetForegroundDrawList();
+                    const float x = (ImGui::GetIO().DisplaySize.x - sz.x) * 0.5f, y = 6;
+                    fg->AddRectFilled(ImVec2(x - 6, y - 2), ImVec2(x + sz.x + 6, y + sz.y + 2), IM_COL32(120, 0, 0, 200), 3);
+                    fg->AddText(ImVec2(x, y), IM_COL32(255, 255, 255, 255), b);
+                }
                 ImGui::EndFrame();
                 ImGui::Render();
             }
