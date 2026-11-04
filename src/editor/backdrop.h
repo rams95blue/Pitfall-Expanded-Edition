@@ -60,11 +60,13 @@ std::string BackdropKey(const BackdropLevel& lv);  // what worldspawn "ptle_back
 
 const leveldata::Dataset* BackdropDataset();  // the level's own resources (textures not in the archives)
 
-// "Build into the level": the map's brushes, where they are, merged into the backdrop level's own world
+// "Build into the level": the map's brushes (and func_water volumes, as the game's water), where they are, merged into the backdrop level's own world
 // model (drawn and collided with) and saved as that level's edited copy (Game\mods\packs\Edited
 // <level>: the game loads it instead of its own; its objects, from the level studio's edits if any,
 // kept). Every build starts from the game's own model, so building again replaces the last one.
 bool BuildIntoLevel(const mapcore::Map& map, std::string& msg);
+// the copy from before the last build put back (kept in "Edited <level>\before the last build")
+bool UndoLevelBuild(std::string& msg);
 // that copy removed: the level as the game has it again
 bool RemoveLevelBuild(std::string& msg);
 

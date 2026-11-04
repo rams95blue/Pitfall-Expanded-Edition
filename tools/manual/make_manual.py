@@ -23,7 +23,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, '..', '..')
 IMG = os.path.join(HERE, 'img')
 OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, 'dist', 'Expanded Edition Manual.pdf')
-VERSION = sys.argv[2] if len(sys.argv) > 2 else '0.45.0'
+VERSION = sys.argv[2] if len(sys.argv) > 2 else '0.46.0'
 
 pdfmetrics.registerFont(TTFont('Hand', os.path.join(ROOT, 'third_party', 'fonts', 'PatrickHandSC-Regular.ttf')))
 pdfmetrics.registerFont(TTFont('HandR', os.path.join(ROOT, 'third_party', 'fonts', 'PatrickHand-Regular.ttf')))
@@ -384,8 +384,11 @@ def build():
                                            'on and off in the launcher\'s Mods). The level\'s objects, scripts and story stay, '
                                            'with the level studio\'s object edits. Building again replaces the last build; Map > '
                                            'Remove the edited copy gives the game its own back. Materials the game makes '
-                                           'see-through (foliage, vines) are drawn but not solid: the build says which. Water and '
-                                           'entities are not taken yet.'],
+                                           'see-through (foliage, vines) are drawn but not solid: the build says which. func_water '
+                                           'brushes become the game\'s water; lights light the new faces; other entities are '
+                                           'listed as not taken. Map > Undo the last build puts back the copy from before it. Each '
+                                           'build is read back as the game will before it is saved, so a broken one is never '
+                                           'written.'],
         ['Check, build, run', 'Alt+P lists problems (broken brushes, unknown materials, a missing or buried start point...) with '
                               'Go to and Fix; F7 builds the world model as the game will; F9 puts the map in a slot and starts '
                               'the game in it.'],

@@ -39,6 +39,18 @@ folder). It has the same settings as the F1 menu plus a Legacy tab with everythi
 launcher stored (resolution preset, all option bits including the hidden ones, clip distance,
 original keyboard and gamepad tables, gamepad device), and a Play button.
 
+**0.46.0:** **Map Editor: building into the game's levels made dependable.** **Water**: func_water brushes become
+the level's own water (the game's wave surface, reflections and swimming; tested in a04), replaced on every build like
+the brushes. **Undo the last build** (Map menu): each build keeps the edited copy from before it ("Edited
+<level>\before the last build"), and Undo puts it back. **Nothing broken is saved**: every build is read back the
+way the game reads it (the model to its last byte, its vertex numbering and collision, the level file) before
+anything is written, and the saved copy is opened again after; a failure says what and leaves the copy as it was. The
+build first runs the map check (errors are reported; brushes the check calls broken are left out) and lists the
+entities it doesn't take (lights do light the new faces). **Faces past the level's edge are solid too**: the level's
+collision space grows to hold them (it was: drawn but not solid). Checked by building a test map into every level
+of the game (85 of 86 take it; the prototype's "0 - evan" has a skeleton in its world): tools/level/inventory/merge_all.sh
+is that check, natively, for the next changes.
+
 **0.45.0:** **Map Editor: build into the game's own levels.** With a game level under the map (File > Game
 levels), **Map > Build into <level>** (Ctrl+F7) makes your brushes part of that level, where you placed them: drawn
 with the level's own textures and baked-style light, solid to Harry (tested in a04, the Altar of Huitaca: a rock wall

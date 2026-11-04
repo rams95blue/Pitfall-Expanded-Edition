@@ -1105,7 +1105,7 @@ std::vector<Water> WatersOf(const Map& m, const Options& o) {
     // the same move as CompileModel: the start point's feet onto the spawn
     Vec3 d = V(0, 0, 0);
     for (const Entity& e : m.ents)
-        if (e.Class() == "info_player_start" || e.Class() == "info_player_deathmatch") {
+        if (!o.inPlace && (e.Class() == "info_player_start" || e.Class() == "info_player_deathmatch")) {
             Vec3 so;
             e.Origin(so);
             so.z -= 24;
@@ -1642,6 +1642,39 @@ bool MergeIntoLevel(const Map& m, const Bytes& level, const Bytes& model, uint32
         return false;
     }
     MOctree T = A.oct[0];
+    // new faces past the tree's cube: the cube doubled toward them (up to 4 times), the old root one
+    // octant of a new root. The root has to be node 0, so every node moves up one (leaf numbers, which
+    // follow the node count, stay the same leaves).
+    {
+        double lo[3] = {1e30, 1e30, 1e30}, hi[3] = {-1e30, -1e30, -1e30};
+        for (size_t i = total; i < allpos.size(); ++i)
+            for (int k = 0; k < 3; ++k) lo[k] = std::min(lo[k], allpos[i][k]), hi[k] = std::max(hi[k], allpos[i][k]);
+        int grew = 0;
+        for (; grew < 4; ++grew) {
+            bool inside = true;
+            for (int k = 0; k < 3; ++k) inside = inside && lo[k] >= T.cube[k] && hi[k] <= T.cube[k + 3];
+            if (inside || T.nodes.size() + T.leaves.size() + 1 > 0xFFF0) break;
+            const double size = static_cast<double>(T.cube[3]) - T.cube[0];
+            int oct = 0;
+            for (int k = 0; k < 3; ++k) {
+                const bool below = lo[k] < T.cube[k];  // grow toward the side the new faces are on
+                const int bit = k == 0 ? 4 : k == 1 ? 2 : 1;
+                if (below) {
+                    T.cube[k] = static_cast<float>(T.cube[k] - size);
+                    oct |= bit;  // the old cube is the upper half
+                } else {
+                    T.cube[k + 3] = static_cast<float>(T.cube[k + 3] + size);
+                }
+            }
+            for (auto& n : T.nodes)
+                for (uint16_t& v : n)
+                    if (v) ++v;
+            std::array<uint16_t, 8> root{};
+            root[static_cast<size_t>(oct)] = 1;  // the old root, now node 1
+            T.nodes.insert(T.nodes.begin(), root);
+        }
+        if (grew) log += "the level's collision space grown " + std::to_string(grew) + " time(s) to hold the new faces; ";
+    }
     const size_t nn = T.nodes.size();
     std::vector<std::vector<uint32_t>> leafLists;  // per leaf: polygon offsets
     for (const auto& l : T.leaves) {
@@ -1737,6 +1770,22 @@ bool MergeIntoLevel(const Map& m, const Bytes& level, const Bytes& model, uint32
     P32(out, A.tail);
     const size_t added = np.size() - outside;
     if (outside) log = std::to_string(outside) + " faces outside the level's collision space are drawn but not collided with; ";
+    // read back what was built, as the game will: a model that doesn't parse to its end, or a vertex
+    // numbering / collision that doesn't match, is never handed out
+    {
+        MLayout V;
+        std::string e;
+        if (!ReadLayout(out, V, e) || V.groups.size() != A.groups.size() || V.vr.size() != A.vr.size() + adds.size() || V.oct.size() != 1 ||
+            V.polys.size() != A.polys.size() + np.size()) {
+            err = "the built model doesn't read back as it should" + (e.empty() ? std::string() : " (" + e + ")") + "; nothing was saved";
+            return false;
+        }
+        Head hv;
+        if (!hv.Parse(outLevel, e) || hv.objs.size() != h.objs.size()) {
+            err = "the built level doesn't read back (" + e + "); nothing was saved";
+            return false;
+        }
+    }
     outModel = std::move(out);
     shaders.assign(used.begin(), used.end());
     char b[256];

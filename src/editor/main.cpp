@@ -569,7 +569,13 @@ void MenuBar() {
             if (ImGui::IsItemHovered())
                 ImGui::SetTooltip("Your brushes, where they are, go into the game level under the map: drawn with its textures and light,\n"
                                   "collided with, saved as its edited copy (Game\\mods\\packs\\Edited <level>; its objects stay, the level\n"
-                                  "studio's edits too). Building again replaces the last build. Water and entities aren't taken yet.");
+                                  "studio's edits too). Building again replaces the last build; Undo the last build puts the copy before it back.\n"
+                                  "func_water brushes become the game's water. Other entities aren't taken (the build lists them).");
+            if (ImGui::MenuItem("Undo the last build", nullptr, false, g_backdrop.loaded)) {
+                std::string m;
+                UndoLevelBuild(m);
+                Say(m);
+            }
             if (ImGui::MenuItem("Remove the edited copy of the level", nullptr, false, g_backdrop.loaded)) {
                 std::string m;
                 RemoveLevelBuild(m);
@@ -1284,6 +1290,11 @@ void ScriptStep() {
     else if (line == "check") RunCheck();
     else if (line == "build") CmdBuild();
     else if (line == "buildinto") CmdBuildInto();
+    else if (line == "undobuild") {
+        std::string m;
+        UndoLevelBuild(m);
+        Say(m);
+    }
     else if (line == "undo") doc.Undo();
     else if (std::sscanf(line.c_str(), "nudge %lf %lf %lf", &x, &y, &z) == 3) doc.Nudge(mapcore::V(x, y, z));
     else if (std::sscanf(line.c_str(), "rotate %lf", &x) == 1) CmdRotate(x);
@@ -1416,7 +1427,18 @@ void CmdDuplicate() {
 void CmdBuildInto() {
     std::string msg;
     const double t0 = Now();
-    const bool ok = BuildIntoLevel(g_app.doc.map, msg);
+    // the map's own errors first (broken brushes are left out of a build: say so); a missing start point
+    // doesn't matter here (the level keeps its own)
+    int errors = 0;
+    for (const mapcore::Problem& p : mapcore::CheckMap(g_app.doc.map))
+        if (p.severity == mapcore::Problem::Error && p.fix != mapcore::Problem::AddStart) ++errors;
+    bool ok = false;
+    try {
+        ok = BuildIntoLevel(g_app.doc.map, msg);
+    } catch (const std::exception& e) {
+        msg = std::string("unexpected error: ") + e.what() + " (the level's copy is as it was).";
+    }
+    if (errors) msg += " The map has " + std::to_string(errors) + " error(s) (Alt+P lists them): what they are about was left out.";
     char b[64];
     std::snprintf(b, sizeof(b), " (%.2f s)", Now() - t0);
     g_app.buildLog = (ok ? "" : "Not built: ") + msg + b;
