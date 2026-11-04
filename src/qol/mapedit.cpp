@@ -705,6 +705,19 @@ bool WorldSource(int i, mapcore::Map& m, std::string& err) {
 }
 bool BuiltinBox(mapcore::Map& m, std::string& err) { return mapcore::Parse(debugbox::kMap, m, err); }
 
+// the exits drawn in a new-map slot's (or the box's) map source (exits.cpp)
+bool WorldExits(uint32_t levelHash, std::vector<mapcore::Exit>& exits, std::vector<mapcore::Spawn>& spawns) {
+    for (int i = 0; i < kWorlds; ++i) {
+        if (leveldata::Crc32Upper(WorldName(i).c_str()) != levelHash) continue;
+        mapcore::Map m;
+        std::string err;
+        if (!WorldSource(i, m, err)) return false;
+        mapcore::ExitsOf(m, mapcore::Options(), exits, spawns);
+        return true;
+    }
+    return false;
+}
+
 bool ApplyWorld(int i, const mapcore::Map& m, std::string& msg) {
     if (i < 0 || i >= kWorlds) return false;
     if (i == kSlots && g_boxLoose) {
@@ -895,25 +908,29 @@ void __fastcall BuildDescs_H(void* self, void*) {
             ++added;
         }
     }
-    // ptfextended (the launcher's cut-content debug map, mods\packs\PTF Extended): a map compiled on the
-    // gym's level like the box, so the gym's description under its hash, named after its world model
-    const uint32_t kExt = leveldata::Crc32Upper("ptfextended");
-    void* haveExt = nullptr;
-    reinterpret_cast<Find_t>(0x6F3A50)(ctl + 0xC, kExt, &haveExt);
-    if (gymRec && !haveExt && resmod::Exists("Datasets", kExt) && resmod::Exists("Levels", kExt)) {
-        static const char kExtName[] = "ptfextended";
+    // maps the launcher builds on the gym's level, like the box: ptfextended (the cut-content debug
+    // map, mods\packs\PTF Extended) and a campaign's camp01..camp16 (mods\packs\Campaign): the gym's
+    // description under their hash, named after their world model, when their files are there
+    static const char* const kBuilt[] = {"ptfextended", "camp01", "camp02", "camp03", "camp04", "camp05", "camp06", "camp07", "camp08",
+                                         "camp09", "camp10", "camp11", "camp12", "camp13", "camp14", "camp15", "camp16"};
+    int built = 0;
+    for (const char* bn : kBuilt) {
+        const uint32_t kExt = leveldata::Crc32Upper(bn);
+        void* haveExt = nullptr;
+        reinterpret_cast<Find_t>(0x6F3A50)(ctl + 0xC, kExt, &haveExt);
+        if (!gymRec || haveExt || !resmod::Exists("Datasets", kExt) || !resmod::Exists("Levels", kExt)) continue;
         uint32_t rec[0xD0 / 4];
         std::memcpy(rec, gymRec, sizeof(rec));
         for (uint32_t& v : rec)
             if (v == kGym) v = kExt;
-        rec[0] = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(kExtName));
+        rec[0] = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(bn));
         void* d = reinterpret_cast<Alloc_t>(0x6F9200)(0xCC);
-        if (d) {
-            reinterpret_cast<Ctor_t>(0x5084A0)(d, rec);
-            reinterpret_cast<Insert_t>(0x6F3C00)(ctl + 0xC, kExt, d, 0);
-            LOG("mapedit: ptfextended's level description added");
-        }
+        if (!d) break;
+        reinterpret_cast<Ctor_t>(0x5084A0)(d, rec);
+        reinterpret_cast<Insert_t>(0x6F3C00)(ctl + 0xC, kExt, d, 0);
+        ++built;
     }
+    if (built) LOG("mapedit: %d level description(s) added for the launcher's maps (ptfextended, campaign)", built);
     if (qd) reinterpret_cast<Release_t>(0x6180B0)(qd);
     if (!gymRec) LOG("mapedit: the gym's level description record isn't there; new maps can't load");
     else LOG("mapedit: %d level descriptions added (u01..u%02d, box)", added, kSlots);

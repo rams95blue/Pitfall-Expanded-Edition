@@ -114,6 +114,14 @@ const char* NameOf(uint32_t hash) {
         if (HashOf(kUnused[i]) == hash) return kUnusedTitle[i];
     if (hash == Crc32Upper("box")) return "box  Debug box";
     if (hash == Crc32Upper(kExtended)) return kExtendedTitle;
+    static char camp[48];
+    for (int i = 1; i <= 16; ++i) {  // the launcher's campaign maps (studio/campaign.h)
+        std::snprintf(camp, sizeof(camp), "camp%02d", i);
+        if (hash == Crc32Upper(camp)) {
+            std::snprintf(camp, sizeof(camp), "camp%02d  Campaign map %d", i, i);
+            return camp;
+        }
+    }
     static char slot[8];
     for (int i = 1; i <= 8; ++i) {
         std::snprintf(slot, sizeof(slot), "u%02d", i);
@@ -205,6 +213,8 @@ std::string CurrentKind(int* kind) {
     int kk = 4;
     if (proto && proto == h) {
         k = "Xbox prototype version", kk = 2;
+    } else if (std::strncmp(b, "camp", 4) == 0 && std::isdigit(static_cast<unsigned char>(b[4]))) {
+        k = "campaign map (launcher: Maps > Campaigns)", kk = 3;
     } else if (h == Crc32Upper(kExtended)) {
         k = "PTF Extended: the cut-content debug map (built by the launcher)", kk = 3;
     } else if (h == Crc32Upper("box")) {

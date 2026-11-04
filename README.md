@@ -39,6 +39,23 @@ folder). It has the same settings as the F1 menu plus a Legacy tab with everythi
 launcher stored (resolution preset, all option bits including the hidden ones, clip distance,
 original keyboard and gamepad tables, gamepad device), and a Play button.
 
+**0.47.0:** **Campaigns: your own maps, linked by level exits, played one after another.** A campaign is a
+folder of maps (Game\mods\campaigns\<name>\, with campaign.ini: title, description, the start map and the order).
+**Launcher > Maps and levels > Campaigns** lists them, checks them (every exit goes to a map that exists, to an
+arrival point that exists; maps never reached are noted), makes a new one to start from (two rooms with a gate
+each, linked both ways), opens a map in the Map Editor, and **Play** builds every map into the levels camp01..camp16
+(mod pack "Campaign", so your own map slots are never touched) and starts the game in the first. **Level exits**:
+a trigger_changelevel brush (Map Editor: Tools > Make level exit) names the map it goes to ("map": another map of the
+campaign, a slot u01.., or a game level such as a04) and where Harry arrives there ("spawn": an
+info_teleport_destination's name); walking into it loads that map with Harry at that point. Exits work in a
+campaign, in the map slots, and in a build into a game level (a04 can now lead to your map and back). **Game
+objects in builds**: 20 of the game's objects (scorpion, shaman, vine, ladder, platform, monkeys, porcupine, natives,
+leech, Bernard, snow bowler, the cut Mole and save-point lever, ...) are point entities in the Map Editor (ptle_*,
+or any object of any level by its "template" key, "a04:YoYoMonkey02") and are brought into the built level with
+everything they need; the scorpion attacks. **"0 - evan" builds too**: its world model carries a skeleton between the
+model and its vertex ranges, now kept as it is (the merge check: 86 of 86 levels). The campaign maps show their
+names in the status panel ("camp01  Campaign map 1").
+
 **0.46.0:** **Map Editor: building into the game's levels made dependable.** **Water**: func_water brushes become
 the level's own water (the game's wave surface, reflections and swimming; tested in a04), replaced on every build like
 the brushes. **Undo the last build** (Map menu): each build keeps the edited copy from before it ("Edited

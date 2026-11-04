@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(ptlefix VERSION 0.46.0 LANGUAGES C CXX RC)
+project(ptlefix VERSION 0.47.0 LANGUAGES C CXX RC)
 option(PTLE_FINAL "Final build: cheats and developer tools locked by default" OFF)
 if(PTLE_FINAL)
   add_compile_definitions(PTLE_FINAL=1)
@@ -57,6 +57,7 @@ add_library(ptlefix SHARED
   src/qol/resmod.cpp
   src/qol/leveldata.cpp
   src/qol/testscene.cpp
+  src/qol/exits.cpp
   src/qol/runway.cpp
   src/qol/dsprobe.cpp
   src/qol/dsmix.cpp
@@ -131,6 +132,8 @@ add_executable(ptlefix_launcher WIN32
   src/studio/archive.cpp
   src/studio/mesh.cpp
   src/studio/leveldoc.cpp
+  src/studio/mapbuild.cpp
+  src/studio/campaign.cpp
   src/studio/extended.cpp
   src/studio/viewport.cpp
   src/studio/analysis.cpp
@@ -196,6 +199,7 @@ add_executable(ptle_mapeditor WIN32
   src/qol/leveldata.cpp
   src/studio/archive.cpp
   src/studio/leveldoc.cpp
+  src/studio/mapbuild.cpp
   src/studio/mesh.cpp
   src/game/levellist.cpp
   src/core/modroots.cpp

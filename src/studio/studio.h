@@ -16,5 +16,7 @@ void OnDeviceLost();  // before IDirect3DDevice9::Reset
 // how the launcher starts the game (after the studio wrote [Debug] BootMap / RepairMap)
 void SetPlay(std::function<void()> play);
 void Tab();
+// Launcher > Maps > Campaigns: the player's campaigns (campaign.h): checked, played, made
+void CampaignTab();
 
 }  // namespace studio

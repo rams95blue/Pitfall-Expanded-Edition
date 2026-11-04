@@ -23,7 +23,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, '..', '..')
 IMG = os.path.join(HERE, 'img')
 OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, 'dist', 'Expanded Edition Manual.pdf')
-VERSION = sys.argv[2] if len(sys.argv) > 2 else '0.46.0'
+VERSION = sys.argv[2] if len(sys.argv) > 2 else '0.47.0'
 
 pdfmetrics.registerFont(TTFont('Hand', os.path.join(ROOT, 'third_party', 'fonts', 'PatrickHandSC-Regular.ttf')))
 pdfmetrics.registerFont(TTFont('HandR', os.path.join(ROOT, 'third_party', 'fonts', 'PatrickHand-Regular.ttf')))
@@ -385,10 +385,21 @@ def build():
                                            'with the level studio\'s object edits. Building again replaces the last build; Map > '
                                            'Remove the edited copy gives the game its own back. Materials the game makes '
                                            'see-through (foliage, vines) are drawn but not solid: the build says which. func_water '
-                                           'brushes become the game\'s water; lights light the new faces; other entities are '
-                                           'listed as not taken. Map > Undo the last build puts back the copy from before it. Each '
+                                           'brushes become the game\'s water; lights light the new faces; level exits and game '
+                                           'objects go in too; other entities are listed as not taken. Map > Undo the last build '
+                                           'puts back the copy from before it. Each '
                                            'build is read back as the game will before it is saved, so a broken one is never '
                                            'written.'],
+        ['Level exits', 'Tools > Make level exit turns the selected brushes into a trigger_changelevel: walking into it '
+                        'loads the map its "map" key names (a map of the same campaign by file name, a slot u01.., or a '
+                        'game level such as a04), with Harry at the info_teleport_destination its "spawn" key names there '
+                        '(none: the map\'s start). The Properties tab shows the keys with help. Exits work in campaigns, in '
+                        'the slots and in builds into a game level.'],
+        ['Game objects', 'Entity classes ptle_scorpion, ptle_shaman, ptle_vine, ptle_ladder, ptle_platform, ptle_mole, '
+                         'ptle_save_point and more (the Entity tool\'s class list) are the game\'s own objects, brought into '
+                         'the built level with everything they need. Any object of any level is one too: a point entity '
+                         'with a "template" key, level:object name ("a04:YoYoMonkey02", or "gym:EIGamePlatform#0" for the '
+                         'first of a class).'],
         ['Check, build, run', 'Alt+P lists problems (broken brushes, unknown materials, a missing or buried start point...) with '
                               'Go to and Fix; F7 builds the world model as the game will; F9 puts the map in a slot and starts '
                               'the game in it.'],
@@ -400,6 +411,16 @@ def build():
                'work is dropped, and notices when another program changes the open file. A damaged file still opens: broken '
                'brushes are left out and listed under Problems. The log is Game\\mods\\editor\\editor.log. F1 lists every key.'))
     s.append(pic('mapeditor_level.jpg', W, 'Altar of Huitaca under a new map, seen in from outside; the 2D views show its outline and objects.'))
+    s.append(P('Campaigns', 'h2'))
+    s.append(P('A campaign is your own maps played one after the other, linked by level exits. It is a folder, '
+               '<b>Game\\mods\\campaigns\\&lt;name&gt;</b>, with its .map files and campaign.ini ([Campaign] Title, '
+               'Description, Start = the map it starts in, Maps = the order). The launcher\'s <b>Maps and levels &gt; '
+               'Campaigns</b> tab lists them and checks each: every exit must go to a map that exists and to an arrival '
+               'point that exists there, each map needs a start point, at most 16 maps; maps no exit reaches are noted. '
+               '<b>New campaign</b> makes one to start from: two rooms, each with a gate that leads to the other. <b>Edit in '
+               'the Map Editor</b> opens a map of it. <b>Play</b> builds every map into the levels camp01..camp16 (the mod pack '
+               '"Campaign": your map slots are never touched; only one campaign is in it at a time) and starts the game in the '
+               'first; <b>Stop playing it</b> takes the pack out. Saving progress in a campaign is not meant to work.'))
     s.append(P('Other maps', 'h2'))
     s.append(P('F1 > Gameplay > Maps loads any level of the game by name, the 39 levels no script loads (development versions, the developers\' own test levels '
                'and cut areas) and, once imported, the Xbox prototype\'s versions of the levels. Progress is not meant to be saved '

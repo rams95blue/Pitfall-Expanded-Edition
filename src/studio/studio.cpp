@@ -1,6 +1,7 @@
 #include "studio.h"
 
 #include <windows.h>
+#include <shellapi.h>
 
 #include <algorithm>
 #include <cctype>
@@ -15,6 +16,7 @@
 #include "../ui/menu.h"
 #include "analysis.h"
 #include "archive.h"
+#include "campaign.h"
 #include "extended.h"
 #include "leveldoc.h"
 #include "mesh.h"
@@ -656,6 +658,112 @@ void Tab() {
         autoTab = -1;
     }
     ImGui::EndGroup();
+}
+
+
+// ---------------------------------------------------------------- campaigns
+void CampaignTab() {
+    static std::vector<Campaign> list;
+    static bool listed = false;
+    static int sel = 0;
+    static std::vector<std::string> check;
+    static int checkFor = -1, problems = 0;
+    static std::string msg;
+    static char newName[64] = "My campaign";
+    static int mapPick = 0;
+    if (!listed) list = Campaigns(g_game), listed = true, checkFor = -1;
+    ImGui::TextWrapped("A campaign is your own maps linked by level exits: Game\\mods\\campaigns\\<name>\\ holds its .map files "
+                       "(made in the Map Editor) and campaign.ini (title, start map, order). In a map, a level exit is a "
+                       "trigger_changelevel brush (Map Editor: Tools > Make level exit) whose \"map\" key names the map it goes to "
+                       "and \"spawn\" the arrival point there (an info_teleport_destination with that targetname). Play builds "
+                       "every map and starts the game in the first; your own slots u01..u08 are left alone.");
+    const std::string playing = PlayingCampaign(g_game);
+    if (!playing.empty()) {
+        ImGui::TextColored(ImVec4(0.15f, 0.5f, 0.15f, 1), "Set up to play: %s", playing.c_str());
+        ImGui::SameLine();
+        if (ImGui::SmallButton("Stop playing it")) StopCampaign(g_game, msg);
+        menu::Help("Takes the built campaign out (Game\\mods\\packs\\Campaign): the game starts as usual again.\n"
+                   "The campaign's own folder and maps stay.");
+    }
+    ImGui::Separator();
+    const float h = ImGui::GetContentRegionAvail().y - 2 * ImGui::GetFrameHeightWithSpacing();
+    ImGui::BeginChild("camps", ImVec2(std::min(260 * S(), ImGui::GetContentRegionAvail().x * 0.3f), h), true);
+    for (size_t i = 0; i < list.size(); ++i)
+        if (ImGui::Selectable((list[i].title + "##" + list[i].name).c_str(), sel == static_cast<int>(i))) sel = static_cast<int>(i), checkFor = -1, mapPick = 0;
+    if (list.empty()) ImGui::TextDisabled("No campaigns yet: make one below.");
+    ImGui::EndChild();
+    ImGui::SameLine();
+    ImGui::BeginChild("camp", ImVec2(0, h), true);
+    if (sel >= 0 && sel < static_cast<int>(list.size())) {
+        const Campaign& c = list[static_cast<size_t>(sel)];
+        if (checkFor != sel) check = CheckCampaign(c, &problems), checkFor = sel;
+        ImGui::Text("%s", c.title.c_str());
+        if (!c.description.empty()) ImGui::TextWrapped("%s", c.description.c_str());
+        ImGui::TextDisabled("%s  -  %zu map(s), starts in %s", c.dir.c_str(), c.maps.size(), c.start.c_str());
+        ImGui::BeginDisabled(problems > 0 || c.maps.empty());
+        if (ImGui::Button("Play")) {
+            std::string boot, log;
+            if (!EnsureArchive()) {
+                msg = "The game's archives can't be read.";
+            } else if (BuildCampaign(g_arc, c, boot, log)) {
+                WriteIni("BootOnce", boot);
+                msg = log + "Starting the game in " + c.start + ".";
+                if (g_play) g_play();
+            } else {
+                msg = log;
+            }
+        }
+        ImGui::EndDisabled();
+        menu::Help("Builds every map of the campaign (Game\\mods\\packs\\Campaign) and starts the game in its first map.\n"
+                   "Exits take you from map to map. The campaign stays set up (the game's map list: camp01..) until\n"
+                   "\"Stop playing it\" or another campaign is played.");
+        ImGui::SameLine();
+        if (ImGui::Button("Check again")) checkFor = -1, list = Campaigns(g_game);
+        ImGui::SameLine();
+        if (ImGui::Button("Open its folder")) ShellExecuteA(nullptr, "open", c.dir.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+        if (!c.maps.empty()) {
+            ImGui::SetNextItemWidth(200 * S());
+            if (mapPick >= static_cast<int>(c.maps.size())) mapPick = 0;
+            if (ImGui::BeginCombo("##cmap", c.maps[static_cast<size_t>(mapPick)].c_str())) {
+                for (size_t i = 0; i < c.maps.size(); ++i)
+                    if (ImGui::Selectable(c.maps[i].c_str(), mapPick == static_cast<int>(i))) mapPick = static_cast<int>(i);
+                ImGui::EndCombo();
+            }
+            ImGui::SameLine();
+            if (ImGui::Button("Edit in the Map Editor")) {
+                char self[MAX_PATH] = "";
+                GetModuleFileNameA(nullptr, self, MAX_PATH);
+                std::string dir = self;
+                dir = dir.substr(0, dir.find_last_of("\\/") + 1);
+                std::string exe = dir + "PTLE Map Editor.exe";
+                if (GetFileAttributesA(exe.c_str()) == INVALID_FILE_ATTRIBUTES) exe = g_game + "PTLE Map Editor.exe";
+                const std::string arg = "\"" + c.dir + c.maps[static_cast<size_t>(mapPick)] + ".map\"";
+                if (reinterpret_cast<INT_PTR>(ShellExecuteA(nullptr, "open", exe.c_str(), arg.c_str(), nullptr, SW_SHOWNORMAL)) <= 32)
+                    msg = "The Map Editor (PTLE Map Editor.exe) wasn't found next to the launcher or in the Game folder.";
+            }
+        }
+        ImGui::Separator();
+        ImGui::Text(problems ? "Problems: %d" : "Links", problems);
+        for (const std::string& l : check) {
+            if (!l.empty() && l[0] == '!') ImGui::TextColored(ImVec4(0.72f, 0.12f, 0.08f, 1), "%s", l.c_str());
+            else ImGui::TextUnformatted(l.c_str());
+        }
+    }
+    ImGui::EndChild();
+    ImGui::SetNextItemWidth(220 * S());
+    ImGui::InputText("##newcamp", newName, sizeof(newName));
+    ImGui::SameLine();
+    if (ImGui::Button("New campaign")) {
+        NewCampaign(g_game, newName, msg);
+        listed = false;
+    }
+    menu::Help("Makes Game\\mods\\campaigns\\<name>\\ with two small rooms whose gates lead to each other, ready to play\n"
+               "and to change in the Map Editor (more maps: save them in that folder).");
+    if (!msg.empty()) {
+        ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+        ImGui::TextWrapped("%s", msg.c_str());
+        ImGui::PopStyleColor();
+    }
 }
 
 }  // namespace studio

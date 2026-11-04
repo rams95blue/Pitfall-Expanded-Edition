@@ -74,6 +74,41 @@ bool WaterRecord(const Bytes& donor, const Water& w, Bytes& out);
 bool CompileLevel(const Map& m, const char* name, const Bytes& tmpl, bool keepInstances, const Options& o, Bytes& model, Bytes& level,
                   std::string& log, std::string& err);
 
+// ---- level exits and arrival points (campaigns). A trigger_changelevel brush entity is an exit:
+// when Harry's feet enter its box the game goes to the level "map" names (a campaign map's file name,
+// a new-map slot "u01", or any game level "a04"), at the arrival point "spawn" names there if any
+// (an info_teleport_destination, or an info_player_start, with that "targetname"; else the level's
+// own start). Boxes and points in game units (the map moved like its world). ptlefix reads them as
+// text: "exit lx ly lz hx hy hz <map> [spawn]" and "spawn <name> x y z yaw" lines (exits.cpp).
+struct Exit {
+    float lo[3], hi[3];
+    std::string map, spawn;
+};
+struct Spawn {
+    std::string name;
+    float pos[3];
+    float yaw = 0;
+};
+void ExitsOf(const Map& m, const Options& o, std::vector<Exit>& exits, std::vector<Spawn>& spawns);
+std::string ExitsText(const std::vector<Exit>& exits, const std::vector<Spawn>& spawns);
+void ParseExits(const std::string& text, std::vector<Exit>& exits, std::vector<Spawn>& spawns);
+
+// ---- game objects from point entities: a "template" key ("<level>:<instance name>" or
+// "<level>:<Class>#<n>", a record of a shipped level to copy), or one of the palette's classnames
+// (ptle_scorpion, ptle_howler_monkey... tools/mapc/entities.py's PALETTE). The origin is the feet.
+struct Placed {
+    std::string cls, spec, name;  // spec "<level>:<name or Class#n>"; name = "targetname" or ""
+    float pos[3];
+};
+std::vector<Placed> TemplatesOf(const Map& m, const Options& o);
+// the palette: classname, template, description (for editors)
+struct PaletteEntry {
+    const char* cls;
+    const char* spec;
+    const char* what;
+};
+const std::vector<PaletteEntry>& EntityPalette();
+
 // ---- building into a game level (the Map Editor's "Build into the level"). The map's brushes, where
 // they are (editor units / 12 = the level's game units), go into the level's own world model: their
 // prims at the end of the nearest groups (by the groups' EIStaticSubModel boxes), the vertex ranges

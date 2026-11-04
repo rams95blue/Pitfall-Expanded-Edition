@@ -56,6 +56,7 @@ bool IsPoint(const Entity& e) { return !mapcore::BrushClass(e.Class()) && e.Clas
 ImU32 PointColor(const std::string& cls) {
     if (cls.compare(0, 5, "light") == 0) return IM_COL32(255, 220, 90, 255);
     if (cls == "info_player_start" || cls == "info_player_deathmatch") return IM_COL32(80, 230, 110, 255);
+    if (cls == "info_teleport_destination") return IM_COL32(255, 140, 60, 255);
     return IM_COL32(200, 120, 255, 255);
 }
 
@@ -433,6 +434,7 @@ void Draw2DView(int which, ImVec2 size) {
             const std::string cls = e.Class();
             const ImU32 base = cls == "worldspawn" ? IM_COL32(225, 225, 225, 255) : cls == "func_detail" ? IM_COL32(255, 170, 80, 255)
                                : cls == "func_water"  ? IM_COL32(60, 140, 255, 255)
+                               : cls == "trigger_changelevel" ? IM_COL32(255, 110, 60, 255)
                                                       : IM_COL32(110, 200, 255, 255);
             for (const Brush& b : e.brushes) {
                 if (b.ed & kHidden) continue;

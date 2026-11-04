@@ -23,12 +23,16 @@ using mapcore::V;
 
 bool IsPoint(const Entity& e) { return !mapcore::BrushClass(e.Class()) && e.Class() != "worldspawn"; }
 
-const char* const kClasses[] = {"light", "light_environment", "info_player_start", "info_null"};
+const char* const kClasses[] = {"light", "light_environment", "info_player_start", "info_teleport_destination", "info_null"};
 const char* const kClassHelp[] = {
     "a point light: colour and brightness (the radius it reaches, in units)",
     "the sun: a light from a direction (pitch, angles), with the ambient light",
     "where Harry starts (one per map)",
+    "an arrival point: a level exit (trigger_changelevel) of another map names it in its \"spawn\" key (give it a targetname)",
     "a marker (kept in the file, not used by the game)"};
+const int kClassCount = 5;
+
+void KeysTable(int idx);
 
 bool MaterialPicker(const char* id, std::string& tex, float height) {
     bool chosen = false;
@@ -137,6 +141,13 @@ void BrushProps() {
     ImGui::SameLine();
     if (ImGui::Button("To world")) doc.UngroupSelection();
     ImGui::SameLine();
+    if (ImGui::Button("Level exit")) {
+        doc.GroupSelection("trigger_changelevel");
+        int ent = -1;
+        doc.ForSelectedBrushes([&](int ei, int, Brush&) { ent = ei; });
+        if (ent >= 0 && !doc.map.ents[static_cast<size_t>(ent)].Get("map")) doc.map.ents[static_cast<size_t>(ent)].Set("map", "");
+    }
+    ImGui::SameLine();
     if (ImGui::Button("Snap")) CmdSnapToGrid();
     if (ImGui::Button("Rotate 90 R")) CmdRotate(-90);
     ImGui::SameLine();
@@ -146,6 +157,23 @@ void BrushProps() {
     ImGui::SameLine();
     if (ImGui::Button("Flip V")) CmdFlip(true);
     ImGui::TextDisabled("(rotate and flip in the 2D view last used)");
+    {
+        // the brushes' entity, when they are all of one that isn't the world: its keys
+        int ent = -1;
+        bool one = true;
+        doc.ForSelectedBrushes([&](int ei, int, Brush&) { one = one && (ent < 0 || ent == ei), ent = ei; });
+        if (one && ent >= 0 && doc.map.ents[static_cast<size_t>(ent)].Class() != "worldspawn") {
+            const std::string c = doc.map.ents[static_cast<size_t>(ent)].Class();
+            ImGui::SeparatorText((c + " (entity " + std::to_string(ent) + ")").c_str());
+            if (c == "trigger_changelevel")
+                ImGui::TextDisabled("A level exit: Harry stepping in goes to the map \"map\" names (another map of the campaign by its\n"
+                                    "file name, a slot u01.., or a game level a04), at the arrival point \"spawn\" names there.\n"
+                                    "Not drawn, not solid.");
+            else if (c == "func_water")
+                ImGui::TextDisabled("The game's water: \"type\" 0..9 (waterdata.qdp; 6 the jungle river's).");
+            KeysTable(ent);
+        }
+    }
     ImGui::SeparatorText("Material (every face)");
     std::string cur;
     doc.ForSelectedBrushes([&](int, int, Brush& b) {
@@ -219,61 +247,10 @@ void FaceProps() {
     if (MaterialPicker("##fm", pick, 180) && !pick.empty()) doc.SetMaterial(pick);
 }
 
-void EntityProps() {
+// every key of entity `idx`, editable (point entities, and brush entities: exits, water)
+void KeysTable(int idx) {
     Doc& doc = g_app.doc;
-    int idx = -1, n = 0;
-    for (size_t i = 0; i < doc.map.ents.size(); ++i)
-        if (IsPoint(doc.map.ents[i]) && (doc.map.ents[i].ed & kSel)) idx = static_cast<int>(i), ++n;
-    if (n != 1) {
-        ImGui::Text("%d entities selected", n);
-        return;
-    }
     Entity& e = doc.map.ents[static_cast<size_t>(idx)];
-    const std::string cls = e.Class();
-    ImGui::Text("%s (entity %d)", cls.c_str(), idx);
-    for (int i = 0; i < 4; ++i)
-        if (cls == kClasses[i]) ImGui::TextDisabled("%s", kClassHelp[i]);
-    Vec3 o;
-    e.Origin(o);
-    static bool editing = false;
-    if (DragV3("Origin", o, static_cast<float>(Grid() / 4))) {
-        if (!editing) doc.Begin("Move entity"), editing = true;
-        e.SetOrigin(o);
-        doc.Touch();
-    }
-    if (editing && !ImGui::IsItemActive()) editing = false;
-    if (cls.compare(0, 5, "light") == 0) {
-        const char* key = e.Get("_light") ? "_light" : "light";
-        double a[4] = {255, 255, 255, 300};
-        const int nn = e.Get(key) ? std::sscanf(e.Get(key), "%lf %lf %lf %lf", &a[0], &a[1], &a[2], &a[3]) : 0;
-        if (nn == 1) a[3] = a[0], a[0] = a[1] = a[2] = 255;
-        float col[3] = {static_cast<float>(a[0] / 255), static_cast<float>(a[1] / 255), static_cast<float>(a[2] / 255)};
-        float rad = static_cast<float>(a[3]);
-        bool ch = ImGui::ColorEdit3("Colour", col);
-        bool act = ImGui::IsItemActivated();
-        ImGui::SetNextItemWidth(-70);
-        ch |= ImGui::DragFloat(cls == "light_environment" ? "Brightness" : "Radius", &rad, 4, 1, 8000, "%.0f");
-        act |= ImGui::IsItemActivated();
-        if (act) doc.Begin("Light");
-        if (ch) {
-            char b[96];
-            std::snprintf(b, sizeof(b), "%.0f %.0f %.0f %.0f", col[0] * 255, col[1] * 255, col[2] * 255, rad);
-            e.Set(key, b);
-            doc.Touch();
-        }
-    }
-    if (cls == "info_player_start" || cls == "info_player_deathmatch") {
-        float ang = e.Get("angle") ? static_cast<float>(std::atof(e.Get("angle"))) : 0;
-        ImGui::SetNextItemWidth(-70);
-        if (ImGui::SliderFloat("Facing", &ang, 0, 359, "%.0f deg")) {
-            char b[16];
-            std::snprintf(b, sizeof(b), "%.0f", ang);
-            e.Set("angle", b);
-            doc.Touch();
-        }
-        if (ImGui::IsItemActivated()) doc.Begin("Facing");
-    }
-    // every key
     ImGui::SeparatorText("Keys");
     if (ImGui::BeginTable("keys", 3, ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_SizingStretchProp)) {
         int remove = -1;
@@ -314,6 +291,65 @@ void EntityProps() {
         doc.map.ents[static_cast<size_t>(idx)].Set(nk, nv);
         nk[0] = nv[0] = 0;
     }
+}
+
+void EntityProps() {
+    Doc& doc = g_app.doc;
+    int idx = -1, n = 0;
+    for (size_t i = 0; i < doc.map.ents.size(); ++i)
+        if (IsPoint(doc.map.ents[i]) && (doc.map.ents[i].ed & kSel)) idx = static_cast<int>(i), ++n;
+    if (n != 1) {
+        ImGui::Text("%d entities selected", n);
+        return;
+    }
+    Entity& e = doc.map.ents[static_cast<size_t>(idx)];
+    const std::string cls = e.Class();
+    ImGui::Text("%s (entity %d)", cls.c_str(), idx);
+    for (int i = 0; i < kClassCount; ++i)
+        if (cls == kClasses[i]) ImGui::TextDisabled("%s", kClassHelp[i]);
+    for (const mapcore::PaletteEntry& p : mapcore::EntityPalette())
+        if (cls == p.cls) ImGui::TextDisabled("%s: a game object copied from %s (feet at the origin)", p.what, p.spec);
+    Vec3 o;
+    e.Origin(o);
+    static bool editing = false;
+    if (DragV3("Origin", o, static_cast<float>(Grid() / 4))) {
+        if (!editing) doc.Begin("Move entity"), editing = true;
+        e.SetOrigin(o);
+        doc.Touch();
+    }
+    if (editing && !ImGui::IsItemActive()) editing = false;
+    if (cls.compare(0, 5, "light") == 0) {
+        const char* key = e.Get("_light") ? "_light" : "light";
+        double a[4] = {255, 255, 255, 300};
+        const int nn = e.Get(key) ? std::sscanf(e.Get(key), "%lf %lf %lf %lf", &a[0], &a[1], &a[2], &a[3]) : 0;
+        if (nn == 1) a[3] = a[0], a[0] = a[1] = a[2] = 255;
+        float col[3] = {static_cast<float>(a[0] / 255), static_cast<float>(a[1] / 255), static_cast<float>(a[2] / 255)};
+        float rad = static_cast<float>(a[3]);
+        bool ch = ImGui::ColorEdit3("Colour", col);
+        bool act = ImGui::IsItemActivated();
+        ImGui::SetNextItemWidth(-70);
+        ch |= ImGui::DragFloat(cls == "light_environment" ? "Brightness" : "Radius", &rad, 4, 1, 8000, "%.0f");
+        act |= ImGui::IsItemActivated();
+        if (act) doc.Begin("Light");
+        if (ch) {
+            char b[96];
+            std::snprintf(b, sizeof(b), "%.0f %.0f %.0f %.0f", col[0] * 255, col[1] * 255, col[2] * 255, rad);
+            e.Set(key, b);
+            doc.Touch();
+        }
+    }
+    if (cls == "info_player_start" || cls == "info_player_deathmatch") {
+        float ang = e.Get("angle") ? static_cast<float>(std::atof(e.Get("angle"))) : 0;
+        ImGui::SetNextItemWidth(-70);
+        if (ImGui::SliderFloat("Facing", &ang, 0, 359, "%.0f deg")) {
+            char b[16];
+            std::snprintf(b, sizeof(b), "%.0f", ang);
+            e.Set("angle", b);
+            doc.Touch();
+        }
+        if (ImGui::IsItemActivated()) doc.Begin("Facing");
+    }
+    KeysTable(idx);
 }
 
 void Properties() {
@@ -369,6 +405,9 @@ void Properties() {
     if (ImGui::BeginCombo("Class", g_app.set.entityClass.c_str())) {
         for (const char* c : kClasses)
             if (ImGui::Selectable(c, g_app.set.entityClass == c)) g_app.set.entityClass = c;
+        ImGui::SeparatorText("game objects");
+        for (const mapcore::PaletteEntry& p : mapcore::EntityPalette())
+            if (ImGui::Selectable((std::string(p.cls) + "  " + p.what).c_str(), g_app.set.entityClass == p.cls)) g_app.set.entityClass = p.cls;
         ImGui::EndCombo();
     }
 }

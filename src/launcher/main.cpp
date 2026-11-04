@@ -545,18 +545,26 @@ void ResetDevice() {
     ImGui_ImplDX9_CreateDeviceObjects();
 }
 
-// Maps and levels in one tab: the level studio (every level of the game) and the new-map editor
+// Maps and levels in one tab: the level studio (every level of the game), the new-map editor, campaigns
+int g_forceSubTab = -1;  // the --shot test hook's sub-tab
 void TabMapsLevels() {
     if (ImGui::BeginTabBar("mapslevels")) {
-        if (ImGui::BeginTabItem("Levels of the game (studio)")) {
+        auto sel = [](int i) { return g_forceSubTab == i ? ImGuiTabItemFlags_SetSelected : 0; };
+        if (ImGui::BeginTabItem("Levels of the game (studio)", nullptr, sel(0))) {
             ImGui::BeginChild("studio");
             studio::Tab();
             ImGui::EndChild();
             ImGui::EndTabItem();
         }
-        if (ImGui::BeginTabItem("New maps (editor)")) {
+        if (ImGui::BeginTabItem("New maps (editor)", nullptr, sel(1))) {
             ImGui::BeginChild("mapedit");
             maps::Tab();
+            ImGui::EndChild();
+            ImGui::EndTabItem();
+        }
+        if (ImGui::BeginTabItem("Campaigns", nullptr, sel(2))) {
+            ImGui::BeginChild("campaigns");
+            studio::CampaignTab();
             ImGui::EndChild();
             ImGui::EndTabItem();
         }
@@ -723,13 +731,15 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR, int show) {
     DragAcceptFiles(g_hwnd, TRUE);
     LoadBanner();
 
-    // test hook: "--shot N file.bmp" selects tab N, renders a few frames, saves the back buffer, exits
+    // test hook: "--shot N file.bmp [sub]" selects tab N (and its sub-tab), renders a few frames, saves the back
+    // buffer, exits
     int shotTab = -1, frame = 0;
     std::string shotPath;
     if (__argc >= 4 && strcmp(__argv[1], "--shot") == 0) {
         shotTab = atoi(__argv[2]);
         shotPath = __argv[3];
         menu::ForceTab(shotTab);
+        if (__argc >= 5) g_forceSubTab = atoi(__argv[4]);
     }
 
     while (!g_quit) {

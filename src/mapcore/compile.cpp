@@ -1099,19 +1099,23 @@ bool BuildLevel(const Bytes& tmpl, uint32_t modelHash, const char* name, const s
     return true;
 }
 
-std::vector<Water> WatersOf(const Map& m, const Options& o) {
-    FpuDouble fpu;
-    std::vector<Water> out;
-    // the same move as CompileModel: the start point's feet onto the spawn
-    Vec3 d = V(0, 0, 0);
+// the move CompileModel makes (the start point's feet onto the spawn), editor units; none in place
+Vec3 MapShift(const Map& m, const Options& o) {
+    if (o.inPlace) return V(0, 0, 0);
     for (const Entity& e : m.ents)
-        if (!o.inPlace && (e.Class() == "info_player_start" || e.Class() == "info_player_deathmatch")) {
+        if (e.Class() == "info_player_start" || e.Class() == "info_player_deathmatch") {
             Vec3 so;
             e.Origin(so);
             so.z -= 24;
-            d = V(o.spawn[0] / o.scale - so.x, o.spawn[1] / o.scale - so.y, o.spawn[2] / o.scale - so.z);
-            break;
+            return V(o.spawn[0] / o.scale - so.x, o.spawn[1] / o.scale - so.y, o.spawn[2] / o.scale - so.z);
         }
+    return V(0, 0, 0);
+}
+
+std::vector<Water> WatersOf(const Map& m, const Options& o) {
+    FpuDouble fpu;
+    std::vector<Water> out;
+    const Vec3 d = MapShift(m, o);
     int n = 0;
     for (const Entity& e : m.ents) {
         if (e.Class() != "func_water" || e.brushes.empty()) continue;
@@ -1176,6 +1180,131 @@ bool CompileLevel(const Map& m, const char* name, const Bytes& tmpl, bool keepIn
     return true;
 }
 
+
+
+// ---------------------------------------------------------------- exits, arrival points, templates
+void ExitsOf(const Map& m, const Options& o, std::vector<Exit>& exits, std::vector<Spawn>& spawns) {
+    FpuDouble fpu;
+    exits.clear(), spawns.clear();
+    const Vec3 d = MapShift(m, o);
+    for (const Entity& e : m.ents) {
+        const std::string c = e.Class();
+        if (c == "trigger_changelevel" && !e.brushes.empty()) {
+            const char* to = e.Get("map");
+            if (!to || !*to) continue;
+            Vec3 lo = V(1e30, 1e30, 1e30), hi = V(-1e30, -1e30, -1e30);
+            for (const Brush& b : e.brushes)
+                for (const Face& f : b.faces)
+                    for (const Vec3& p : f.poly)
+                        for (int k = 0; k < 3; ++k) lo[k] = std::min(lo[k], p[k]), hi[k] = std::max(hi[k], p[k]);
+            if (hi.x < lo.x) continue;
+            Exit x;
+            for (int k = 0; k < 3; ++k) x.lo[k] = static_cast<float>((lo[k] + d[k]) * o.scale), x.hi[k] = static_cast<float>((hi[k] + d[k]) * o.scale);
+            x.map = to;
+            if (const char* sp = e.Get("spawn")) x.spawn = sp;
+            else if (const char* lm = e.Get("landmark")) x.spawn = lm;
+            exits.push_back(x);
+        } else if (c == "info_teleport_destination" || c == "info_player_start" || c == "info_player_deathmatch") {
+            const char* n = e.Get("targetname");
+            Vec3 p;
+            if (!n || !*n || !e.Origin(p)) continue;
+            if (c != "info_teleport_destination") p.z -= 24;  // a player start is the middle of a player box
+            Spawn s;
+            s.name = n;
+            for (int k = 0; k < 3; ++k) s.pos[k] = static_cast<float>((p[k] + d[k]) * o.scale);
+            if (const char* a = e.Get("angle")) s.yaw = static_cast<float>(std::atof(a));
+            spawns.push_back(s);
+        }
+    }
+}
+
+std::string ExitsText(const std::vector<Exit>& exits, const std::vector<Spawn>& spawns) {
+    std::string t = "# level exits and arrival points (game units): exit lo hi map [spawn] / spawn name pos yaw\n";
+    char b[512];
+    for (const Exit& x : exits) {
+        std::snprintf(b, sizeof(b), "exit %.3f %.3f %.3f %.3f %.3f %.3f %s%s%s\n", x.lo[0], x.lo[1], x.lo[2], x.hi[0], x.hi[1], x.hi[2], x.map.c_str(),
+                      x.spawn.empty() ? "" : " ", x.spawn.c_str());
+        t += b;
+    }
+    for (const Spawn& s : spawns) {
+        std::snprintf(b, sizeof(b), "spawn %s %.3f %.3f %.3f %.1f\n", s.name.c_str(), s.pos[0], s.pos[1], s.pos[2], s.yaw);
+        t += b;
+    }
+    return t;
+}
+
+void ParseExits(const std::string& text, std::vector<Exit>& exits, std::vector<Spawn>& spawns) {
+    exits.clear(), spawns.clear();
+    size_t i = 0;
+    while (i < text.size()) {
+        size_t j = text.find('\n', i);
+        if (j == std::string::npos) j = text.size();
+        const std::string line = text.substr(i, j - i);
+        i = j + 1;
+        char a[128] = "", b[128] = "";
+        Exit x;
+        Spawn s;
+        const int n = std::sscanf(line.c_str(), "exit %f %f %f %f %f %f %127s %127s", &x.lo[0], &x.lo[1], &x.lo[2], &x.hi[0], &x.hi[1], &x.hi[2], a, b);
+        if (n >= 7) {
+            x.map = a;
+            if (n >= 8) x.spawn = b;
+            exits.push_back(x);
+        } else if (std::sscanf(line.c_str(), "spawn %127s %f %f %f %f", a, &s.pos[0], &s.pos[1], &s.pos[2], &s.yaw) >= 4) {
+            s.name = a;
+            spawns.push_back(s);
+        }
+    }
+}
+
+const std::vector<PaletteEntry>& EntityPalette() {
+    // tools/mapc/entities.py PALETTE: characters of the test map's cast and objects from story levels
+    static const std::vector<PaletteEntry> p = {
+        {"ptle_scorpion", "gym:BasicScorp01", "Scorpion"},
+        {"ptle_shaman", "gym:Shaman01", "Shaman (talks, sells)"},
+        {"ptle_wall_tucotuco", "gym:WallTucoTuco01", "Tuco-tuco popping out of a wall"},
+        {"ptle_platform", "gym:EIGamePlatform#0", "Platform (the gym's first)"},
+        {"ptle_vine", "gym:EIHavokVine#0", "Swinging vine"},
+        {"ptle_ladder", "gym:EILadder#0", "Ladder"},
+        {"ptle_howler_monkey", "b05:HowlerMonkey01", "Howler monkey"},
+        {"ptle_mega_monkey", "a70:MegaMonkeyParent01", "Mega monkey"},
+        {"ptle_mega_monkey_child", "a70:MegaMonkeyChild01", "Mega monkey (child)"},
+        {"ptle_micay", "b05:micay", "Micay"},
+        {"ptle_chief", "b05:chief", "The chief"},
+        {"ptle_leech", "m05:Leech", "Leech"},
+        {"ptle_bernard", "m05:Bernard", "Bernard"},
+        {"ptle_yoyo_monkey", "a04:YoYoMonkey02", "Yo-yo monkey"},
+        {"ptle_porcupine", "b05:BasicPorcupine01", "Porcupine"},
+        {"ptle_pusca_minion", "a62:PuscaMinion01", "Pusca minion"},
+        {"ptle_renegade_native", "b09:RenegadeNative01", "Renegade native"},
+        {"ptle_snow_bowler", "s51:SnowBowler01", "Snow bowler"},
+        {"ptle_mole", "s58b:Mole01", "The mole (cut: throws dynamite)"},
+        {"ptle_save_point", "#b252ee26:SavePoint03", "Save point lever (cut)"},
+    };
+    return p;
+}
+
+std::vector<Placed> TemplatesOf(const Map& m, const Options& o) {
+    FpuDouble fpu;
+    std::vector<Placed> out;
+    const Vec3 d = MapShift(m, o);
+    for (const Entity& e : m.ents) {
+        if (!e.brushes.empty()) continue;
+        const std::string c = e.Class();
+        std::string spec;
+        if (const char* t = e.Get("template")) spec = t;
+        if (spec.empty())
+            for (const PaletteEntry& pe : EntityPalette())
+                if (c == pe.cls) spec = pe.spec;
+        Vec3 p;
+        if (spec.empty() || spec.find(':') == std::string::npos || !e.Origin(p)) continue;
+        Placed x;
+        x.cls = c, x.spec = spec;
+        if (const char* n = e.Get("targetname")) x.name = n;
+        for (int k = 0; k < 3; ++k) x.pos[k] = static_cast<float>((p[k] + d[k]) * o.scale);
+        out.push_back(x);
+    }
+    return out;
+}
 
 // ---------------------------------------------------------------- building into a game level
 namespace {
@@ -1339,8 +1468,50 @@ bool ReadLayout(const Bytes& d, MLayout& L, std::string& err) {
     L.bounds = r.p;
     r.skip(16 + 24 + 24 + 4 + 4);
     if (r.u(4) != 0) {
-        err = "the level's world model carries an object (a skeleton?): not handled";
-        return false;
+        // an object between the bounds and the vertex ranges (0 - evan's model carries one: a storable
+        // graph of its own). It is kept as it is (MergeIntoLevel copies bounds+64..vranges verbatim);
+        // the vertex ranges are found after it: the collision starts with "1 mesh, 1 object, the graph
+        // header 0xF76B628F", and the ranges before it are a count and that many entries that fit the
+        // model's groups and prims
+        if (!r.ok) {
+            err = "the level's world model can't be read";
+            return false;
+        }
+        const size_t from = r.p;
+        auto u32 = [&](size_t q) {
+            uint32_t v;
+            std::memcpy(&v, &d[q], 4);
+            return v;
+        };
+        size_t found = 0;
+        for (size_t c = from + 4; c + 12 <= d.size() && !found; ++c) {
+            if (u32(c) != 1 || u32(c + 4) != 1 || u32(c + 8) != 0xF76B628F) continue;
+            for (size_t n = 0; 4 + 20 * n <= c - from; ++n) {
+                const size_t at = c - 4 - 20 * n;
+                if (u32(at) != n) continue;
+                // (a shorter count can match by chance: the prim number of an entry before; the right one
+                // numbers the vertices from 0 with no gaps)
+                bool fits = n > 0;
+                uint64_t minFirst = ~0ull, maxLast = 0, sum = 0;
+                for (size_t i = 0; i < n && fits; ++i) {
+                    const size_t e = at + 4 + 20 * i;
+                    const uint32_t last = u32(e), first = u32(e + 4), group = u32(e + 12), prim = u32(e + 16);
+                    fits = last >= first && group < L.groups.size() && prim < L.groups[group].prims.size();
+                    minFirst = std::min<uint64_t>(minFirst, first), maxLast = std::max<uint64_t>(maxLast, last);
+                    sum += static_cast<uint64_t>(last) - first + 1;
+                }
+                fits = fits && minFirst == 0 && sum == maxLast + 1;
+                if (fits) {
+                    found = at;
+                    break;
+                }
+            }
+        }
+        if (!found) {
+            err = "the level's world model carries an object (a skeleton?) that can't be read past";
+            return false;
+        }
+        r.p = found;
     }
     L.vranges = r.p;
     const uint32_t nv = r.u(4);

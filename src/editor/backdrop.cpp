@@ -16,6 +16,7 @@
 #include "../mapcore/compile.h"
 #include "../studio/archive.h"
 #include "../studio/leveldoc.h"
+#include "../studio/mapbuild.h"
 #include "../studio/mesh.h"
 #include "app.h"
 
@@ -284,11 +285,12 @@ std::string HexName(uint32_t h) {
 }
 // the level's edited copy: its two files, and the folder the one before the last build is kept in
 struct CopyFiles {
-    std::string level, dataset, bakDir;
+    std::string level, dataset, exits, bakDir;
 };
 CopyFiles CopyOf(const studio::LevelDoc& d) {
     const std::string pack = d.CopyWhere(g_arc);  // ...\mods\packs\Edited <level>\ (a story or unused level)
-    return {pack + "res\\Levels\\" + HexName(d.hash) + ".bin", pack + "res\\Datasets\\" + HexName(d.hash) + ".bin", pack + "before the last build\\"};
+    return {pack + "res\\Levels\\" + HexName(d.hash) + ".bin", pack + "res\\Datasets\\" + HexName(d.hash) + ".bin",
+            pack + "exits\\" + HexName(d.hash) + ".txt", pack + "before the last build\\"};
 }
 bool CopyFileTo(const std::string& from, const std::string& to) {
     studio::Bytes b;
@@ -316,16 +318,20 @@ bool BuildIntoLevel(const mapcore::Map& map, std::string& msg) {
     for (const mapcore::Entity& e : map.ents) {
         const std::string c = e.Class();
         if (IsBrushClass(c)) brushes += e.brushes.size();
-        else if (c == "func_water" || c == "info_player_start" || c == "info_player_deathmatch" || c.compare(0, 5, "light") == 0) continue;
-        else ++skipped[c];
+        else if (c == "func_water" || c == "trigger_changelevel" || c == "info_teleport_destination" || c == "info_player_start" ||
+                 c == "info_player_deathmatch" || c.compare(0, 5, "light") == 0 || e.Get("template"))
+            continue;
+        else if (std::none_of(mapcore::EntityPalette().begin(), mapcore::EntityPalette().end(),
+                              [&](const mapcore::PaletteEntry& p) { return c == p.cls; }))
+            ++skipped[c];
     }
     const std::vector<mapcore::Water> waters = [&] {
         mapcore::Options o;
         o.inPlace = true;
         return mapcore::WatersOf(map, o);
     }();
-    if (!brushes && waters.empty()) {
-        msg = "The map has no brushes or water to build into " + lv->title + ".";
+    if (!brushes && waters.empty() && mapcore::TemplatesOf(map, mapcore::Options()).empty() && std::none_of(map.ents.begin(), map.ents.end(), [](const mapcore::Entity& e) { return e.Class() == "trigger_changelevel"; })) {
+        msg = "The map has nothing to build into " + lv->title + ".";
         return false;
     }
     // the game's own level and world model (each build starts from them)
@@ -376,59 +382,18 @@ bool BuildIntoLevel(const mapcore::Map& map, std::string& msg) {
     }
     cur.levelHead = merged.head;
     cur.ds.Put("Models", wh, outModel);
-    // water: the last build's volumes out ("buildwater01"...), the map's in, made from the Jungle
-    // Valley's (a100) water record, with what it needs from that level
+    // water, game objects, exits: the last build's out, the map's in
     std::string wlog;
-    {
-        std::set<uint32_t> ours;
-        char nm[32];
-        for (int k = 1; k < 100; ++k) std::snprintf(nm, sizeof(nm), "buildwater%02d", k), ours.insert(studio::Crc32Upper(nm));
-        for (studio::Group& g : cur.groups)
-            if (g.cls == "EIWaterType" && g.split)
-                g.records.erase(std::remove_if(g.records.begin(), g.records.end(),
-                                               [&](const studio::Record& r) {
-                                                   return r.data.size() >= 4 &&
-                                                          ours.count(r.data[0] | r.data[1] << 8 | r.data[2] << 16 | static_cast<uint32_t>(r.data[3]) << 24);
-                                               }),
-                                g.records.end());
-        if (!waters.empty()) {
-            const uint32_t kDonor = 0xDEDA69BCu;  // a100
-            studio::LevelDoc donor;
-            donor.original = true;
-            const studio::Group* dg = nullptr;
-            if (donor.Open(g_arc, "a100", kDonor, false, err))
-                for (const studio::Group& g : donor.groups)
-                    if (g.cls == "EIWaterType" && g.split && !g.records.empty() && g.records[0].data.size() == 102) dg = &g;
-            studio::Group* tg = nullptr;
-            for (studio::Group& g : cur.groups)
-                if (g.cls == "EIWaterType") tg = &g;
-            if (!dg) {
-                wlog = " Water left out: the Jungle Valley's water can't be read.";
-            } else if (tg && (!tg->split || tg->version != dg->version)) {
-                wlog = " Water left out: the level's own water records are of another kind.";
-            } else {
-                if (!tg) {  // groups stay in the game's (alphabetical) order
-                    studio::Group g;
-                    g.cls = "EIWaterType", g.version = dg->version, g.split = true;
-                    auto at = std::find_if(cur.groups.begin(), cur.groups.end(), [](const studio::Group& x) { return x.cls > std::string("EIWaterType"); });
-                    tg = &*cur.groups.insert(at, g);
-                }
-                int k = 0;
-                for (mapcore::Water w : waters) {
-                    std::snprintf(nm, sizeof(nm), "buildwater%02d", ++k);
-                    w.name = nm;
-                    studio::Record r;
-                    if (!mapcore::WaterRecord(dg->records[0].data, w, r.data)) continue;
-                    r.posOff = 16, r.name = w.name;
-                    tg->records.push_back(std::move(r));
-                }
-                size_t n = 0;
-                for (const leveldata::ResRef& rr : leveldata::Closure(donor.ds, dg->records[0].data, kDonor))
-                    if (!cur.ds.Find(rr.sec->name.c_str(), rr.ent->hash)) cur.ds.Put(rr.sec->name.c_str(), rr.ent->hash, rr.ent->data), ++n;
-                wlog = " " + std::to_string(k) + " water volume(s)" + (n ? " (" + std::to_string(n) + " resources for it from the Jungle Valley)" : "") + ".";
-            }
-        }
-    }
+    mapcore::Options inPlace;
+    inPlace.inPlace = true;
+    studio::PutWaters(cur, waters, g_arc, wlog);
+    const std::vector<mapcore::Placed> placed = mapcore::TemplatesOf(map, inPlace);
+    studio::PutTemplates(cur, placed, g_arc, wlog);
+    std::vector<mapcore::Exit> exits;
+    std::vector<mapcore::Spawn> spawns;
+    mapcore::ExitsOf(map, inPlace, exits, spawns);
+    if (!exits.empty() || !spawns.empty())
+        wlog += " " + std::to_string(exits.size()) + " exit(s), " + std::to_string(spawns.size()) + " arrival point(s).";
     // the shaders (and their textures) the new faces use that the level hasn't got; and which of them
     // the game doesn't collide with (its material says so: a04's a_jj_treeleaves is foliage, byte 11
     // after the shader's name 0, against 0x0F for rock and ground)
@@ -458,9 +423,11 @@ bool BuildIntoLevel(const mapcore::Map& map, std::string& msg) {
         backed = CopyFileTo(cf.level, cf.bakDir + "level.bin");
         if (backed && GetFileAttributesA(cf.dataset.c_str()) != INVALID_FILE_ATTRIBUTES) backed = CopyFileTo(cf.dataset, cf.bakDir + "dataset.bin");
         else DeleteFileA((cf.bakDir + "dataset.bin").c_str());
+        if (!CopyFileTo(cf.exits, cf.bakDir + "exits.txt")) DeleteFileA((cf.bakDir + "exits.txt").c_str());
     } else {
         DeleteFileA((cf.bakDir + "level.bin").c_str());
         DeleteFileA((cf.bakDir + "dataset.bin").c_str());
+        DeleteFileA((cf.bakDir + "exits.txt").c_str());
         RemoveDirectoryA(cf.bakDir.c_str());
     }
     cur.dirty = true;
@@ -469,6 +436,7 @@ bool BuildIntoLevel(const mapcore::Map& map, std::string& msg) {
         msg = sm;
         return false;
     }
+    studio::WriteExits(cur.CopyWhere(g_arc), lv->hash, exits.empty() && spawns.empty() ? std::string() : mapcore::ExitsText(exits, spawns));
     // read back: the saved files parse as a level and a dataset (a half-written copy would crash the game)
     {
         studio::LevelDoc check;
@@ -482,7 +450,7 @@ bool BuildIntoLevel(const mapcore::Map& map, std::string& msg) {
     msg = "Built into " + lv->title + ": " + log + (extra ? ", " + std::to_string(extra) + " shaders/textures brought in" : "") + "." + wlog + " " + sm +
           " Play it from the game's F1 > Tuning > Maps." +
           (soft.empty() ? "" : " Not solid (the game's material for them is see-through, like foliage): " + soft + ".") +
-          (skip.empty() ? "" : " Not taken (only brushes, water and lights are): " + skip + ".");
+          (skip.empty() ? "" : " Not taken (brushes, water, lights, exits and the palette's game objects are): " + skip + ".");
     return true;
 }
 
@@ -505,6 +473,10 @@ bool UndoLevelBuild(std::string& msg) {
         return false;
     }
     const bool hasDs = studio::ReadFileAll(cf.bakDir + "dataset.bin", db);
+    studio::Bytes xb;
+    if (studio::ReadFileAll(cf.bakDir + "exits.txt", xb)) studio::WriteFileAll(cf.exits, xb);
+    else DeleteFileA(cf.exits.c_str());
+    DeleteFileA((cf.bakDir + "exits.txt").c_str());
     bool ok = studio::WriteFileAll(cf.level, lb);
     if (hasDs) ok = ok && studio::WriteFileAll(cf.dataset, db);
     else DeleteFileA(cf.dataset.c_str());
@@ -529,6 +501,9 @@ bool RemoveLevelBuild(std::string& msg) {
     }
     if (!lv->proto) {  // its "before the last build" folder goes too
         const CopyFiles cf = CopyOf(cur);
+        DeleteFileA(cf.exits.c_str());
+        RemoveDirectoryA(cf.exits.substr(0, cf.exits.find_last_of('\\')).c_str());
+        DeleteFileA((cf.bakDir + "exits.txt").c_str());
         DeleteFileA((cf.bakDir + "level.bin").c_str());
         DeleteFileA((cf.bakDir + "dataset.bin").c_str());
         RemoveDirectoryA(cf.bakDir.c_str());

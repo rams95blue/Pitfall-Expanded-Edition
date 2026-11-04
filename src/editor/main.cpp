@@ -547,6 +547,13 @@ void MenuBar() {
         if (ImGui::MenuItem("Group (func_group)", "Ctrl+G", false, b)) doc.GroupSelection("func_group");
         if (ImGui::MenuItem("Make detail (func_detail)", "Ctrl+T", false, b)) doc.GroupSelection("func_detail");
         if (ImGui::MenuItem("Make water (func_water)", nullptr, false, b)) doc.GroupSelection("func_water");
+        if (ImGui::MenuItem("Make level exit (trigger_changelevel)", nullptr, false, b)) {
+            doc.GroupSelection("trigger_changelevel");
+            int ent = -1;
+            doc.ForSelectedBrushes([&](int ei, int, Brush&) { ent = ei; });
+            if (ent >= 0 && !doc.map.ents[static_cast<size_t>(ent)].Get("map")) doc.map.ents[static_cast<size_t>(ent)].Set("map", "");
+            Say("a level exit: set its \"map\" (and \"spawn\") in Properties");
+        }
         if (ImGui::MenuItem("Move to the world", "Ctrl+W", false, b)) doc.UngroupSelection();
         ImGui::Separator();
         const bool s = doc.HasSelection();
@@ -657,11 +664,14 @@ void Toolbar() {
     }
     if (g_app.tool == ToolEntity) {
         ImGui::SameLine();
-        static const char* cls[] = {"light", "light_environment", "info_player_start", "info_null"};
+        static const char* cls[] = {"light", "light_environment", "info_player_start", "info_teleport_destination", "info_null"};
         ImGui::SetNextItemWidth(170 * g_scale);
         if (ImGui::BeginCombo("class", g_app.set.entityClass.c_str())) {
             for (const char* c : cls)
                 if (ImGui::Selectable(c, g_app.set.entityClass == c)) g_app.set.entityClass = c;
+            ImGui::SeparatorText("game objects");
+            for (const mapcore::PaletteEntry& p : mapcore::EntityPalette())
+                if (ImGui::Selectable((std::string(p.cls) + "  " + p.what).c_str(), g_app.set.entityClass == p.cls)) g_app.set.entityClass = p.cls;
             ImGui::EndCombo();
         }
     }
@@ -1305,7 +1315,7 @@ void ScriptStep() {
     else if (line == "center") CmdCenterOnSelection();
     else if (line == "frame") FrameAll();
     else if (line == "levels") g_levelsOpen = true;
-    else if (std::sscanf(line.c_str(), "level %511s", a) == 1) {
+    else if (std::sscanf(line.c_str(), "level %511[^\n]", a) == 1) {
         std::string m;
         if (LoadBackdropByName(g_app.gameDir, a, m)) FrameBackdrop();
         Say(m);

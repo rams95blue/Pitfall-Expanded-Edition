@@ -625,3 +625,12 @@ from the middle) and recognises the buffer's contents.
 | prim layout | new prims take the level's own vertex layout (a04: 0x26, no normals) | MergeIntoLevel |
 | shader collision byte | byte 11 after the shader's name: 0x0F rock/ground, 0 see-through (a04 a_jj_treeleaves, b_kg_hangingvines), 1 collision-only for Harry (gp_collision_only_harry), 0x22 plant wall | editor build warning |
 | EIGamePlatform v5 | 114 bytes: hash, pos +4, scale +16, quaternion +28, flags +44, model hash +55 | |
+
+## Found for 0.47 (campaigns, level exits)
+
+| What | Notes | Used by |
+|---|---|---|
+| level names | a built level's name must not be a game level's: "c01" is the Scorpion Temple, and a pack's c01 was loaded over it (crash 0x469025); campaign maps are camp01..camp16 (checked against the 90 levels.arc hashes) | studio/campaign.cpp, qol/mapedit.cpp |
+| exits | Harry's feet are at harry+0x870; an exit fires only once Harry has been outside every exit since the load (no ping-pong at the arrival point), with a 3 s cooldown; the arrival point is resolved from the target's exits file and set with dev::GoToAfterLoad | qol/exits.cpp |
+| 0 - evan's world model | an object (a storable graph: a skeleton) between the bounds and the vertex ranges (u32 at bounds+64 not 0); the vertex ranges are found after it by the collision's start (1, 1, 0xF76B628F) and a count of entries that number the vertices from 0 with no gaps (a shorter count matches by chance); its skinned prims have no vertex range | mapcore ReadLayout |
+| game objects | a record of another level, imported (LevelDoc::Import, with its resource closure) at a point entity, renamed BuildObjNN so a rebuild replaces it; the gym's scorpion attacks in a built map | studio/mapbuild.cpp |

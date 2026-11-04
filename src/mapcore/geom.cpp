@@ -456,7 +456,7 @@ bool KnownMaterial(const std::string& tex) {
 }
 bool BrushClass(const std::string& c) {
     return c == "worldspawn" || c == "func_group" || c == "func_detail" || c == "func_detail_illusionary" || c == "func_wall" ||
-           c == "func_water";
+           c == "func_water" || c == "trigger_changelevel";
 }
 
 // ---------------------------------------------------------------- the map check

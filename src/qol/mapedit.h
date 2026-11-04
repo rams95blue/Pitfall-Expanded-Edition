@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include "../mapcore/compile.h"
 #include "../mapcore/mapfile.h"
 
 namespace mapedit {
@@ -57,6 +58,9 @@ bool DeleteMap(int i, std::string& msg);
 // brush worlds (Game\mods\maps\<map>.map, compiled by src/mapcore): 0..7 the slots u01..u08,
 // 8 "box" (the debug box; built-in source while there is no box.map)
 int WorldCount();
+// the exits and arrival points drawn in a slot's (or the box's) map source; false if `levelHash`
+// isn't one of them (src/qol/exits.cpp)
+bool WorldExits(uint32_t levelHash, std::vector<mapcore::Exit>& exits, std::vector<mapcore::Spawn>& spawns);
 std::string WorldName(int i);
 std::string WorldPath(int i);
 bool HasWorldFile(int i);
