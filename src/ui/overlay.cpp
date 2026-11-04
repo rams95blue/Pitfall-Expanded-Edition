@@ -52,7 +52,8 @@ namespace hud { void EndFrame(); }
 namespace cinema { void OnFrame(); }
 namespace dev { void FrameTick(); }
 namespace camfov { void Tick(); }
-namespace hud { bool NoteAnchor(float w, float h, float& x, float& y, float& scale); float OverlayXf(int r, float w, float h, float* ox, float* oy); }
+namespace fullbright { void Suspend(bool s); }
+namespace hud { bool TextsAllowed(); bool NoteAnchor(float w, float h, float& x, float& y, float& scale); float OverlayXf(int r, float w, float h, float* ox, float* oy); }
 namespace mousecam { float PitchDeg(); float LookUpDeg(); }
 namespace levels { bool InLevel(); std::string CurrentTitle(); std::string CurrentKind(int* kind); }
 namespace modcheck { std::vector<std::pair<std::string, std::string>> Live(); }
@@ -525,13 +526,13 @@ void DrawBottom(ImDrawList* dl, ImVec2 disp, BottomItem (&it)[4]) {
             continue;
         }
         const std::vector<std::string> lines = WrapLines(f, b.size, b.text, wrap);
-        const float lineH = b.size * 1.05f;
+        const float lineH = b.size * 0.95f;
         float blockW = 0;
         for (const std::string& l : lines) blockW = std::max(blockW, f->CalcTextSizeA(b.size, FLT_MAX, 0, l.c_str()).x);
         const float blockH = lineH * static_cast<float>(lines.size());
         float aspect = 1.0f;
         void* tex = g_cfg.tipIcons && !b.icon.empty() ? icons::Get(g_dev, b.icon.c_str(), &aspect) : nullptr;
-        const float iconH = tex ? b.size * 1.6f * g_cfg.iconScale : 0.0f;
+        const float iconH = tex ? b.size * 1.3f * g_cfg.iconScale : 0.0f;
         const float iconW = iconH * aspect, pad = tex ? b.size * 0.3f : 0.0f;
         const float h = std::max(blockH, iconH);
         const float target = bottom - h;
@@ -542,8 +543,8 @@ void DrawBottom(ImDrawList* dl, ImVec2 disp, BottomItem (&it)[4]) {
             const float m = b.size * 0.35f;
             dl->AddRectFilled(ImVec2(x0 - m * 1.5f, y - m), ImVec2(x0 + total + m * 1.5f, y + h + m), Rgb(0x000000, b.alpha * std::min(1.0f, g_cfg.bottomBackdrop)), m);
         }
-        if (tex) {
-            const float iy = y + (h - iconH) * 0.5f;
+        if (tex) {  // centred on the text's ink (the journal hand sits low in its line)
+            const float iy = y + (h - iconH) * 0.5f + b.size * 0.08f;
             dl->AddImage(static_cast<ImTextureID>(reinterpret_cast<uintptr_t>(tex)), ImVec2(x0, iy), ImVec2(x0 + iconW, iy + iconH), ImVec2(0, 0), ImVec2(1, 1),
                          IM_COL32(255, 255, 255, static_cast<int>(255 * b.alpha)));
         }
@@ -583,13 +584,15 @@ void DrawNote() {
     std::string tip, tipIcon;
     double tipStart = 0, tipDur = 1;
     const bool hasTip = CurrentTip(tip, tipStart, tipDur, &tipIcon);
-    ImDrawList* dl = ImGui::GetForegroundDrawList();
+    // under ImGui's windows (0.53: the F1 menu was drawn over by them)
+    ImDrawList* dl = ImGui::GetBackgroundDrawList();
     const ImVec2 disp = ImGui::GetIO().DisplaySize;
     float hx, hy, hs;
     const bool anchored = ::hud::NoteAnchor(disp.x, disp.y, hx, hy, hs);
     const bool tipCentre = g_cfg.tipPlace == 1;
-    // the bottom-centre texts (not with a menu or the book open in HUD mode)
-    if (anchored || !g_cfg.hudNotes) {
+    // the bottom-centre texts: not with a menu book (main menu, pause book) on screen (0.53: they showed
+    // over it with the HUD notes off)
+    if (::hud::TextsAllowed()) {
         BottomItem it[4];
         const float base = disp.y * 0.06f;
         TipLock();
@@ -612,7 +615,7 @@ void DrawNote() {
     if (anchored) {
         ImFont* hf = theme::Heading();
         const float size = std::max(13.0f, disp.y * 0.075f * hs);
-        float y = hy;
+        float y = hy + disp.y * 0.037f;  // 0.53: 40 px lower at 1080p (it met the canteen's gauge under the hearts)
         if (text) {
             const float k = Slide(now - start, dur);
             const ImVec2 tsz = hf->CalcTextSizeA(size, FLT_MAX, 0, text);
@@ -625,11 +628,12 @@ void DrawNote() {
             const float k = Slide(now - tipStart, tipDur);
             float aspect = 1.0f;
             void* tex = g_cfg.tipIcons && !tipIcon.empty() ? icons::Get(g_dev, tipIcon.c_str(), &aspect) : nullptr;
-            const float iconH = tex ? ts2 * 1.4f * g_cfg.iconScale : 0.0f, iconW = iconH * aspect, pad = tex ? ts2 * 0.25f : 0.0f;
+            const float iconH = tex ? ts2 * 1.2f * g_cfg.iconScale : 0.0f, iconW = iconH * aspect, pad = tex ? ts2 * 0.25f : 0.0f;
             const ImVec2 tsz = hf->CalcTextSizeA(ts2, FLT_MAX, wrap, tip.c_str());
             const float x = hx - (tsz.x + iconW + pad + hx + 8.0f) * (1.0f - k);
+            const float iy = y + (ts2 - iconH) * 0.5f + ts2 * 0.08f;  // centred on the first line
             if (k > 0 && tex)
-                dl->AddImage(static_cast<ImTextureID>(reinterpret_cast<uintptr_t>(tex)), ImVec2(x, y), ImVec2(x + iconW, y + iconH));
+                dl->AddImage(static_cast<ImTextureID>(reinterpret_cast<uintptr_t>(tex)), ImVec2(x, iy), ImVec2(x + iconW, iy + iconH));
             if (k > 0) NoteText(dl, hf, ts2, ImVec2(x + iconW + pad, y), tip.c_str(), 1.0f, wrap, g_cfg.tipColor, g_cfg.tipOutline);
         }
         return;
@@ -808,7 +812,11 @@ void RenderOverlay(IDirect3DDevice9* dev) {
 
     const HRESULT begin = dev->BeginScene();
     // a scene still open (the game presenting from inside BeginScene) is fine: draw into it
-    if (SUCCEEDED(begin) || begin == D3DERR_INVALIDCALL) ImGui_ImplDX9_RenderDrawData(ImGui::GetDrawData());
+    if (SUCCEEDED(begin) || begin == D3DERR_INVALIDCALL) {
+        ::fullbright::Suspend(true);
+        ImGui_ImplDX9_RenderDrawData(ImGui::GetDrawData());
+        ::fullbright::Suspend(false);
+    }
     if (SUCCEEDED(begin)) dev->EndScene();
 
     static int logged = 0;
@@ -1231,6 +1239,9 @@ void ShowTipIcon(const char* text, double seconds, const char* icon) {
             return;
         } else ++i;
     g_tipRecent.push_back({text, now});
+    // 0.53: a long tip stays longer: at least 2 s plus [HUD] TipReadSpeed seconds a character
+    const double read = 2.0 + std::strlen(text) * (g_cfg.tipReadSpeed > 0 ? g_cfg.tipReadSpeed : 0.0);
+    seconds = std::max(seconds, read);
     if (g_tipQueue.size() < 8) g_tipQueue.push_back({text, seconds > 0.5 ? seconds : 0.5, icon ? icon : ""});
     TipUnlock();
 }

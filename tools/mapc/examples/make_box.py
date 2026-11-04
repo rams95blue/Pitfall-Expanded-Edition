@@ -15,6 +15,9 @@ south (the gym's start heading). Around the room:
     west   ramps of 15, 30 and 45 degrees up to a ledge 96 high
     south  two pillars (walls to walk and sling-walk into) and a climbable crystal wall
     centre a low box 24 high to jump on, a tall block 160 high with three crates (40, 80, 120) leading up
+    north  (0.53) a doorway into the water wing: three ponds of the game's hi-res water (func_water), two side
+           by side with a wall between them (one hides the other: the reflection culling), one far at the back
+           (a distant one), a shallow wading strip, and a ledge over the ponds to look down from
 """
 import sys
 
@@ -55,15 +58,54 @@ def ramp_west(x0, x1, y0, y1, h, tex, top):
                   plane((h, 0, run), (x1, y0, 0), top)])
 
 
+def floor_with_holes(x0, y0, x1, y1, holes, z0, z1, tex):
+    """the rectangle x0..x1, y0..y1 as boxes, leaving out the holes (x0, y0, x1, y1)"""
+    xs = sorted({x0, x1} | {h[0] for h in holes} | {h[2] for h in holes})
+    ys = sorted({y0, y1} | {h[1] for h in holes} | {h[3] for h in holes})
+    out = []
+    for i in range(len(xs) - 1):
+        for j in range(len(ys) - 1):
+            cx, cy = (xs[i] + xs[i + 1]) / 2, (ys[j] + ys[j + 1]) / 2
+            if any(h[0] < cx < h[2] and h[1] < cy < h[3] for h in holes):
+                continue
+            out.append(box(xs[i], ys[j], z0, xs[i + 1], ys[j + 1], z1, tex))
+    return out
+
+
+def pond(x0, y0, x1, y1, depth, surface):
+    """a pit under a hole in the floor (its walls and bottom) and its water: [brushes], water entity"""
+    t, d = 32, -depth
+    pit = [box(x0, y0, d - t, x1, y1, d, FLOOR),                           # bottom
+           box(x0 - t, y0 - t, d - t, x0, y1 + t, -32, WALL), box(x1, y0 - t, d - t, x1 + t, y1 + t, -32, WALL),
+           box(x0, y0 - t, d - t, x1, y0, -32, WALL), box(x0, y1, d - t, x1, y1 + t, -32, WALL)]
+    water = '{\n"classname" "func_water"\n"type" "6"\n' + box(x0, y0, d, x1, y1, surface, FLOOR) + '\n}'
+    return pit, water
+
+
 def main(out):
     W, H = 1024, 192   # half size of the room, wall height
+    N = W + 1536       # the water wing's far (north) wall
     b = []
     b.append(box(-W, -W, -32, W, W, 0, FLOOR))
-    # walls
-    b.append(box(-W - 32, -W - 32, 0, -W, W + 32, H, WALL))
-    b.append(box(W, -W - 32, 0, W + 32, W + 32, H, WALL))
+    # walls (the north one with a doorway into the water wing)
+    b.append(box(-W - 32, -W - 32, 0, -W, N + 32, H, WALL))
+    b.append(box(W, -W - 32, 0, W + 32, N + 32, H, WALL))
     b.append(box(-W, -W - 32, 0, W, -W, H, WALL))
-    b.append(box(-W, W, 0, W, W + 32, H, WALL))
+    b.append(box(-W, W, 0, -192, W + 32, H, WALL))
+    b.append(box(192, W, 0, W, W + 32, H, WALL))
+    b.append(box(-W, N, 0, W, N + 32, H, WALL))
+    # the water wing: ponds A and B side by side with a wall between them, C far at the back, a wading strip
+    holes = [(-896, 1280, -384, 1792), (128, 1280, 640, 1792), (-384, 2176, 384, 2432), (704, 1152, 960, 2432)]
+    b += floor_with_holes(-W, W + 32, W, N, holes, -32, 0, FLOOR)
+    waters = []
+    for (x0, y0, x1, y1), depth, surf in zip(holes, (192, 192, 192, 64), (-16, -16, -16, -16)):
+        pit, wat = pond(x0, y0, x1, y1, depth, surf)
+        b += pit
+        waters.append(wat)
+    b.append(box(-160, 1152, 0, -64, 2048, H, WALL))                 # the wall between A and B
+    b.append(box(-W, 1984, 0, -640, 2112, 160, BLOCK, LEDGE))         # a ledge to look down on A from
+    for i, h in enumerate((40, 80, 120)):
+        b.append(box(-640 + 96 * i, 2016, 0, -544 + 96 * i, 2080, h, BLOCK, LEDGE))
     # east: single steps of growing height, then stairs to a ledge 64 high with a drop behind
     for i, h in enumerate((8, 16, 24, 32, 48)):
         y = -640 + i * 160
@@ -91,7 +133,10 @@ def main(out):
             '{\n"classname" "info_player_start"\n"origin" "0 640 24"\n"angle" "270"\n}',
             '{\n"classname" "light"\n"origin" "0 0 320"\n"light" "255 245 230 900"\n}',
             '{\n"classname" "light"\n"origin" "640 640 256"\n"light" "220 230 255 500"\n}',
-            '{\n"classname" "light"\n"origin" "-640 -640 256"\n"light" "255 230 210 500"\n}']
+            '{\n"classname" "light"\n"origin" "-640 -640 256"\n"light" "255 230 210 500"\n}',
+            '{\n"classname" "light"\n"origin" "-640 1536 320"\n"light" "220 240 255 700"\n}',
+            '{\n"classname" "light"\n"origin" "384 1536 320"\n"light" "220 240 255 700"\n}',
+            '{\n"classname" "light"\n"origin" "0 2304 320"\n"light" "255 245 220 700"\n}'] + waters
     open(out, 'w').write('// Game: Generic\n// Format: Valve\n// written by make_box.py\n' + '\n'.join(ents) + '\n')
     print('->', out)
 

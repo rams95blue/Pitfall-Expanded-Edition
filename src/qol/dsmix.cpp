@@ -376,7 +376,14 @@ bool Underwater() {
     const int16_t st = *reinterpret_cast<const int16_t*>(h + 0x3DC);
     // submerge (diving), swimufo (a level that starts with Harry under water), and sinking in mud or
     // quicksand once his head is under (headlook.cpp follows the head)
-    return st == 89 || st == 111 || (st == 92 && headlook::HeadUnderMud());
+    const bool under = st == 89 || st == 111 || (st == 92 && headlook::HeadUnderMud());
+    // 0.53: hit while under (an eel's shock, a hit, knocked back): those states are not swimming ones, and
+    // the muffle dropped for their length; it stays until Harry is in a state of his own again
+    static bool was = false;
+    const bool hit = st == 32 || st == 33 || st == 34 || st == 35 || (st >= 129 && st <= 132) || (st >= 138 && st <= 140);
+    if (hit && was) return true;
+    was = under;
+    return under;
 }
 
 // ---------------------------------------------------------------- the mixer

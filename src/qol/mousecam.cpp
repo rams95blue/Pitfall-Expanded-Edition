@@ -223,6 +223,10 @@ Dist* DistFor(void* cam, float want) {
     return d;
 }
 float Zoom() { return tuning::g_camDistance > 0.2f ? tuning::g_camDistance : 1.0f; }
+// [Controls] CameraDistance (0.53): Harry's follow camera keeps one distance everywhere, times the zoom
+// keys; the game set its own per area and per camera volume (close in one place, far in the next).
+// 0 = the game's. Not in cutscenes (their cameras are their own).
+bool FixedBase(void* cam) { return g_cfg.cameraDistance >= kClipDist && IsHarrys(cam); }
 Dist* FindDist(void* cam) {
     for (Dist& e : g_dists)
         if (e.cam == cam) return &e;
@@ -375,6 +379,7 @@ void __fastcall Follow_Hook(void* self, void* /*edx*/, uint32_t arg) {
         }
     } else {
         if (dd->base < kClipDist) dd->base = 8.0f;  // never a pulled-in value as the setting
+        if (FixedBase(self)) dd->base = g_cfg.cameraDistance;
         dd->set = want = dd->base * Zoom();
     }
     // Noclip: the follow camera's target (+0xB4, copy +0xC0) comes from Harry's movement code, which
@@ -398,7 +403,7 @@ void __fastcall Follow_Hook(void* self, void* /*edx*/, uint32_t arg) {
     Follow_Orig(self, arg);
     if (want != dd->set) {  // set inside the update (camera volume, script): a new base
         if (g_cfg.debugInputLog) LOG("mousecam: cam %p: distance %.3f set inside the update (base was %.3f)", self, want, dd->base);
-        dd->base = Unzoomed(self, want);
+        dd->base = FixedBase(self) ? g_cfg.cameraDistance : Unzoomed(self, want);
         dd->set = want = dd->base * Zoom();
     }
     // the pitch for the status panel

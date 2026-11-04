@@ -109,7 +109,15 @@ std::wstring W(const char* s) {
     for (; s && *s; ++s) w.push_back(static_cast<wchar_t>(static_cast<unsigned char>(*s)));
     return w;
 }
-std::wstring Key(uint8_t dik) { return W(keys::Name(dik)); }
+// a key's name as a tip says it (0.53: mouse buttons in words)
+const char* NiceName(uint8_t dik) {
+    const char* n = keys::Name(dik);
+    if (!std::strcmp(n, "Mouse1")) return "left click";
+    if (!std::strcmp(n, "Mouse2")) return "right click";
+    if (!std::strcmp(n, "Mouse3")) return "middle mouse";
+    return n;
+}
+std::wstring Key(uint8_t dik) { return W(NiceName(dik)); }
 std::wstring Vk(int vk) {
     if ((vk >= 'A' && vk <= 'Z') || (vk >= '0' && vk <= '9')) return std::wstring(1, static_cast<wchar_t>(vk));
     if (vk >= VK_F1 && vk <= VK_F24) return L"F" + std::to_wstring(vk - VK_F1 + 1);
@@ -132,7 +140,7 @@ const Feature* Features(size_t* n) {
         {&g_cfg.ropeKeys, [] { return std::wstring(kCenter) + L"On vines and ropes, " + Key(g_cfg.ropeUpKey) + L" and " + Key(g_cfg.ropeDownKey) +
                                       L"<br>slide Harry up and down."; }},
         {&g_cfg.mouseCamera, [] { return std::wstring(kCenter) + L"Mouse look on!<br>Move the mouse to turn the camera."; }},
-        {&g_cfg.grabSteer, [] { return std::wstring(kCenter) + L"Hold " + Key(g_cfg.steerKey) + L" and move the mouse<br>to steer Harry hanging or swinging."; }},
+        {&g_cfg.grabSteer, [] { return std::wstring(kCenter) + L"Hold " + Key(g_cfg.steerKey) + L" and move the mouse<br>to use Harry's hands (or the arrow keys)."; }},
         {&g_cfg.waterMomentum, [] { return std::wstring(kCenter) + L"Dive in fast:<br>Harry keeps his speed in the water."; }},
     };
     *n = sizeof(f) / sizeof(f[0]);
@@ -193,12 +201,11 @@ const Ctx* Contexts(size_t* n) {
              const std::wstring dirs = g_cfg.itemWheelKeys ? Key(g_cfg.itemWheelKey[0]) + L" " + Key(g_cfg.itemWheelKey[2]) + L" " +
                                                                  Key(g_cfg.itemWheelKey[1]) + L" " + Key(g_cfg.itemWheelKey[3])
                                                            : Act(4) + L" " + Act(6) + L" " + Act(5) + L" " + Act(7);
-             return std::wstring(kCenter) + L"Hold " + Act(18) + L" + " + dirs + L" to open the item wheel,<br>then " + dirs + L" pick the item<br>(the gas mask too).";
+             return std::wstring(kCenter) + L"Item wheel: hold " + Act(18) + L" and press " + dirs + L"<br>(the gas mask too).";
          }},
         {"ctx.quickitems", [](int16_t s, float) { return g_cfg.quickItems && (s == 23 || s == 24); },
          [] { return std::wstring(kCenter) + L"Quick items: " + Key(g_cfg.quickItemKeys[0]) + L" " + Key(g_cfg.quickItemKeys[1]) + L" " +
-                     Key(g_cfg.quickItemKeys[2]) + L" " + Key(g_cfg.quickItemKeys[3]) + L" pick an item at once<br>(like " + Act(18) +
-                     L" + a direction). Hold one to swap<br>the item in that slot (gas mask, shield...)."; }},
+                     Key(g_cfg.quickItemKeys[2]) + L" " + Key(g_cfg.quickItemKeys[3]) + L" pick an item at once.<br>Hold one to swap that slot's item."; }},
         {"ctx.itemmouse", [](int16_t s, float) { return g_cfg.itemMouse && s == 24 && !MouseFor(1).empty(); },
          [] { return std::wstring(kCenter) + L"Hold " + Key(g_cfg.itemMouseKey) + L": " + MouseFor(1) + L" = item up" +
                      (MouseFor(2).empty() ? L"" : L", " + MouseFor(2) + L" = down") + L".<br>Hold to aim, let go to throw."; }},
@@ -220,7 +227,7 @@ const Ctx* Contexts(size_t* n) {
         {"ctx.look", [](int16_t s, float) { return g_cfg.mouseInLook && s == 45; },
          [] { return std::wstring(kCenter) + L"While " + Act(12) + L" is held,<br>the mouse looks around."; }},
         {"ctx.icepicks2", [](int16_t s, float) { return s == 56; },
-         [] { return std::wstring(kCenter) + L"Ice wall: the movement keys swing the picks, one stroke a press<br>(up, down, sideways); the picks take turns by themselves."; }},
+         [] { return std::wstring(kCenter) + L"Ice wall: each press of a movement key<br>swings a pick that way."; }},
         {"ctx.icepick", [](int16_t s, float) { return g_cfg.itemMouse && (s == 56 || s == 93) && !MouseFor(5).empty(); },
          [] { return std::wstring(kCenter) + L"Ice picks: hold " + Key(g_cfg.itemMouseKey) + L" and press " + MouseFor(5) +
                      L"<br>to spin them."; }},
@@ -229,7 +236,7 @@ const Ctx* Contexts(size_t* n) {
                      L" / " + Key(g_cfg.ropeDownKey) + L" climb the vine." +
                      (g_cfg.grabSteer ? L"<br>Hold " + Key(g_cfg.steerKey) + L" and move the mouse to swing." : L""); }},
         {"ctx.hanging", [](int16_t s, float) { return g_cfg.grabSteer && (s == 21 || s == 13); },
-         [] { return std::wstring(kCenter) + L"Hanging: hold " + Key(g_cfg.steerKey) + L" and move the mouse<br>to reach and grab."; }},
+         [] { return std::wstring(kCenter) + L"Hanging: the arrow keys reach and grab,<br>or hold " + Key(g_cfg.steerKey) + L" and move the mouse."; }},
         {"ctx.swim", [](int16_t s, float) { return g_cfg.waterMomentum && s == 54; },
          [] { return std::wstring(kCenter) + L"Jump in at speed and Harry glides on<br>before his swim strokes take over."; }},
         {"ctx.shield", [](int16_t s, float) { return s == 101; },
@@ -244,7 +251,7 @@ const Ctx* Contexts(size_t* n) {
         {"ctx.cutscene", [](int16_t s, float) { return g_cfg.skipCutsceneKey && s != 118 && LeftCinematic(); },
          [] { return std::wstring(kCenter) + L"Press " + Key(g_cfg.skipCutsceneKey) + L" to skip a cutscene<br>or a story movie."; }},
         {"ctx.menu", [](int16_t s, float t) { return (s == 0 || s == 8) && t > 20.0f; },
-         [] { return std::wstring(kCenter) + L"F1: the Expanded Edition settings<br>(also Options > EXPANDED EDITION)."; }},
+         [] { return std::wstring(kCenter) + L"F1: the Expanded Edition settings."; }},
         {"ctx.camera", [](int16_t s, float t) { return s == 0 && t > 90.0f; },
          [] { return std::wstring(kCenter) + Key(g_cfg.zoomInKey) + L" / " + Key(g_cfg.zoomOutKey) + L" zoom the camera.<br>" +
                      Key(g_cfg.screenshotKey) + L" screenshot, " + Key(g_cfg.hideHudKey) + L" hide the HUD."; }},
@@ -282,7 +289,15 @@ void ContextTick() {
 // keys as bound. <br> a new line, <prompt cmd=X> the key of that action in brackets, other tags out.
 std::string KeyOf(int slot) {
     const bindings::Bind& b = bindings::g_binds[slot];
-    return b.primary ? keys::Name(b.primary) : "?";
+    return b.primary ? NiceName(b.primary) : "?";
+}
+// the hands (the right stick: the item direction keys): "arrows" when they are the arrow keys, and
+// with the mouse steering on, the other way to do it (0.53)
+std::string Hands(const std::string& keysText) {
+    const bool arrows = KeyOf(4) == "Up" && KeyOf(5) == "Down" && KeyOf(6) == "Left" && KeyOf(7) == "Right";
+    std::string s = "[" + (arrows && keysText == "Up/Down/Left/Right" ? std::string("arrows") : keysText) + "]";
+    if (g_cfg.grabSteer && g_cfg.steerTarget == 0 && g_cfg.steerKey) s += " (or hold [" + std::string(NiceName(g_cfg.steerKey)) + "] and move the mouse)";
+    return s;
 }
 std::string PromptKey(std::string cmd) {
     for (char& c : cmd) c = static_cast<char>(c >= 'a' && c <= 'z' ? c - 32 : c);
@@ -303,9 +318,9 @@ std::string PromptKey(std::string cmd) {
             if (ud) return "[" + KeyOf(0) + "/" + KeyOf(1) + "]";
             return "[" + KeyOf(0) + KeyOf(2) + KeyOf(1) + KeyOf(3) + "]";
         }
-        if (lr) return "[" + KeyOf(6) + "/" + KeyOf(7) + "]";  // the right stick: the item keys
-        if (ud) return "[" + KeyOf(4) + "/" + KeyOf(5) + "]";
-        return "[" + KeyOf(4) + "/" + KeyOf(5) + "/" + KeyOf(6) + "/" + KeyOf(7) + "]";
+        if (lr) return Hands(KeyOf(6) + "/" + KeyOf(7));  // the right stick: the item keys
+        if (ud) return Hands(KeyOf(4) + "/" + KeyOf(5));
+        return Hands(KeyOf(4) + "/" + KeyOf(5) + "/" + KeyOf(6) + "/" + KeyOf(7));
     }
     std::string w = cmd;
     for (char& c : w) c = static_cast<char>(c == '_' ? ' ' : c >= 'A' && c <= 'Z' ? c + 32 : c);
@@ -445,13 +460,26 @@ bool Received(const char* row) {
         if (!std::strcmp(row, r)) return true;
     return false;
 }
-void PlayJingle() {
+// ESfxManager::PlaySfx (0x4733C0, thiscall(manager [0x90F0C4], sound hash), returns a handle or 0)
+// refuses every sound while its "effects held" byte 0x90F0C8 is set (0x4751C0 sets it: a dialog, the
+// shop, a cutscene): 0.52 called it right when the hint came, mostly while held, and nothing played. The
+// jingle now waits until effects play again (game thread, FeatureTick), at most 15 s.
+double g_jingleAt = -1;
+void PlayJingle() { g_jingleAt = Now(); }
+void JingleTick() {
+    if (g_jingleAt < 0) return;
+    if (Now() - g_jingleAt > 15.0) {
+        g_jingleAt = -1;
+        LOG("tutorials: pickup jingle dropped (effects held for 15 s)");
+        return;
+    }
     static int ok = -1;
     if (ok < 0) ok = patch::MatchesHex(0x4733C0, "55 8B EC 83 EC 0C 89 4D F4") ? 1 : 0;
     void* sfx = *reinterpret_cast<void* const volatile*>(0x90F0C4);
-    if (!ok || !sfx) return;
-    reinterpret_cast<uint32_t(__thiscall*)(void*, uint32_t)>(0x4733C0)(sfx, 0x1E86B3CCu);  // ESfxManager::PlaySfx("jingle")
-    LOG("tutorials: pickup jingle");
+    if (!ok || !sfx || *reinterpret_cast<const volatile uint8_t*>(0x90F0C8)) return;
+    g_jingleAt = -1;
+    const uint32_t h = reinterpret_cast<uint32_t(__thiscall*)(void*, uint32_t)>(0x4733C0)(sfx, 0x1E86B3CCu);  // "jingle"
+    LOG("tutorials: pickup jingle (handle %u)", static_cast<unsigned>(h));
 }
 // cinematic text: the game's captions, and any hint queued while a cutscene runs
 bool CaptionRow(const char* row) {
@@ -464,6 +492,16 @@ bool InCinematic() {
 }
 
 void __fastcall QueueDialog_H(void* game, void*, const char** name, int a, int b, float seconds) {
+    // 0.53: a new item or move keeps the game's own box (the item's picture, the full text, as the original
+    // presents it) with the pickup jingle, whatever TipsInHud says ([HUD] ReceivedBox)
+    if (g_cfg.receivedBox && name && *name && !IsBadReadPtr(*name, 1) && Received(*name)) {
+        if (g_cfg.pickupJingle)
+            if (const void* row = DialogRow(game, *name))
+                if (*reinterpret_cast<const uint32_t*>(static_cast<const char*>(row) + 4) == 0) PlayJingle();
+        LOG("tutorials: \"%s\" in the game's own box", *name);
+        oQueueDialog(game, name, a, b, seconds);
+        return;
+    }
     if (g_cfg.tipsHud && name && *name && !IsBadReadPtr(*name, 1)) {
         if (g_hintKind == 0xFFFFFFFF)
             if (const void* t = DialogRow(game, "a70 roll hint")) g_hintKind = *reinterpret_cast<const uint32_t*>(static_cast<const char*>(t) + 8);
@@ -500,7 +538,7 @@ void __fastcall QueueDialog_H(void* game, void*, const char** name, int a, int b
         }
     }
     // the game's own box: the jingle for the items and moves it has none for
-    if (g_cfg.pickupJingle && !g_cfg.tipsHud && name && *name && !IsBadReadPtr(*name, 1) && Received(*name))
+    if (g_cfg.pickupJingle && !g_cfg.tipsHud && !g_cfg.receivedBox && name && *name && !IsBadReadPtr(*name, 1) && Received(*name))
         if (const void* row = DialogRow(game, *name))
             if (*reinterpret_cast<const uint32_t*>(static_cast<const char*>(row) + 4) == 0) PlayJingle();
     oQueueDialog(game, name, a, b, seconds);
@@ -563,7 +601,10 @@ bool Show(const char* id) {
 }
 
 // game thread, every frame in a level
+void HintTestTick();
 void FeatureTick() {
+    JingleTick();
+    HintTestTick();
     size_t n = 0;
     const Feature* f = Features(&n);
     uint32_t now = 0;
@@ -617,6 +658,40 @@ void QueueTest(const char* id) {
     if (!std::strcmp(id, "features") || !std::strcmp(id, "all"))
         for (size_t i = 0; i < m; ++i) g_featureQueue.push_back(f[i].text());
     LOG("tutorials: test: %u tip(s) queued", static_cast<unsigned>(g_featureQueue.size()));
+}
+
+// ---- testing (F1 > Developer): every row of the game's DialogStrings table, and one queued as a script
+// would (game thread, FeatureTick)
+std::vector<std::string> DialogRowNames() {
+    std::vector<std::string> out;
+    const uintptr_t game = *reinterpret_cast<const volatile uintptr_t*>(0x910580);
+    if (game < 0x10000 || IsBadReadPtr(reinterpret_cast<void*>(game + 0x88), 4)) return out;
+    void* proj = *reinterpret_cast<void**>(game + 0x88);
+    if (!proj) return out;
+    using Table_t = void*(__thiscall*)(void*, const char*);
+    const uint8_t* table = static_cast<const uint8_t*>(reinterpret_cast<Table_t>(0x63A720)(proj, reinterpret_cast<const char*>(0x888DB8)));
+    if (!table || IsBadReadPtr(table, 0x14)) return out;
+    const char* const* names = *reinterpret_cast<const char* const* const*>(table + 8);
+    const uint32_t n = *reinterpret_cast<const uint32_t*>(table + 0xC);
+    if (!names || n > 4096 || IsBadReadPtr(names, n * 4)) return out;
+    for (uint32_t i = 0; i < n; ++i)
+        if (names[i] && !IsBadReadPtr(names[i], 1)) out.emplace_back(names[i]);
+    return out;
+}
+std::string g_hintTest;
+void QueueHint(const char* row) { g_hintTest = row ? row : ""; }
+void HintTestTick() {
+    if (g_hintTest.empty()) return;
+    static std::string keep;
+    keep = g_hintTest;
+    g_hintTest.clear();
+    static const char* p = nullptr;
+    p = keep.c_str();
+    const uintptr_t game = *reinterpret_cast<const volatile uintptr_t*>(0x910580);
+    if (game < 0x10000 || IsBadReadPtr(reinterpret_cast<void*>(game), 4)) return;
+    const uintptr_t fn = *reinterpret_cast<const uintptr_t*>(*reinterpret_cast<const uintptr_t*>(game) + 0x1C);
+    reinterpret_cast<void(__thiscall*)(void*, const char**, int, int, float)>(fn)(reinterpret_cast<void*>(game), &p, 1, 1, 6.0f);
+    LOG("tutorials: test: hint \"%s\" queued", keep.c_str());
 }
 
 void ResetSeen() {

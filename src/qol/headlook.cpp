@@ -147,7 +147,7 @@ namespace {
 // When Harry starts sinking (state 92) the surface is where his feet (node 0, Bip01) are; the head
 // is under once its joint drops below that.
 volatile bool g_headUnder = false;
-float g_sinkSurface = 0;
+float g_sinkSurface = 0, g_sinkXY[2] = {};
 bool g_sinking = false;
 void TrackMud(anim::Controller* c, const Rig& r, const float* root) {
     const float rt = std::sqrt(root[12] * root[12] + root[13] * root[13] + root[14] * root[14]);
@@ -166,6 +166,7 @@ void TrackMud(anim::Controller* c, const Rig& r, const float* root) {
         g_sinking = true;
         Joint(c, 0, feet);
         g_sinkSurface = feet[2];
+        g_sinkXY[0] = feet[0], g_sinkXY[1] = feet[1];
     }
     g_headUnder = head[2] < g_sinkSurface;
 }
@@ -173,6 +174,12 @@ void TrackMud(anim::Controller* c, const Rig& r, const float* root) {
 }  // namespace
 
 bool HeadUnderMud() { return g_headUnder; }
+// the camera below the quicksand Harry is sinking in (postfx.cpp: the mud look), within 15 units of him
+bool CameraInMud(const float* cam) {
+    if (!g_sinking) return false;
+    const float dx = cam[0] - g_sinkXY[0], dy = cam[1] - g_sinkXY[1];
+    return dx * dx + dy * dy < 15.0f * 15.0f && cam[2] < g_sinkSurface - 0.05f && cam[2] > g_sinkSurface - 30.0f;
+}
 
 // ---- Harry's hands and feet, world space (water.cpp: a kick or a wave of the hand in the water makes
 // ripples). Written by the world-space compute, read by the water's update (both the game thread).

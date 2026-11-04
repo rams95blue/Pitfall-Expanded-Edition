@@ -426,6 +426,9 @@ void TabHud() {
         ImGui::SetNextItemWidth(120 * g_scale);
         ImGui::SliderFloat("##iconscale", &g_cfg.iconScale, 0.5f, 2.0f, "size %.2fx");
     }
+    ImGui::Checkbox("New items and moves in the game's own box", &g_cfg.receivedBox);
+    Help("\"You've received the Raft!\": the game's box with the item's picture and the whole text, as in the original,\n"
+         "with the pickup jingle. Off: as on-screen text like the other hints.");
     ImGui::Checkbox("Pickup jingle for every new item and move", &g_cfg.pickupJingle);
     Help("The game's own \"jingle\" plays when you receive the canteen only; this plays it with every new item and move\n"
          "(raft, pickaxes, TNT, gas mask, Heroic Dash and Dive, Rising Strike, the shaman's moves).");
@@ -497,6 +500,9 @@ void TabHud() {
             ImGui::SliderFloat(label, v, lo, hi, *v <= 0 ? "the game's" : "%.1f s");
             Help(help);
         };
+        ImGui::SetNextItemWidth(200 * g_scale);
+        ImGui::SliderFloat("Reading time per letter", &g_cfg.tipReadSpeed, 0.0f, 0.2f, g_cfg.tipReadSpeed <= 0.001f ? "off" : "%.3f s");
+        Help("A tip stays at least 2 s plus this much for each letter, so long ones stay longer than the times below.");
         secs("Expanded Edition tips", &g_cfg.tipSeconds, 2.0f, 30.0f, "The tips about the Expanded Edition's own keys and features.");
         secs("The game's hints", &g_cfg.gameTipSeconds, 0.0f, 30.0f, "The game's own hints. 0 = as long as the game asks.");
         secs("Speed note", &g_cfg.speedNoteSeconds, 0.5f, 10.0f, "Harry's speed (mouse wheel / speed keys).");
@@ -654,6 +660,10 @@ void TabGraphics() {
              "Underground River) can draw it four or five times a frame, which native Direct3D 9 pays for in draw calls.\n"
              "Auto redraws the reflections every other frame only while the frame rate is below its limit; the last one\n"
              "stays on the water in between. Applies at once.");
+        ImGui::Checkbox("Skip hidden and distant reflections", &g_cfg.waterReflectionCull);
+        Help("A pond's reflection is the whole scene drawn a second time. With this on, it is not redrawn while that water\n"
+             "is behind other geometry or off screen (its last reflection stays), and only every 4th frame when the water\n"
+             "is far away. Several ponds in view no longer cost a full redraw each. Applies at once."); 
     }
     {
         static const char* items[] = {"Original (64)", "256", "512", "1024"};
@@ -687,12 +697,12 @@ void TabGraphics() {
         ImGui::Checkbox("Underwater look", &g_cfg.underwaterLook);
         Help("With the camera under the water (swimming, diving), the picture turns blue-green and murky: colours\n"
              "dimmed, the far blurred, a heavier vignette, as the game's own underwater areas look. Eases in and out.");
-        static const char* mixItems[] = {"Off (read once)", "Wave-pushed (0.43, blue on NVIDIA)", "Two scales (0.50, blue on NVIDIA)", "Two scales (default)"};
+        static const char* mixItems[] = {"Off (default)", "Wave-pushed (0.43, blue on NVIDIA)", "Two scales (0.50, blue on NVIDIA)", "Two scales (works on NVIDIA)"};
         ImGui::SetNextItemWidth(260 * g_scale);
         ImGui::Combo("Less repetitive water", &g_cfg.waterLayerMix, mixItems, 4);
         RESTART(waterLayerMix);
         Help("The layer is read twice, the second time larger and shifted, so its tiles don't line up across the water.\n"
-             "Two scales (default, 0.52) gets both reads' coordinates from the vertex shader. The 0.43 and 0.50 versions\n"
+             "Two scales (works on NVIDIA, 0.52) gets both reads' coordinates from the vertex shader. The 0.43 and 0.50 versions\n"
              "worked them out in the pixel shader (a dependent texture read), which NVIDIA with the Vulkan renderer drew\n"
              "solid blue; they stay here for comparison.");
     }

@@ -3,6 +3,45 @@
 Pitfall: The Lost Expedition — Expanded Edition (ptlefix). Newest first; the README says what it
 is and how to install it.
 
+## 0.53.0
+
+**Water.** Your defaults: clarity 0.80, waves 0.45, *Less repetitive water* off (its "Two scales (works on
+NVIDIA)" choice stays). **Hidden and distant reflections are skipped** (Graphics > Water: *Skip hidden and
+distant reflections*, on): each pond's water is measured with an occlusion query, and its reflection, the
+whole scene drawn again, is not redrawn while that water is behind other geometry or off screen, and only
+every 4th frame when it is far away. **The cloud dome over the water** (b52) was the see-through water
+writing no depth; it now writes its depth in a second pass pushed back a little, so effects just under
+the surface still show (eels, the raft's wake) but domes and sky drawn later don't cover it.
+
+**Bosses keep the HUD out**: while a boss meter shows or the boss camera is on (the intro jaguar, St.
+Claire...), the HUD no longer slides away. **Mini-game scores** (butterflies, the native games) never idle
+out. **In cutscenes** the HUD is left to the game (forcing it out there made it fade in and out).
+
+**New items and moves** show in the game's own box, as in the original (the item's picture, the whole text),
+with the **pickup jingle**, which now plays: the game refuses sounds while a dialog or the shop holds
+effects, so the jingle waits until they play again (HUD > *New items and moves in the game's own box*).
+
+**Texts on screen**: tighter lines and gaps; a tip stays at least 2 s plus 0.07 s a letter (long ones
+longer, HUD > Reading time per letter); icons centred on the text; drawn under the F1 menu and never over
+the pause book; the speed and zoom notes 40 px lower (they met the canteen gauge). The tips name the keys
+more simply ("arrows", "middle mouse") and offer the other way where there is one ("or hold [middle mouse]
+and move the mouse" for the hands).
+
+**Underwater look**: not in the underwater levels (Harry's "swimufo": they have their own look; the blur
+made the whole level murky). **Under quicksand** the camera gets the same look in a deep murky brown.
+**The muffle stays when Harry is hit under water** (an eel's shock, knocked back).
+
+**Camera**: *Same camera distance everywhere* (Gameplay > Camera, on, 14 units): the game set its own per
+area and camera volume, so the camera jumped from close to far; the zoom keys multiply it, now 0.25x to 4x.
+
+**Developer**: *Full bright* (like mat_fullbright 1: every surface's texture at full brightness, no baked
+light, light maps or shading; the command file's "fullbright"). *Test the texts on screen*: every row of the
+game's hint table (hints, area names, exits, captions, item boxes) shown as the game would, and every
+Expanded Edition tip. Hidden noclip also makes enemies already chasing Harry let go.
+
+**The debug box** has a water wing: three ponds of the game's hi-res water (two side by side with a wall
+between them, one far at the back), a shallow wading strip and a ledge to look down from.
+
 ## 0.52.0
 
 **The settings, sorted.** The launcher and the F1 menu have two new tabs and every tab is in sections:

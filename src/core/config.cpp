@@ -121,8 +121,10 @@ void LoadConfig(const char* ini) {
     c.bottomEdge = GetFloat("HUD", "BottomTextEdge", c.bottomEdge);
     c.bottomBackdrop = GetFloat("HUD", "BottomTextBackdrop", c.bottomBackdrop);
     c.tipIcons = GetBool("HUD", "TipIcons", c.tipIcons);
+    c.tipReadSpeed = GetFloat("HUD", "TipReadSpeed", c.tipReadSpeed);
     c.iconScale = GetFloat("HUD", "IconScale", c.iconScale);
     c.pickupJingle = GetBool("HUD", "PickupJingle", c.pickupJingle);
+    c.receivedBox = GetBool("HUD", "ReceivedBox", c.receivedBox);
     c.fpsLimit = GetInt("Display", "FpsLimit", c.fpsLimit);
     c.renderer = GetInt("Display", "Renderer", c.renderer);
     c.drawDistance = GetFloat("Display", "DrawDistance", c.drawDistance);
@@ -153,6 +155,7 @@ void LoadConfig(const char* ini) {
     c.waterLimbs = GetBool("Graphics", "WaterLimbs", c.waterLimbs);
     c.waterWaveStrength = GetFloat("Graphics", "WaterWaveStrength", c.waterWaveStrength);
     c.waterShowUnder = GetBool("Graphics", "WaterShowUnder", c.waterShowUnder);
+    c.waterReflectionCull = GetBool("Graphics", "WaterReflectionCull", c.waterReflectionCull);
     c.waterClarity = GetFloat("Graphics", "WaterClarity", c.waterClarity);
     c.aoDepthCopy = GetInt("Graphics", "AODepthCopy", c.aoDepthCopy);
     c.aoWithMsaa = GetInt("Graphics", "AOWithMSAA", c.aoWithMsaa);
@@ -196,6 +199,7 @@ void LoadConfig(const char* ini) {
     c.speedDownKey = GetKey("Controls", "SpeedDownKey", c.speedDownKey);
     c.zoomStep = GetFloat("Controls", "ZoomStep", c.zoomStep);
     if (!(c.zoomStep >= 0.0f && c.zoomStep <= 1.0f)) c.zoomStep = 0.0f;
+    c.cameraDistance = GetFloat("Controls", "CameraDistance", c.cameraDistance);
     c.grabSteer = GetBool("Controls", "MouseSteer", c.grabSteer);
     c.steerKey = GetKey("Controls", "MouseSteerKey", c.steerKey);
     c.skipCutsceneKey = GetKey("Controls", "SkipCutsceneKey", c.skipCutsceneKey);
@@ -436,8 +440,10 @@ bool SaveConfig() {
         ok &= PutFloat("HUD", "BottomTextEdge", c.bottomEdge);
         ok &= PutFloat("HUD", "BottomTextBackdrop", c.bottomBackdrop);
         ok &= PutInt("HUD", "TipIcons", c.tipIcons);
+        ok &= PutFloat("HUD", "TipReadSpeed", c.tipReadSpeed);
         ok &= PutFloat("HUD", "IconScale", c.iconScale);
         ok &= PutInt("HUD", "PickupJingle", c.pickupJingle);
+        ok &= PutInt("HUD", "ReceivedBox", c.receivedBox);
     }
     ok &= PutInt("Display", "FpsLimit", c.fpsLimit);
     ok &= PutInt("Display", "Renderer", c.renderer);
@@ -474,6 +480,7 @@ bool SaveConfig() {
     ok &= PutInt("Graphics", "WaterLimbs", c.waterLimbs);
     ok &= PutFloat("Graphics", "WaterWaveStrength", c.waterWaveStrength);
     ok &= PutInt("Graphics", "WaterShowUnder", c.waterShowUnder);
+    ok &= PutInt("Graphics", "WaterReflectionCull", c.waterReflectionCull);
     ok &= PutFloat("Graphics", "WaterClarity", c.waterClarity);
     ok &= PutInt("Graphics", "AODepthCopy", c.aoDepthCopy);
     ok &= PutInt("Graphics", "AOWithMSAA", c.aoWithMsaa);
@@ -510,6 +517,7 @@ bool SaveConfig() {
     ok &= PutInt("Dev", "NoclipImmortal", c.noclipImmortal);
     ok &= PutInt("Dev", "NoclipHidden", c.noclipHidden);
     ok &= PutStr("Controls", "RisingKickKey", keys::Name(c.risingKickKey));
+    ok &= PutFloat("Controls", "CameraDistance", c.cameraDistance);
     ok &= PutInt("Controls", "MouseSteer", c.grabSteer);
     ok &= PutStr("Controls", "MouseSteerKey", keys::Name(c.steerKey));
     ok &= PutStr("Controls", "SkipCutsceneKey", keys::Name(c.skipCutsceneKey));

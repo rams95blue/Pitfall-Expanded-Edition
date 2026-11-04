@@ -47,6 +47,12 @@
 #include "../core/verbose.h"
 
 namespace headlook { double Limbs(float (*out)[3]); }
+namespace ssao {
+bool IsReflectionSurface(void* s);
+void ReflectionDrawn(void* s, unsigned long pixels, bool havePixels, unsigned frame);
+unsigned FrameNo();
+}  // namespace ssao
+namespace water { void ReleaseQueries(); }
 
 namespace water {
 namespace {
@@ -1184,6 +1190,78 @@ void BeforeDraw(IDirect3DDevice9* d) {
     const float ps[8] = {1.0f - k, k, 1.0f / 0.3f, -0.12f / 0.3f, w, 0, 0, 0};
     d->SetPixelShaderConstantF(36, ps, 2);
 }
+// [Graphics] WaterReflectionCull (0.53): each water surface drawn into the screen is measured with an
+// occlusion query, tied to the reflection target it samples (s0 / s1); ssao.cpp skips the reflection
+// passes of water that is not drawn or hidden (see ReflWanted there)
+struct OccQ {
+    IDirect3DQuery9* q;
+    void* refl;
+    unsigned frame;
+};
+std::vector<OccQ> g_occPending;
+std::vector<IDirect3DQuery9*> g_occFree;
+IDirect3DDevice9* g_occDev = nullptr;
+void PollQueries() {
+    for (size_t i = 0; i < g_occPending.size();) {
+        DWORD px = 0;
+        const HRESULT hr = g_occPending[i].q->GetData(&px, sizeof(px), 0);
+        if (hr == S_OK) {
+            ssao::ReflectionDrawn(g_occPending[i].refl, px, true, g_occPending[i].frame);
+            g_occFree.push_back(g_occPending[i].q);
+            g_occPending.erase(g_occPending.begin() + static_cast<long>(i));
+        } else if (hr != S_FALSE || ssao::FrameNo() - g_occPending[i].frame > 30) {  // lost or stuck: dropped
+            g_occPending[i].q->Release();
+            g_occPending.erase(g_occPending.begin() + static_cast<long>(i));
+        } else {
+            ++i;
+        }
+    }
+}
+// the reflection target a water draw samples, or null
+void* ReflectionOf(IDirect3DDevice9* d) {
+    for (DWORD st = 0; st < 2; ++st) {
+        IDirect3DBaseTexture9* bt = nullptr;
+        if (FAILED(d->GetTexture(st, &bt)) || !bt) continue;
+        IDirect3DTexture9* t = nullptr;
+        void* found = nullptr;
+        if (bt->GetType() == D3DRTYPE_TEXTURE && SUCCEEDED(bt->QueryInterface(IID_IDirect3DTexture9, reinterpret_cast<void**>(&t))) && t) {
+            IDirect3DSurface9* s = nullptr;
+            if (SUCCEEDED(t->GetSurfaceLevel(0, &s)) && s) {
+                if (ssao::IsReflectionSurface(s)) found = s;
+                s->Release();
+            }
+            t->Release();
+        }
+        bt->Release();
+        if (found) return found;
+    }
+    return nullptr;
+}
+IDirect3DQuery9* BeginQuery(IDirect3DDevice9* d, void*& refl) {
+    refl = nullptr;
+    if (!g_cfg.waterReflectionCull || !g_waterVS || g_curVS != g_waterVS) return nullptr;
+    if (d != g_occDev) ReleaseQueries(), g_occDev = d;
+    PollQueries();
+    IDirect3DSurface9* rt = nullptr;  // into the screen only
+    if (FAILED(d->GetRenderTarget(0, &rt)) || !rt) return nullptr;
+    const bool reflTarget = ssao::IsReflectionSurface(rt);
+    rt->Release();
+    if (reflTarget) return nullptr;
+    refl = ReflectionOf(d);
+    if (!refl) return nullptr;
+    ssao::ReflectionDrawn(refl, 0, false, 0);
+    if (g_occPending.size() > 64) return nullptr;
+    IDirect3DQuery9* q = nullptr;
+    if (!g_occFree.empty()) q = g_occFree.back(), g_occFree.pop_back();
+    else if (FAILED(d->CreateQuery(D3DQUERYTYPE_OCCLUSION, &q))) q = nullptr;
+    if (q) q->Issue(D3DISSUE_BEGIN);
+    return q;
+}
+void EndQuery(IDirect3DQuery9* q, void* refl) {
+    if (!q) return;
+    q->Issue(D3DISSUE_END);
+    g_occPending.push_back({q, refl, ssao::FrameNo()});
+}
 // [Graphics] WaterClarity: the surface blends over what was drawn under it (its alpha from the shader)
 struct Blend {
     bool on = false;
@@ -1214,6 +1292,29 @@ Blend SeeThrough(IDirect3DDevice9* d) {
     if (g_cfg.waterShowUnder) d->SetRenderState(D3DRS_ZWRITEENABLE, FALSE);
     return b;
 }
+// 0.53: the see-through water draws its colour without depth (so the eels' and the raft's effects under it
+// are drawn after it), then its depth alone, pushed back a little (D3DRS_DEPTHBIAS: about a unit near the
+// camera, more far away): what is just under the surface still shows, but the sky and cloud domes drawn
+// after the water no longer cover it (b52's cloud dome was drawn over all of the water in 0.51-0.52)
+template <class F>
+void DepthPass(IDirect3DDevice9* d, F draw) {
+    if (!g_cfg.waterShowUnder) return;
+    DWORD cw = 0, zw = 0, ab = 0, bias = 0;
+    d->GetRenderState(D3DRS_COLORWRITEENABLE, &cw);
+    d->GetRenderState(D3DRS_ZWRITEENABLE, &zw);
+    d->GetRenderState(D3DRS_ALPHABLENDENABLE, &ab);
+    d->GetRenderState(D3DRS_DEPTHBIAS, &bias);
+    const float b = 0.0015f;
+    d->SetRenderState(D3DRS_COLORWRITEENABLE, 0);
+    d->SetRenderState(D3DRS_ZWRITEENABLE, TRUE);
+    d->SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE);
+    d->SetRenderState(D3DRS_DEPTHBIAS, *reinterpret_cast<const DWORD*>(&b));
+    draw();
+    d->SetRenderState(D3DRS_COLORWRITEENABLE, cw);
+    d->SetRenderState(D3DRS_ZWRITEENABLE, zw);
+    d->SetRenderState(D3DRS_ALPHABLENDENABLE, ab);
+    d->SetRenderState(D3DRS_DEPTHBIAS, bias);
+}
 void Restore(IDirect3DDevice9* d, const Blend& b) {
     if (!b.on) return;
     d->SetRenderState(D3DRS_ALPHABLENDENABLE, b.ab);
@@ -1223,15 +1324,23 @@ void Restore(IDirect3DDevice9* d, const Blend& b) {
 }
 HRESULT STDMETHODCALLTYPE DIP_H(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, INT base, UINT mn, UINT nv, UINT start, UINT cnt) {
     BeforeDraw(d);
+    void* refl = nullptr;
+    IDirect3DQuery9* q = BeginQuery(d, refl);
     const Blend b = SeeThrough(d);
     const HRESULT hr = oDIP(d, t, base, mn, nv, start, cnt);
+    EndQuery(q, refl);
+    if (b.on) DepthPass(d, [&] { oDIP(d, t, base, mn, nv, start, cnt); });
     Restore(d, b);
     return hr;
 }
 HRESULT STDMETHODCALLTYPE DP_H(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, UINT start, UINT cnt) {
     BeforeDraw(d);
+    void* refl = nullptr;
+    IDirect3DQuery9* q = BeginQuery(d, refl);
     const Blend b = SeeThrough(d);
     const HRESULT hr = oDP(d, t, start, cnt);
+    EndQuery(q, refl);
+    if (b.on) DepthPass(d, [&] { oDP(d, t, start, cnt); });
     Restore(d, b);
     return hr;
 }
@@ -1243,7 +1352,21 @@ HRESULT STDMETHODCALLTYPE DP_H(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, UINT sta
 // (a100's pond: 317,-382, 318 x 221, holds its crocodiles); the surface is its height, and only the
 // 40 units under it count (not a cave far below a pond). With no patch known (classic water), while
 // Harry dives.
+bool DrawingWater() { return g_waterVS && g_curVS == g_waterVS; }
+void ReleaseQueries() {
+    for (OccQ& o : g_occPending) o.q->Release();
+    for (IDirect3DQuery9* q : g_occFree) q->Release();
+    g_occPending.clear();
+    g_occFree.clear();
+}
+
 bool CameraUnderwater(const float* cam) {
+    // 0.53: not in the underwater levels (Harry's "swimufo", state 111): they have their own look, and the
+    // blur made the whole level murky
+    {
+        const uintptr_t h = *reinterpret_cast<const volatile uintptr_t*>(0x917034);
+        if (h && !IsBadReadPtr(reinterpret_cast<void*>(h + 0x3DC), 2) && *reinterpret_cast<const int16_t*>(h + 0x3DC) == 111) return false;
+    }
     bool found = false, under = false;
     if (g_patchLockInit) {
         EnterCriticalSection(&g_patchLock);
@@ -1258,7 +1381,7 @@ bool CameraUnderwater(const float* cam) {
     const uintptr_t h = *reinterpret_cast<const volatile uintptr_t*>(0x917034);
     if (!h || IsBadReadPtr(reinterpret_cast<void*>(h + 0x3DC), 2)) return false;
     const int16_t st = *reinterpret_cast<const int16_t*>(h + 0x3DC);
-    return st == 89 || st == 111;
+    return st == 89;
 }
 
 void OnDevice(IDirect3DDevice9* dev) {

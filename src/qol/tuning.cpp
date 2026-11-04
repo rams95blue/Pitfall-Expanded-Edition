@@ -472,9 +472,20 @@ void Tab() {
 
     ImGui::SeparatorText("Camera");
     ImGui::SetNextItemWidth(260 * menu::Scale());
-    ImGui::SliderFloat("Camera distance", &g_camDistance, 0.5f, 2.5f, "%.2fx");
+    ImGui::SliderFloat("Camera distance", &g_camDistance, 0.25f, 4.0f, "%.2fx");
     if (ImGui::IsItemDeactivatedAfterEdit()) SaveCamera();
-    menu::Help("Multiplies the follow camera's distance from Harry (each area sets its own distance).");
+    menu::Help("Multiplies the follow camera's distance from Harry (the zoom keys change it too, 0.25x to 4x).");
+    {
+        bool fixed = g_cfg.cameraDistance >= 3.0f;
+        if (ImGui::Checkbox("Same camera distance everywhere", &fixed)) g_cfg.cameraDistance = fixed ? 14.0f : 0.0f;
+        menu::Help("The game sets its own distance for each area and camera volume, so the camera jumped from close to far\n"
+                   "between places. On: one distance everywhere (below), times the zoom. Cutscenes keep their own cameras.");
+        if (fixed) {
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(160 * menu::Scale());
+            ImGui::SliderFloat("##camdist", &g_cfg.cameraDistance, 4.0f, 30.0f, "%.1f units");
+        }
+    }
 
     ImGui::SeparatorText("Momentum movement");
     ImGui::Checkbox("Momentum and bunnyhopping", &g_cfg.bhop);
@@ -685,7 +696,7 @@ void Install() {
     char buf[32];
     GetPrivateProfileStringA("Camera", "Distance", "0.85", buf, sizeof(buf), ini);  // a little closer than the game
     g_camDistance = static_cast<float>(atof(buf));
-    if (!(g_camDistance >= 0.3f && g_camDistance <= 3.0f)) g_camDistance = 1.0f;
+    if (!(g_camDistance >= 0.25f && g_camDistance <= 4.0f)) g_camDistance = 1.0f;
     LOG("tuning: %d variable(s) changed, camera distance %.2fx", n, g_camDistance);
     menu::AddTab("Gameplay", Tab);
 }

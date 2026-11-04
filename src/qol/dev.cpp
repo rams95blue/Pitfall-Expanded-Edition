@@ -19,6 +19,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <string>
+#include <vector>
 
 #include "../../third_party/imgui/imgui.h"
 #include "../core/config.h"
@@ -34,8 +35,13 @@
 #include "diag.h"
 
 namespace overlay { bool IsOpen(); bool Restart(); }
+namespace fullbright { bool On(); void Set(bool on); }
 namespace tutorials { void FeatureTick(); }
-namespace tutorials { void QueueTest(const char* id); }
+namespace tutorials {
+void QueueTest(const char* id);
+std::vector<std::string> DialogRowNames();
+void QueueHint(const char* row);
+}  // namespace tutorials
 namespace levels {
 void Request(const char* name);
 uint32_t Hash(const char* name);
@@ -357,6 +363,9 @@ void PollCommandFile(void* h) {
     } else if (std::strncmp(line, "springs", 7) == 0) {  // the jiggle springs' debug view on / off
         g_cfg.jiggleView = !g_cfg.jiggleView;
         LOG("dev: command: springs %s", g_cfg.jiggleView ? "on" : "off");
+    } else if (std::strncmp(line, "fullbright", 10) == 0) {  // "fullbright" toggles, "fullbright 0/1" sets
+        fullbright::Set(line[10] == ' ' ? line[11] == '1' : !fullbright::On());
+        LOG("dev: command: fullbright %d", fullbright::On() ? 1 : 0);
     } else if (std::strncmp(line, "restart", 7) == 0) {  // F1 > Restart the game, for tests
         LOG("dev: command: restart");
         overlay::Restart();
@@ -677,6 +686,35 @@ void DrawSection() {
     menu::Help("Noclip's own properties, each on or off: nothing hurts Harry while he flies, and enemies don't see\n"
                "him (they stop chasing and attacking). Off: noclip only flies.");
     ImGui::Unindent();
+    if (inLevel && ImGui::TreeNode("Test the texts on screen")) {
+        // every hint, caption, area name and "To <level>" the game has, shown as it would be
+        static std::vector<std::string> rows;
+        static int pick = 0;
+        if (rows.empty() || ImGui::SmallButton("Reload the list")) rows = tutorials::DialogRowNames();
+        if (!rows.empty()) {
+            if (pick >= static_cast<int>(rows.size())) pick = 0;
+            ImGui::SetNextItemWidth(260 * menu::Scale());
+            if (ImGui::BeginCombo("##hintrow", rows[static_cast<size_t>(pick)].c_str(), ImGuiComboFlags_HeightLarge)) {
+                for (int i = 0; i < static_cast<int>(rows.size()); ++i)
+                    if (ImGui::Selectable(rows[static_cast<size_t>(i)].c_str(), i == pick)) pick = i;
+                ImGui::EndCombo();
+            }
+            ImGui::SameLine();
+            if (ImGui::Button("Show")) tutorials::QueueHint(rows[static_cast<size_t>(pick)].c_str());
+            ImGui::SameLine();
+            if (ImGui::Button("Next")) pick = (pick + 1) % static_cast<int>(rows.size()), tutorials::QueueHint(rows[static_cast<size_t>(pick)].c_str());
+        }
+        if (ImGui::Button("Expanded Edition tips")) tutorials::QueueTest("all");
+        menu::Help("The game's DialogStrings rows (hints, \"name <level>\" area names, \"enter <level>\" exits, captions, item boxes)\n"
+                   "queued as the game's scripts do, and every Expanded Edition tip. Close the menu to see them.");
+        ImGui::TreePop();
+    }
+    {
+        bool fb = fullbright::On();
+        if (ImGui::Checkbox("Full bright (no lighting)", &fb)) fullbright::Set(fb);
+        menu::Help("Like mat_fullbright 1: every surface shows its texture at full brightness, without the baked light,\n"
+                   "light maps or shading (for looking at textures and level geometry). Not saved.");
+    }
     char tip[256];
     std::snprintf(tip, sizeof(tip),
                   "Key: %s. Move with the movement keys (camera-relative), Jump flies up, Crouch flies down, Run is 3x faster.\n"

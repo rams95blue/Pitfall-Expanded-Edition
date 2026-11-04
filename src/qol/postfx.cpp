@@ -48,6 +48,7 @@ extern const int kKnownCount;
 }  // namespace levels
 namespace menu { float Scale(); void Help(const char*); }
 namespace water { bool CameraUnderwater(const float* cam); }
+namespace headlook { bool CameraInMud(const float* cam); }
 namespace ssao { bool MainCamera(float* pos, float* fwd); }
 
 namespace postfx {
@@ -540,22 +541,27 @@ void NoteView(const Frame& f) {
 // the underwater one: darker, blue-green, less colour, a heavier vignette, more glow, no sun shafts,
 // and the far blurred (the cutscene depth of field, focused on what is in front: the murk). The game's
 // own underwater areas tint and fog the same way.
+// 0.53: under quicksand (the camera below the mud Harry sinks in) the same, in a deep murky brown
 float g_uw = 0.0f;
 DWORD g_uwTick = 0;
+bool g_mud = false;  // the look easing in / out is the mud's
 Params Underwater(const Params& p, float k) {
     Params q = p;
     auto mix = [k](float a, float b) { return a + (b - a) * k; };
-    q.exposure = mix(p.exposure, p.exposure - 0.2f);
-    q.contrast = mix(p.contrast, 0.92f);
-    q.saturation = mix(p.saturation, 0.62f);
-    q.temperature = mix(p.temperature, -0.6f);
-    const float lift[3] = {0.0f, 0.025f, 0.05f}, gain[3] = {0.55f, 0.88f, 1.05f};
+    q.exposure = mix(p.exposure, p.exposure - (g_mud ? 0.55f : 0.2f));
+    q.contrast = mix(p.contrast, g_mud ? 0.85f : 0.92f);
+    q.saturation = mix(p.saturation, g_mud ? 0.5f : 0.62f);
+    q.temperature = mix(p.temperature, g_mud ? 0.7f : -0.6f);
+    const float wl[3] = {0.0f, 0.025f, 0.05f}, wg[3] = {0.55f, 0.88f, 1.05f};
+    const float ml[3] = {0.045f, 0.026f, 0.008f}, mg[3] = {0.78f, 0.54f, 0.3f};
+    const float* lift = g_mud ? ml : wl;
+    const float* gain = g_mud ? mg : wg;
     for (int i = 0; i < 3; ++i) q.lift[i] = mix(p.lift[i], lift[i]), q.gain[i] = mix(p.gain[i], gain[i]);
-    q.vignette = mix(p.vignette, 0.6f);
+    q.vignette = mix(p.vignette, g_mud ? 0.85f : 0.6f);
     q.bloom = mix(p.bloom, std::max(p.bloom, 0.5f));
     q.bloomThreshold = mix(p.bloomThreshold, 0.5f);
     q.shafts = mix(p.shafts, 0.0f);
-    q.dofRange = mix(p.dofRange, 0.3f);
+    q.dofRange = mix(p.dofRange, g_mud ? 0.12f : 0.3f);
     q.dofStrength = mix(p.dofStrength, 1.0f);
     return q;
 }
@@ -569,9 +575,11 @@ void Apply(const Frame& f) {
         static const bool test = GetPrivateProfileIntA("Debug", "UnderwaterTest", 0, ConfigPath()) != 0;  // the look forced on (tests)
         float fwd[3];
         const bool camOk = CameraPos(cam) || ssao::MainCamera(cam, fwd);  // (the frame's view may be missing: the last one known)
-        const bool uwNow = g_cfg.underwaterLook && (test || (camOk && water::CameraUnderwater(cam)));
+        const bool mudNow = g_cfg.underwaterLook && camOk && headlook::CameraInMud(cam);
+        const bool uwNow = mudNow || (g_cfg.underwaterLook && (test || (camOk && water::CameraUnderwater(cam))));
+        if (uwNow) g_mud = mudNow;  // (fading out: the look it had)
         static bool was = false;
-        if (uwNow != was) was = uwNow, LOG("postfx: camera %s the water", uwNow ? "under" : "out of");
+        if (uwNow != was) was = uwNow, LOG("postfx: camera %s the %s", uwNow ? "under" : "out of", g_mud ? "mud" : "water");
         const DWORD now = GetTickCount();
         const float dt = g_uwTick ? std::min(0.1f, (now - g_uwTick) / 1000.0f) : 0.0f;
         g_uwTick = now;

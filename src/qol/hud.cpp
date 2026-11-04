@@ -32,6 +32,7 @@
 
 namespace screenshot { bool Hidden(); }
 
+namespace cutscenes { bool Active(); }
 namespace hud {
 namespace {
 
@@ -417,6 +418,12 @@ HRESULT STDMETHODCALLTYPE DIP_H(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, INT a, 
 // AutoHide=1/2 sets the option; the five comparisons read HideDelay instead of the shared 5.0.
 namespace {
 float g_hideDelay = 5.0f;
+float g_scoreDelay = 1.0e9f;  // 0.53: a mini-game's score (butterflies, the native games) never idles out
+bool InCinematic() {
+    const uintptr_t h = *reinterpret_cast<const volatile uintptr_t*>(0x917034);
+    const bool st = h >= 0x10000 && !IsBadReadPtr(reinterpret_cast<void*>(h + 0x3DC), 2) && *reinterpret_cast<const int16_t*>(h + 0x3DC) == 110;
+    return st || ::cutscenes::Active();
+}
 void AutoHideTick() {
     static int patched = 0;  // 0 not yet, 1 done, -1 unexpected code
     static int saved = -1;   // the game's option before we first changed it
@@ -425,8 +432,8 @@ void AutoHideTick() {
         bool ok = true;
         for (uintptr_t a : kSites) ok &= patch::MatchesHex(a, "D8 1D 1C B7 86 00");
         if (ok) {
-            const uintptr_t v = reinterpret_cast<uintptr_t>(&g_hideDelay);
-            for (uintptr_t a : kSites) patch::Write(a + 2, &v, 4);
+            const uintptr_t v = reinterpret_cast<uintptr_t>(&g_hideDelay), sv = reinterpret_cast<uintptr_t>(&g_scoreDelay);
+            for (uintptr_t a : kSites) patch::Write(a + 2, a == 0x49CBE8 ? &sv : &v, 4);  // 0x49CBE8: EGamesUI3dScore::Update
         }
         patched = ok ? 1 : -1;
         LOG("hud: idle delay %s", ok ? "patched" : "not as expected, left at 5 s");
@@ -434,6 +441,8 @@ void AutoHideTick() {
     const float d = g_cfg.hudHideDelay;
     g_hideDelay = d < 0.5f ? 0.5f : d > 120.0f ? 120.0f : d;
     volatile uint8_t& opt = *reinterpret_cast<volatile uint8_t*>(0x912B2C);
+    // 0.53: in a cutscene the HUD is the game's business (forcing it out there made it fade in and out)
+    if (InCinematic()) return;
     // Health going down (damage) or up (healing, the canteen, a heart): the whole HUD comes out and
     // stays the hide delay ([HUD] ShowOnHealth=1). The game only brought back the hearts, and not
     // when healing slowly; the auto-hide option is switched off for that time.
@@ -445,8 +454,23 @@ void AutoHideTick() {
         if (hp >= 0 && lastHealth >= 0 && hp != lastHealth && g_cfg.hudShowOnHealth) showUntil = GetTickCount() + static_cast<DWORD>(g_hideDelay * 1000.0f) + 500;
         lastHealth = hp;
     }
-    const bool healthShow = showUntil && GetTickCount() < showUntil;
+    bool healthShow = showUntil && GetTickCount() < showUntil;
     if (!healthShow) showUntil = 0;
+    // 0.53: a boss fight keeps the HUD out (the intro jaguar's slid away with Harry's hearts and its own
+    // meter): the boss meter shown (SetBossMeterVisibility, byte 0x912C94, read by the life meter
+    // 0x5CED50, which draws the boss's row) or the boss camera on (CameraSetBossZoomOn, camera manager
+    // [0x90F0AC] +0x632D)
+    {
+        bool boss = *reinterpret_cast<const volatile uint8_t*>(0x912C94) != 0;
+        const uintptr_t cm = *reinterpret_cast<const volatile uintptr_t*>(0x90F0AC);
+        if (cm >= 0x10000 && !IsBadReadPtr(reinterpret_cast<void*>(cm + 0x632D), 1) && *reinterpret_cast<const volatile uint8_t*>(cm + 0x632D)) boss = true;
+        static bool was = false;
+        if (boss != was) {
+            was = boss;
+            LOG("hud: boss fight %s: the HUD %s", boss ? "on" : "over", boss ? "stays out" : "follows its setting again");
+        }
+        if (boss) healthShow = true;
+    }
     if (g_cfg.hudAutoHide == 1 || g_cfg.hudAutoHide == 2 || (healthShow && opt == 1)) {
         if (saved < 0) saved = opt;
         const uint8_t want = healthShow ? 0 : g_cfg.hudAutoHide == 1 ? 1 : g_cfg.hudAutoHide == 2 ? 0 : static_cast<uint8_t>(saved);
@@ -486,6 +510,15 @@ void EndFrame() {
 
 // The speed / camera notes ([HUD] Notes) sit in the top-left region below the hearts, sized and
 // moved with it. Returns false outside play (no HUD window in the last half second, or a menu book).
+// the bottom-centre texts may show: no menu book (main menu, pause book) on screen, and in play (the HUD
+// window drawn lately, or the main game in its play mode: cutscenes included)
+bool TextsAllowed() {
+    if (g_bookLast) return false;
+    const uintptr_t game = *reinterpret_cast<const volatile uintptr_t*>(0x910580);
+    const bool playing = game && !IsBadReadPtr(reinterpret_cast<void*>(game), 0x2C) && *reinterpret_cast<const uintptr_t*>(game) == 0x888E80 &&
+                         *reinterpret_cast<const volatile int32_t*>(game + 0x28) == 0;
+    return playing || GetTickCount() - g_hudSeenAt <= 500;
+}
 bool NoteAnchor(float w, float h, float& x, float& y, float& scale) {
     if (!g_cfg.hudNotes || g_bookLast) return false;
     // in play: the HUD window was drawn lately, or the main game is in its play mode (an idle HUD

@@ -377,7 +377,7 @@ void UpdateZoom() {
             else v *= std::exp(sgn * 1.1f * (dt < 0.1f ? dt : 0.1f));
         }
     }
-    v = v < 0.5f ? 0.5f : v > 2.5f ? 2.5f : v;
+    v = v < 0.25f ? 0.25f : v > 4.0f ? 4.0f : v;  // 0.53: wider (was 0.5x .. 2.5x)
     if (v != tuning::g_camDistance) {
         tuning::g_camDistance = v;
         g_zoomChangedAt = now;

@@ -68,13 +68,15 @@ struct FixConfig {
     uint32_t captionEdge = 0x05070C;
     float captionSeconds = 0.0f;
     float bottomMargin = 0.88f;  // [HUD] BottomTextAt: the bottom-centre texts: where the lowest one ends (0.5 .. 0.98 of the screen height), the gap between them (of a line), wrap width (of the screen), font (0 journal hand, 1 plain), edge thickness, backdrop band opacity
-    float bottomGap = 0.2f;
+    float bottomGap = 0.1f;
     float bottomWidth = 0.7f;
     int bottomFont = 0;
     float bottomEdge = 1.0f;
     float bottomBackdrop = 0.0f;
+    float tipReadSpeed = 0.07f;  // [HUD] TipReadSpeed: a tip stays at least 2 s + this much a character (long ones longer)
     bool tipIcons = true;  // [HUD] TipIcons: the item / move icon of a hint (the game's own, and its unused move icons) beside the text; IconScale its size
     float iconScale = 1.0f;
+    bool receivedBox = true;  // [HUD] ReceivedBox: a new item or move shows in the game's own box (as the original), with the jingle
     bool pickupJingle = true;  // [HUD] PickupJingle: the game's "jingle" (heard only with the canteen) when any new item or move is received
     bool hudNotes = true;     // [HUD] Notes: speed / camera notes drawn as part of the HUD (top-left, below the hearts)
 
@@ -106,12 +108,13 @@ struct FixConfig {
     float sharpenStrength = 0.5f;
     bool dof = false;         // depth of field in cutscenes
     int waterTextureSize = 0;       // hi-res water's texture layer (shadows.cpp): 0 = default (1024), 64 = the game's, 128..1024
-    float waterClarity = 0.35f;     // [Graphics] WaterClarity: hi-res water see-through looking down (0 = opaque, as the game's): what is under it shows
-    float waterWaveStrength = 0.35f; // [Graphics] WaterWaveStrength (0..1): with WaterClarity, how much the waves (past the constant small ripples) turn the water opaque again
+    float waterClarity = 0.80f;     // [Graphics] WaterClarity: hi-res water see-through looking down (0 = opaque, as the game's): what is under it shows
+    float waterWaveStrength = 0.45f; // [Graphics] WaterWaveStrength (0..1): with WaterClarity, how much the waves (past the constant small ripples) turn the water opaque again
+    bool waterReflectionCull = true; // [Graphics] WaterReflectionCull: reflections of water hidden or off screen are not redrawn, far ones every 4th frame
     bool waterShowUnder = true;     // [Graphics] WaterShowUnder: with WaterClarity, the water writes no depth: effects drawn after it under the surface (eels, the raft's wake) show
     bool waterLimbs = true;         // [Graphics] WaterLimbs: Harry's hands and feet make ripples where they hit the water
     bool underwaterLook = true;     // [Graphics] UnderwaterLook: with the camera under the water, the picture tinted and murky (postfx.cpp)
-    int waterLayerMix = 3;          // [Graphics] WaterLayerMix: the texture layer 0 read once, 1 read twice pushed by the waves (0.43-0.49: solid blue on NVIDIA + DXVK), 2 read twice at fixed scales (0.50: blue on NVIDIA too), 3 (default, 0.52) as 2 with both coordinates from the vertex shader (no dependent read: fine on NVIDIA)
+    int waterLayerMix = 0;          // [Graphics] WaterLayerMix: the texture layer 0 read once, 1 read twice pushed by the waves (0.43-0.49: solid blue on NVIDIA + DXVK), 2 read twice at fixed scales (0.50: blue on NVIDIA too), 3 (0.52) as 2 with both coordinates from the vertex shader (no dependent read: fine on NVIDIA)
     int waterReflectionSize = 2048; // hi-res water reflection target (original 512; water.cpp), texture layer up to 1024 (shadows.cpp)
     bool rtDepthFix = true;   // matching depth buffer for the game's render surfaces (ssao.cpp)
     bool aoDebugView = false; // [Debug] AOView: show the occlusion alone
@@ -138,6 +141,7 @@ struct FixConfig {
     uint8_t walkKey = 0x3A;        // CapsLock
     bool escBack = true;
     bool swimInvert = false;       // [Controls] SwimInvert: keep the game's plane-like up/down under water           // [Controls] EscBack: Esc goes Back in the book menus (input.cpp BookKeys)
+    float cameraDistance = 14.0f;  // [Controls] CameraDistance: Harry's follow camera distance everywhere (the zoom keys multiply it); 0 = the game's own per area
     bool grabSteer = true;         // hold steerKey: mouse motion steers Harry (ledges, vines, grabs)
     uint8_t steerKey = 0xF3;       // Mouse3 (middle)
     int steerTarget = 0;           // 0 = Harry's hands (right stick), 1 = movement (left stick)

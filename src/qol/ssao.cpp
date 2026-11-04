@@ -55,6 +55,7 @@ namespace levels { std::string CurrentTitle(); }
 namespace headlook { bool Grip(float* pos, float* dir); }
 namespace hud { bool IsUiProjection(const float* c24); }
 
+namespace water { void ReleaseQueries(); }
 namespace ssao {
 namespace {
 
@@ -1311,7 +1312,43 @@ int ReflSlot(IDirect3DSurface9* s) {  // the reflection target's slot (its turn)
     g_rtKindNext = (g_rtKindNext + 1) % 32;
     return refl ? i : -1;
 }
+// 0.53: [Graphics] WaterReflectionCull: a reflection is redrawn only while the water that shows it is
+// on screen. water.cpp reports, for each reflection target, the frame its water surface was last drawn and
+// how many pixels of it passed the depth test (an occlusion query, a frame or two late): water not drawn
+// for 3 frames, or drawn but fully hidden behind other geometry, keeps its last reflection; water far away
+// (under 0.2% of the screen) redraws it every 4th frame. The Underground River's ponds each drew the
+// whole scene again every frame, hidden or not.
+struct ReflVis {
+    IDirect3DSurface9* s = nullptr;
+    unsigned drawn = 0, pixFrame = 0;
+    DWORD pixels = 0;
+    bool known = false;
+};
+ReflVis g_reflVis[16];
+ReflVis* VisOf(IDirect3DSurface9* s, bool add) {
+    for (ReflVis& v : g_reflVis)
+        if (v.s == s) return &v;
+    if (!add) return nullptr;
+    for (ReflVis& v : g_reflVis)
+        if (!v.s) return &(v = ReflVis{}, v.s = s, v);
+    return nullptr;
+}
+long g_statReflCulled = 0;
+bool ReflWanted(IDirect3DSurface9* s, int slot) {
+    if (!g_cfg.waterReflectionCull) return true;
+    const ReflVis* v = VisOf(s, false);
+    if (!v) return true;
+    if (g_frameNo - v->drawn > 3) return false;  // its water is not being drawn
+    if (!v->known || g_frameNo - v->pixFrame > 8) return true;
+    if (v->pixels == 0) return false;  // drawn, but all of it hidden
+    D3DSURFACE_DESC bd = {};
+    if (g_bb) g_bb->GetDesc(&bd);
+    const double screen = static_cast<double>(bd.Width) * bd.Height;
+    if (screen > 0 && v->pixels < screen * 0.002) return ((g_frameNo + static_cast<unsigned>(slot)) & 3u) == 0;  // far away
+    return true;
+}
 void ForgetRtKinds() {
+    for (ReflVis& v : g_reflVis) v = ReflVis{};
     for (RtKind& k : g_rtKinds) k = {};
     g_inRefl = g_reflSkip = false;
 }
@@ -1324,6 +1361,15 @@ double NowS() {
 }
 // once a frame (Present): the frame's time, and whether the reflections take turns from now on
 void ReflectionRate() {
+    {  // the culling's count, every 10 s while it skips
+        static double logAt = 0;
+        static long logged = 0;
+        if (g_statReflCulled != logged && NowS() - logAt > 10.0) {
+            logAt = NowS();
+            LOG("water: %ld reflection passes skipped so far (water hidden, off screen or far)", g_statReflCulled);
+            logged = g_statReflCulled;
+        }
+    }
     static double last = 0;
     static uint32_t slow = 0;  // the last 32 frames, a bit each: over the budget
     const double now = NowS(), dt = last > 0 ? now - last : 0;
@@ -1428,6 +1474,7 @@ HRESULT STDMETHODCALLTYPE SetRT_H(IDirect3DDevice9* d, DWORD i, IDirect3DSurface
         const int slot = s ? ReflSlot(s) : -1;
         g_inRefl = slot >= 0;
         g_reflSkip = g_inRefl && g_reflHalf && ((static_cast<unsigned>(slot) + g_frameNo) & 1u);
+        if (g_inRefl && !g_reflSkip && !ReflWanted(s, slot)) g_reflSkip = true, ++g_statReflCulled;
         if (g_inRefl) {
             ++g_statReflPasses;
             g_reflLastSeen = NowS();
@@ -1559,6 +1606,27 @@ HRESULT STDMETHODCALLTYPE SetDS_H(IDirect3DDevice9* d, IDirect3DSurface9* s) {
 
 }  // namespace
 
+// water.cpp: is `s` a reflection target, and its water surface drawn this frame (pixels from a query of an
+// earlier frame, when `havePixels`)
+bool IsReflectionSurface(void* s) {
+    for (const RtKind& k : g_rtKinds)
+        if (k.s == s) return k.refl;
+    return false;
+}
+void ReflectionDrawn(void* s, unsigned long pixels, bool havePixels, unsigned frame) {
+    ReflVis* v = VisOf(static_cast<IDirect3DSurface9*>(s), true);
+    if (!v) return;
+    if (!havePixels) {
+        v->drawn = g_frameNo;
+        return;
+    }
+    if (v->known && v->pixFrame == frame) v->pixels += pixels;  // another draw of the same water that frame
+    else v->pixels = pixels, v->pixFrame = frame;
+    v->known = true;
+}
+unsigned FrameNo() { return g_frameNo; }
+bool InOwnPass() { return g_inRun; }
+long ReflectionsCulled() { return g_statReflCulled; }
 void NoteRenderSurface(void* surface) {
     if (!surface) return;
     IDirect3DSurface9* s = static_cast<IDirect3DSurface9*>(surface);
@@ -1661,6 +1729,7 @@ void OnDevice(IDirect3DDevice9* dev) {
 }
 
 void BeforeReset() {
+    water::ReleaseQueries();
     ForgetRtKinds();
     if (g_dev) ReleaseDefault();
 }
