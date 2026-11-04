@@ -15,6 +15,7 @@
 #include "../ui/menu.h"
 #include "analysis.h"
 #include "archive.h"
+#include "extended.h"
 #include "leveldoc.h"
 #include "mesh.h"
 #include "script.h"
@@ -184,6 +185,28 @@ void LevelList(float h) {
             if (ImGui::Selectable((e.title + "##" + std::to_string(e.hash) + (e.proto ? "p" : "")).c_str(), cur)) Open(e);
         }
         if (!shown && k == 2) ImGui::TextDisabled("Import them: Mods > From the Xbox prototype.");
+    }
+    // ptfextended: the cut-content debug map (extended.h)
+    ImGui::SeparatorText("New levels");
+    static int built = -1;
+    if (built < 0) built = ExtendedBuilt(g_arc) ? 1 : 0;
+    if (ImGui::Button(built ? "Build ptfextended again" : "Build ptfextended")) {
+        std::string log;
+        built = BuildExtended(g_arc, log) ? 1 : built;
+        g_msg = log;
+    }
+    menu::Help("ptfextended: a debug map of its own with what the game cut, made from your game files on the ruins of the\n"
+               "developers' test level \"0 - justin\": the mole (an enemy that throws dynamite, only in the unused Sled Run\n"
+               "variant, with his voice lines), the save point object (only in \"0 - jacobm\") and effects only the Xbox\n"
+               "prototype uses, around the start point. Saved as the mod pack \"PTF Extended\"; in the game: F1 > Tuning >\n"
+               "Maps > Play ptfextended (start the game after building it).");
+    if (built == 1) {
+        ImGui::SameLine();
+        if (ImGui::SmallButton("Remove##ext")) {
+            std::string m;
+            RemoveExtended(g_arc, m);
+            g_msg = m, built = 0;
+        }
     }
     ImGui::EndChild();
 }

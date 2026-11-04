@@ -153,6 +153,7 @@ const char* ClassName(uint32_t vt) {
     switch (vt) {
         case 0x8A1CF0: return "EIWallTucoTuco";
         case 0x896C10: return "EIShaman";
+        case 0x88A668: return "EIMole";  // only in s58b / 0 - Lonnie (and ptfextended)
         default: break;
     }
     if (const char* c = vtables::ClassOf(vt)) return c;
@@ -432,6 +433,25 @@ void PlayAnim(uintptr_t inst, uint32_t anim, bool restore) {
     }
     for (auto& c : ch) SetAnim(reinterpret_cast<void*>(ctl), c.first, anim);
     LOG("objedit: %08X plays animation %08X on %u channels", static_cast<unsigned>(inst), static_cast<unsigned>(anim), static_cast<unsigned>(ch.size()));
+}
+
+// Cut content brought back (ptfextended): the mole stood in his bind pose. In s58b his level's script
+// gave him his animation ("mole_setup": SetIdleAnim) and that script isn't in other levels, so every
+// channel of his is pointed at his own throw ("themoleanimthrow"), as the animation player does.
+void ReviveCut() {
+    std::vector<Obj> all;
+    Enumerate(all);
+    for (const Obj& o : all) {
+        if (o.vt != 0x88A668) continue;
+        const uintptr_t ctl = o.inst + 0xB4;
+        std::vector<std::pair<uint32_t, uintptr_t>> ch;
+        if (Readable(ctl + 0x2C + 8, 4)) Channels(*reinterpret_cast<const uintptr_t*>(ctl + 0x2C + 8), ch, 0);
+        int empty = 0;
+        for (auto& c : ch)
+            if (!Readable(c.second + 0x78, 4) || !*reinterpret_cast<const uintptr_t*>(c.second + 0x78)) ++empty;
+        LOG("objedit: mole %08X: %u animation channels, %d without an animation", static_cast<unsigned>(o.inst), static_cast<unsigned>(ch.size()), empty);
+        PlayAnim(o.inst, 0xC562E551u, false);  // "themoleanimthrow"
+    }
 }
 
 void LoadAnimList(uint32_t level) {
@@ -1054,6 +1074,9 @@ void Tick() {
         g_movedTo.clear();
         LeaveCriticalSection(&g_cs);
     }
+    static DWORD reviveAt = 0;
+    if (fresh) reviveAt = GetTickCount() + 2500;
+    if (reviveAt && GetTickCount() > reviveAt) reviveAt = 0, ReviveCut();
     if (!fresh && GetTickCount() - g_wantTick > 600 && acts.empty() && !g_animTest && !g_animTestWas) return;
 
     const std::string map = CurrentMap();

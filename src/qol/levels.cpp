@@ -113,6 +113,7 @@ const char* NameOf(uint32_t hash) {
     for (int i = 0; i < kUnusedCount; ++i)
         if (HashOf(kUnused[i]) == hash) return kUnusedTitle[i];
     if (hash == Crc32Upper("box")) return "box  Debug box";
+    if (hash == Crc32Upper(kExtended)) return kExtendedTitle;
     static char slot[8];
     for (int i = 1; i <= 8; ++i) {
         std::snprintf(slot, sizeof(slot), "u%02d", i);
@@ -152,6 +153,14 @@ bool InLevel() {
     return *reinterpret_cast<const uintptr_t*>(mgr + 0x1C) != 0;
 }
 
+// the loaded level's resource hash (+0xC); its object's name (+4) is the level file's own, which a
+// level built on another keeps (ptfextended answers "0-justin"), so the hash is asked first
+uint32_t LoadedHash(uintptr_t lvl, const char* name) {
+    if (!IsBadReadPtr(reinterpret_cast<const void*>(lvl + 0xC), 4))
+        if (const uint32_t h = *reinterpret_cast<const uint32_t*>(lvl + 0xC)) return h;
+    return HashOf(name);
+}
+
 // "a03  Crash Site" for the level loaded now ("" outside a level; the bare name if not a known one)
 std::string CurrentTitle() {
     const uintptr_t mgr = *reinterpret_cast<const volatile uintptr_t*>(0x91F858);
@@ -164,7 +173,7 @@ std::string CurrentTitle() {
     if (!b[0]) return "";
     for (int i = 0; i < kKnownCount; ++i)
         if (lstrcmpiA(kKnown[i], b) == 0) return kTitle[i];
-    const char* t = NameOf(HashOf(b));  // the unused ones, the debug box, the new-map slots
+    const char* t = NameOf(LoadedHash(lvl, b));  // the unused ones, the debug box, the new-map slots, ptfextended
     return t[0] != '#' ? std::string(t) : std::string(b);
 }
 
@@ -182,7 +191,7 @@ std::string CurrentKind(int* kind) {
     char b[32] = {};
     if (nm && !IsBadReadPtr(reinterpret_cast<void*>(nm), 1)) lstrcpynA(b, reinterpret_cast<const char*>(nm), sizeof(b));
     if (!b[0]) return "";
-    const uint32_t h = HashOf(b);
+    const uint32_t h = LoadedHash(lvl, b);
     static uint32_t cachedHash = 0, cachedProto = 0;
     static std::string cached;
     static int cachedKind = 4;
@@ -195,6 +204,8 @@ std::string CurrentKind(int* kind) {
     int kk = 4;
     if (proto && proto == h) {
         k = "Xbox prototype version", kk = 2;
+    } else if (h == Crc32Upper(kExtended)) {
+        k = "PTF Extended: the cut-content debug map (built by the launcher)", kk = 3;
     } else if (h == Crc32Upper("box")) {
         k = "the debug box (a built map)", kk = 3;
     } else if ((b[0] == 'u' || b[0] == 'U') && std::isdigit(static_cast<unsigned char>(b[1])) && std::isdigit(static_cast<unsigned char>(b[2])) && !b[3]) {

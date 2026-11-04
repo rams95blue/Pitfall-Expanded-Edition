@@ -895,6 +895,29 @@ void __fastcall BuildDescs_H(void* self, void*) {
             ++added;
         }
     }
+    // ptfextended (the launcher's cut-content debug map, mods\packs\PTF Extended): 47508760's
+    // description (its sky, fog, music, start) under the new level's hash
+    const uint32_t kExt = leveldata::Crc32Upper("ptfextended"), kExtBase = 0x47508760;
+    void* haveExt = nullptr;
+    reinterpret_cast<Find_t>(0x6F3A50)(ctl + 0xC, kExt, &haveExt);
+    if (tbl && !haveExt && resmod::Exists("Datasets", kExt) && resmod::Exists("Levels", kExt)) {
+        const uint8_t* r = *reinterpret_cast<const uint8_t* const*>(tbl + 4);
+        const uint32_t n = *reinterpret_cast<const uint32_t*>(tbl + 0xC);
+        for (uint32_t k = 0; r && k < n && k < 512; ++k, r += 0xD0) {
+            if (*reinterpret_cast<const uint32_t*>(r + 4) != kExtBase) continue;
+            uint32_t rec[0xD0 / 4];
+            std::memcpy(rec, r, sizeof(rec));
+            for (uint32_t& v : rec)
+                if (v == kExtBase) v = kExt;
+            void* d = reinterpret_cast<Alloc_t>(0x6F9200)(0xCC);
+            if (d) {
+                reinterpret_cast<Ctor_t>(0x5084A0)(d, rec);
+                reinterpret_cast<Insert_t>(0x6F3C00)(ctl + 0xC, kExt, d, 0);
+                LOG("mapedit: ptfextended's level description added (from 47508760's)");
+            }
+            break;
+        }
+    }
     if (qd) reinterpret_cast<Release_t>(0x6180B0)(qd);
     if (!gymRec) LOG("mapedit: the gym's level description record isn't there; new maps can't load");
     else LOG("mapedit: %d level descriptions added (u01..u%02d, box)", added, kSlots);

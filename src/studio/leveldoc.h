@@ -42,6 +42,7 @@ public:
     bool proto = false;
     bool fromCopy = false;  // opened from the copy (an edit saved before)
     bool hasDataset = true; // false: an unused level without a dataset of its own
+    bool original = false;  // set before Open: the game's own level even when an edited copy exists
     std::string source;     // where the files came from
     leveldata::Dataset ds;
     Bytes levelHead;        // the level file before the instances

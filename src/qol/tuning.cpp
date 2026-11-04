@@ -34,6 +34,7 @@
 #include "ssao.h"
 #include "../core/log.h"
 #include "../ui/menu.h"
+#include "resmod.h"
 #include "protolevels.h"
 
 namespace water { void Probe(); }
@@ -48,6 +49,7 @@ extern const int kKnownCount;
 extern const char* const kUnused[];
 extern const char* const kUnusedTitle[];
 extern const int kUnusedCount;
+extern const char* const kExtended;
 }  // namespace levels
 
 namespace tutorials { void ResetSeen(); }
@@ -413,6 +415,22 @@ void Tab() {
                "Repair and load: when the level crashes, the object it crashed in is noted and left out, and the\n"
                "game starts itself again straight into the level, until it loads and stays up (12 tries at most).\n"
                "What was left out stays out on every load (mods\\repair); \"Put them back\" undoes it.");
+    {
+        static int built = -1;  // the level description is made at start-up: built later = next start
+        if (built < 0) built = resmod::Exists("Levels", ::levels::Hash(::levels::kExtended)) ? 1 : 0;
+        ImGui::BeginDisabled(built != 1);
+        if (ImGui::Button("Play ptfextended (cut content)")) ::levels::Request(::levels::kExtended);
+        ImGui::EndDisabled();
+        if (built != 1) {
+            ImGui::SameLine();
+            ImGui::TextDisabled("not built: launcher > Levels > Build ptfextended, then start the game");
+        }
+        menu::Help("ptfextended: a debug map of its own with what the game cut, built from your game files by the launcher\n"
+                   "(Levels > Build ptfextended) on the ruins of the developers' test level \"0 - justin\". Around the start point:\n"
+                   "the mole, an enemy that throws dynamite (only in the unused Sled Run variant, with his voice lines and his\n"
+                   "cutscene's files), the save point object (only in the test level \"0 - jacobm\"), and a giant torch flame and\n"
+                   "lightning sparks only the Xbox prototype's levels use.");
+    }
 
     if (protolevels::Count() > 0) {
         static int pickP = 0;

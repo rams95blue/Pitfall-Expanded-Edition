@@ -87,6 +87,13 @@ bool Plausible(const uint8_t* p) {
     return true;
 }
 
+bool Zero(const Bytes& r, int off) {
+    if (off < 0 || static_cast<size_t>(off) + 12 > r.size()) return false;
+    for (int i = 0; i < 12; ++i)
+        if (r[static_cast<size_t>(off + i)]) return false;
+    return true;
+}
+
 // a name for an unnamed record: the exported names follow "<Class without EI><nn>"
 std::string GuessName(const std::string& cls, uint32_t h) {
     std::string base = cls.compare(0, 2, "EI") == 0 ? cls.substr(2) : cls;
@@ -122,7 +129,7 @@ bool LevelDoc::Open(const Archive& a, const std::string& nm, uint32_t h, bool pr
     Bytes dsb, lvb;
     if (proto) {
         const std::string base = a.GameDir() + "mods\\ports\\proto\\" + Hex(h);
-        fromCopy = ReadFileAll(base + "-edit.bin", dsb) && ReadFileAll(base + "-edit.lvl", lvb);
+        fromCopy = !original && ReadFileAll(base + "-edit.bin", dsb) && ReadFileAll(base + "-edit.lvl", lvb);
         if (!fromCopy && !a.ReadProto(h, dsb, lvb)) {
             err = "the prototype's version is not imported (launcher: Mods > From the Xbox prototype)";
             return false;
@@ -135,15 +142,16 @@ bool LevelDoc::Open(const Archive& a, const std::string& nm, uint32_t h, bool pr
     } else {
         const std::string pack = PackDir(a, name);
         std::string f1, f2;
-        fromCopy = ReadFileAll(pack + "res\\Levels\\" + Hex(h) + ".bin", lvb);
+        fromCopy = !original && ReadFileAll(pack + "res\\Levels\\" + Hex(h) + ".bin", lvb);
         if (fromCopy) {
             f1 = "your edited copy (mods\\packs\\Edited " + name + ")";
             if (ReadFileAll(pack + "res\\Datasets\\" + Hex(h) + ".bin", dsb)) f2 = f1;
-        } else if (!a.Read("Levels", h, lvb, &f1)) {
+        } else if (!(original ? a.ReadOriginal("Levels", h, lvb) : a.Read("Levels", h, lvb, &f1))) {
             err = "the level's file is not in the game's archives";
             return false;
         }
-        hasDataset = !f2.empty() || a.Read("Datasets", h, dsb, &f2);
+        if (original) f1 = f2 = "the game";
+        hasDataset = (!original && !f2.empty()) || (original ? a.ReadOriginal("Datasets", h, dsb) : a.Read("Datasets", h, dsb, &f2));
         if (!hasDataset) {
             // a few unused levels have no dataset (they use what is loaded already): an empty one,
             // its header borrowed from another level's, takes what is brought in
@@ -205,9 +213,11 @@ bool LevelDoc::Open(const Archive& a, const std::string& nm, uint32_t h, bool pr
         for (Record& r : G.records) {
             r.name = NameIn(r.data);
             if (r.name.empty()) r.name = GuessName(G.cls, U32(r.data.data()));
-            if (r.posOff < 0 && !r.name.empty() && NameIn(r.data) == r.name) {
+            if (!r.name.empty() && NameIn(r.data) == r.name) {
                 const long po = leveldata::PositionAfterName(r.data);
-                if (po >= 0) r.posOff = static_cast<int>(po);
+                // no offset known, or the index's reads a zero vector where the record's own layout has a
+                // position (s58b's mole: the index says 28, its rotation, for 16; moving it wrote the rotation)
+                if (po >= 0 && (r.posOff < 0 || (po != r.posOff && Zero(r.data, r.posOff) && !Zero(r.data, po)))) r.posOff = static_cast<int>(po);
             }
         }
         groups.push_back(std::move(G));

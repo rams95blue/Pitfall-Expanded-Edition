@@ -423,6 +423,22 @@ void __fastcall RunState_H(void* h) {
     SaveHereTick(h);
     if (InterlockedExchange(&g_giveAll, 0)) GiveAll(h);
     if (g_cfg.devFeatures) PollCommandFile(h);
+    // ptfextended (the launcher's cut-content map on 47508760's ruins) has no start the game finds by
+    // its new hash: Harry came in at the world's origin and fell. He goes to 47508760's first start,
+    // where the cut content stands around him (studio/extended.cpp builds it there).
+    static long extLoad = -1;
+    if (levels::InLevel() && levels::LoadCount() != extLoad) {
+        extLoad = levels::LoadCount();
+        const uintptr_t mgr = *reinterpret_cast<const volatile uintptr_t*>(0x91F858);
+        const uintptr_t lvl = mgr ? *reinterpret_cast<const uintptr_t*>(mgr + 0x1C) : 0;
+        if (lvl && !IsBadReadPtr(reinterpret_cast<void*>(lvl + 0xC), 4) && *reinterpret_cast<const uint32_t*>(lvl + 0xC) == levels::Hash("ptfextended")) {
+            const float start[3] = {189.3f, 607.7f, -16.8f};
+            SetPos(h, start);
+            std::memcpy(g_fly, start, sizeof(g_fly));
+            F(h, 0x330) = 0, F(h, 0x334) = 0;
+            LOG("dev: ptfextended: Harry at its start point");
+        }
+    }
     if (g_goPending && levels::InLevel() && lstrcmpiA(LoadedMap().c_str(), g_goMap) == 0 && levels::LoadCount() > g_goAfter) {
         g_goPending = false;
         SetPos(h, g_goPos);

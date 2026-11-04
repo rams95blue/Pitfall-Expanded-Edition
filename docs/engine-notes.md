@@ -603,3 +603,14 @@ from the middle) and recognises the buffer's contents.
 | EIFallingLeaf | prototype-only game class (fallingleaf.h; "ELOLeaf" list); its characters fallingleafA/B (41B6DAD4, D8BF8B6E), models and animations objectanim_leaf_a/b in the prototype's global dataset 18FD4C05. Not in the PC exe, placed in no level | |
 | Harry states 125-128 | frozenintro (lifts him ~99 units), frozendroped, frozenland ("deprecated"), frozenexit: work when set (dev `state 125`); no code in the PC exe switches to them | |
 | 0x5ED030 / 0x509B60 | World::LevelChange reads the level's description name unchecked: a level without a LevelDescription crashes at 0x5ED1F3 (then 0x50917C) | mapedit.cpp adds u01..u08, box |
+
+## Found for 0.44 (ptfextended, the cut content)
+
+| Address / field | What | Used by |
+|---|---|---|
+| 0x91EBF8 | the animation table: 0x621120(table, hash, 0, 0) looks an animation up (as SetAnim 0x61CAD0 does; Models 0x91A9B8, QuickData 0x91EC48) | |
+| 0x4216B0 / 0x421710 | script SetIdleAnim(instance, animation) / (animation): IsA beast 0x90D36C, then +0x498 = the animation | |
+| 0x422BB0 / 0x4189B0 | SetBeastTarget: beast +0x37C = the target (IsA 0x917730), its position into +0x380 (target vfunc +0x88) | |
+| vtable 0x88A668 | EIMole (only in s58b and 0 - Lonnie). Stood in his bind pose outside s58b (its script "mole_setup" gave his idle); every channel pointed at "themoleanimthrow" (C562E551) animates him | objedit.cpp ReviveCut |
+| a level under a new hash | needs its world model under its own hash too (else a null model at 0x6B3FA3 while loading); its cutscenes look their data up by the level's hash (47508760's da919328 crashed at 0x42F2EC); the start point isn't found (Harry at the origin) | studio/extended.cpp, dev.cpp |
+| level +0xC | the loaded level's resource hash (its +4 name is the level file's own: "0-justin" for 47508760 and ptfextended) | levels.cpp LoadedHash |

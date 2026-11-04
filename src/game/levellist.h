@@ -9,6 +9,9 @@ extern const int kKnownCount;
 extern const char* const kUnused[];
 extern const char* const kUnusedTitle[];
 extern const int kUnusedCount;
+// ptfextended: the cut-content debug map the launcher builds (Levels > Build ptfextended; mods\packs\PTF Extended)
+extern const char* const kExtended;       // "ptfextended"
+extern const char* const kExtendedTitle;  // "ptfextended  (PTF Extended: ...)"
 // the game's own title of a level by its hash (levels.qdp), or nullptr: "0 - evan", "a04 - Altar of Huitaca"
 const char* DescTitle(unsigned hash);
 }  // namespace levels

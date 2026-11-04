@@ -39,6 +39,21 @@ folder). It has the same settings as the F1 menu plus a Legacy tab with everythi
 launcher stored (resolution preset, all option bits including the hidden ones, clip distance,
 original keyboard and gamepad tables, gamepad device), and a Play button.
 
+**0.44.0:** **ptfextended, a new level of its own with the game's cut content.** The launcher's Levels tab has
+**Build ptfextended**: from your own game files it makes a debug map on the ruins of the developers' largest test
+level ("0 - justin", 47508760, which stays as it is) and puts what the game cut around its start point, each piece
+with everything it needs from its own level. **The mole**: a cut enemy, a miner (on Pierre's textures) who throws
+dynamite; he is only in the unused Sled Run variant (s58b), where a cut cutscene (scene 59_1, "save the mole") and
+his own voice lines (s58b_mole_talk, scene59_1moleline1-5) go with him, all brought along. He stood in his bind pose
+outside s58b (its level script gave him his animation), so ptlefix now starts his throw animation. **The save point
+object** (EISavePoint: a lever with circuit sparks; only in the test level "0 - jacobm"), and a **giant torch flame**
+and **lightning sparks** that only the Xbox prototype's levels use. It is saved as the mod pack "PTF Extended"; in
+the game: F1 > Tuning > Maps > **Play ptfextended**. ptlefix gives the game a level description for it (47508760's
+sky, fog and music), places Harry at the start (a level under a new hash has none the game finds) and the status
+panel names it. Found with new tools that list what only the unused and prototype levels have
+(tools/level/inventory). **Level studio**: an object whose index gave a zero vector for its position now uses the
+one after its name (s58b's mole: moving him wrote his rotation).
+
 **0.43.0:** **Ice picks on the movement keys**: on the Xbox each pick had its own stick, which on the
 PC became WASD for one hand and the arrow keys for the other, while turning the camera with the mouse swung
 the right pick too. Now the movement keys (or the left stick) drive whichever pick is next, a full push and
