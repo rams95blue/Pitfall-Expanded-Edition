@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <map>
 #include <set>
 
 #include "../launcher/inflate.h"
@@ -428,6 +429,128 @@ Ref LevelDoc::Import(const LevelDoc& from, Ref r, const float* at, std::string& 
         log += " It names other objects of " + from.name + " (a path, a partner): it may need them too.";
     dirty = true;
     return {gi, static_cast<int>(g.records.size()) - 1};
+}
+
+std::vector<Ref> LevelDoc::Linked(Ref r, float radius, size_t most) const {
+    std::vector<Ref> out;
+    if (!Get(r)) return out;
+    const std::vector<Ref> all = All();
+    std::map<uint32_t, Ref> byHash;
+    for (Ref q : all) byHash[HashOf(q)] = q;
+    auto same = [](Ref a, Ref b) { return a.group == b.group && a.record == b.record; };
+    auto has = [&](Ref q) {
+        for (Ref o : out)
+            if (same(o, q)) return true;
+        return false;
+    };
+    auto names = [&](Ref q, uint32_t h) {  // does q's record name hash h (past its own hash)?
+        const Record* x = Get(q);
+        for (size_t o = 4; x && o + 4 <= x->data.size(); ++o) {
+            uint32_t v;
+            std::memcpy(&v, &x->data[o], 4);
+            if (v == h) return true;
+        }
+        return false;
+    };
+    out.push_back(r);
+    // what it names, transitively
+    for (size_t i = 0; i < out.size() && out.size() < most; ++i) {
+        const Record* x = Get(out[i]);
+        for (size_t o = 4; x && o + 4 <= x->data.size() && out.size() < most; ++o) {
+            uint32_t v;
+            std::memcpy(&v, &x->data[o], 4);
+            auto it = byHash.find(v);
+            if (it != byHash.end() && !has(it->second)) out.push_back(it->second);
+        }
+    }
+    // what names it (or one of those), nearby: triggers, cameras, markers
+    float c[3];
+    if (!Position(r, c)) return out;
+    const size_t named = out.size();
+    for (Ref q : all) {
+        if (out.size() >= most) break;
+        if (has(q)) continue;
+        float p[3];
+        if (!Position(q, p)) continue;
+        const float dx = p[0] - c[0], dy = p[1] - c[1], dz = p[2] - c[2];
+        if (dx * dx + dy * dy + dz * dz > radius * radius) continue;
+        for (size_t i = 0; i < named; ++i)
+            if (names(q, HashOf(out[i]))) {
+                out.push_back(q);
+                break;
+            }
+    }
+    return out;
+}
+
+std::vector<Ref> LevelDoc::ImportSet(const LevelDoc& from, const std::vector<Ref>& set, const float* at, std::string& log) {
+    std::vector<Ref> made;
+    if (set.empty()) return made;
+    float base[3] = {0, 0, 0};
+    const bool hasBase = from.Position(set[0], base);
+    std::set<uint32_t> taken;
+    for (Ref q : All()) taken.insert(HashOf(q));
+    std::map<uint32_t, uint32_t> renamed;  // old hash -> new hash
+    std::vector<std::pair<int, int>> where;  // (group, record) of each new one
+    size_t res = 0;
+    for (Ref r : set) {
+        const Record* x = from.Get(r);
+        if (!x) continue;
+        const Group& sg = from.groups[static_cast<size_t>(r.group)];
+        int gi = -1;
+        for (size_t i = 0; i < groups.size(); ++i)
+            if (groups[i].cls == sg.cls) gi = static_cast<int>(i);
+        if (gi >= 0 && (groups[static_cast<size_t>(gi)].version != sg.version || !groups[static_cast<size_t>(gi)].split)) {
+            log += " " + sg.cls + " " + x->name + ": can't be added to this level's own (" +
+                   (groups[static_cast<size_t>(gi)].version != sg.version ? "another version of it" : "its objects can't be told apart") + ").";
+            continue;
+        }
+        if (gi < 0) {
+            Group G;
+            G.cls = sg.cls, G.version = sg.version, G.split = true;
+            groups.push_back(G);
+            gi = static_cast<int>(groups.size()) - 1;
+        }
+        float p[3];
+        const bool pos = from.Position(r, p);
+        float to[3] = {at[0], at[1], at[2]};
+        if (pos && hasBase)
+            for (int k = 0; k < 3; ++k) to[k] = at[k] + (p[k] - base[k]);
+        const uint32_t old = from.HashOf(r);
+        Record nr;
+        if (!taken.count(old)) {  // its own name: references to it hold
+            nr = *x;
+            if (pos && nr.posOff >= 0 && static_cast<size_t>(nr.posOff) + 12 <= nr.data.size()) std::memcpy(&nr.data[static_cast<size_t>(nr.posOff)], to, 12);
+        } else {
+            nr = Renamed(*x, sg.cls, taken, pos ? to : nullptr);
+            renamed[old] = Crc32Upper(nr.name.c_str());
+        }
+        if (nr.data.size() >= 4) {
+            uint32_t nh;
+            std::memcpy(&nh, nr.data.data(), 4);
+            taken.insert(nh);
+        }
+        Group& g = groups[static_cast<size_t>(gi)];
+        g.records.push_back(std::move(nr));
+        where.push_back({gi, static_cast<int>(g.records.size()) - 1});
+        for (const leveldata::ResRef& rr : leveldata::Closure(from.ds, x->data, from.hash))
+            if (!ds.Find(rr.sec->name.c_str(), rr.ent->hash)) ds.Put(rr.sec->name.c_str(), rr.ent->hash, rr.ent->data), ++res;
+    }
+    // references among them follow their new names
+    for (auto& w : where) {
+        Bytes& d = groups[static_cast<size_t>(w.first)].records[static_cast<size_t>(w.second)].data;
+        for (size_t o = 4; o + 4 <= d.size(); ++o) {
+            uint32_t v;
+            std::memcpy(&v, &d[o], 4);
+            auto it = renamed.find(v);
+            if (it != renamed.end()) std::memcpy(&d[o], &it->second, 4);
+        }
+        made.push_back({w.first, w.second});
+    }
+    log += " " + std::to_string(made.size()) + " object(s) from " + from.name + ", " + std::to_string(res) + " resource(s) with them" +
+           (renamed.empty() ? "." : ", " + std::to_string(renamed.size()) + " renamed (their names were taken here).");
+    dirty = true;
+    return made;
 }
 
 bool LevelDoc::WorldModel(Bytes& out) const {

@@ -3,6 +3,41 @@
 Pitfall: The Lost Expedition — Expanded Edition (ptlefix). Newest first; the README says what it
 is and how to install it.
 
+## 0.49.0
+
+**Water: the solid blue water, again.** 0.48 turned DXVK's descriptor heap off, and the water was still
+solid blue. 0.44 was fine and 0.45 made the water's texture layer 1024 by default, so the layer is back
+at the game's 64 (Graphics > Water texture layer: 1024 is still a choice; a 1024 saved by 0.45-0.48 is put back to
+64 once). The 0.43 "less repetitive"
+double read of the layer can now be switched off too (Graphics > Less repetitive water texture,
+[Graphics] WaterLayerMix), to tell which of the two it is if the blue comes back.
+
+**Underwater look** (Graphics, on by default): with the camera under the water, the picture eases
+into blue-green and murk: dimmer, less colour, a heavier vignette, more glow, no sun shafts, and the
+far blurred (the cutscene depth of field focused on what is in front). The camera counts as under
+when Harry is in the water (swimming, diving) and the camera is below a water surface over it.
+
+**Heroic dive only when sprinting.** The game dives on Jump whenever the heroic button is held, and on
+the modern keys that button is Run, so every running jump dived. Now a jump is a dive only while
+Harry sprints (the Super Run, faster than his run); otherwise it's a plain jump. **Heroic dive key**
+(Controls > Special moves, T by default): the dive on one key, from standing or running, without
+sprinting. Hold Jump for the dive is now off by default and works only while sprinting.
+
+**Map Editor: every object of the game.** **Tools > Game objects** (Ctrl+Shift+O): every level of the game
+(story, unused, the Xbox prototype's) and every object in it: characters, enemies, platforms, triggers,
+cameras, effects, pickups, props; filtered by class or name. Pick one and place it in front of the
+camera (double-click), or where it stands in its own level (for a map built into that level in place).
+**What comes with it**: alone; with what it's linked to (what it names, and the triggers, cameras
+and markers near it that name it); or also with everything standing within a few units (the
+crocodile's quicksand pit, an idol's marker). The build brings them all in with every resource they
+need, and keeps their names, so their references to each other and their scripts still hold (a name
+already taken in the level is changed, and the references among them with it). Placed as a point
+entity "ptle_object" with "template" (level:object) and "bring" (alone / linked / a radius), so any map
+can say it by hand too; the prototype's levels are "proto:#hash:...".
+**Ready-made**: "ptle_croc_quicksand" (a crocodile in its quicksand pit: tested, Harry sinks in it) and
+"ptle_treasure_idol" join the entity classes. tools/level/inventory/objects.exe lists any level's
+objects (or every level's) with what each comes with.
+
 ## 0.48.0
 
 **Water: the solid blue water on the Vulkan renderer, fixed.** On newer NVIDIA drivers DXVK 3.1 binds

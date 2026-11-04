@@ -92,14 +92,17 @@ int PutTemplates(LevelDoc& d, const std::vector<mapcore::Placed>& placed, const 
     std::string bad;
     for (const mapcore::Placed& p : placed) {
         ++k;
-        const size_t c = p.spec.find(':');
-        const std::string lv = p.spec.substr(0, c), what = p.spec.substr(c + 1);
+        // "<level>:<object>", the level a story / unused name, "#hash", or "proto:#hash" (the Xbox
+        // prototype's, imported)
+        const size_t c = p.spec.rfind(':');
+        const bool proto = p.spec.compare(0, 6, "proto:") == 0;
+        const std::string lv = p.spec.substr(proto ? 6 : 0, c - (proto ? 6 : 0)), what = p.spec.substr(c + 1);
         auto& s = src[lv];
         std::string err;
         if (!s) {
             s = std::make_unique<LevelDoc>();
             s->original = true;
-            if (!s->Open(a, lv, LevelHashOf(lv), false, err)) {
+            if (!s->Open(a, lv, LevelHashOf(lv), proto, err)) {
                 bad += (bad.empty() ? "" : "; ") + p.cls + " (" + p.spec + "): " + err;
                 s.reset(new LevelDoc());  // empty: no records, so the next one fails quickly too
                 continue;
@@ -126,6 +129,28 @@ int PutTemplates(LevelDoc& d, const std::vector<mapcore::Placed>& placed, const 
             continue;
         }
         std::string l;
+        if (p.bring >= 0) {  // with what it comes with: names kept, so their references hold
+            std::vector<Ref> set = s->Linked(pick);
+            float c0[3];
+            if (p.bring > 0 && s->Position(pick, c0))
+                for (Ref q : s->All()) {
+                    float q0[3];
+                    if (!s->Position(q, q0)) continue;
+                    const float dx = q0[0] - c0[0], dy = q0[1] - c0[1], dz = q0[2] - c0[2];
+                    if (dx * dx + dy * dy + dz * dz > p.bring * p.bring) continue;
+                    bool in = false;
+                    for (Ref o : set) in = in || (o.group == q.group && o.record == q.record);
+                    if (!in) set.push_back(q);
+                }
+            const std::vector<Ref> made = d.ImportSet(*s, set, p.pos, l);
+            if (made.empty()) {
+                bad += (bad.empty() ? "" : "; ") + p.cls + ":" + l;
+                continue;
+            }
+            log += " " + p.cls + ":" + l;
+            ++done;
+            continue;
+        }
         const Ref n = d.Import(*s, pick, p.pos, l);
         if (n.group < 0) {
             bad += (bad.empty() ? "" : "; ") + p.cls + ": " + l;

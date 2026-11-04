@@ -1279,6 +1279,9 @@ const std::vector<PaletteEntry>& EntityPalette() {
         {"ptle_snow_bowler", "s51:SnowBowler01", "Snow bowler"},
         {"ptle_mole", "s58b:Mole01", "The mole (cut: throws dynamite)"},
         {"ptle_save_point", "#b252ee26:SavePoint03", "Save point lever (cut)"},
+        // with what stands with them in their level (prefabs)
+        {"ptle_croc_quicksand", "a05:EICrocs#2", "Crocodile in its quicksand pit", 4.0f},
+        {"ptle_treasure_idol", "a04:EITreasureIdol#0", "Treasure idol (with its marker)", 4.0f},
     };
     return p;
 }
@@ -1291,14 +1294,16 @@ std::vector<Placed> TemplatesOf(const Map& m, const Options& o) {
         if (!e.brushes.empty()) continue;
         const std::string c = e.Class();
         std::string spec;
+        float bring = -1;
         if (const char* t = e.Get("template")) spec = t;
         if (spec.empty())
             for (const PaletteEntry& pe : EntityPalette())
-                if (c == pe.cls) spec = pe.spec;
+                if (c == pe.cls) spec = pe.spec, bring = pe.bring;
+        if (const char* b = e.Get("bring")) bring = !std::strcmp(b, "linked") ? 0.0f : !std::strcmp(b, "alone") ? -1.0f : static_cast<float>(std::atof(b));
         Vec3 p;
         if (spec.empty() || spec.find(':') == std::string::npos || !e.Origin(p)) continue;
         Placed x;
-        x.cls = c, x.spec = spec;
+        x.cls = c, x.spec = spec, x.bring = bring;
         if (const char* n = e.Get("targetname")) x.name = n;
         for (int k = 0; k < 3; ++k) x.pos[k] = static_cast<float>((p[k] + d[k]) * o.scale);
         out.push_back(x);

@@ -114,6 +114,16 @@ void LoadConfig(const char* ini) {
     c.waterReflectionSize = GetInt("Graphics", "WaterReflectionSize", c.waterReflectionSize);
     c.waterReflectionRate = GetInt("Graphics", "WaterReflectionRate", c.waterReflectionRate);
     c.waterTextureSize = GetInt("Graphics", "WaterTextureSize", c.waterTextureSize);
+    // 0.49: a layer of 1024 saved by 0.45-0.48 (their default, or picked to match it) goes back to the
+    // game's 64 once: with it the water came out solid blue (an RTX 3060 with DXVK). Picked again
+    // after this, it stays.
+    if (c.waterTextureSize == 1024 && !GetInt("Graphics", "WaterLayerReset049", 0)) {
+        c.waterTextureSize = 0;
+        WritePrivateProfileStringA("Graphics", "WaterTextureSize", "0", g_path);
+        WritePrivateProfileStringA("Graphics", "WaterLayerReset049", "1", g_path);
+    }
+    c.waterLayerMix = GetBool("Graphics", "WaterLayerMix", c.waterLayerMix);
+    c.underwaterLook = GetBool("Graphics", "UnderwaterLook", c.underwaterLook);
     c.aoDepthCopy = GetInt("Graphics", "AODepthCopy", c.aoDepthCopy);
     c.aoWithMsaa = GetInt("Graphics", "AOWithMSAA", c.aoWithMsaa);
     c.dxvkResolveZ = GetBool("Graphics", "DxvkResolveZ", c.dxvkResolveZ);
@@ -148,6 +158,7 @@ void LoadConfig(const char* ini) {
     c.zoomInKey = GetKey("Controls", "ZoomInKey", c.zoomInKey);
     c.zoomOutKey = GetKey("Controls", "ZoomOutKey", c.zoomOutKey);
     c.breakdanceKey = GetKey("Controls", "BreakdanceKey", c.breakdanceKey);
+    c.heroicDiveKey = GetKey("Controls", "HeroicDiveKey", c.heroicDiveKey);
     c.risingKickKey = GetKey("Controls", "RisingKickKey", c.risingKickKey);
     c.speedUpKey = GetKey("Controls", "SpeedUpKey", c.speedUpKey);
     c.speedDownKey = GetKey("Controls", "SpeedDownKey", c.speedDownKey);
@@ -395,6 +406,8 @@ bool SaveConfig() {
     ok &= PutInt("Graphics", "WaterReflectionSize", c.waterReflectionSize);
     ok &= PutInt("Graphics", "WaterReflectionRate", c.waterReflectionRate);
     ok &= PutInt("Graphics", "WaterTextureSize", c.waterTextureSize);
+    ok &= PutInt("Graphics", "WaterLayerMix", c.waterLayerMix);
+    ok &= PutInt("Graphics", "UnderwaterLook", c.underwaterLook);
     ok &= PutInt("Graphics", "AODepthCopy", c.aoDepthCopy);
     ok &= PutInt("Graphics", "AOWithMSAA", c.aoWithMsaa);
     ok &= PutInt("Graphics", "DxvkResolveZ", c.dxvkResolveZ);
@@ -426,6 +439,7 @@ bool SaveConfig() {
     ok &= PutStr("Controls", "ZoomInKey", keys::Name(c.zoomInKey));
     ok &= PutStr("Controls", "ZoomOutKey", keys::Name(c.zoomOutKey));
     ok &= PutStr("Controls", "BreakdanceKey", keys::Name(c.breakdanceKey));
+    ok &= PutStr("Controls", "HeroicDiveKey", keys::Name(c.heroicDiveKey));
     ok &= PutStr("Controls", "RisingKickKey", keys::Name(c.risingKickKey));
     ok &= PutInt("Controls", "MouseSteer", c.grabSteer);
     ok &= PutStr("Controls", "MouseSteerKey", keys::Name(c.steerKey));

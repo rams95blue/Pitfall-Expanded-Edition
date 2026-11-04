@@ -542,6 +542,24 @@ const char kPS2[] =
 // the simulation's render surface and textures (and the surface mesh) from it. [Graphics]
 // WaterDetail=2 doubles the grid (up to 1024), 4 and 8 multiply it further (up to 2048): finer waves
 // and ripples, more triangles and a bigger simulation (GPU cost).
+// the level's water patches as they are set up (for the underwater look: postfx.cpp asks whether the
+// camera is below a surface). A new level's patches come in a burst at its load: a pause of 5 s
+// between two starts a new list.
+struct PatchSeen {
+    float pos[3], w, h;
+};
+std::vector<PatchSeen> g_patchesSeen;
+DWORD g_patchSeenAt = 0;
+CRITICAL_SECTION g_patchLock;
+bool g_patchLockInit = false;
+void NotePatch(const float* pos, float w, float h) {
+    if (!g_patchLockInit) InitializeCriticalSection(&g_patchLock), g_patchLockInit = true;
+    EnterCriticalSection(&g_patchLock);
+    if (GetTickCount() - g_patchSeenAt > 5000) g_patchesSeen.clear();
+    g_patchSeenAt = GetTickCount();
+    if (w > 0 && h > 0 && !(pos[0] == 0 && pos[1] == 0 && pos[2] == 0)) g_patchesSeen.push_back({{pos[0], pos[1], pos[2]}, w, h});
+    LeaveCriticalSection(&g_patchLock);
+}
 using Setup_t = void(__thiscall*)(void*, const float*, float, float);
 bool g_reflectionKeep512 = false;  // the viewport sites didn't match: don't enlarge the target alone
 Setup_t oSetup = nullptr;
@@ -549,6 +567,7 @@ void __fastcall Setup_H(void* self, void*, const float* pos, float w, float h) {
     const bool first = *(static_cast<uint8_t*>(self) + 0x1F8) == 0;
     oSetup(self, pos, w, h);
     if (first && pos) verbose::Log("water", "patch %p at %.1f %.1f %.1f, %.0f x %.0f units", self, pos[0], pos[1], pos[2], w, h);
+    if (first && pos) NotePatch(pos, w, h);
     // the reflection: a render target per patch, +0x158 x +0x15C (512 x 512 from the constructor,
     // 0x680B8F), created with the simulation's textures on first use (0x681340: CreateTexture(w, h,
     // 1, RENDERTARGET, X8R8G8B8) into +0x104). [Graphics] WaterReflectionSize sets it; the render
@@ -1116,6 +1135,29 @@ HRESULT STDMETHODCALLTYPE DP_H(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, UINT sta
 
 }  // namespace
 
+// the camera under the water: Harry in the water (swimming, diving, hit while swimming, the levels that
+// start under water) and the camera below a water surface over it (a patch's square around it, its
+// position taken as either its centre or its corner); with no surface found there, while Harry dives
+bool CameraUnderwater(const float* cam) {
+    const uintptr_t h = *reinterpret_cast<const volatile uintptr_t*>(0x917034);
+    if (!h || IsBadReadPtr(reinterpret_cast<void*>(h + 0x3DC), 2)) return false;
+    const int16_t st = *reinterpret_cast<const int16_t*>(h + 0x3DC);
+    if (st != 54 && st != 89 && st != 111 && st != 33) return false;
+    bool found = false, under = false;
+    if (g_patchLockInit) {
+        EnterCriticalSection(&g_patchLock);
+        for (const PatchSeen& p : g_patchesSeen) {
+            const bool centred = std::fabs(cam[0] - p.pos[0]) <= p.w * 0.5f && std::fabs(cam[1] - p.pos[1]) <= p.h * 0.5f;
+            const bool cornered = cam[0] >= p.pos[0] && cam[0] <= p.pos[0] + p.w && cam[1] >= p.pos[1] && cam[1] <= p.pos[1] + p.h;
+            if (!centred && !cornered) continue;
+            found = true;
+            if (cam[2] < p.pos[2] - 0.05f) under = true;
+        }
+        LeaveCriticalSection(&g_patchLock);
+    }
+    return found ? under : (st == 89 || st == 111);
+}
+
 void OnDevice(IDirect3DDevice9* dev) {
     g_splashTex = nullptr, g_splashTried = false;  // a new device: made again on its first splash
     if (!g_flowShader || !dev) return;
@@ -1218,6 +1260,13 @@ void Install() {
     if (g_cfg.waterShader) {
         // the sun glint's strength goes into the shader text ("GLINT")
         static std::string ps1 = kPS1, ps2 = kPS2;
+        if (!g_cfg.waterLayerMix)  // [Graphics] WaterLayerMix=0: the layer read once (up to 0.42)
+            for (std::string* t : {&ps1, &ps2}) {
+                const char* from = "mad r11.xy, r4.xyxy, c34.y, v2.zwzw\n";
+                const char* to = "lrp_pp r2, c34.x, r12, r2\n";
+                const size_t a0 = t->find(from), a1 = t->find(to);
+                if (a0 != std::string::npos && a1 != std::string::npos && a1 > a0) t->replace(a0, a1 + std::strlen(to) - a0, "texld_pp r2, v2.zwzw, s2\n");
+            }
         char g[16];
         std::snprintf(g, sizeof(g), "%.3f", g_cfg.waterGlint < 0 ? 0.0f : g_cfg.waterGlint > 1 ? 1.0f : g_cfg.waterGlint);
         for (std::string* t : {&ps1, &ps2}) {
@@ -1226,7 +1275,7 @@ void Install() {
         }
         PatchShader(0x680F23, 0x8FF0A8, ps1.c_str());
         PatchShader(0x680F3E, 0x8FF2D8, ps2.c_str());
-        LOG("water: improved hi-res water shader (sun glint, Schlick Fresnel)");
+        LOG("water: improved hi-res water shader (sun glint, Schlick Fresnel; texture layer %s)", g_cfg.waterLayerMix ? "read twice" : "read once");
     }
 }
 

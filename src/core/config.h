@@ -77,7 +77,9 @@ struct FixConfig {
     bool sharpen = false;     // contrast-adaptive sharpening
     float sharpenStrength = 0.5f;
     bool dof = false;         // depth of field in cutscenes
-    int waterTextureSize = 0;       // hi-res water's texture layer (shadows.cpp): 0 = default (1024, 0.44), 64 = the game's, 128..1024
+    int waterTextureSize = 0;       // hi-res water's texture layer (shadows.cpp): 0 = default (the game's 64 again, 0.48.1), 128..1024
+    bool underwaterLook = true;     // [Graphics] UnderwaterLook: with the camera under the water, the picture tinted and murky (postfx.cpp)
+    bool waterLayerMix = true;      // [Graphics] WaterLayerMix: the texture layer read twice, pushed by the waves (less repetitive, 0.43); off: once, as before
     int waterReflectionSize = 2048; // hi-res water reflection target (original 512; water.cpp), texture layer up to 1024 (shadows.cpp)
     bool rtDepthFix = true;   // matching depth buffer for the game's render surfaces (ssao.cpp)
     bool aoDebugView = false; // [Debug] AOView: show the occlusion alone
@@ -210,7 +212,8 @@ struct FixConfig {
     float bhopHopBoost = 0.1f;    // speed added per chained hop (mode 1: x run speed, HL2-style; mode 0: fraction of the speed)
     int bhopHopBoostMode = 1;     // [Movement] HopBoostMode
     bool bhopInstantHop = true;   // hops skip the crouch-before-jump animation
-    float heroicHold = 0.22f;     // [Movement] HeroicHold: Jump held this long from the ground = the heroic dive (0 = off)
+    float heroicHold = 0.0f;      // [Movement] HeroicHold: Jump held this long while sprinting = the heroic dive (0 = off: the game's own, Jump while sprinting)
+    uint8_t heroicDiveKey = 0x14; // [Controls] HeroicDiveKey: the heroic dive in one key, without sprinting (T; 0 = none)
     float bhopAirTurn = 2.5f;     // rad/s the velocity follows the wanted direction at speed
     float bhopLateWindow = 0.0f;  // a Jump press this close to landing buffers a hop instead of a double jump
     float bhopDoubleBoost = 2.5f; // hop boost multiplier right after a double jump

@@ -75,6 +75,10 @@ void CenterViewsOn(mapcore::Vec3 lo, mapcore::Vec3 hi);
 void FrameAll();
 void FrameBackdrop();
 void SetCam(double x, double y, double z, double yaw, double pitch);
+mapcore::Vec3 PlaceAhead();  // in front of the 3D camera, on the grid (views.cpp)
+void GameObjectsWindow();    // Tools > Game objects (objects.cpp)
+extern bool g_objectsOpen;
+void GameObjectsOpen(const std::string& key, const std::string& filter);
 std::vector<mapcore::Brush> MakePrimsAt(mapcore::Vec3 lo, mapcore::Vec3 hi);  // the Block tool's current shape  // the views on the game level under the map
 
 // panels

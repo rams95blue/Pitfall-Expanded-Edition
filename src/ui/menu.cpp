@@ -457,16 +457,25 @@ void TabGraphics() {
     {
         static const char* items[] = {"Original (64)", "256", "512", "1024"};
         static const int vals[] = {64, 256, 512, 1024};
-        int ti = 3;  // 0 = the default, 1024
+        int ti = 0;  // 0 = the default, 64
         for (int i = 0; i < 4; ++i)
             if (g_cfg.waterTextureSize == vals[i]) ti = i;
         ImGui::SetNextItemWidth(220 * g_scale);
         if (ImGui::Combo("Water texture layer", &ti, items, 4)) g_cfg.waterTextureSize = vals[ti];
         RESTART(waterTextureSize);
         Help("Hi-res water tiles the water's own textures into a small texture of its own (the game's: 64x64). Bigger is\n"
-             "sharper; 1024 by default (0.44).\n"
+             "sharper. The game's 64 by default again: 1024 (the default in 0.45-0.48) made the water solid blue on\n"
+             "some GPUs with the Vulkan renderer.\n"
              "Up to 0.41 a bigger one showed dark squares repeating across the water while the HUD was out: the HUD's\n"
              "own resizing caught the layer's first tile, drawn where the hearts sit. Fixed in 0.42.");
+        ImGui::Checkbox("Underwater look", &g_cfg.underwaterLook);
+        Help("With the camera under the water (swimming, diving), the picture turns blue-green and murky: colours\n"
+             "dimmed, the far blurred, a heavier vignette, as the game's own underwater areas look. Eases in and out.");
+        ImGui::Checkbox("Less repetitive water texture", &g_cfg.waterLayerMix);
+        RESTART(waterLayerMix);
+        Help("The layer is read twice, the second time larger and shifted, both pushed about by the waves, so its\n"
+             "tiles don't line up across the water (0.43). Off: read once, as up to 0.42. If the water looks\n"
+             "wrong, try it off, and the layer at Original (64).");
     }
 
     if (ImGui::Checkbox("Torch light and shadows", &g_cfg.torchLight)) ssao::Refresh();
@@ -798,9 +807,15 @@ void TabControls() {
          "(crouch, then the heroic button), the rising kick is a charged Strike + Jump. The key crouches or\n"
          "charges, waits for Harry, then adds the second button. Both need the heroic from the shaman.");
 
+    ImGui::Text("Heroic dive");
+    ImGui::SameLine(160 * g_scale);
+    KeyButton("herodive", &g_cfg.heroicDiveKey, "Heroic dive");
+    Help("The heroic dive on one key, from standing or running, without sprinting. Otherwise the dive is the\n"
+         "game's own: Jump while sprinting (the Super Run). Jumping while just running is a plain jump.\n"
+         "Needs the heroic from the shaman.");
     ImGui::SetNextItemWidth(220 * g_scale);
     ImGui::SliderFloat("Hold Jump for the heroic dive", &g_cfg.heroicHold, 0.0f, 0.6f, g_cfg.heroicHold > 0 ? "%.2f s" : "off");
-    Help("Hold Jump this long from the ground and the jump turns into the heroic dive (the leap the game does\n"
+    Help("While sprinting, hold Jump this long and the jump turns into the heroic dive (the leap the game does\n"
          "with Run + Jump); a tap stays a plain jump. Needs the heroic from the shaman. 0 = off.");
 
     ImGui::SeparatorText("Vines");

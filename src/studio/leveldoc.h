@@ -70,6 +70,16 @@ public:
     // bring an object from another level, with every resource it needs from that level's dataset;
     // `log` says what came along (and warns about references to other objects)
     Ref Import(const LevelDoc& from, Ref r, const float* at, std::string& log);
+    // what an object comes with in its level (a prefab: the crocodile and its mud, the idol and its
+    // housing, a trigger and what it fires): the objects it names (by their hash, transitively) and the
+    // positioned objects within `radius` game units that name it or one of those (triggers, cameras,
+    // markers). The object itself first; at most `most`.
+    std::vector<Ref> Linked(Ref r, float radius = 40.0f, size_t most = 24) const;
+    // several objects of `from` brought in together, placed as they stand relative to the first, which
+    // goes to `at`; their names kept where free (so their references to each other and their
+    // scripts' still hold), else renamed and the references among them changed to match. Every
+    // resource they need comes along. Returns the new objects (first = the first given).
+    std::vector<Ref> ImportSet(const LevelDoc& from, const std::vector<Ref>& set, const float* at, std::string& log);
 
     // the world model's triangles (Models section, under the level's name)
     bool WorldModel(Bytes& out) const;

@@ -157,6 +157,7 @@ void __cdecl Keyboard_Poll_Hook() {
     if (steer) state[steer] = 0;
     if (g_cfg.zoomInKey) state[g_cfg.zoomInKey] = 0;  // zoom keys belong to ptlefix too
     if (g_cfg.breakdanceKey) state[g_cfg.breakdanceKey] = 0;  // and the special-move keys
+    if (g_cfg.heroicDiveKey) state[g_cfg.heroicDiveKey] = 0;
     if (g_cfg.risingKickKey) state[g_cfg.risingKickKey] = 0;
     if (g_cfg.zoomOutKey) state[g_cfg.zoomOutKey] = 0;
     // a Pause key of the player's (the Pause binding's secondary): it presses Esc, the only key the

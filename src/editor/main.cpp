@@ -485,6 +485,7 @@ void MenuBar() {
             ImGui::EndMenu();
         }
         if (ImGui::MenuItem("Game levels (build over one)...", "Ctrl+Shift+L", false, !g_app.gameDir.empty())) g_levelsOpen = true;
+        if (ImGui::MenuItem("Game objects (every object of the game)...", "Ctrl+Shift+O", false, !g_app.gameDir.empty())) g_objectsOpen = true;
         if (ImGui::BeginMenu("Recent", !g_app.set.recent.empty())) {
             for (const std::string& r : g_app.set.recent)
                 if (ImGui::MenuItem(r.c_str())) Ask(Act::OpenPath, r);
@@ -739,7 +740,7 @@ void Shortcuts() {
     const bool c = io.KeyCtrl, s = io.KeyShift, a = io.KeyAlt;
     auto K = [](ImGuiKey k) { return ImGui::IsKeyPressed(k, false); };
     if (c && !s && K(ImGuiKey_N)) Ask(Act::New);
-    if (c && K(ImGuiKey_O)) Ask(Act::Open);
+    if (c && !s && K(ImGuiKey_O)) Ask(Act::Open);
     if (c && !s && K(ImGuiKey_S)) Save();
     if (c && s && K(ImGuiKey_S)) {
         const std::string p = FileDialog(true, doc.path);
@@ -765,6 +766,7 @@ void Shortcuts() {
     if (c && K(ImGuiKey_R)) CmdRotate(s ? 90 : -90);
     if (c && !s && K(ImGuiKey_L)) CmdFlip(false);
     if (c && s && K(ImGuiKey_L) && !g_app.gameDir.empty()) g_levelsOpen = true;
+    if (c && s && K(ImGuiKey_O) && !g_app.gameDir.empty()) g_objectsOpen = true;
     if (c && K(ImGuiKey_I)) CmdFlip(true);
     if (c && K(ImGuiKey_B)) CmdSnapToGrid();
     if (c && !s && K(ImGuiKey_E)) CmdCenterOnSelection();
@@ -1188,6 +1190,7 @@ void DrawUi() {
     Shortcuts();
     Dialogs();
     LevelsWindow();
+    GameObjectsWindow();
     KeysWindow();
     TransformWindow();
     TransformPopup();
@@ -1320,6 +1323,11 @@ void ScriptStep() {
     else if (line == "center") CmdCenterOnSelection();
     else if (line == "frame") FrameAll();
     else if (line == "levels") g_levelsOpen = true;
+    else if (line == "objects") g_objectsOpen = true;
+    else if (std::sscanf(line.c_str(), "objlevel %511s", a) == 1) {
+        const char* f = std::strchr(line.c_str() + 9, ' ');
+        GameObjectsOpen(a, f ? f + 1 : "");
+    }
     else if (std::sscanf(line.c_str(), "level %511[^\n]", a) == 1) {
         std::string m;
         if (LoadBackdropByName(g_app.gameDir, a, m)) FrameBackdrop();

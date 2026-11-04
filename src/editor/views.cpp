@@ -1243,6 +1243,16 @@ void Frame3D() {
 }
 
 void SetCamAngles(double yaw, double pitch) { g_cam.yaw = yaw, g_cam.pitch = pitch; }
+// a point to put something new: in front of the 3D camera (on a game level's surface there when the
+// look hits it within 1024 units, else 256 ahead), on the grid
+Vec3 PlaceAhead() {
+    Vec3 p = g_cam.pos + Fwd() * 256.0;
+    double t = 0;
+    Vec3 n;
+    if (g_backdrop.loaded && BackdropRay(g_cam.pos, Fwd(), t, n) && t < 1024) p = g_cam.pos + Fwd() * t;
+    const double g = Grid() > 0 ? Grid() : 8;
+    return V(std::round(p.x / g) * g, std::round(p.y / g) * g, std::round(p.z / g) * g);
+}
 void SetCam(double x, double y, double z, double yaw, double pitch) { g_cam.pos = V(x, y, z), g_cam.yaw = yaw, g_cam.pitch = pitch; }
 std::vector<Brush> MakePrimsAt(Vec3 lo, Vec3 hi) { return MakePrims(lo, hi); }
 void Look3DAt(Vec3 lo, Vec3 hi) {

@@ -47,6 +47,8 @@ extern const char* const kTitle[];
 extern const int kKnownCount;
 }  // namespace levels
 namespace menu { float Scale(); void Help(const char*); }
+namespace water { bool CameraUnderwater(const float* cam); }
+namespace ssao { bool MainCamera(float* pos, float* fwd); }
 
 namespace postfx {
 namespace {
@@ -399,7 +401,7 @@ void Grade(const Params& p, bool on, float* c) {  // c3..c6 (16 floats)
 }  // namespace
 
 // ---------------------------------------------------------------- public
-bool AnyOn() { return g_cfg.bloom || g_cfg.colorGrading || g_cfg.sunShafts || g_cfg.sharpen || g_cfg.dof || g_cfg.fxaa || gfx::MsaaDroppedForAo(); }
+bool AnyOn() { return g_cfg.bloom || g_cfg.colorGrading || g_cfg.sunShafts || g_cfg.sharpen || g_cfg.dof || g_cfg.fxaa || g_cfg.underwaterLook || gfx::MsaaDroppedForAo(); }
 bool AAOn(bool msaa) { return g_cfg.fxaa == 2 || (g_cfg.fxaa == 1 && !msaa) || (gfx::MsaaDroppedForAo() && !msaa); }
 int AAType() { return gfx::MsaaDroppedForAo() ? 1 : g_cfg.aaType; }
 const char* Status() { return g_status; }
@@ -534,14 +536,52 @@ void NoteView(const Frame& f) {
     g_lastViewTick = GetTickCount();
 }
 
+// [Graphics] UnderwaterLook: with the camera under the water the map's own grade eases (0.25 s) toward
+// the underwater one: darker, blue-green, less colour, a heavier vignette, more glow, no sun shafts,
+// and the far blurred (the cutscene depth of field, focused on what is in front: the murk). The game's
+// own underwater areas tint and fog the same way.
+float g_uw = 0.0f;
+DWORD g_uwTick = 0;
+Params Underwater(const Params& p, float k) {
+    Params q = p;
+    auto mix = [k](float a, float b) { return a + (b - a) * k; };
+    q.exposure = mix(p.exposure, p.exposure - 0.2f);
+    q.contrast = mix(p.contrast, 0.92f);
+    q.saturation = mix(p.saturation, 0.62f);
+    q.temperature = mix(p.temperature, -0.6f);
+    const float lift[3] = {0.0f, 0.025f, 0.05f}, gain[3] = {0.55f, 0.88f, 1.05f};
+    for (int i = 0; i < 3; ++i) q.lift[i] = mix(p.lift[i], lift[i]), q.gain[i] = mix(p.gain[i], gain[i]);
+    q.vignette = mix(p.vignette, 0.6f);
+    q.bloom = mix(p.bloom, std::max(p.bloom, 0.5f));
+    q.bloomThreshold = mix(p.bloomThreshold, 0.5f);
+    q.shafts = mix(p.shafts, 0.0f);
+    q.dofRange = mix(p.dofRange, 0.3f);
+    q.dofStrength = mix(p.dofStrength, 1.0f);
+    return q;
+}
+
 void Apply(const Frame& f) {
     UpdateMap();
     DebugOverride();
-    const Params& p = g_params;
-    const bool aa = AAOn(f.msaa);
-    const bool dofNow = g_cfg.dof && f.depthValid && InCutscene();
-    const bool post = g_cfg.bloom || g_cfg.colorGrading || g_cfg.sunShafts || g_cfg.sharpen || dofNow;
     NoteView(f);
+    {
+        float cam[3];
+        static const bool test = GetPrivateProfileIntA("Debug", "UnderwaterTest", 0, ConfigPath()) != 0;  // the look forced on (tests)
+        float fwd[3];
+        const bool camOk = CameraPos(cam) || ssao::MainCamera(cam, fwd);  // (the frame's view may be missing: the last one known)
+        const bool uwNow = g_cfg.underwaterLook && (test || (camOk && water::CameraUnderwater(cam)));
+        static bool was = false;
+        if (uwNow != was) was = uwNow, LOG("postfx: camera %s the water", uwNow ? "under" : "out of");
+        const DWORD now = GetTickCount();
+        const float dt = g_uwTick ? std::min(0.1f, (now - g_uwTick) / 1000.0f) : 0.0f;
+        g_uwTick = now;
+        g_uw = uwNow ? std::min(1.0f, g_uw + dt / 0.25f) : std::max(0.0f, g_uw - dt / 0.25f);
+    }
+    const Params uwp = g_uw > 0 ? Underwater(g_params, g_uw) : g_params;
+    const Params& p = uwp;
+    const bool aa = AAOn(f.msaa);
+    const bool dofNow = (g_cfg.dof && f.depthValid && InCutscene()) || (g_uw > 0.3f && f.depthValid);
+    const bool post = g_cfg.bloom || g_cfg.colorGrading || g_cfg.sunShafts || g_cfg.sharpen || dofNow || g_uw > 0;
     g_sunOn = false;
     if (!aa && !post) return Note("nothing on");
     g_dev = f.dev;
@@ -689,8 +729,17 @@ void Apply(const Frame& f) {
     float c[40] = {};
     c[0] = texel[0], c[1] = texel[1], c[2] = g_cfg.sharpen ? g_cfg.sharpenStrength : 0.0f;
     c[4] = g_cfg.bloom ? p.bloom : 0.0f, c[5] = p.bloomWide, c[6] = shafts ? p.shafts * vis : 0.0f, c[7] = dofNow ? p.dofStrength : 0.0f;
-    c[8] = p.shaftColor[0], c[9] = p.shaftColor[1], c[10] = p.shaftColor[2], c[11] = g_cfg.colorGrading ? p.vignette : 0.0f;
-    Grade(p, g_cfg.colorGrading, c + 12);
+    const bool grade = g_cfg.colorGrading || g_uw > 0;
+    c[8] = p.shaftColor[0], c[9] = p.shaftColor[1], c[10] = p.shaftColor[2], c[11] = grade ? (g_cfg.colorGrading ? p.vignette : p.vignette * g_uw) : 0.0f;
+    if (!g_cfg.colorGrading && g_uw > 0) {  // grading off: only the underwater part, from neutral
+        Params n;
+        n.exposure = 0, n.contrast = 1, n.saturation = 1, n.temperature = 0, n.tint = 0;
+        for (int i = 0; i < 3; ++i) n.lift[i] = 0, n.gamma[i] = 1, n.gain[i] = 1;
+        n.vignette = 0;
+        Grade(Underwater(n, g_uw), true, c + 12);
+    } else {
+        Grade(p, grade, c + 12);
+    }
     c[28] = f.A, c[29] = f.B, c[30] = p.dofRange, c[31] = 0;
     c[32] = static_cast<float>(g_vp.X) / f.w, c[33] = static_cast<float>(g_vp.Y) / f.h;
     c[34] = static_cast<float>(f.w) / g_vp.Width, c[35] = static_cast<float>(f.h) / g_vp.Height;

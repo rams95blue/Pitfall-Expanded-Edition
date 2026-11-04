@@ -99,6 +99,10 @@ void ParseExits(const std::string& text, std::vector<Exit>& exits, std::vector<S
 struct Placed {
     std::string cls, spec, name;  // spec "<level>:<name or Class#n>"; name = "targetname" or ""
     float pos[3];
+    // what comes along ("bring" key): < 0 the object alone; 0 what it's linked to (what it names, the
+    // triggers near it naming it); > 0 that, and everything standing within this many game units
+    // (the crocodile's quicksand, an idol's marker)
+    float bring = -1;
 };
 std::vector<Placed> TemplatesOf(const Map& m, const Options& o);
 // the palette: classname, template, description (for editors)
@@ -106,6 +110,7 @@ struct PaletteEntry {
     const char* cls;
     const char* spec;
     const char* what;
+    float bring = -1;  // Placed::bring for it
 };
 const std::vector<PaletteEntry>& EntityPalette();
 

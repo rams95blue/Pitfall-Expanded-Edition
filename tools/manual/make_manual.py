@@ -23,7 +23,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, '..', '..')
 IMG = os.path.join(HERE, 'img')
 OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, 'dist', 'Expanded Edition Manual.pdf')
-VERSION = sys.argv[2] if len(sys.argv) > 2 else '0.48.0'
+VERSION = sys.argv[2] if len(sys.argv) > 2 else '0.49.0'
 
 pdfmetrics.registerFont(TTFont('Hand', os.path.join(ROOT, 'third_party', 'fonts', 'PatrickHandSC-Regular.ttf')))
 pdfmetrics.registerFont(TTFont('HandR', os.path.join(ROOT, 'third_party', 'fonts', 'PatrickHand-Regular.ttf')))
@@ -229,6 +229,7 @@ def build():
         ['Steer Harry with the mouse (ledges, vines)', 'middle mouse button'],
         ['Walk (toggle)', 'Caps Lock'],
         ['Breakdance strike / rising kick', 'B / G'],
+        ['Heroic dive (without sprinting; while sprinting Jump dives)', 'T'],
         ['Speed up / down (step)', 'mouse wheel'],
         ['Camera zoom in / out', 'Z / X'],
         ['Climb a vine', 'hold Left Ctrl + W / S'],
@@ -264,6 +265,7 @@ def build():
             'Ambient occlusion, bloom, sun shafts, colour grading per map, sharpening, depth of field in cutscenes.',
             'MSAA 2/4/8x, SMAA and FXAA, anisotropic filtering up to 16x, larger shadow textures.',
             'High-resolution water with real reflections, flowing currents, raft wakes and splashes.',
+            'Under the water the picture turns blue-green and murky, the far blurred (Underwater look).',
             'The torch lights what is near it with flickering shadows; a lit stick of dynamite gives a faint, crackling glow.',
             'Natural motion: Harry looks where the camera looks; body physics.',
             'The launcher\'s hidden options (fog, particles, high-quality models, distance clipping).',
@@ -273,7 +275,7 @@ def build():
             'Rebindable keys and mouse buttons (two per action), XInput controllers, a modern preset.',
             'Item wheel on Tab + W A S D, quick items on 1-4, item use with the mouse, mouse steering on ledges and vines, vine climbing keys.',
             'Sling with the mouse, walking while aiming the sling (a move the port had cut), with Harry\'s own walk on his legs.',
-            'Heroic moves in one key (breakdance strike, rising kick), heroic dive on a held Jump (decided in the crouch, no hop first), Esc goes back in the book menus.',
+            'Heroic moves in one key (breakdance strike, rising kick), the heroic dive only while sprinting, or on its own key (T) from standing or running, Esc goes back in the book menus.',
             'Tips in context the first time a feature is used, with your own keys.',
         ]),
         ('Movement and gameplay', [
@@ -400,8 +402,15 @@ def build():
                         'game level such as a04), with Harry at the info_teleport_destination its "spawn" key names there '
                         '(none: the map\'s start). The Properties tab shows the keys with help. Exits work in campaigns, in '
                         'the slots and in builds into a game level.'],
+        ['Every object of the game (Ctrl+Shift+O)', 'Tools > Game objects: any level of the game (story, unused, the Xbox '
+                                              'prototype\'s) and every object in it (characters, enemies, platforms, triggers, '
+                                              'cameras, effects, pickups, props). Place one in front of the camera or where it '
+                                              'stands in its level, alone, with what it is linked to (the triggers and cameras '
+                                              'that name it, what it names) or also with what stands near it (a crocodile\'s '
+                                              'quicksand). The build brings everything they need and keeps their names, so '
+                                              'their references and scripts hold.'],
         ['Game objects', 'Entity classes ptle_scorpion, ptle_shaman, ptle_vine, ptle_ladder, ptle_platform, ptle_mole, '
-                         'ptle_save_point and more (the Entity tool\'s class list) are the game\'s own objects, brought into '
+                         'ptle_save_point, ptle_croc_quicksand, ptle_treasure_idol and more (the Entity tool\'s class list) are the game\'s own objects, brought into '
                          'the built level with everything they need. Any object of any level is one too: a point entity '
                          'with a "template" key, level:object name ("a04:YoYoMonkey02", or "gym:EIGamePlatform#0" for the '
                          'first of a class).'],

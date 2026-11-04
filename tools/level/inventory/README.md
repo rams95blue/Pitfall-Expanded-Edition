@@ -12,6 +12,7 @@ Build (from the repo root, mingw):
 | `probe.exe <Game\>` | the cut objects' records (strings, floats) and what importing them into 47508760 brings |
 | `closure_dump.exe <Game\> <level> <hash> <proto 0/1> <object> [word] [outdir]` | an object's resource closure by name; every resource mentioning `word`, and the objects needing them; writes them to `outdir` |
 | `build_extended.exe <Game\>` | builds ptfextended (src/studio/extended.cpp), as the launcher's Levels tab does |
+| `objects.exe <Game\> <level\|all> [filter] [linked]` | every object of a level (or of every level) with its class, name and position; `linked`: what each comes with (LevelDoc::Linked), as the Map Editor's Game objects brings it |
 | `campaign_tool.exe <Game\> new\|check\|build\|stop [name]` | campaigns (src/studio/campaign.cpp) as the launcher's Campaigns tab does: makes a new one, checks its exits, builds it into the Campaign pack (then start the game with [Debug] BootOnce=camp01), takes the pack out. Also needs src/studio/mapbuild.cpp src/mapcore/{compile,mapfile,geom}.cpp |
 | `merge_check <level.lvl> <model> <hash> <map> <out level> <out model>` | native (g++): the Map Editor's Build into the level without the editor; `merge_all.sh` runs it over every level (86 of 86 take a test map) |
 

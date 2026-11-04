@@ -43,7 +43,7 @@ bool InLevel();
 long LoadCount();
 }
 
-namespace bhop { int FilterSwitch(void* h, int from, int to); }
+namespace bhop { int FilterSwitch(void* h, int from, int to); void DiveKeyTick(void* h); }
 namespace objedit { void LogNear(float radius); }
 namespace exits { void Tick(void* harry); }
 namespace water { void TestRipple(float x, float y, float vx, float vy, int n); }
@@ -435,6 +435,7 @@ void __fastcall RunState_H(void* h) {
     if (InterlockedExchange(&g_giveAll, 0)) GiveAll(h);
     if (g_cfg.devFeatures) PollCommandFile(h);
     exits::Tick(h);
+    bhop::DiveKeyTick(h);
     if (g_goPending && levels::InLevel() && lstrcmpiA(LoadedMap().c_str(), g_goMap) == 0 && levels::LoadCount() > g_goAfter) {
         g_goPending = false;
         SetPos(h, g_goPos);
