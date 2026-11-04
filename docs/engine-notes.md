@@ -614,3 +614,14 @@ from the middle) and recognises the buffer's contents.
 | vtable 0x88A668 | EIMole (only in s58b and 0 - Lonnie). Stood in his bind pose outside s58b (its script "mole_setup" gave his idle); every channel pointed at "themoleanimthrow" (C562E551) animates him | objedit.cpp ReviveCut |
 | a level under a new hash | needs its world model under its own hash too (else a null model at 0x6B3FA3 while loading); its cutscenes look their data up by the level's hash (47508760's da919328 crashed at 0x42F2EC); the start point isn't found (Harry at the origin) | studio/extended.cpp, dev.cpp |
 | level +0xC | the loaded level's resource hash (its +4 name is the level file's own: "0-justin" for 47508760 and ptfextended) | levels.cpp LoadedHash |
+
+## Found for 0.45 (building into the game's levels)
+
+| What | Notes | Used by |
+|---|---|---|
+| world collision | only the world model's one EColOctree is tested: a second collision mesh is read but never hit; an emptied octree drops Harry through a04 | mapcore MergeIntoLevel |
+| octree shape | a tree rebuilt over a whole story level by our builder overflows the 16-bit node/leaf numbers or (bigger leaves) makes the game quit after loading a04 (its own fullest leaf: 85 polygons); adding the new polygons to the level's own tree (new records at the end, into every leaf their box touches, new leaves in empty corners) works | MergeIntoLevel |
+| 0x6AC4E0 | collision read: vertex ranges {last, first, owner (0; 0x622D80 sets it for EIStaticSubModelShader ranges e..f), group, prim}, a lookup table sized by the last range's last+1; surfaces {last, first, shader} with a table sized by the last surface's last offset | |
+| prim layout | new prims take the level's own vertex layout (a04: 0x26, no normals) | MergeIntoLevel |
+| shader collision byte | byte 11 after the shader's name: 0x0F rock/ground, 0 see-through (a04 a_jj_treeleaves, b_kg_hangingvines), 1 collision-only for Harry (gp_collision_only_harry), 0x22 plant wall | editor build warning |
+| EIGamePlatform v5 | 114 bytes: hash, pos +4, scale +16, quaternion +28, flags +44, model hash +55 | |

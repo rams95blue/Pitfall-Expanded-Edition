@@ -35,6 +35,8 @@ struct Ref {  // one object of the level
 };
 
 class LevelDoc {
+    bool Load(const Bytes& dataset, const Bytes& level, std::string& err);
+
 public:
     uint32_t hash = 0;
     std::string name;  // "a04", "#47508760", ...
@@ -50,6 +52,8 @@ public:
     bool dirty = false;
 
     bool Open(const Archive& a, const std::string& name, uint32_t hash, bool proto, std::string& err);
+    // a level made here (ptfextended): its dataset and level file as bytes
+    bool OpenData(const std::string& name, uint32_t hash, const Bytes& dataset, const Bytes& level, std::string& err);
     Bytes BuildLevel() const;
     bool SaveCopy(const Archive& a, std::string& msg);
     bool DeleteCopy(const Archive& a, std::string& msg);

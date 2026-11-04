@@ -49,7 +49,10 @@ uint32_t __fastcall SetSize_Hook(void* self, void* /*edx*/, int w, int h, int fm
     // reflection's setting up to 0.38: on some machines (DXVK) parts of the bigger layer were never
     // drawn and the water showed dark rectangles repeating across it (0.38.4 report, Underground
     // Dam). It keeps the game's size now unless [Graphics] WaterTextureSize asks for more.
-    const int want = reflection ? (g_cfg.rtDepthFix ? (g_cfg.waterTextureSize > 1024 ? 1024 : g_cfg.waterTextureSize) : 0) : g_cfg.shadowResolution;
+    // 0.44: 0 (every ini written before) means the default, 1024 (the dark squares are gone: 0.42);
+    // 64 keeps the game's own
+    const int wts = g_cfg.waterTextureSize <= 0 ? 1024 : g_cfg.waterTextureSize;
+    const int want = reflection ? (g_cfg.rtDepthFix ? (wts > 1024 ? 1024 : wts) : 0) : g_cfg.shadowResolution;
     if (want >= 128 && w == h && w <= 128 && want > w) nw = nh = want;
     const uint32_t ok = SetSize_Orig(self, nw, nh, fmt);
     if ((ok & 0xFF) == 0 && nw != w) {  // the GPU refused the bigger one: fall back to the original

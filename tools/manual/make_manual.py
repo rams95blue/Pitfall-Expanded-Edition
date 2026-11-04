@@ -23,7 +23,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, '..', '..')
 IMG = os.path.join(HERE, 'img')
 OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, 'dist', 'Expanded Edition Manual.pdf')
-VERSION = sys.argv[2] if len(sys.argv) > 2 else '0.44.0'
+VERSION = sys.argv[2] if len(sys.argv) > 2 else '0.45.0'
 
 pdfmetrics.registerFont(TTFont('Hand', os.path.join(ROOT, 'third_party', 'fonts', 'PatrickHandSC-Regular.ttf')))
 pdfmetrics.registerFont(TTFont('HandR', os.path.join(ROOT, 'third_party', 'fonts', 'PatrickHand-Regular.ttf')))
@@ -377,8 +377,15 @@ def build():
         ['Game levels (Ctrl+Shift+L)', 'Any level of the game (story, unused, the Xbox prototype\'s) under the map, to scale '
                                        'and in place: its world in 3D, its outline in the 2D views, its objects as named '
                                        'dots. Build over it, or Start a new map over it (the start point goes where the '
-                                       'level\'s is). The map remembers the level; the level is never written into it, and the game '
-                                       'level itself is not changed: what you build is a new map (a slot).'],
+                                       'level\'s is). The map remembers the level; the level is never written into it.'],
+        ['Build into the level (Ctrl+F7)', 'Map > Build into <level>: your brushes, where they are, become part of that game '
+                                           'level: drawn with its own textures and light, solid to Harry, saved as its edited '
+                                           'copy (Game\\mods\\packs\\Edited <level>, which the game loads instead of its own; '
+                                           'on and off in the launcher\'s Mods). The level\'s objects, scripts and story stay, '
+                                           'with the level studio\'s object edits. Building again replaces the last build; Map > '
+                                           'Remove the edited copy gives the game its own back. Materials the game makes '
+                                           'see-through (foliage, vines) are drawn but not solid: the build says which. Water and '
+                                           'entities are not taken yet.'],
         ['Check, build, run', 'Alt+P lists problems (broken brushes, unknown materials, a missing or buried start point...) with '
                               'Go to and Fix; F7 builds the world model as the game will; F9 puts the map in a slot and starts '
                               'the game in it.'],

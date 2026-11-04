@@ -24,6 +24,8 @@ struct Options {
     double spawn[3] = {7.31, 95.32, 0};  // where the gym's script puts Harry's feet: the map is moved
                                          // so that info_player_start lands there
     uint32_t defaultShader = 0x57EC9648;  // gym_grass
+    bool inPlace = false;  // keep the map where it is (no move to the spawn): building into a game level
+    uint32_t primFlags = 0;  // the prims' vertex layout (0: 0x2000002E, with normals)
 };
 
 struct GroupBounds {
@@ -71,5 +73,18 @@ bool WaterRecord(const Bytes& donor, const Water& w, Bytes& out);
 
 bool CompileLevel(const Map& m, const char* name, const Bytes& tmpl, bool keepInstances, const Options& o, Bytes& model, Bytes& level,
                   std::string& log, std::string& err);
+
+// ---- building into a game level (the Map Editor's "Build into the level"). The map's brushes, where
+// they are (editor units / 12 = the level's game units), go into the level's own world model: their
+// prims at the end of the nearest groups (by the groups' EIStaticSubModel boxes), the vertex ranges
+// after all the others, and one collision octree rebuilt over the level's polygons and the new ones
+// (a second collision mesh is never tested by the game). In the level file only floats change: the
+// boxes and spheres of the sub-models that took prims and of their bound-tree ancestors. Objects,
+// lights, the BSP and the Havok world are left as they are. `level` / `model` are the game's own
+// (each build starts from them). `shaders` gets the shaders the new prims use (for the dataset).
+// the world model a level file draws (its sub-models' model hash, the most used), 0 if none
+uint32_t WorldModelOf(const Bytes& level);
+bool MergeIntoLevel(const Map& m, const Bytes& level, const Bytes& model, uint32_t modelHash, Bytes& outLevel, Bytes& outModel,
+                    std::vector<uint32_t>& shaders, std::string& log, std::string& err);
 
 }  // namespace mapcore

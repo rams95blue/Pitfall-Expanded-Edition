@@ -36,6 +36,7 @@ App g_app;
 void ApplyClip();
 void Look3DAt(Vec3 lo, Vec3 hi);
 void CmdBuild();
+void CmdBuildInto();
 
 namespace {
 
@@ -561,6 +562,20 @@ void MenuBar() {
         if (ImGui::MenuItem("Check for problems", "Alt+P")) RunCheck();
         if (ImGui::MenuItem("Build check (the world model)", "F7")) CmdBuild();
         if (ImGui::MenuItem("Run in the game...", "F9", false, !g_app.gameDir.empty())) g_runOpen = true;
+        ImGui::Separator();
+        {
+            const std::string lvTitle = g_backdrop.loaded ? g_backdrop.title : std::string("the game level");
+            if (ImGui::MenuItem(("Build into " + lvTitle).c_str(), "Ctrl+F7", false, g_backdrop.loaded)) CmdBuildInto();
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("Your brushes, where they are, go into the game level under the map: drawn with its textures and light,\n"
+                                  "collided with, saved as its edited copy (Game\\mods\\packs\\Edited <level>; its objects stay, the level\n"
+                                  "studio's edits too). Building again replaces the last build. Water and entities aren't taken yet.");
+            if (ImGui::MenuItem("Remove the edited copy of the level", nullptr, false, g_backdrop.loaded)) {
+                std::string m;
+                RemoveLevelBuild(m);
+                Say(m);
+            }
+        }
         ImGui::EndMenu();
     }
     if (ImGui::BeginMenu("View")) {
@@ -739,7 +754,8 @@ void Shortcuts() {
     if (c && !s && K(ImGuiKey_E)) CmdCenterOnSelection();
     if (c && s && K(ImGuiKey_E)) FrameAll();
     if (a && K(ImGuiKey_P)) RunCheck();
-    if (K(ImGuiKey_F7)) CmdBuild();
+    if (c && K(ImGuiKey_F7) && g_backdrop.loaded) CmdBuildInto();
+    else if (K(ImGuiKey_F7)) CmdBuild();
     if (K(ImGuiKey_F1)) g_keysOpen = true;
     if (c && K(ImGuiKey_M) && doc.HasSelection()) CmdTransform();
     if (K(ImGuiKey_F9) && !g_app.gameDir.empty()) g_runOpen = true;
@@ -1053,6 +1069,7 @@ void KeysWindow() {
         {"T", "the 3D view with the game's textures, or flat colours"},
         {"Ctrl+Shift+L", "the game's levels (build over one)"},
         {"Alt+P, F7, F9", "check, build check, run in the game"},
+        {"Ctrl+F7", "build into the game level under the map (its edited copy)"},
         {"Ctrl+S, Ctrl+O, Ctrl+N", "save, open, new"},
     };
     if (ImGui::BeginTable("keys", 2, ImGuiTableFlags_RowBg)) {
@@ -1266,6 +1283,7 @@ void ScriptStep() {
     else if (std::sscanf(line.c_str(), "hollow %lf", &x) == 1) g_app.set.hollowWall = x, CmdHollow();
     else if (line == "check") RunCheck();
     else if (line == "build") CmdBuild();
+    else if (line == "buildinto") CmdBuildInto();
     else if (line == "undo") doc.Undo();
     else if (std::sscanf(line.c_str(), "nudge %lf %lf %lf", &x, &y, &z) == 3) doc.Nudge(mapcore::V(x, y, z));
     else if (std::sscanf(line.c_str(), "rotate %lf", &x) == 1) CmdRotate(x);
@@ -1395,6 +1413,16 @@ void CmdDuplicate() {
     const double g = std::max(Grid(), 16.0);
     g_app.doc.DuplicateSelection(mapcore::V(g, g, 0));
 }
+void CmdBuildInto() {
+    std::string msg;
+    const double t0 = Now();
+    const bool ok = BuildIntoLevel(g_app.doc.map, msg);
+    char b[64];
+    std::snprintf(b, sizeof(b), " (%.2f s)", Now() - t0);
+    g_app.buildLog = (ok ? "" : "Not built: ") + msg + b;
+    Say(g_app.buildLog);
+}
+
 void CmdBuild() {
     mapcore::Model md;
     std::string err;

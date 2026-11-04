@@ -4,42 +4,101 @@
 
 #include <algorithm>
 #include <cctype>
-#include <set>
-
 #include <cmath>
 #include <cstdio>
 #include <cstring>
 
+#include "../mapcore/compile.h"
+#include "../mapcore/mapfile.h"
 #include "archive.h"
 #include "leveldoc.h"
-#include "mesh.h"
 
 namespace studio {
 
 const char* const kExtendedName = "ptfextended";
-const uint32_t kExtendedBase = 0x47508760u;
+const uint32_t kExtendedBase = 0xE9809967u;  // the gym: its dataset, its level's lights and start
 
 namespace {
 
+// ---------------------------------------------------------------- what the map shows
+// One line per piece of cut content: it gets a pad of its own, in rows of 5 in front of the start.
+// To add one: the level it is in (story / unused name or "#hash"; the prototype's by hash), its class
+// (or the start of it), its name or "" for the first of that class whose needs hold `with`, and
+// `kin` to bring the rest of its own along (resources of its level whose name mentions it).
 struct Exhibit {
-    const char* level;  // as the level list names it
+    const char* level;
     uint32_t hash;
     bool proto;
-    const char* cls;    // the class, or the start of it
-    const char* name;   // the object's name, or "" for the first of its class that uses `with`
-    const char* with;   // a resource its closure must hold (the start of the resource's name), or ""
-    const char* kin;    // also every resource of its level whose name mentions this (its voice, its cutscene), or ""
-    const char* what;   // for the log
-    float angle;        // where around the start point (degrees; the level's camera looks along 140), and how far
-    float dist;
+    const char* cls;
+    const char* name;
+    const char* with;
+    const char* kin;
+    const char* what;
+    float lift;  // game units above the pad's top (effects hang in the air)
 };
 
 const Exhibit kExhibits[] = {
-    {"s58b", 0x5511C46Cu, false, "EIMole", "Mole01", "", "mole", "the mole (a cut enemy that throws dynamite; only in the unused Sled Run variant)", 125, 10},
-    {"#b252ee26", 0xB252EE26u, false, "EISavePoint", "SavePoint03", "", "", "the save point object (only in the test level \"0 - jacobm\")", 160, 7},
-    {"#8147ea91", 0x8147EA91u, true, "EIParticleEmit", "", "giant_torch", "", "a giant torch flame (only in the Xbox prototype)", 105, 14},
-    {"#9316749c", 0x9316749Cu, true, "EIParticleEmit", "", "pf_cin_lightning_spark", "", "lightning sparks from a cut cutscene (only in the Xbox prototype)", 175, 14},
+    {"s58b", 0x5511C46Cu, false, "EIMole", "Mole01", "", "mole", "the mole (a cut enemy that throws dynamite; only in the unused Sled Run variant)", 0},
+    {"#b252ee26", 0xB252EE26u, false, "EISavePoint", "SavePoint03", "", "", "the save point object (only in the test level \"0 - jacobm\")", 0},
+    {"#8147ea91", 0x8147EA91u, true, "EIParticleEmit", "", "giant_torch", "", "a giant torch flame (only in the Xbox prototype)", 0.5f},
+    {"#9316749c", 0x9316749Cu, true, "EIParticleEmit", "", "pf_cin_lightning_spark", "", "lightning sparks from a cut cutscene (only in the Xbox prototype)", 2},
 };
+const int kCount = sizeof(kExhibits) / sizeof(kExhibits[0]);
+
+// ---------------------------------------------------------------- the map (editor units: inches)
+const double kPad = 72, kPadH = 12, kHalf = 1440;  // pads 6 x 6 x 1 game units; the plane 240 x 240
+const double kSpawn[2] = {7.31, 95.32};              // where the gym's start puts Harry (compile.h Options)
+
+// pads in rows of 5 in front of the start (the gym's camera looks along -y from behind Harry), 10
+// game units apart, the first row 8 ahead, each next one 12 further
+const int kPerRow = 5;
+void PadAt(int i, double& x, double& y) {
+    const int row = i / kPerRow, col = i % kPerRow;
+    const int inRow = std::min(kPerRow, kCount - row * kPerRow);
+    x = (col - (inRow - 1) / 2.0) * 120.0;
+    y = -96.0 - row * 144.0;
+}
+
+void Box(std::string& s, double x0, double y0, double z0, double x1, double y1, double z1, const char* mat) {
+    char b[1200];
+    std::snprintf(b, sizeof(b),
+                  "{\n"
+                  "( %g %g %g ) ( %g %g %g ) ( %g %g %g ) %s [ 0 1 0 0 ] [ 0 0 -1 0 ] 0 1 1\n"
+                  "( %g %g %g ) ( %g %g %g ) ( %g %g %g ) %s [ 1 0 0 0 ] [ 0 0 -1 0 ] 0 1 1\n"
+                  "( %g %g %g ) ( %g %g %g ) ( %g %g %g ) %s [ 1 0 0 0 ] [ 0 -1 0 0 ] 0 1 1\n"
+                  "( %g %g %g ) ( %g %g %g ) ( %g %g %g ) %s [ 0 1 0 0 ] [ 0 0 -1 0 ] 0 1 1\n"
+                  "( %g %g %g ) ( %g %g %g ) ( %g %g %g ) %s [ 1 0 0 0 ] [ 0 0 -1 0 ] 0 1 1\n"
+                  "( %g %g %g ) ( %g %g %g ) ( %g %g %g ) %s [ 1 0 0 0 ] [ 0 -1 0 0 ] 0 1 1\n"
+                  "}\n",
+                  x0, y0, z0, x0, y0 - 1, z0, x0, y0, z0 - 1, mat,  // x min (planes as the editor writes them)
+                  x0, y0, z0, x0 + 1, y0, z0, x0, y0, z0 - 1, mat,  // y min
+                  x0, y0, z0, x0 + 1, y0, z0, x0, y0 + 1, z0, mat,  // z min
+                  x1, y1, z1, x1, y1 + 1, z1, x1, y1, z1 - 1, mat,  // x max
+                  x1, y1, z1, x1 - 1, y1, z1, x1, y1, z1 - 1, mat,  // y max
+                  x1, y1, z1, x1 + 1, y1, z1, x1, y1 - 1, z1, mat);  // z max
+    s += b;
+}
+
+std::string MapText() {
+    std::string s =
+        "// ptfextended: made by the launcher (src/studio/extended.cpp)\n{\n\"classname\" \"worldspawn\"\n\"mapversion\" \"220\"\n"
+        "\"_ambient\" \"90 90 95\"\n";
+    Box(s, -kHalf, -kHalf, -32, kHalf, kHalf, 0, "gym_grass");  // the plane
+    for (int i = 0; i < kCount; ++i) {
+        double x, y;
+        PadAt(i, x, y);
+        Box(s, x - kPad / 2, y - kPad / 2, 0, x + kPad / 2, y + kPad / 2, kPadH, "c00_ws_rockwall");
+    }
+    // a low rim around the plane, so its edge is seen
+    Box(s, -kHalf, -kHalf, 0, kHalf, -kHalf + 48, 24, "c00_ws_rockwall");
+    Box(s, -kHalf, kHalf - 48, 0, kHalf, kHalf, 24, "c00_ws_rockwall");
+    Box(s, -kHalf, -kHalf + 48, 0, -kHalf + 48, kHalf - 48, 24, "c00_ws_rockwall");
+    Box(s, kHalf - 48, -kHalf + 48, 0, kHalf, kHalf - 48, 24, "c00_ws_rockwall");
+    s += "}\n{\n\"classname\" \"info_player_start\"\n\"origin\" \"0 0 24\"\n\"angle\" \"90\"\n}\n";
+    return s;
+}
+
+std::string PackRes(const Archive& a) { return a.GameDir() + "mods\\packs\\PTF Extended\\res\\"; }
 
 bool StartsWith(const leveldata::Bytes& d, const char* s) {
     const size_t n = std::strlen(s);
@@ -47,30 +106,29 @@ bool StartsWith(const leveldata::Bytes& d, const char* s) {
         if (std::memcmp(&d[o], s, n) == 0) return true;
     return false;
 }
-
-// the ground under (x, y): the highest face of the world model below `z` + 4
-float Ground(const Mesh& m, float x, float y, float z) {
-    float best = -1e30f;
-    for (size_t t = 0; t + 2 < m.index.size(); t += 3) {
-        const MeshVertex &a = m.verts[m.index[t]], &b = m.verts[m.index[t + 1]], &c = m.verts[m.index[t + 2]];
-        const float d = (b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y);
-        if (std::fabs(d) < 1e-6f) continue;
-        const float u = ((x - a.x) * (c.y - a.y) - (c.x - a.x) * (y - a.y)) / d;
-        const float v = ((b.x - a.x) * (y - a.y) - (x - a.x) * (b.y - a.y)) / d;
-        if (u < 0 || v < 0 || u + v > 1) continue;
-        const float h = a.z + u * (b.z - a.z) + v * (c.z - a.z);
-        if (h <= z + 4 && h > best) best = h;
-    }
-    return best > -1e29f ? best : z;
-}
-
-
-std::string PackRes(const Archive& a) { return a.GameDir() + "mods\\packs\\PTF Extended\\res\\"; }
-
 bool Mentions(const leveldata::Bytes& d, const std::string& word) {
     std::string t(d.begin(), d.begin() + static_cast<long>(std::min<size_t>(d.size(), 200)));
     for (char& c : t) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
     return t.find(word) != std::string::npos;
+}
+
+Ref FindExhibit(const LevelDoc& src, const Exhibit& e) {
+    for (int pass = 0; pass < 2; ++pass)  // its own class first, then its kinds (EIParticleEmitDanger...)
+        for (Ref r : src.All()) {
+            const std::string& cls = src.groups[static_cast<size_t>(r.group)].cls;
+            if (pass == 0 ? cls != e.cls : cls.compare(0, std::strlen(e.cls), e.cls) != 0 || cls.find("Spline") != std::string::npos)
+                continue;  // a spline emitter needs its path
+            const Record* x = src.Get(r);
+            if (*e.name && x->name != e.name) continue;
+            if (*e.with) {
+                bool has = false;
+                for (const leveldata::ResRef& rr : leveldata::Closure(src.ds, x->data, src.hash))
+                    if (StartsWith(rr.ent->data, e.with)) has = true;
+                if (!has) continue;
+            }
+            return r;
+        }
+    return {};
 }
 
 }  // namespace
@@ -93,71 +151,79 @@ bool RemoveExtended(const Archive& a, std::string& msg) {
 }
 
 bool BuildExtended(const Archive& a, std::string& log) {
-    LevelDoc d;
-    d.original = true;  // the game's own 47508760, whatever edits of it there are
+    // 1. the map: a plane, a pad per exhibit, compiled like the Map Editor's maps (on the gym's level)
+    mapcore::Map m;
     std::string err;
-    if (!d.Open(a, "#47508760", kExtendedBase, false, err)) {
-        log = "47508760: " + err;
+    if (!mapcore::Parse(MapText(), m, err)) {
+        log = "the map: " + err;
         return false;
     }
-    // its cutscenes stay behind: they look their data up by the level's hash, which is a new one here
-    // (da919328 crashed at 0x42F2EC as the level started)
-    int cuts = 0;
-    for (Group& g : d.groups)
-        if (g.cls == "EICinematic") cuts += static_cast<int>(g.records.size()), g.records.clear();
-    // the start point the game uses: the level's first
-    float s[3] = {0, 0, 0};
-    for (Ref r : d.All())
-        if (d.groups[static_cast<size_t>(r.group)].cls == "EIPlayerStart" && d.Position(r, s)) break;
-    Mesh world;
-    Bytes wm;
-    const bool haveWorld = d.WorldModel(wm) && world.Read(wm.data(), wm.size(), err);
-    char line[256];
-    std::snprintf(line, sizeof(line), "Start point %.1f %.1f %.1f.\n", s[0], s[1], s[2]);
-    log = line;
+    Bytes gymLevel, gymDs;
+    if (!a.ReadOriginal("Levels", kExtendedBase, gymLevel) || !a.ReadOriginal("Datasets", kExtendedBase, gymDs)) {
+        log = "the test map (gym) isn't in the game's archives";
+        return false;
+    }
+    mapcore::Options o;
+    Bytes model, level;
+    std::string clog;
+    if (!mapcore::CompileLevel(m, kExtendedName, gymLevel, false, o, model, level, clog, err)) {
+        log = "compiling the map: " + err;
+        return false;
+    }
+    // 2. its dataset: the gym's (what the gym's start, lights and HUD need), the gym's field out, the
+    //    new world in under the level's name
+    const uint32_t h = Crc32Upper(kExtendedName);
+    leveldata::Dataset ds;
+    if (!ds.Parse(gymDs.data(), gymDs.size())) {
+        log = "the gym's dataset can't be read";
+        return false;
+    }
+    if (leveldata::DsSection* lv = ds.Section("Levels")) lv->entries.clear();
+    if (leveldata::DsSection* ms = ds.Section("Models"))
+        for (size_t i = ms->entries.size(); i-- > 0;)
+            if (ms->entries[i].hash == kExtendedBase) ms->entries.erase(ms->entries.begin() + static_cast<long>(i));
+    ds.name = kExtendedName;
+    ds.Put("Models", h, model);
+    ds.Put("Levels", h, level);
+    LevelDoc d;
+    if (!d.OpenData(kExtendedName, h, ds.Build(), level, err)) {
+        log = "the built level: " + err;
+        return false;
+    }
+    log = "Map: a plane with " + std::to_string(kCount) + " pads.\n";
+    // 3. the cut content, one piece per pad
     int added = 0;
-    for (const Exhibit& e : kExhibits) {
+    for (int i = 0; i < kCount; ++i) {
+        const Exhibit& e = kExhibits[i];
         LevelDoc src;
+        src.original = true;
         if (!src.Open(a, e.level, e.hash, e.proto, err)) {
             log += std::string("- ") + e.what + ": " + e.level + " can't be opened (" + err + ").\n";
             continue;
         }
-        Ref pick;
-        for (int pass = 0; pass < 2 && pick.group < 0; ++pass)  // its own class first, then its kinds (EIParticleEmitDanger...)
-            for (Ref r : src.All()) {
-                const std::string& cls = src.groups[static_cast<size_t>(r.group)].cls;
-                if (pass == 0 ? cls != e.cls : cls.compare(0, std::strlen(e.cls), e.cls) != 0 || cls.find("Spline") != std::string::npos) continue;  // a spline's needs its path
-                const Record* x = src.Get(r);
-                if (*e.name && x->name != e.name) continue;
-                if (*e.with) {
-                    bool has = false;
-                    for (const leveldata::ResRef& rr : leveldata::Closure(src.ds, x->data, src.hash))
-                        if (StartsWith(rr.ent->data, e.with)) has = true;
-                    if (!has) continue;
-                }
-                pick = r;
-                break;
-            }
+        const Ref pick = FindExhibit(src, e);
         if (pick.group < 0) {
             log += std::string("- ") + e.what + ": not found in " + e.level + ".\n";
             continue;
         }
-        const float an = e.angle * 3.14159265f / 180.0f;
-        float at[3] = {s[0] + e.dist * std::cos(an), s[1] + e.dist * std::sin(an), s[2]};
-        if (haveWorld) at[2] = Ground(world, at[0], at[1], s[2]);
+        double x, y;
+        PadAt(i, x, y);
+        const float at[3] = {static_cast<float>(kSpawn[0] + x * o.scale), static_cast<float>(kSpawn[1] + y * o.scale),
+                             static_cast<float>(kPadH * o.scale + e.lift)};  // the start's feet (24 below it) on the plane, at the spawn
         std::string l;
         const Ref n = d.Import(src, pick, at, l);
         if (n.group >= 0 && *e.kin) {
-            // its kin: what its level's scripts and cutscenes give it (voice lines, animations)
+            // its own: what its level's scripts and cutscenes give it (voice lines, animations). Not
+            // that level's scripts: they name its objects, and a script naming missing ones crashes
+            // the load (0x6B3FA3)
             size_t k = 0;
             for (const leveldata::DsSection& sec : src.ds.sections) {
-                // not its level's scripts: they name that level's objects (the mole's TNT targets), and a
-                // script whose names aren't there crashes the load (0x6B3FA3, ptfextended's first build)
                 if (sec.name == "Levels" || sec.name == "Scripts") continue;
                 for (const leveldata::DsEntry& en : sec.entries) {
                     if (!Mentions(en.data, e.kin)) continue;
                     for (const leveldata::ResRef& rr : leveldata::Closure(src.ds, en.data, src.hash))
-                        if (rr.sec->name != "Scripts" && !d.ds.Find(rr.sec->name.c_str(), rr.ent->hash)) d.ds.Put(rr.sec->name.c_str(), rr.ent->hash, rr.ent->data), ++k;
+                        if (rr.sec->name != "Scripts" && !d.ds.Find(rr.sec->name.c_str(), rr.ent->hash))
+                            d.ds.Put(rr.sec->name.c_str(), rr.ent->hash, rr.ent->data), ++k;
                     if (!d.ds.Find(sec.name.c_str(), en.hash)) d.ds.Put(sec.name.c_str(), en.hash, en.data), ++k;
                 }
             }
@@ -166,26 +232,16 @@ bool BuildExtended(const Archive& a, std::string& log) {
         log += std::string(n.group >= 0 ? "+ " : "- ") + e.what + ": " + l + "\n";
         if (n.group >= 0) ++added;
     }
-    if (!added) {
-        log += "Nothing could be brought in; nothing saved.";
-        return false;
-    }
-    // saved as a level of its own: the level file, and the dataset carrying it, under ptfextended
-    const uint32_t h = Crc32Upper(kExtendedName);
-    const Bytes level = d.BuildLevel();
-    leveldata::Dataset ds = d.ds;
-    ds.Put("Levels", h, level);
-    // the world model goes under the new level's hash too: the level looks its world up by its own
-    // hash (without it, a null model at 0x6B3FA3 while loading)
-    if (const leveldata::DsEntry* w = ds.Find("Models", kExtendedBase)) {
-        const Bytes copy = w->data;
-        ds.Put("Models", h, copy);
-    }
+    // 4. saved as a level of its own
+    const Bytes outLevel = d.BuildLevel();
+    leveldata::Dataset out = d.ds;
+    out.Put("Levels", h, outLevel);
     const std::string r = PackRes(a);
     MakeDirs(r + "Levels\\");
     MakeDirs(r + "Datasets\\");
-    const bool ok = WriteFileAll(r + "Levels\\" + kExtendedName + ".bin", level) && WriteFileAll(r + "Datasets\\" + kExtendedName + ".bin", ds.Build());
-    log += ok ? std::string("Saved as ") + kExtendedName + " (Game\\mods\\packs\\PTF Extended). In the game: F1 > Tuning > Maps > Play ptfextended."
+    const bool ok = WriteFileAll(r + "Levels\\" + kExtendedName + ".bin", outLevel) && WriteFileAll(r + "Datasets\\" + kExtendedName + ".bin", out.Build());
+    log += ok ? std::to_string(added) + " of " + std::to_string(kCount) + " brought in. Saved as " + kExtendedName +
+                    " (Game\\mods\\packs\\PTF Extended). In the game: F1 > Tuning > Maps > Play ptfextended."
               : "Could not write " + r;
     return ok;
 }

@@ -167,6 +167,17 @@ bool LevelDoc::Open(const Archive& a, const std::string& nm, uint32_t h, bool pr
         }
         source = f1 == f2 ? f1 : f1 + " / " + f2;
     }
+    return Load(dsb, lvb, err);
+}
+
+bool LevelDoc::OpenData(const std::string& nm, uint32_t h, const Bytes& dsb, const Bytes& lvb, std::string& err) {
+    hash = h, name = nm, proto = false, dirty = false, fromCopy = false, hasDataset = true;
+    groups.clear();
+    source = "built";
+    return Load(dsb, lvb, err);
+}
+
+bool LevelDoc::Load(const Bytes& dsb, const Bytes& lvb, std::string& err) {
     if (!ds.Parse(dsb.data(), dsb.size())) {
         err = "the dataset can't be read";
         return false;
@@ -178,7 +189,7 @@ bool LevelDoc::Open(const Archive& a, const std::string& nm, uint32_t h, bool pr
     }
     levelHead = lf.head;
     // split the groups with the index (a copy's groups may differ: then by their own sizes below)
-    const IdxLevel* idx = IndexOf(h, proto);
+    const IdxLevel* idx = IndexOf(hash, proto);
     for (const leveldata::Group& g : lf.groups) {
         Group G;
         G.cls = g.cls, G.version = g.version, G.count = g.count;

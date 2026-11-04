@@ -9,6 +9,7 @@
 #include <cstdlib>
 #include <functional>
 #include <map>
+#include <set>
 
 #include "../qol/leveldata.h"
 #include "materials.h"
@@ -242,8 +243,7 @@ void EncodePoly(Bytes& o, const std::vector<int>& idx) {
 }
 
 bool BuildOctree(const std::vector<Vec3>& verts, const std::vector<std::vector<int>>& polys, Bytes& out, std::vector<uint32_t>& offs,
-                 std::string& err) {
-    const int maxPolys = 8, maxDepth = 8;
+                 std::string& err, int maxPolys = 8, int maxDepth = 8, size_t* maxLeaf = nullptr) {
     Bytes blob;
     offs.clear();
     for (const auto& p : polys) {
@@ -334,6 +334,10 @@ bool BuildOctree(const std::vector<Vec3>& verts, const std::vector<std::vector<i
     if (nn + leaves.size() > 0xFFFF) {
         err = "collision octree too big";
         return false;
+    }
+    if (maxLeaf) {
+        *maxLeaf = 0;
+        for (const auto& l : leafSets) *maxLeaf = std::max(*maxLeaf, l.size());
     }
     P32(out, static_cast<uint32_t>(blob.size()));
     out.insert(out.end(), blob.begin(), blob.end());
@@ -764,7 +768,7 @@ bool CompileModel(const Map& src, const char* name, const Options& o, Model& out
             start = &e;
             break;
         }
-    if (start) {
+    if (start && !o.inPlace) {
         Vec3 so;
         start->Origin(so);
         so.z -= 24;  // the player start is the middle of a Quake player box: feet 24 below
@@ -849,6 +853,7 @@ bool CompileModel(const Map& src, const char* name, const Options& o, Model& out
                     for (int i : p.polys[q]) remap[i] = 0;
                 Prim np;
                 np.shader = p.shader;
+                if (o.primFlags) np.flags = o.primFlags;
                 int j = 0;
                 for (auto& r : remap) {
                     r.second = j++;
@@ -1168,6 +1173,577 @@ bool CompileLevel(const Map& m, const char* name, const Bytes& tmpl, bool keepIn
     std::snprintf(b, sizeof(b), "%s: %d brushes, %d faces, %zu groups, %d collision polygons, model %zu bytes, level %zu bytes", name, md.brushes,
                   md.faces, md.groups.size(), md.polys, model.size(), level.size());
     log = b;
+    return true;
+}
+
+
+// ---------------------------------------------------------------- building into a game level
+namespace {
+
+// a model resource's layout (tools/level/model.py): where its parts are, and what merging needs
+struct MPrim {
+    size_t start = 0, end = 0;
+    std::vector<Vec3> pos;  // every batch's positions, in order (the collision numbering)
+};
+struct MGroup {
+    size_t start = 0, npOff = 0, end = 0;
+    std::vector<MPrim> prims;
+};
+struct MColPoly {
+    std::vector<int> idx;
+    uint32_t shader;
+};
+struct MOctree {
+    Bytes polys;
+    std::vector<uint32_t> leafPolys;
+    std::vector<std::array<uint16_t, 8>> nodes;
+    std::vector<std::pair<uint32_t, uint32_t>> leaves;
+    float cube[6] = {};
+    std::vector<std::array<uint32_t, 3>> surf;
+};
+struct MLayout {
+    std::vector<MOctree> oct;
+    std::vector<MGroup> groups;
+    size_t bounds = 0, vranges = 0, colAt = 0;
+    std::vector<std::array<uint32_t, 5>> vr;
+    std::vector<MColPoly> polys;
+    uint32_t tail = 0x6F697369;
+};
+
+struct MR {
+    const Bytes& d;
+    size_t p = 0;
+    bool ok = true;
+    bool need(size_t n) {
+        if (p + n > d.size()) ok = false;
+        return ok;
+    }
+    uint32_t u(int n) {
+        if (!need(static_cast<size_t>(n))) return 0;
+        uint32_t v = 0;
+        for (int k = 0; k < n; ++k) v |= static_cast<uint32_t>(d[p + static_cast<size_t>(k)]) << (8 * k);
+        p += static_cast<size_t>(n);
+        return v;
+    }
+    float f() { return BitsF(u(4)); }
+    void skip(size_t n) {
+        if (need(n)) p += n;
+    }
+};
+
+bool ReadMesh(MR& r, uint32_t flags, MPrim& pr) {
+    const uint32_t nb = r.u(4);
+    const bool comp = flags & 0x10;
+    bool skinned = false;
+    uint32_t got = 0;
+    for (int guard = 0; r.ok && guard < 1000000; ++guard) {
+        const uint32_t op = r.u(1);
+        if (op == 0) {
+            const uint32_t n = r.u(4);
+            if (n > 0x100000) return false;
+            for (uint32_t i = 0; i < n && r.ok; ++i) {
+                if (comp) {
+                    const int16_t x = static_cast<int16_t>(r.u(2)), y = static_cast<int16_t>(r.u(2)), z = static_cast<int16_t>(r.u(2));
+                    r.u(2);
+                    pr.pos.push_back(V(x, y, z));
+                } else {
+                    const double x = r.f(), y = r.f(), z = r.f();
+                    r.f();
+                    pr.pos.push_back(V(x, y, z));
+                }
+            }
+            if (flags & 2) r.skip(static_cast<size_t>(n) * (comp ? 4 : 8));
+            if (flags & 4) r.skip(static_cast<size_t>(n) * 4);
+            if (flags & 8) r.skip(static_cast<size_t>(n) * 4);
+            if (skinned) r.skip(static_cast<size_t>(n) * 4);
+            if ((flags & 0x20) && !(flags & 0x10000000)) {
+                const uint32_t ni = r.u(4);
+                r.skip(static_cast<size_t>(ni) * 2);
+            }
+            ++got;
+        } else if (op == 1) {
+            r.u(2), r.u(1);
+        } else if (op == 2 || op == 4) {
+            skinned = true;
+        } else if (op == 3 || op == 5) {
+            skinned = false;
+        } else if (op == 6) {
+            break;
+        } else {
+            return false;
+        }
+    }
+    return r.ok && got == nb;
+}
+
+std::vector<int> DecodePoly(const uint8_t* d, size_t n, size_t o, size_t& size) {
+    std::vector<int> out;
+    size = 0;
+    if (o + 3 > n) return out;
+    const int cnt = d[o + 2] >> 3, mode = d[o + 2] & 7;
+    size_t p = o + 3;
+    auto be16 = [&](size_t q) { return q + 2 <= n ? (d[q] << 8 | d[q + 1]) : 0; };
+    auto be24 = [&](size_t q) { return q + 3 <= n ? (d[q] << 16 | d[q + 1] << 8 | d[q + 2]) : 0; };
+    if (mode == 0) {
+        for (int i = 0; i < cnt && p < n; ++i) out.push_back(d[p++]);
+    } else if (mode == 1 || mode == 2) {
+        int v = mode == 1 ? be16(p) : be24(p);
+        p += mode == 1 ? 2 : 3;
+        out.push_back(v);
+        for (int i = 1; i < cnt && p < n; ++i) v += static_cast<int8_t>(d[p++]), out.push_back(v);
+    } else if (mode == 3) {
+        for (int i = 0; i < cnt; ++i) out.push_back(be16(p)), p += 2;
+    } else if (mode == 4) {
+        int v = be24(p);
+        p += 3;
+        out.push_back(v);
+        for (int i = 1; i < cnt; ++i) v += static_cast<int16_t>(be16(p)), p += 2, out.push_back(v);
+    } else if (mode == 5) {
+        for (int i = 0; i < cnt; ++i) out.push_back(be24(p)), p += 3;
+    } else {
+        out.clear();
+        return out;
+    }
+    size = p - o;
+    return out;
+}
+
+bool ReadLayout(const Bytes& d, MLayout& L, std::string& err) {
+    MR r{d};
+    r.skip(6);
+    while (r.ok && r.p < d.size() && d[r.p]) ++r.p;
+    r.skip(1);       // name
+    r.u(1), r.u(4);  // flag, scale
+    const uint32_t ng = r.u(4);
+    for (uint32_t g = 0; g < ng && r.ok; ++g) {
+        MGroup G;
+        G.start = r.p;
+        r.u(4);
+        G.npOff = r.p;
+        const uint32_t np = r.u(4);
+        for (uint32_t i = 0; i < np && r.ok; ++i) {
+            MPrim P;
+            P.start = r.p;
+            r.u(4);
+            const uint32_t flags = r.u(4);
+            if (!ReadMesh(r, flags, P)) {
+                err = "the level's world model: a mesh can't be read";
+                return false;
+            }
+            P.end = r.p;
+            G.prims.push_back(std::move(P));
+        }
+        G.end = r.p;
+        L.groups.push_back(std::move(G));
+    }
+    L.bounds = r.p;
+    r.skip(16 + 24 + 24 + 4 + 4);
+    if (r.u(4) != 0) {
+        err = "the level's world model carries an object (a skeleton?): not handled";
+        return false;
+    }
+    L.vranges = r.p;
+    const uint32_t nv = r.u(4);
+    for (uint32_t i = 0; i < nv && r.ok; ++i) L.vr.push_back({r.u(4), r.u(4), r.u(4), r.u(4), r.u(4)});
+    L.colAt = r.p;
+    const uint32_t nm = r.u(4);
+    for (uint32_t c = 0; c < nm && r.ok; ++c) {
+        const uint32_t nobj = r.u(4);
+        uint32_t seen = 0;
+        bool octree = false;
+        while (seen < nobj && r.ok) {
+            const uint32_t crc = r.u(4);
+            r.u(2);
+            const uint32_t cnt = r.u(4);
+            if (cnt && crc != 0x8F3D3B32) {
+                err = "the level's collision holds something other than an octree";
+                return false;
+            }
+            if (crc == 0x8F3D3B32 && cnt) octree = true;
+            seen += cnt;
+        }
+        if (!octree || nobj != 1) {
+            err = "the level's collision: unexpected layout";
+            return false;
+        }
+        const uint32_t nb = r.u(4);
+        if (!r.need(nb)) break;
+        const size_t polys = r.p;
+        MOctree T;
+        T.polys.assign(d.begin() + static_cast<long>(r.p), d.begin() + static_cast<long>(r.p + nb));
+        r.skip(nb);
+        const uint32_t nl = r.u(4);
+        for (uint32_t i = 0; i < nl && r.ok; ++i) T.leafPolys.push_back(r.u(4));
+        const uint32_t nn = r.u(4);
+        for (uint32_t i = 0; i < nn && r.ok; ++i) {
+            std::array<uint16_t, 8> n;
+            for (auto& v : n) v = static_cast<uint16_t>(r.u(2));
+            T.nodes.push_back(n);
+        }
+        const uint32_t nlv = r.u(4);
+        for (uint32_t i = 0; i < nlv && r.ok; ++i) {
+            const uint32_t a0 = r.u(4), a1 = r.u(4);
+            T.leaves.push_back({a0, a1});
+        }
+        for (float& c : T.cube) c = r.f();
+        r.u(1);  // 0xB7
+        r.u(4);  // root
+        const uint32_t k = r.u(4);
+        std::vector<std::array<uint32_t, 3>> surf;
+        for (uint32_t i = 0; i < k && r.ok; ++i) surf.push_back({r.u(4), r.u(4), r.u(4)});
+        T.surf = surf;
+        L.oct.push_back(std::move(T));
+        L.tail = r.u(4);
+        if (!r.ok) break;
+        for (size_t o = 0; o < nb;) {
+            size_t sz = 0;
+            std::vector<int> idx = DecodePoly(&d[polys], nb, o, sz);
+            if (!sz || idx.size() < 3) {
+                err = "the level's collision: a polygon can't be read";
+                return false;
+            }
+            uint32_t sh = kClipShader;
+            for (const auto& s : surf)
+                if (s[1] <= o && o <= s[0]) sh = s[2];
+            L.polys.push_back({std::move(idx), sh});
+            o += sz;
+        }
+    }
+    if (!r.ok || r.p != d.size()) {
+        err = "the level's world model can't be read to its end";
+        return false;
+    }
+    return true;
+}
+
+}  // namespace
+
+uint32_t WorldModelOf(const Bytes& level) {
+    Head h;
+    std::string err;
+    if (!h.Parse(level, err)) return 0;
+    std::map<uint32_t, int> n;
+    for (Obj& o : h.objs)
+        if (!std::strcmp(o.spec->name, "EIStaticSubModel")) ++n[o.get("model")->v[0]];
+    uint32_t best = 0;
+    int bn = 0;
+    for (const auto& kv : n)
+        if (kv.second > bn) best = kv.first, bn = kv.second;
+    return best;
+}
+
+bool MergeIntoLevel(const Map& m, const Bytes& level, const Bytes& model, uint32_t modelHash, Bytes& outLevel, Bytes& outModel,
+                    std::vector<uint32_t>& shaders, std::string& log, std::string& err) {
+    FpuDouble fpu;
+    log.clear();
+    MLayout A, B;
+    if (!ReadLayout(model, A, err)) return false;
+    // the new prims in the level's own vertex layout: a04's prims have no normals, and prims with them
+    // (the map compiler's default) were neither drawn nor collided with there (the model's prims are
+    // read with one layout)
+    std::map<uint32_t, int> fl;
+    for (const MGroup& g : A.groups)
+        for (const MPrim& p : g.prims) {
+            uint32_t f;
+            std::memcpy(&f, &model[p.start + 4], 4);
+            ++fl[f];
+        }
+    uint32_t common = 0;
+    int cn = 0;
+    for (const auto& kv : fl)
+        if (kv.second > cn) common = kv.first, cn = kv.second;
+    Options o;
+    o.inPlace = true;
+    o.chunk = 1e9;  // one group: it is split over the level's groups below, prim by prim
+    if (!(common & 0x10) && (common & 0x26) == 0x26) o.primFlags = common & (0x2000002Eu);  // uv, colours, indexed, normals if it has them
+    Model nm;
+    if (!CompileModel(m, "merge", o, nm, err)) return false;
+    std::string e2;
+    if (!ReadLayout(nm.blob, B, e2)) {
+        err = "the map's own model: " + e2;
+        return false;
+    }
+    Head h;
+    if (!h.Parse(level, err)) return false;
+    // the plain sub-models of this world model: where each new prim goes
+    struct Sub {
+        size_t obj;
+        uint32_t group;
+        double c[3];
+    };
+    std::vector<Sub> subs;
+    for (size_t i = 0; i < h.objs.size(); ++i) {
+        Obj& ob = h.objs[i];
+        if (std::strcmp(ob.spec->name, "EIStaticSubModel") != 0) continue;
+        if (ob.get("model")->v[0] != modelHash || ob.get("e")->v[0] != 0xFFFFFFFFu) continue;
+        const Fld* b = ob.get("box");
+        Sub s{i, ob.get("group")->v[0], {}};
+        for (int k = 0; k < 3; ++k) s.c[k] = (BitsF(b->v[static_cast<size_t>(k)]) + BitsF(b->v[static_cast<size_t>(k + 3)])) / 2;
+        if (s.group < A.groups.size()) subs.push_back(s);
+    }
+    if (subs.empty()) {
+        err = "no sub-model of the level draws its world model";
+        return false;
+    }
+    uint32_t total = 0;
+    for (const auto& v : A.vr) total = std::max(total, v[0] + 1);
+    {
+        uint32_t check = 0;
+        for (const auto& v : A.vr) check += v[0] - v[1] + 1;
+        if (check != total) {
+            err = "the level's vertex numbering has gaps";
+            return false;
+        }
+    }
+    // the level's vertices in its collision numbering
+    std::vector<Vec3> allpos(total);
+    for (const auto& v : A.vr) {
+        if (v[3] >= A.groups.size() || v[4] >= A.groups[v[3]].prims.size()) {
+            err = "the level's vertex ranges name a prim that isn't there";
+            return false;
+        }
+        const MPrim& p = A.groups[v[3]].prims[v[4]];
+        if (p.pos.size() != v[0] - v[1] + 1) {
+            err = "the level's vertex ranges don't match its prims";
+            return false;
+        }
+        for (size_t i = 0; i < p.pos.size(); ++i) allpos[v[1] + i] = p.pos[i];
+    }
+    // each new prim: into the nearest sub-model's group (its centre to the prim's)
+    struct Add {
+        size_t sub;
+        const MPrim* prim;
+        uint32_t newIndex;  // its prim index in the group
+    };
+    std::vector<Add> adds;
+    std::vector<uint32_t> addedTo(A.groups.size(), 0);
+    std::vector<std::array<double, 6>> grow(h.objs.size(), {1e30, 1e30, 1e30, -1e30, -1e30, -1e30});
+    std::vector<char> grown(h.objs.size(), 0);
+    std::vector<std::pair<uint32_t, uint32_t>> bmap;  // B's vranges (first) -> merged first
+    uint32_t next = total;
+    for (const auto& v : B.vr) {
+        const MPrim& p = B.groups[v[3]].prims[v[4]];
+        if (p.pos.empty()) continue;
+        double lo[3] = {1e30, 1e30, 1e30}, hi[3] = {-1e30, -1e30, -1e30};
+        for (const Vec3& q : p.pos)
+            for (int k = 0; k < 3; ++k) lo[k] = std::min(lo[k], q[k]), hi[k] = std::max(hi[k], q[k]);
+        size_t best = 0;
+        double bd = 1e300;
+        for (size_t i = 0; i < subs.size(); ++i) {
+            double dd = 0;
+            for (int k = 0; k < 3; ++k) dd += ((lo[k] + hi[k]) / 2 - subs[i].c[k]) * ((lo[k] + hi[k]) / 2 - subs[i].c[k]);
+            if (dd < bd) bd = dd, best = i;
+        }
+        const uint32_t g = subs[best].group;
+        const uint32_t idx = static_cast<uint32_t>(A.groups[g].prims.size()) + addedTo[g]++;
+        adds.push_back({best, &p, idx});
+        auto& gb = grow[subs[best].obj];
+        for (int k = 0; k < 3; ++k) gb[static_cast<size_t>(k)] = std::min(gb[static_cast<size_t>(k)], lo[k]), gb[static_cast<size_t>(k + 3)] = std::max(gb[static_cast<size_t>(k + 3)], hi[k]);
+        grown[subs[best].obj] = 1;
+        bmap.push_back({v[1], next});
+        for (const Vec3& q : p.pos) allpos.push_back(q);
+        next += static_cast<uint32_t>(p.pos.size());
+    }
+    if (adds.empty()) {
+        err = "the map has nothing to draw";
+        return false;
+    }
+    auto mapIdx = [&](int i) -> int {  // B's numbering -> merged
+        for (const auto& bm : bmap) {
+            const auto it = std::find_if(B.vr.begin(), B.vr.end(), [&](const std::array<uint32_t, 5>& v) { return v[1] == bm.first; });
+            if (it != B.vr.end() && static_cast<uint32_t>(i) >= (*it)[1] && static_cast<uint32_t>(i) <= (*it)[0]) return static_cast<int>(bm.second + (i - (*it)[1]));
+        }
+        return -1;
+    };
+    // the level file: grow the sub-models that took prims, and their bound-tree ancestors
+    int nodes = 0;
+    for (size_t i = 0; i < h.objs.size(); ++i) {
+        if (!grown[i]) continue;
+        Obj& ob = h.objs[i];
+        Fld* b = ob.get("box");
+        double box[6];
+        for (int k = 0; k < 6; ++k) box[k] = BitsF(b->v[static_cast<size_t>(k)]);
+        for (int k = 0; k < 3; ++k) box[k] = std::min(box[k], grow[i][static_cast<size_t>(k)]), box[k + 3] = std::max(box[k + 3], grow[i][static_cast<size_t>(k + 3)]);
+        for (int k = 0; k < 6; ++k) b->v[static_cast<size_t>(k)] = FBits(box[k]);
+        Fld* sp = ob.get("sphere");
+        double c[3], r = 0;
+        for (int k = 0; k < 3; ++k) c[k] = (box[k] + box[k + 3]) / 2, r += (box[k + 3] - c[k]) * (box[k + 3] - c[k]);
+        r = std::max(static_cast<double>(BitsF(sp->v[3])), std::sqrt(r));
+        sp->v = {FBits(c[0]), FBits(c[1]), FBits(c[2]), FBits(r)};
+        // the tree: the node naming this object, then its parents
+        const uint32_t ref = static_cast<uint32_t>(i + 1);
+        int node = -1;
+        for (size_t t = 0; t < h.objs.size() && node < 0; ++t)
+            if (!std::strcmp(h.objs[t].spec->name, "EBoundTreeNode") && (h.objs[t].get("a")->v[0] == ref || h.objs[t].get("b")->v[0] == ref))
+                node = static_cast<int>(t);
+        for (int guard = 0; node >= 0 && guard < 4096; ++guard) {
+            Fld* nb = h.objs[static_cast<size_t>(node)].get("box");
+            for (int k = 0; k < 3; ++k) {
+                nb->v[static_cast<size_t>(k)] = FBits(std::min(static_cast<double>(BitsF(nb->v[static_cast<size_t>(k)])), box[k]));
+                nb->v[static_cast<size_t>(k + 3)] = FBits(std::max(static_cast<double>(BitsF(nb->v[static_cast<size_t>(k + 3)])), box[k + 3]));
+            }
+            ++nodes;
+            const uint32_t par = h.objs[static_cast<size_t>(node)].get("parent")->v[0];
+            node = par ? static_cast<int>(par) - 1 : -1;
+        }
+    }
+    outLevel = h.Build();
+    // the model: the level's groups with the new prims at their ends
+    Bytes out(model.begin(), model.begin() + static_cast<long>(A.groups.empty() ? A.bounds : A.groups[0].start));
+    std::set<uint32_t> used;
+    for (size_t g = 0; g < A.groups.size(); ++g) {
+        const MGroup& G = A.groups[g];
+        Bytes gb(model.begin() + static_cast<long>(G.start), model.begin() + static_cast<long>(G.end));
+        uint32_t np;
+        std::memcpy(&np, &model[G.npOff], 4);
+        np += addedTo[g];
+        std::memcpy(&gb[G.npOff - G.start], &np, 4);
+        for (const Add& a : adds)
+            if (subs[a.sub].group == g) {
+                gb.insert(gb.end(), nm.blob.begin() + static_cast<long>(a.prim->start), nm.blob.begin() + static_cast<long>(a.prim->end));
+                uint32_t sh;
+                std::memcpy(&sh, &nm.blob[a.prim->start], 4);
+                used.insert(sh);
+            }
+        out.insert(out.end(), gb.begin(), gb.end());
+    }
+    // bounds: the model's box and sphere hold the new geometry too
+    {
+        double lo[3], hi[3];
+        for (int k = 0; k < 3; ++k) {
+            uint32_t a, b;
+            std::memcpy(&a, &model[A.bounds + 16 + static_cast<size_t>(k) * 4], 4);
+            std::memcpy(&b, &model[A.bounds + 28 + static_cast<size_t>(k) * 4], 4);
+            lo[k] = BitsF(a), hi[k] = BitsF(b);
+        }
+        for (size_t i = total; i < allpos.size(); ++i)
+            for (int k = 0; k < 3; ++k) lo[k] = std::min(lo[k], allpos[i][k]), hi[k] = std::max(hi[k], allpos[i][k]);
+        double c[3], r = 0;
+        for (int k = 0; k < 3; ++k) c[k] = (lo[k] + hi[k]) / 2, r += (hi[k] - c[k]) * (hi[k] - c[k]);
+        PF(out, c[0]), PF(out, c[1]), PF(out, c[2]), PF(out, std::sqrt(r));
+        for (int t = 0; t < 2; ++t) {
+            for (int k = 0; k < 3; ++k) PF(out, lo[k]);
+            for (int k = 0; k < 3; ++k) PF(out, hi[k]);
+        }
+        out.insert(out.end(), model.begin() + static_cast<long>(A.bounds + 64), model.begin() + static_cast<long>(A.vranges));  // flags, mask, extra
+    }
+    P32(out, static_cast<uint32_t>(A.vr.size() + adds.size()));
+    for (const auto& v : A.vr)
+        for (uint32_t x : v) P32(out, x);
+    for (size_t i = 0; i < adds.size(); ++i) {
+        const uint32_t first = bmap[i].second, n = static_cast<uint32_t>(adds[i].prim->pos.size());
+        P32(out, first + n - 1), P32(out, first), P32(out, 0), P32(out, subs[adds[i].sub].group), P32(out, adds[i].newIndex);
+    }
+    // collision: the level's own octree, kept as it is, with the new polygons added to it (records at
+    // the end of its polygon list, put into every leaf their box touches, new leaves in empty corners).
+    // A tree rebuilt from scratch came out unlike the game's (a04: fuller leaves) and the game quit.
+    if (A.oct.size() != 1) {
+        err = "the level's collision isn't one octree";
+        return false;
+    }
+    MOctree T = A.oct[0];
+    const size_t nn = T.nodes.size();
+    std::vector<std::vector<uint32_t>> leafLists;  // per leaf: polygon offsets
+    for (const auto& l : T.leaves) {
+        std::vector<uint32_t> v;
+        if (l.second == 1) v.push_back(l.first);
+        else
+            for (uint32_t i = 0; i < l.second && l.first + i < T.leafPolys.size(); ++i) v.push_back(T.leafPolys[l.first + i]);
+        leafLists.push_back(std::move(v));
+    }
+    // the new polygons (B's numbering -> merged), grouped by shader, appended to the record list
+    std::vector<MColPoly> np;
+    for (const MColPoly& p : B.polys) {
+        MColPoly q{{}, p.shader};
+        for (int i : p.idx) {
+            const int j = mapIdx(i);
+            if (j < 0) break;
+            q.idx.push_back(j);
+        }
+        if (q.idx.size() == p.idx.size()) np.push_back(std::move(q)), used.insert(p.shader);
+    }
+    std::stable_sort(np.begin(), np.end(), [](const MColPoly& a, const MColPoly& b) { return a.shader < b.shader; });
+    size_t outside = 0;
+    for (const MColPoly& p : np) {
+        const uint32_t off = static_cast<uint32_t>(T.polys.size());
+        EncodePoly(T.polys, p.idx);
+        if (T.surf.empty() || T.surf.back()[2] != p.shader || T.surf.back()[0] < off - 64)  // a range of its own unless it follows the last
+            T.surf.push_back({off, off, p.shader});
+        else
+            T.surf.back()[0] = off;
+        double lo[3] = {1e30, 1e30, 1e30}, hi[3] = {-1e30, -1e30, -1e30};
+        for (int vi : p.idx)
+            for (int k = 0; k < 3; ++k) lo[k] = std::min(lo[k], allpos[static_cast<size_t>(vi)][k]), hi[k] = std::max(hi[k], allpos[static_cast<size_t>(vi)][k]);
+        bool in = true;
+        for (int k = 0; k < 3; ++k) in = in && hi[k] >= T.cube[k] && lo[k] <= T.cube[k + 3];
+        if (!in) {
+            ++outside;
+            continue;
+        }
+        std::function<void(size_t, std::array<double, 3>, std::array<double, 3>)> walk = [&](size_t n, std::array<double, 3> mn, std::array<double, 3> mx) {
+            std::array<double, 3> mid;
+            for (int k = 0; k < 3; ++k) mid[k] = (mn[k] + mx[k]) / 2;
+            for (int c = 0; c < 8; ++c) {
+                const std::array<double, 3> cmn = {c & 4 ? mid[0] : mn[0], c & 2 ? mid[1] : mn[1], c & 1 ? mid[2] : mn[2]};
+                const std::array<double, 3> cmx = {c & 4 ? mx[0] : mid[0], c & 2 ? mx[1] : mid[1], c & 1 ? mx[2] : mid[2]};
+                bool touch = true;
+                for (int k = 0; k < 3 && touch; ++k) touch = lo[k] <= cmx[k] + 1e-3 && hi[k] >= cmn[k] - 1e-3;
+                if (!touch) continue;
+                const uint32_t v = T.nodes[n][static_cast<size_t>(c)];
+                if (v == 0) {  // an empty corner: a new leaf
+                    leafLists.push_back({off});
+                    T.nodes[n][static_cast<size_t>(c)] = static_cast<uint16_t>(std::min<size_t>(0xFFFF, nn + leafLists.size() - 1));
+                } else if (v < nn) {
+                    walk(v, cmn, cmx);
+                } else if (v - nn < leafLists.size()) {
+                    auto& L = leafLists[v - nn];
+                    if (L.empty() || L.back() != off) L.push_back(off);
+                }
+            }
+        };
+        walk(0, {T.cube[0], T.cube[1], T.cube[2]}, {T.cube[3], T.cube[4], T.cube[5]});
+    }
+    if (nn + leafLists.size() > 0xFFFF) {
+        err = "the level's collision tree has no room for the new faces (16-bit numbers)";
+        return false;
+    }
+    P32(out, 1);
+    P32(out, 1);
+    P32(out, 0xF76B628F), P16(out, 0), P32(out, 0);
+    P32(out, 0x8F3D3B32), P16(out, 0), P32(out, 1);
+    P32(out, static_cast<uint32_t>(T.polys.size()));
+    out.insert(out.end(), T.polys.begin(), T.polys.end());
+    std::vector<uint32_t> flat;
+    std::vector<std::pair<uint32_t, uint32_t>> lv;
+    for (const auto& L : leafLists) {
+        if (L.size() == 1) {
+            lv.push_back({L[0], 1});
+        } else {
+            lv.push_back({static_cast<uint32_t>(flat.size()), static_cast<uint32_t>(L.size())});
+            flat.insert(flat.end(), L.begin(), L.end());
+        }
+    }
+    P32(out, static_cast<uint32_t>(flat.size()));
+    for (uint32_t v : flat) P32(out, v);
+    P32(out, static_cast<uint32_t>(nn));
+    for (const auto& n : T.nodes)
+        for (uint16_t v : n) P16(out, v);
+    P32(out, static_cast<uint32_t>(lv.size()));
+    for (const auto& l : lv) P32(out, l.first), P32(out, l.second);
+    for (float c : T.cube) PF(out, c);
+    P8(out, 0xB7), P32(out, 0);
+    P32(out, static_cast<uint32_t>(T.surf.size()));
+    for (const auto& sf : T.surf) P32(out, sf[0]), P32(out, sf[1]), P32(out, sf[2]);
+    P32(out, A.tail);
+    const size_t added = np.size() - outside;
+    if (outside) log = std::to_string(outside) + " faces outside the level's collision space are drawn but not collided with; ";
+    outModel = std::move(out);
+    shaders.assign(used.begin(), used.end());
+    char b[256];
+    std::snprintf(b, sizeof(b), "%u prims and %u collision polygons into %u of the level's groups (%d bound-tree nodes grown)",
+                  static_cast<unsigned>(adds.size()), static_cast<unsigned>(added),
+                  static_cast<unsigned>(std::count_if(addedTo.begin(), addedTo.end(), [](uint32_t v) { return v > 0; })), nodes);
+    log += b;
     return true;
 }
 

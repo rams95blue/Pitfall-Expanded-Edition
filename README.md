@@ -39,6 +39,23 @@ folder). It has the same settings as the F1 menu plus a Legacy tab with everythi
 launcher stored (resolution preset, all option bits including the hidden ones, clip distance,
 original keyboard and gamepad tables, gamepad device), and a Play button.
 
+**0.45.0:** **Map Editor: build into the game's own levels.** With a game level under the map (File > Game
+levels), **Map > Build into <level>** (Ctrl+F7) makes your brushes part of that level, where you placed them: drawn
+with the level's own textures and baked-style light, solid to Harry (tested in a04, the Altar of Huitaca: a rock wall
+built across the path stops him), and saved as the level's edited copy, Game\mods\packs\Edited <level>, which the
+game loads instead of its own (on and off in the launcher's Mods). Nothing else of the level changes: its objects,
+scripts and story stay, and object edits made in the level studio are kept. The brushes go into the level's world
+model (into its nearest culling groups, in the level's own vertex layout) and their faces into the level's own
+collision tree; each build starts from the game's own level, so building again replaces the last one, and **Map >
+Remove the edited copy** gives the game its own back. 84 of the 85 levels with a world model take it (the prototype's
+"0 - evan" carries a skeleton). Materials the game makes see-through to Harry (foliage, hanging vines) are drawn but
+not solid; the build names them. Water brushes and entities aren't taken yet. **ptfextended is its own map now**: a
+plain field with a stone pad per piece of cut content, in rows in front of the start (the mole, the save point object,
+the prototype's giant torch and lightning sparks), compiled like the Map Editor's maps on the test map's level; a new
+find is one more line in its list (src/studio/extended.cpp) and gets a pad of its own. Build it again in the launcher
+(Levels > Build ptfextended) to get the new map. **Water texture layer: 1024 by default** (the dark squares it showed
+up to 0.41 came from the HUD's resizing, fixed in 0.42); "Original (64)" in the menu keeps the game's.
+
 **0.44.0:** **ptfextended, a new level of its own with the game's cut content.** The launcher's Levels tab has
 **Build ptfextended**: from your own game files it makes a debug map on the ruins of the developers' largest test
 level ("0 - justin", 47508760, which stays as it is) and puts what the game cut around its start point, each piece

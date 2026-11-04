@@ -104,7 +104,7 @@ extern const char* const kUnusedTitle[] = {"47508760  (0 - justin: a developer's
     "c7adf2b9  (0 - Beasties: a developer's test level, 4 KB, world 102 KB, no dataset of its own)"};
 extern const int kUnusedCount = sizeof(kUnused) / sizeof(kUnused[0]);
 extern const char* const kExtended = "ptfextended";
-extern const char* const kExtendedTitle = "ptfextended  (PTF Extended: the cut-content debug map, on 0 - justin's ruins)";
+extern const char* const kExtendedTitle = "ptfextended  (PTF Extended: the cut-content debug map)";
 
 // every level the game describes (levels.qdp LevelDescription: its title by the level file it loads),
 // for the levels found by hash only (the prototype's, the developers' own)

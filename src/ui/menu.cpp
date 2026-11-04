@@ -439,14 +439,15 @@ void TabGraphics() {
     }
     {
         static const char* items[] = {"Original (64)", "256", "512", "1024"};
-        static const int vals[] = {0, 256, 512, 1024};
-        int ti = 0;
+        static const int vals[] = {64, 256, 512, 1024};
+        int ti = 3;  // 0 = the default, 1024
         for (int i = 0; i < 4; ++i)
             if (g_cfg.waterTextureSize == vals[i]) ti = i;
         ImGui::SetNextItemWidth(220 * g_scale);
         if (ImGui::Combo("Water texture layer", &ti, items, 4)) g_cfg.waterTextureSize = vals[ti];
         RESTART(waterTextureSize);
-        Help("Hi-res water tiles the water's own textures into a small texture of its own (64x64). Bigger is sharper.\n"
+        Help("Hi-res water tiles the water's own textures into a small texture of its own (the game's: 64x64). Bigger is\n"
+             "sharper; 1024 by default (0.44).\n"
              "Up to 0.41 a bigger one showed dark squares repeating across the water while the HUD was out: the HUD's\n"
              "own resizing caught the layer's first tile, drawn where the hearts sit. Fixed in 0.42.");
     }

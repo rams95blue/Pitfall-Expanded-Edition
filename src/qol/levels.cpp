@@ -154,7 +154,8 @@ bool InLevel() {
 }
 
 // the loaded level's resource hash (+0xC); its object's name (+4) is the level file's own, which a
-// level built on another keeps (ptfextended answers "0-justin"), so the hash is asked first
+// level built on another keeps (ptfextended answers "gym", the unused 47508760 "0-justin"), so the
+// hash is asked first
 uint32_t LoadedHash(uintptr_t lvl, const char* name) {
     if (!IsBadReadPtr(reinterpret_cast<const void*>(lvl + 0xC), 4))
         if (const uint32_t h = *reinterpret_cast<const uint32_t*>(lvl + 0xC)) return h;

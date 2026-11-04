@@ -11,6 +11,7 @@
 
 #include "../core/config.h"
 #include "../game/levellist.h"
+#include "../mapcore/compile.h"
 #include "../studio/archive.h"
 #include "../studio/leveldoc.h"
 #include "../studio/mesh.h"
@@ -102,6 +103,7 @@ bool LoadBackdrop(const std::string& gameDir, const BackdropLevel& lv, std::stri
         return false;
     }
     studio::LevelDoc d;
+    d.original = true;  // the game's own: what this map builds into (its edited copy holds the last build)
     std::string err;
     if (!d.Open(g_arc, lv.name, lv.hash, lv.proto, err)) {
         msg = lv.title + ": " + err;
@@ -260,6 +262,125 @@ bool BackdropRay(mapcore::Vec3 o, mapcore::Vec3 dir, double& best, mapcore::Vec3
         }
     }
     return hit;
+}
+
+
+namespace {
+const BackdropLevel* CurrentLevel() {
+    if (!g_backdrop.loaded) return nullptr;
+    for (const BackdropLevel& lv : g_levels)
+        if (BackdropKey(lv) == g_backdrop.name) return &lv;
+    return nullptr;
+}
+}  // namespace
+
+bool BuildIntoLevel(const mapcore::Map& map, std::string& msg) {
+    const BackdropLevel* lv = CurrentLevel();
+    if (!lv) {
+        msg = "No game level under the map: File > Game levels first.";
+        return false;
+    }
+    if (lv->proto) {
+        msg = "The Xbox prototype's levels can't be built into yet (only the PC's own).";
+        return false;
+    }
+    // the game's own level and world model (each build starts from them)
+    studio::LevelDoc orig;
+    orig.original = true;
+    std::string err;
+    if (!orig.Open(g_arc, lv->name, lv->hash, false, err)) {
+        msg = lv->title + ": " + err;
+        return false;
+    }
+    studio::Bytes level;
+    if (!g_arc.ReadOriginal("Levels", lv->hash, level) && !g_arc.Read("Levels", lv->hash, level)) {
+        msg = lv->title + ": its level file isn't in the archives";
+        return false;
+    }
+    const uint32_t wh = mapcore::WorldModelOf(level);
+    const leveldata::DsEntry* we = wh ? orig.ds.Find("Models", wh) : nullptr;
+    studio::Bytes model;
+    if (we) model = we->data;
+    else if (!wh || !g_arc.ReadOriginal("Models", wh, model)) {
+        msg = lv->title + ": its world model can't be found";
+        return false;
+    }
+    studio::Bytes outLevel, outModel;
+    std::vector<uint32_t> shaders;
+    std::string log;
+    try {
+        if (!mapcore::MergeIntoLevel(map, level, model, wh, outLevel, outModel, shaders, log, err)) {
+            msg = lv->title + ": " + err;
+            return false;
+        }
+    } catch (const std::exception& e) {
+        msg = lv->title + ": " + e.what();
+        return false;
+    }
+    leveldata::LevelFile merged;
+    if (!merged.Parse(outLevel.data(), outLevel.size())) {
+        msg = lv->title + ": the built level can't be read back";
+        return false;
+    }
+    // the level as it is now (the level studio's object edits kept): the new head and world model
+    studio::LevelDoc cur;
+    if (!cur.Open(g_arc, lv->name, lv->hash, false, err)) {
+        msg = lv->title + ": " + err;
+        return false;
+    }
+    cur.levelHead = merged.head;
+    cur.ds.Put("Models", wh, outModel);
+    // the shaders (and their textures) the new faces use that the level hasn't got; and which of them
+    // the game doesn't collide with (its material says so: a04's a_jj_treeleaves is foliage, byte 11
+    // after the shader's name 0, against 0x0F for rock and ground)
+    size_t extra = 0;
+    std::string soft;
+    for (uint32_t sh : shaders) {
+        studio::Bytes sb, tb;
+        if (const leveldata::DsEntry* have = cur.ds.Find("Shaders", sh)) sb = have->data;
+        else if (!g_arc.Read("Shaders", sh, sb)) sb.clear();
+        {
+            size_t e = 0;
+            while (e < sb.size() && sb[e]) ++e;
+            if (e + 12 <= sb.size() && sb[e + 11] == 0 && sh != 0x1F0F3D51u)
+                soft += (soft.empty() ? "" : ", ") + std::string(reinterpret_cast<const char*>(sb.data()), e);
+        }
+        if (cur.ds.Find("Shaders", sh)) continue;
+        if (sb.empty()) continue;
+        cur.ds.Put("Shaders", sh, sb), ++extra;
+        size_t e = 0;
+        while (e < sb.size() && sb[e]) ++e;
+        if (e + 47 <= sb.size()) {
+            uint32_t th;
+            std::memcpy(&th, &sb[e + 43], 4);
+            if (th && !cur.ds.Find("Textures", th) && g_arc.Read("Textures", th, tb) && !tb.empty()) cur.ds.Put("Textures", th, tb), ++extra;
+        }
+    }
+    cur.dirty = true;
+    std::string sm;
+    if (!cur.SaveCopy(g_arc, sm)) {
+        msg = sm;
+        return false;
+    }
+    msg = "Built into " + lv->title + ": " + log + (extra ? ", " + std::to_string(extra) + " shaders/textures brought in" : "") + ". " + sm +
+          " Play it from the game's F1 > Tuning > Maps." +
+          (soft.empty() ? "" : " Not solid (the game's material for them is see-through, like foliage): " + soft + ".");
+    return true;
+}
+
+bool RemoveLevelBuild(std::string& msg) {
+    const BackdropLevel* lv = CurrentLevel();
+    if (!lv) {
+        msg = "No game level under the map.";
+        return false;
+    }
+    studio::LevelDoc cur;
+    std::string err;
+    if (!cur.Open(g_arc, lv->name, lv->hash, lv->proto, err)) {
+        msg = err;
+        return false;
+    }
+    return cur.DeleteCopy(g_arc, msg);
 }
 
 }  // namespace editor
