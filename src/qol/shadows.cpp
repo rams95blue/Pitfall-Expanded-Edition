@@ -53,7 +53,9 @@ uint32_t __fastcall SetSize_Hook(void* self, void* /*edx*/, int w, int h, int fm
     // 64 keeps the game's own
     // 0.48.1: 0 is the game's 64 again: with 1024 (the 0.45-0.48 default) the water came out solid blue on
     // an RTX 3060 with DXVK (0.44, at 64, was fine there); 1024 stays a choice
-    const int wts = g_cfg.waterTextureSize <= 0 ? 64 : g_cfg.waterTextureSize;
+    // 0 = 1024 again (0.50): the solid blue water came from the 0.43 double read of the layer (its
+    // wave-pushed coordinates), not from the size
+    const int wts = g_cfg.waterTextureSize <= 0 ? 1024 : g_cfg.waterTextureSize;
     const int want = reflection ? (g_cfg.rtDepthFix ? (wts > 1024 ? 1024 : wts) : 0) : g_cfg.shadowResolution;
     if (want >= 128 && w == h && w <= 128 && want > w) nw = nh = want;
     const uint32_t ok = SetSize_Orig(self, nw, nh, fmt);

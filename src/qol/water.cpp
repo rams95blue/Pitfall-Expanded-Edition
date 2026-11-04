@@ -46,6 +46,8 @@
 #include "../core/patch.h"
 #include "../core/verbose.h"
 
+namespace headlook { double Limbs(float (*out)[3]); }
+
 namespace water {
 namespace {
 
@@ -225,6 +227,75 @@ struct TestReq {
 std::vector<std::pair<void*, uint32_t>> g_testSteer;  // test ripples kept alive (GetRipple each update, as the eels do)
 double g_testUntil = 0;
 
+// the level's water patches as they are set up (for the underwater look: postfx.cpp asks whether the
+// camera is below a surface). A new level's patches come in a burst at its load: a pause of 5 s
+// between two starts a new list.
+struct PatchSeen {
+    float pos[3], w, h;
+};
+std::vector<PatchSeen> g_patchesSeen;
+DWORD g_patchSeenAt = 0;
+CRITICAL_SECTION g_patchLock;
+bool g_patchLockInit = false;
+void NotePatch(const float* pos, float w, float h) {
+    if (!g_patchLockInit) InitializeCriticalSection(&g_patchLock), g_patchLockInit = true;
+    EnterCriticalSection(&g_patchLock);
+    if (GetTickCount() - g_patchSeenAt > 5000) g_patchesSeen.clear();
+    g_patchSeenAt = GetTickCount();
+    if (w > 0 && h > 0 && !(pos[0] == 0 && pos[1] == 0 && pos[2] == 0)) g_patchesSeen.push_back({{pos[0], pos[1], pos[2]}, w, h});
+    LeaveCriticalSection(&g_patchLock);
+}
+// ---- Harry stirring the water (0.50): his hands (and his feet in a kick) (headlook.cpp, world space) where they cross
+// a hi-res patch's surface at speed make ripples, as a kick, a punch or a wave of the hands does
+// (out of the swim states: swimming makes its own). A ripple every 0.08 s at most per limb, its
+// strength from the speed.
+double g_limbPrevT = 0;
+float g_limbPrev[4][3] = {}, g_limbVel[4][3] = {};
+double g_limbEmit[4] = {};
+void LimbRipples(void* self) {
+    if (!g_cfg.waterLimbs) return;
+    const uintptr_t h = *reinterpret_cast<const volatile uintptr_t*>(0x917034);
+    if (!h || IsBadReadPtr(reinterpret_cast<void*>(h + 0x3DC), 2)) return;
+    const int16_t st = *reinterpret_cast<const int16_t*>(h + 0x3DC);
+    if (st == 54 || st == 89 || st == 111 || st == 33) return;
+    float limbs[4][3];
+    const double t = headlook::Limbs(limbs);
+    if (t <= 0) return;
+    if (t != g_limbPrevT) {  // a new sample: velocities
+        const double dt = t - g_limbPrevT;
+        for (int i = 0; i < 4; ++i)
+            for (int k = 0; k < 3; ++k) g_limbVel[i][k] = dt > 0.001 && dt < 0.2 ? static_cast<float>((limbs[i][k] - g_limbPrev[i][k]) / dt) : 0.0f;
+        std::memcpy(g_limbPrev, limbs, sizeof(limbs));
+        g_limbPrevT = t;
+    }
+    const uint8_t* hp = static_cast<uint8_t*>(self) + kHiRes;
+    const float cx = F32(hp, 0x1C4), cy = F32(hp, 0x1C8), hx = F32(hp, 0x1DC) / 2, hy = F32(hp, 0x1E0) / 2;
+    float surface = 0;
+    bool known = false;
+    if (g_patchLockInit) {
+        EnterCriticalSection(&g_patchLock);
+        for (const PatchSeen& p : g_patchesSeen)
+            if (std::fabs(p.pos[0] - cx) < 1.0f && std::fabs(p.pos[1] - cy) < 1.0f) surface = p.pos[2], known = true;
+        LeaveCriticalSection(&g_patchLock);
+    }
+    if (!known) return;
+    const double now = Seconds();
+    for (int i = 0; i < 4; ++i) {
+        const float* p = limbs[i];
+        if (std::fabs(p[0] - cx) > hx || std::fabs(p[1] - cy) > hy || std::fabs(p[2] - surface) > 0.8f) continue;
+        const float* v = g_limbVel[i];
+        const float sp = std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+        // the feet already make the game's own splashes as Harry walks: theirs only for a kick (fast, and not
+        // walking or running)
+        if (i >= 2 && (sp < 12.0f || st == 8)) continue;
+        if (sp < 4.0f || now - g_limbEmit[i] < 0.08) continue;
+        g_limbEmit[i] = now;
+        const float pos[2] = {p[0], p[1]}, vel[2] = {v[0] * 0.3f, v[1] * 0.3f};
+        const float amp = sp / 25.0f < 0.15f ? 0.15f : sp / 25.0f > 0.9f ? 0.9f : sp / 25.0f;
+        oAddRipple(self, pos, vel, amp, 0.8f);
+    }
+}
+
 void __fastcall Update_H(void* self, void*) {
     if (g_testReq.pending) {
         const uint8_t* h = static_cast<uint8_t*>(self) + kHiRes;
@@ -240,6 +311,7 @@ void __fastcall Update_H(void* self, void*) {
                 g_testReq.vy, self);
         }
     }
+    LimbRipples(self);
     if (!g_testSteer.empty()) {
         if (Seconds() > g_testUntil) g_testSteer.clear();
         else
@@ -542,24 +614,6 @@ const char kPS2[] =
 // the simulation's render surface and textures (and the surface mesh) from it. [Graphics]
 // WaterDetail=2 doubles the grid (up to 1024), 4 and 8 multiply it further (up to 2048): finer waves
 // and ripples, more triangles and a bigger simulation (GPU cost).
-// the level's water patches as they are set up (for the underwater look: postfx.cpp asks whether the
-// camera is below a surface). A new level's patches come in a burst at its load: a pause of 5 s
-// between two starts a new list.
-struct PatchSeen {
-    float pos[3], w, h;
-};
-std::vector<PatchSeen> g_patchesSeen;
-DWORD g_patchSeenAt = 0;
-CRITICAL_SECTION g_patchLock;
-bool g_patchLockInit = false;
-void NotePatch(const float* pos, float w, float h) {
-    if (!g_patchLockInit) InitializeCriticalSection(&g_patchLock), g_patchLockInit = true;
-    EnterCriticalSection(&g_patchLock);
-    if (GetTickCount() - g_patchSeenAt > 5000) g_patchesSeen.clear();
-    g_patchSeenAt = GetTickCount();
-    if (w > 0 && h > 0 && !(pos[0] == 0 && pos[1] == 0 && pos[2] == 0)) g_patchesSeen.push_back({{pos[0], pos[1], pos[2]}, w, h});
-    LeaveCriticalSection(&g_patchLock);
-}
 using Setup_t = void(__thiscall*)(void*, const float*, float, float);
 bool g_reflectionKeep512 = false;  // the viewport sites didn't match: don't enlarge the target alone
 Setup_t oSetup = nullptr;
@@ -1124,38 +1178,76 @@ void BeforeDraw(IDirect3DDevice9* d) {
     }
     d->SetVertexShaderConstantF(66, c, 1);  // every draw: c66 may hold another shader's value
 }
+// [Graphics] WaterClarity: the surface blends over what was drawn under it (its alpha from the shader)
+struct Blend {
+    bool on = false;
+    DWORD ab = 0, sb = 0, db = 0;
+};
+Blend SeeThrough(IDirect3DDevice9* d) {
+    Blend b;
+    if (!g_waterVS || g_curVS != g_waterVS || g_cfg.waterClarity <= 0.001f || !g_cfg.waterShader) return b;
+    IDirect3DSurface9* rt = nullptr;  // the screen's surface only (not a render target of the simulation)
+    if (FAILED(d->GetRenderTarget(0, &rt)) || !rt) return b;
+    IDirect3DSurface9* bb = nullptr;
+    d->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &bb);
+    D3DSURFACE_DESC a = {}, c = {};
+    rt->GetDesc(&a);
+    if (bb) bb->GetDesc(&c), bb->Release();
+    rt->Release();
+    if (a.Width != c.Width || a.Height != c.Height) return b;
+    b.on = true;
+    d->GetRenderState(D3DRS_ALPHABLENDENABLE, &b.ab);
+    d->GetRenderState(D3DRS_SRCBLEND, &b.sb);
+    d->GetRenderState(D3DRS_DESTBLEND, &b.db);
+    d->SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
+    d->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_SRCALPHA);
+    d->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
+    return b;
+}
+void Restore(IDirect3DDevice9* d, const Blend& b) {
+    if (!b.on) return;
+    d->SetRenderState(D3DRS_ALPHABLENDENABLE, b.ab);
+    d->SetRenderState(D3DRS_SRCBLEND, b.sb);
+    d->SetRenderState(D3DRS_DESTBLEND, b.db);
+}
 HRESULT STDMETHODCALLTYPE DIP_H(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, INT base, UINT mn, UINT nv, UINT start, UINT cnt) {
     BeforeDraw(d);
-    return oDIP(d, t, base, mn, nv, start, cnt);
+    const Blend b = SeeThrough(d);
+    const HRESULT hr = oDIP(d, t, base, mn, nv, start, cnt);
+    Restore(d, b);
+    return hr;
 }
 HRESULT STDMETHODCALLTYPE DP_H(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, UINT start, UINT cnt) {
     BeforeDraw(d);
-    return oDP(d, t, start, cnt);
+    const Blend b = SeeThrough(d);
+    const HRESULT hr = oDP(d, t, start, cnt);
+    Restore(d, b);
+    return hr;
 }
 
 }  // namespace
 
-// the camera under the water: Harry in the water (swimming, diving, hit while swimming, the levels that
-// start under water) and the camera below a water surface over it (a patch's square around it, its
-// position taken as either its centre or its corner); with no surface found there, while Harry dives
+// the camera under the water: below the surface of a water patch over it (0.50: whatever Harry is
+// doing: wading with the camera pulled down under him counts too). A patch's position is its centre
+// (a100's pond: 317,-382, 318 x 221, holds its crocodiles); the surface is its height, and only the
+// 40 units under it count (not a cave far below a pond). With no patch known (classic water), while
+// Harry dives.
 bool CameraUnderwater(const float* cam) {
-    const uintptr_t h = *reinterpret_cast<const volatile uintptr_t*>(0x917034);
-    if (!h || IsBadReadPtr(reinterpret_cast<void*>(h + 0x3DC), 2)) return false;
-    const int16_t st = *reinterpret_cast<const int16_t*>(h + 0x3DC);
-    if (st != 54 && st != 89 && st != 111 && st != 33) return false;
     bool found = false, under = false;
     if (g_patchLockInit) {
         EnterCriticalSection(&g_patchLock);
         for (const PatchSeen& p : g_patchesSeen) {
-            const bool centred = std::fabs(cam[0] - p.pos[0]) <= p.w * 0.5f && std::fabs(cam[1] - p.pos[1]) <= p.h * 0.5f;
-            const bool cornered = cam[0] >= p.pos[0] && cam[0] <= p.pos[0] + p.w && cam[1] >= p.pos[1] && cam[1] <= p.pos[1] + p.h;
-            if (!centred && !cornered) continue;
+            if (std::fabs(cam[0] - p.pos[0]) > p.w * 0.5f || std::fabs(cam[1] - p.pos[1]) > p.h * 0.5f) continue;
             found = true;
-            if (cam[2] < p.pos[2] - 0.05f) under = true;
+            if (cam[2] < p.pos[2] - 0.05f && cam[2] > p.pos[2] - 40.0f) under = true;
         }
         LeaveCriticalSection(&g_patchLock);
     }
-    return found ? under : (st == 89 || st == 111);
+    if (found) return under;
+    const uintptr_t h = *reinterpret_cast<const volatile uintptr_t*>(0x917034);
+    if (!h || IsBadReadPtr(reinterpret_cast<void*>(h + 0x3DC), 2)) return false;
+    const int16_t st = *reinterpret_cast<const int16_t*>(h + 0x3DC);
+    return st == 89 || st == 111;
 }
 
 void OnDevice(IDirect3DDevice9* dev) {
@@ -1260,12 +1352,40 @@ void Install() {
     if (g_cfg.waterShader) {
         // the sun glint's strength goes into the shader text ("GLINT")
         static std::string ps1 = kPS1, ps2 = kPS2;
-        if (!g_cfg.waterLayerMix)  // [Graphics] WaterLayerMix=0: the layer read once (up to 0.42)
+        // [Graphics] WaterLayerMix: 1 keeps the 0.43 text (the layer's coordinates pushed by the wave
+        // normal: on NVIDIA with DXVK the water came out solid blue, the normal's own colour, 0.43-0.49);
+        // 0 reads it once (up to 0.42); 2 (default) reads it twice at two fixed scales, with nothing
+        // taken from the wave normal and every register written whole
+        if (g_cfg.waterLayerMix != 1)
             for (std::string* t : {&ps1, &ps2}) {
                 const char* from = "mad r11.xy, r4.xyxy, c34.y, v2.zwzw\n";
                 const char* to = "lrp_pp r2, c34.x, r12, r2\n";
                 const size_t a0 = t->find(from), a1 = t->find(to);
-                if (a0 != std::string::npos && a1 != std::string::npos && a1 > a0) t->replace(a0, a1 + std::strlen(to) - a0, "texld_pp r2, v2.zwzw, s2\n");
+                if (a0 == std::string::npos || a1 == std::string::npos || a1 <= a0) continue;
+                const char* once = "texld_pp r2, v2.zwzw, s2\n";
+                const char* twice =
+                    "texld_pp r2, v2.zwzw, s2\n"
+                    "mad r11, v2.zwzw, c33.xxxx, c35\n"
+                    "texld_pp r12, r11, s2\n"
+                    "add r13, r12, -r2\n"
+                    "mad r14, r13, c34.xxxx, r2\n"
+                    "mov r2, r14\n";
+                t->replace(a0, a1 + std::strlen(to) - a0, g_cfg.waterLayerMix == 0 ? once : twice);
+                const size_t d = t->find("def c34");
+                if (d != std::string::npos) t->insert(d, "def c35, 0.31, 0.17, 0.31, 0.17\n");
+            }
+        // [Graphics] WaterClarity (0.50): the surface's alpha from its Fresnel term (r4.z: 0 looking straight
+        // down, 1 at a glancing angle): 1 - clarity + clarity * fresnel; the draw blends (BeforeDraw)
+        if (g_cfg.waterClarity > 0.001f)
+            for (std::string* t : {&ps1, &ps2}) {
+                const size_t at = t->find("mov_pp oC0.w, c8.x\n");
+                if (at == std::string::npos) continue;
+                t->replace(at, std::strlen("mov_pp oC0.w, c8.x\n"), "mad_sat oC0.w, r4.z, c36.y, c36.x\n");
+                const float k = g_cfg.waterClarity > 0.9f ? 0.9f : g_cfg.waterClarity;
+                char def[64];
+                std::snprintf(def, sizeof(def), "def c36, %.3f, %.3f, 0, 0\n", 1.0f - k, k);
+                const size_t d = t->find("def c34");
+                if (d != std::string::npos) t->insert(d, def);
             }
         char g[16];
         std::snprintf(g, sizeof(g), "%.3f", g_cfg.waterGlint < 0 ? 0.0f : g_cfg.waterGlint > 1 ? 1.0f : g_cfg.waterGlint);
@@ -1275,7 +1395,7 @@ void Install() {
         }
         PatchShader(0x680F23, 0x8FF0A8, ps1.c_str());
         PatchShader(0x680F3E, 0x8FF2D8, ps2.c_str());
-        LOG("water: improved hi-res water shader (sun glint, Schlick Fresnel; texture layer %s)", g_cfg.waterLayerMix ? "read twice" : "read once");
+        LOG("water: improved hi-res water shader (sun glint, Schlick Fresnel; texture layer %s)", g_cfg.waterLayerMix == 0 ? "read once" : g_cfg.waterLayerMix == 1 ? "read twice, wave-pushed (0.43)" : "read twice");
     }
 }
 

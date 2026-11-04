@@ -47,7 +47,13 @@ struct FixConfig {
     float gameTipSeconds = 7.0f;   // [HUD] GameTipSeconds: one of the game's own hints (0 = the time the game asks)
     float speedNoteSeconds = 1.2f; // [HUD] SpeedNoteSeconds: the speed note (mouse wheel / speed keys)
     float cameraNoteSeconds = 1.2f;// [HUD] CameraNoteSeconds: the camera zoom note
-    float mapNoteSeconds = 12.0f;  // [HUD] MapNoteSeconds: a map's note (a level's known problem, what was left out)
+    float mapNoteSeconds = 12.0f;
+    float tipScale = 1.0f;         // [HUD] TipScale: the tips' text size
+    uint32_t tipColor = 0xFFECBE;  // [HUD] TipColor: the tips' ink (RRGGBB), TipOutline its edge
+    uint32_t tipOutline = 0x281608;
+    float zoneScale = 1.0f;        // [HUD] ZoneScale / ZoneColor / ZoneSeconds: a level's or area's name when you enter it, bottom centre
+    uint32_t zoneColor = 0xC8A870; // (darker than the tips, like the game's own)
+    float zoneSeconds = 4.0f;  // [HUD] MapNoteSeconds: a map's note (a level's known problem, what was left out)
     bool hudNotes = true;     // [HUD] Notes: speed / camera notes drawn as part of the HUD (top-left, below the hearts)
 
     // [Graphics] TorchLight: the torch Harry holds lights what is near and casts shadows (ssao.cpp)
@@ -77,9 +83,11 @@ struct FixConfig {
     bool sharpen = false;     // contrast-adaptive sharpening
     float sharpenStrength = 0.5f;
     bool dof = false;         // depth of field in cutscenes
-    int waterTextureSize = 0;       // hi-res water's texture layer (shadows.cpp): 0 = default (the game's 64 again, 0.48.1), 128..1024
+    int waterTextureSize = 0;       // hi-res water's texture layer (shadows.cpp): 0 = default (1024), 64 = the game's, 128..1024
+    float waterClarity = 0.35f;     // [Graphics] WaterClarity: hi-res water see-through looking down (0 = opaque, as the game's): what is under it shows
+    bool waterLimbs = true;         // [Graphics] WaterLimbs: Harry's hands and feet make ripples where they hit the water
     bool underwaterLook = true;     // [Graphics] UnderwaterLook: with the camera under the water, the picture tinted and murky (postfx.cpp)
-    bool waterLayerMix = true;      // [Graphics] WaterLayerMix: the texture layer read twice, pushed by the waves (less repetitive, 0.43); off: once, as before
+    int waterLayerMix = 2;          // [Graphics] WaterLayerMix: the texture layer 0 read once (up to 0.42), 1 read twice pushed by the waves (0.43-0.49: solid blue on NVIDIA + DXVK), 2 read twice at fixed scales (0.50)
     int waterReflectionSize = 2048; // hi-res water reflection target (original 512; water.cpp), texture layer up to 1024 (shadows.cpp)
     bool rtDepthFix = true;   // matching depth buffer for the game's render surfaces (ssao.cpp)
     bool aoDebugView = false; // [Debug] AOView: show the occlusion alone
@@ -92,7 +100,7 @@ struct FixConfig {
     bool waterShader = true;  // improved hi-res water pixel shader (sun glint, Schlick Fresnel)
     float waterGlint = 0.2f;
     float waterSplash = 1.5f;     // hi-res water: a splash's (ripple, wake) size in world units (0 = the game's own: a square pit)
-    int waterReflectionRate = 1;  // 0 every frame, 1 auto (every other frame while frames drop), 2 every other frame (ssao.cpp)
+    int waterReflectionRate = 0;  // 0 every frame (default, 0.50), 1 auto (every other frame while frames drop), 2 every other frame (ssao.cpp)
     int waterDetail = 8;          // hi-res water simulation grid multiplier (1 original, 2 double, up to 1024 cells)      // sun glint strength in the improved water shader (0 = none)
     int fog = 1;              // hidden in the launcher (part of the intended look)
     int particles = 1;        // hidden

@@ -3,7 +3,36 @@
 Pitfall: The Lost Expedition — Expanded Edition (ptlefix). Newest first; the README says what it
 is and how to install it.
 
-## 0.49.0
+## 0.50.0
+
+**Water: the solid blue was the "less repetitive" texture.** Off, the water is right again (your test), so
+the culprit is the 0.43 double read of the texture layer: its coordinates were pushed about by the
+wave normal, and on NVIDIA with DXVK the water came out in the normal's own colour (solid blue with
+noise). The layer is now read twice at two fixed scales, with nothing taken from the wave normal and
+every shader register written whole (Graphics > Less repetitive water texture: Two scales, the
+default; Wave-pushed is the 0.43 one, for comparison; Off reads it once). The texture layer is 1024 by
+default again. **Reflections redraw every frame** by default (Water reflection updates).
+
+**See-through water** (Graphics > Water clarity, 0.35): looking down, hi-res water lets through what is
+under it, the riverbed, Harry's legs, fish, eels and wakes under the surface; at a glancing angle it
+stays a mirror. 0 = opaque, as before.
+
+**Harry stirs the water** (Graphics): his hands make ripples on hi-res water where they hit it at speed
+(a punch, waving them), and his feet in a kick (walking keeps the game's own splashes).
+
+**Underwater look whatever Harry does**: the camera counts as under the water whenever it is below a
+water surface over it (up to 40 units down), wading with the camera pulled under him included; not
+only while he swims.
+
+**Tips.** **An area's name** (as you enter a level or a part of it) shows at the bottom centre like the
+game's, darker, for its own time. **No more stuck tips**: the same tip again within 30 s is dropped (the
+game asked for some over and over). **No white copy over the pause book**: with a menu open the notes
+wait. **How the tips look** (F1 > HUD): tip size, ink and edge colours; area name size and colour.
+The old hint boxes are still the other choice (Tips as HUD notes off).
+
+**Status panel**: one switch, the panel with Harry's rows ("with Harry" folded into it).
+
+
 
 **Water: the solid blue water, again.** 0.48 turned DXVK's descriptor heap off, and the water was still
 solid blue. 0.44 was fine and 0.45 made the water's texture layer 1024 by default, so the layer is back

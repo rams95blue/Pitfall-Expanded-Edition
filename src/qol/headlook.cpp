@@ -36,6 +36,7 @@ namespace {
 struct Rig {
     const void* skeleton = nullptr;
     int neck = -1, head = -1, lcl = -1, rcl = -1, pelvis = -1, hold = -1, rhand = -1;
+    int limb[4] = {-1, -1, -1, -1};  // hands and feet (water ripples, water.cpp)
     bool harry = false;
     double lastT = 0;
     float yaw = 0, pitch = 0;           // eased angles (radians)
@@ -132,6 +133,10 @@ void Setup(anim::Controller* c, Rig& r) {
     r.pelvis = anim::FindNode(c, "Bip01 Pelvis");
     r.hold = anim::FindNode(c, "R_HandHold");
     r.rhand = anim::FindNode(c, "Bip01 R Hand");
+    r.limb[0] = anim::FindNode(c, "Bip01 L Hand");
+    r.limb[1] = r.rhand;
+    r.limb[2] = anim::FindNode(c, "Bip01 L Foot");
+    r.limb[3] = anim::FindNode(c, "Bip01 R Foot");
     r.harry = r.neck >= 0 && r.head > r.neck && r.lcl >= 0 && r.rcl >= 0 && r.pelvis >= 0 && anim::FindNode(c, "BackPackBone") >= 0;
 }
 
@@ -168,6 +173,25 @@ void TrackMud(anim::Controller* c, const Rig& r, const float* root) {
 }  // namespace
 
 bool HeadUnderMud() { return g_headUnder; }
+
+// ---- Harry's hands and feet, world space (water.cpp: a kick or a wave of the hand in the water makes
+// ripples). Written by the world-space compute, read by the water's update (both the game thread).
+namespace {
+float g_limbs[4][3] = {};
+double g_limbT = 0;
+void TrackLimbs(anim::Controller* c, const Rig& r, const float* root) {
+    const float rt = std::sqrt(root[12] * root[12] + root[13] * root[13] + root[14] * root[14]);
+    if (rt < 5.0f) return;  // world-space computes only
+    for (int i = 0; i < 4; ++i)
+        if (r.limb[i] >= 0) Joint(c, r.limb[i], g_limbs[i]);
+    g_limbT = Now();
+}
+}  // namespace
+// the four limbs (left hand, right hand, left foot, right foot) and when they were taken
+double Limbs(float (*out)[3]) {
+    std::memcpy(out, g_limbs, sizeof(g_limbs));
+    return g_limbT;
+}
 
 // ---- the held item's grip (torch light, ssao.cpp): R_HandHold and the hand, world space, game thread
 namespace {
@@ -206,6 +230,7 @@ void Apply(anim::Controller* c, const float* root) {
     if (!r.harry) return;
     TrackMud(c, r, root);
     TrackHand(c, r, root);
+    TrackLimbs(c, r, root);
     if (!g_cfg.headLook) return;
     // the angles: once per frame, in the level's own terms (Z up): Harry's facing (+0x850)
     // against the camera's forward

@@ -23,7 +23,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, '..', '..')
 IMG = os.path.join(HERE, 'img')
 OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, 'dist', 'Expanded Edition Manual.pdf')
-VERSION = sys.argv[2] if len(sys.argv) > 2 else '0.49.0'
+VERSION = sys.argv[2] if len(sys.argv) > 2 else '0.50.0'
 
 pdfmetrics.registerFont(TTFont('Hand', os.path.join(ROOT, 'third_party', 'fonts', 'PatrickHandSC-Regular.ttf')))
 pdfmetrics.registerFont(TTFont('HandR', os.path.join(ROOT, 'third_party', 'fonts', 'PatrickHand-Regular.ttf')))
@@ -265,7 +265,7 @@ def build():
             'Ambient occlusion, bloom, sun shafts, colour grading per map, sharpening, depth of field in cutscenes.',
             'MSAA 2/4/8x, SMAA and FXAA, anisotropic filtering up to 16x, larger shadow textures.',
             'High-resolution water with real reflections, flowing currents, raft wakes and splashes.',
-            'Under the water the picture turns blue-green and murky, the far blurred (Underwater look).',
+            'Under the water the picture turns blue-green and murky, the far blurred (Underwater look); the water is see-through looking down, and Harry\'s hands and kicks stir it.',
             'The torch lights what is near it with flickering shadows; a lit stick of dynamite gives a faint, crackling glow.',
             'Natural motion: Harry looks where the camera looks; body physics.',
             'The launcher\'s hidden options (fog, particles, high-quality models, distance clipping).',

@@ -26,7 +26,7 @@
 #include "../input/keys.h"
 #include "diag.h"
 
-namespace overlay { bool IsOpen(); void ShowTip(const char* text, double seconds); }
+namespace overlay { bool IsOpen(); void ShowTip(const char* text, double seconds); void ShowZone(const char* text, double seconds); }
 namespace dev { int NoclipKey(); int SaveKey(); int LoadKey(); }
 namespace levels { bool InLevel(); }
 
@@ -391,6 +391,11 @@ void __fastcall QueueDialog_H(void* game, void*, const char** name, int a, int b
             const wchar_t* const* loc = *reinterpret_cast<const wchar_t* const* const*>(row);
             const wchar_t* text = loc && !IsBadReadPtr(loc, 4) ? *loc : nullptr;
             const std::string plain = text && !IsBadReadPtr(text, 2) ? PlainTip(text) : std::string();
+            if (!plain.empty() && std::strncmp(*name, "name ", 5) == 0) {  // a level's or area's name as you enter it
+                overlay::ShowZone(plain.c_str(), g_cfg.zoneSeconds);
+                LOG("tutorials: area name \"%s\" at the bottom", *name);
+                return;
+            }
             if (!plain.empty()) {
                 const double sec = g_cfg.gameTipSeconds > 0 ? g_cfg.gameTipSeconds : seconds > 0 ? seconds : 7.0;
                 overlay::ShowTip(plain.c_str(), sec);

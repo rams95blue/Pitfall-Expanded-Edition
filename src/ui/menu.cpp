@@ -374,6 +374,25 @@ void TabDisplay() {
         secs("Speed note", &g_cfg.speedNoteSeconds, 0.5f, 10.0f, "Harry's speed (mouse wheel / speed keys).");
         secs("Camera zoom note", &g_cfg.cameraNoteSeconds, 0.5f, 10.0f, "The camera distance (zoom keys / wheel).");
         secs("Map notes", &g_cfg.mapNoteSeconds, 2.0f, 60.0f, "A map's note: a level's known problem, what a repair left out.");
+        secs("Area names", &g_cfg.zoneSeconds, 1.0f, 15.0f, "A level's or area's name as you enter it (bottom centre).");
+        ImGui::TreePop();
+    }
+    if (ImGui::TreeNode("How the tips look")) {
+        auto color = [](const char* label, uint32_t* c) {
+            float f[3] = {((*c >> 16) & 0xFF) / 255.0f, ((*c >> 8) & 0xFF) / 255.0f, (*c & 0xFF) / 255.0f};
+            if (ImGui::ColorEdit3(label, f, ImGuiColorEditFlags_NoInputs))
+                *c = static_cast<uint32_t>(f[0] * 255 + 0.5f) << 16 | static_cast<uint32_t>(f[1] * 255 + 0.5f) << 8 | static_cast<uint32_t>(f[2] * 255 + 0.5f);
+        };
+        ImGui::SetNextItemWidth(200 * g_scale);
+        ImGui::SliderFloat("Tip size", &g_cfg.tipScale, 0.5f, 2.0f, "%.2fx");
+        color("Tip ink", &g_cfg.tipColor);
+        ImGui::SameLine();
+        color("Tip edge", &g_cfg.tipOutline);
+        ImGui::SetNextItemWidth(200 * g_scale);
+        ImGui::SliderFloat("Area name size", &g_cfg.zoneScale, 0.5f, 2.0f, "%.2fx");
+        color("Area name ink", &g_cfg.zoneColor);
+        Help("Tips sit under the hearts in the journal hand; an area's name (as you enter a level or a part of it) at the\n"
+             "bottom centre, as the game shows it, a little darker. Applies live.");
         ImGui::TreePop();
     }
     if (ImGui::TreeNode("HUD layout (each corner)")) {
@@ -404,13 +423,10 @@ void TabDisplay() {
         ImGui::SameLine();
         if (ImGui::SmallButton("Reset##timer") && g_resetTimer) g_resetTimer();
     }
-    ImGui::Checkbox("Status panel", &g_cfg.showStatus);
+    if (ImGui::Checkbox("Status panel", &g_cfg.showStatus)) g_cfg.showHarry = g_cfg.showStatus;  // one switch (0.50)
     Help("A panel in the bottom-left corner: the level you are in, Harry's state, speed (bar: the line is run\n"
          "speed, orange past it) and position, the mods in use right now (textures drawn, hi-res sounds playing,\n"
          "the music track, movies, data and resources replaced) and the frame rate. Applies live.");
-    ImGui::SameLine();
-    ImGui::Checkbox("with Harry", &g_cfg.showHarry);
-    Help("Harry's rows in the panel (with the panel off: the old plain lines: state, speed, position, hops).");
 }
 
 void TabGraphics() {
@@ -457,25 +473,34 @@ void TabGraphics() {
     {
         static const char* items[] = {"Original (64)", "256", "512", "1024"};
         static const int vals[] = {64, 256, 512, 1024};
-        int ti = 0;  // 0 = the default, 64
+        int ti = 3;  // 0 = the default, 1024
         for (int i = 0; i < 4; ++i)
             if (g_cfg.waterTextureSize == vals[i]) ti = i;
         ImGui::SetNextItemWidth(220 * g_scale);
         if (ImGui::Combo("Water texture layer", &ti, items, 4)) g_cfg.waterTextureSize = vals[ti];
         RESTART(waterTextureSize);
         Help("Hi-res water tiles the water's own textures into a small texture of its own (the game's: 64x64). Bigger is\n"
-             "sharper. The game's 64 by default again: 1024 (the default in 0.45-0.48) made the water solid blue on\n"
-             "some GPUs with the Vulkan renderer.\n"
+             "sharper; 1024 by default.\n"
              "Up to 0.41 a bigger one showed dark squares repeating across the water while the HUD was out: the HUD's\n"
              "own resizing caught the layer's first tile, drawn where the hearts sit. Fixed in 0.42.");
+        ImGui::SetNextItemWidth(220 * g_scale);
+        ImGui::SliderFloat("Water clarity", &g_cfg.waterClarity, 0.0f, 0.9f, g_cfg.waterClarity <= 0.001f ? "opaque" : "%.2f");
+        RESTART(waterClarity);
+        Help("How see-through the hi-res water is looking down: the riverbed, fish, eels and the raft's wake under the\n"
+             "surface show through it. At a glancing angle it stays a mirror. 0 = opaque, as the game drew it.");
+        ImGui::Checkbox("Harry stirs the water", &g_cfg.waterLimbs);
+        Help("His hands make ripples on hi-res water where they hit it at speed (a punch, waving them), and his feet\n"
+             "in a kick (walking, the game's own splashes are kept).");
         ImGui::Checkbox("Underwater look", &g_cfg.underwaterLook);
         Help("With the camera under the water (swimming, diving), the picture turns blue-green and murky: colours\n"
              "dimmed, the far blurred, a heavier vignette, as the game's own underwater areas look. Eases in and out.");
-        ImGui::Checkbox("Less repetitive water texture", &g_cfg.waterLayerMix);
+        static const char* mixItems[] = {"Off (read once)", "Wave-pushed (0.43, blue on some GPUs)", "Two scales (default)"};
+        ImGui::SetNextItemWidth(260 * g_scale);
+        ImGui::Combo("Less repetitive water texture", &g_cfg.waterLayerMix, mixItems, 3);
         RESTART(waterLayerMix);
-        Help("The layer is read twice, the second time larger and shifted, both pushed about by the waves, so its\n"
-             "tiles don't line up across the water (0.43). Off: read once, as up to 0.42. If the water looks\n"
-             "wrong, try it off, and the layer at Original (64).");
+        Help("The layer is read twice, the second time larger and shifted, so its tiles don't line up across the water.\n"
+             "Two scales (0.50) does it at fixed scales. Wave-pushed (0.43-0.49) also moved both reads with the waves:\n"
+             "on NVIDIA with the Vulkan renderer the water came out solid blue with it. Off: read once, as up to 0.42.");
     }
 
     if (ImGui::Checkbox("Torch light and shadows", &g_cfg.torchLight)) ssao::Refresh();

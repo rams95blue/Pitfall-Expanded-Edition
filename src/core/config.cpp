@@ -26,6 +26,11 @@ float GetFloat(const char* sec, const char* key, float def) {
     GetPrivateProfileStringA(sec, key, "", buf, sizeof(buf), g_path);
     return buf[0] ? static_cast<float>(atof(buf)) : def;
 }
+uint32_t GetHex(const char* sec, const char* key, uint32_t def) {
+    char buf[32];
+    GetPrivateProfileStringA(sec, key, "", buf, sizeof(buf), g_path);
+    return buf[0] ? static_cast<uint32_t>(std::strtoul(buf[0] == '#' ? buf + 1 : buf, nullptr, 16)) & 0xFFFFFF : def;
+}
 uint8_t GetKey(const char* sec, const char* key, uint8_t def) {
     char buf[64];
     GetPrivateProfileStringA(sec, key, "", buf, sizeof(buf), g_path);
@@ -64,6 +69,7 @@ void LoadConfig(const char* ini) {
     c.showFps = GetBool("Display", "ShowFps", c.showFps);
     c.showTimer = GetBool("Display", "ShowTimer", c.showTimer);
     c.showHarry = GetBool("Display", "ShowHarryInfo", c.showHarry);
+    c.showHarry = c.showStatus;  // one switch since 0.50: the panel with Harry's rows, or nothing
     c.showStatus = GetBool("Display", "ShowStatus", c.showStatus);
     c.hud43 = GetBool("Display", "Hud43", c.hud43);
     c.hudCorners = GetBool("Display", "HudCorners", c.hudCorners);
@@ -89,6 +95,12 @@ void LoadConfig(const char* ini) {
     c.speedNoteSeconds = GetFloat("HUD", "SpeedNoteSeconds", c.speedNoteSeconds);
     c.cameraNoteSeconds = GetFloat("HUD", "CameraNoteSeconds", c.cameraNoteSeconds);
     c.mapNoteSeconds = GetFloat("HUD", "MapNoteSeconds", c.mapNoteSeconds);
+    c.tipScale = GetFloat("HUD", "TipScale", c.tipScale);
+    c.tipColor = GetHex("HUD", "TipColor", c.tipColor);
+    c.tipOutline = GetHex("HUD", "TipOutline", c.tipOutline);
+    c.zoneScale = GetFloat("HUD", "ZoneScale", c.zoneScale);
+    c.zoneColor = GetHex("HUD", "ZoneColor", c.zoneColor);
+    c.zoneSeconds = GetFloat("HUD", "ZoneSeconds", c.zoneSeconds);
     c.fpsLimit = GetInt("Display", "FpsLimit", c.fpsLimit);
     c.renderer = GetInt("Display", "Renderer", c.renderer);
     c.drawDistance = GetFloat("Display", "DrawDistance", c.drawDistance);
@@ -114,16 +126,10 @@ void LoadConfig(const char* ini) {
     c.waterReflectionSize = GetInt("Graphics", "WaterReflectionSize", c.waterReflectionSize);
     c.waterReflectionRate = GetInt("Graphics", "WaterReflectionRate", c.waterReflectionRate);
     c.waterTextureSize = GetInt("Graphics", "WaterTextureSize", c.waterTextureSize);
-    // 0.49: a layer of 1024 saved by 0.45-0.48 (their default, or picked to match it) goes back to the
-    // game's 64 once: with it the water came out solid blue (an RTX 3060 with DXVK). Picked again
-    // after this, it stays.
-    if (c.waterTextureSize == 1024 && !GetInt("Graphics", "WaterLayerReset049", 0)) {
-        c.waterTextureSize = 0;
-        WritePrivateProfileStringA("Graphics", "WaterTextureSize", "0", g_path);
-        WritePrivateProfileStringA("Graphics", "WaterLayerReset049", "1", g_path);
-    }
-    c.waterLayerMix = GetBool("Graphics", "WaterLayerMix", c.waterLayerMix);
+    c.waterLayerMix = GetInt("Graphics", "WaterLayerMix", c.waterLayerMix);
     c.underwaterLook = GetBool("Graphics", "UnderwaterLook", c.underwaterLook);
+    c.waterLimbs = GetBool("Graphics", "WaterLimbs", c.waterLimbs);
+    c.waterClarity = GetFloat("Graphics", "WaterClarity", c.waterClarity);
     c.aoDepthCopy = GetInt("Graphics", "AODepthCopy", c.aoDepthCopy);
     c.aoWithMsaa = GetInt("Graphics", "AOWithMSAA", c.aoWithMsaa);
     c.dxvkResolveZ = GetBool("Graphics", "DxvkResolveZ", c.dxvkResolveZ);
@@ -376,6 +382,15 @@ bool SaveConfig() {
     ok &= PutFloat("HUD", "SpeedNoteSeconds", c.speedNoteSeconds);
     ok &= PutFloat("HUD", "CameraNoteSeconds", c.cameraNoteSeconds);
     ok &= PutFloat("HUD", "MapNoteSeconds", c.mapNoteSeconds);
+    {
+        char b[16];
+        ok &= PutFloat("HUD", "TipScale", c.tipScale);
+        std::snprintf(b, sizeof(b), "%06X", static_cast<unsigned>(c.tipColor & 0xFFFFFF)), ok &= PutStr("HUD", "TipColor", b);
+        std::snprintf(b, sizeof(b), "%06X", static_cast<unsigned>(c.tipOutline & 0xFFFFFF)), ok &= PutStr("HUD", "TipOutline", b);
+        ok &= PutFloat("HUD", "ZoneScale", c.zoneScale);
+        std::snprintf(b, sizeof(b), "%06X", static_cast<unsigned>(c.zoneColor & 0xFFFFFF)), ok &= PutStr("HUD", "ZoneColor", b);
+        ok &= PutFloat("HUD", "ZoneSeconds", c.zoneSeconds);
+    }
     ok &= PutInt("Display", "FpsLimit", c.fpsLimit);
     ok &= PutInt("Display", "Renderer", c.renderer);
     ok &= PutFloat("Display", "DrawDistance", c.drawDistance);
@@ -408,6 +423,8 @@ bool SaveConfig() {
     ok &= PutInt("Graphics", "WaterTextureSize", c.waterTextureSize);
     ok &= PutInt("Graphics", "WaterLayerMix", c.waterLayerMix);
     ok &= PutInt("Graphics", "UnderwaterLook", c.underwaterLook);
+    ok &= PutInt("Graphics", "WaterLimbs", c.waterLimbs);
+    ok &= PutFloat("Graphics", "WaterClarity", c.waterClarity);
     ok &= PutInt("Graphics", "AODepthCopy", c.aoDepthCopy);
     ok &= PutInt("Graphics", "AOWithMSAA", c.aoWithMsaa);
     ok &= PutInt("Graphics", "DxvkResolveZ", c.dxvkResolveZ);
