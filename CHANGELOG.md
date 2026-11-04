@@ -3,6 +3,32 @@
 Pitfall: The Lost Expedition — Expanded Edition (ptlefix). Newest first; the README says what it
 is and how to install it.
 
+## 0.51.0
+
+**Restart the game** (bottom of the F1 menu): saves the settings, closes the game and opens it again at
+once, for the settings marked *restart*. The new copy waits for the old one to be gone (the game allows
+one at a time).
+
+**"To <level>" under the area name.** The game's exit text ("To Flooded Courtyard") is now at the bottom
+centre with the area names, a few pixels under the name's line, smaller, in its own colour (F1 > HUD >
+How the tips look: "To <level>" ink; `[HUD] ExitColor`).
+
+**Water.** *Less repetitive water* is now **off by default and marked experimental**: both double reads
+still come out solid blue on NVIDIA with the Vulkan renderer. A fourth choice, *Two scales, vertex
+coordinates (test)*, reads the second layer from coordinates the vertex shader works out (no dependent
+texture read), to tell whether that is what NVIDIA trips on. **See-through water keeps its waves**: where
+the surface is stirred (waves, ripples, wakes, splashes) it turns opaque again by how steep it is (*Waves
+show on clear water*, 4; `[Graphics] WaterWaves`). **Effects under the water show through it**: the
+see-through water writes no depth, so what is drawn after it under the surface (the eels', the raft's
+wake, splashes) is no longer hidden behind it (`[Graphics] WaterShowUnder`, on).
+
+**Cutscenes use the original field of view** works: scripted scenes that never ask the cutscene
+director (the plane cockpit's opening, among others) were missed; a camera framed wider than 4:3 (the
+game's cutscene letterbox) now counts as a cutscene too, and switching the option applies at once.
+
+**Noclip: immortal and hidden** (F1, Developer: under Noclip): while flying, Harry takes no damage and
+enemies don't see him; each can be switched off to fly as before.
+
 ## 0.50.0
 
 **Water: the solid blue was the "less repetitive" texture.** Off, the water is right again (your test), so

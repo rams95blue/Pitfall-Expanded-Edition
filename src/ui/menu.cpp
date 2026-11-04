@@ -27,6 +27,7 @@
 #include "../qol/ssao.h"
 
 namespace audio { void SetMasterVolume(int percent); }
+namespace overlay { bool Restart(); }
 namespace dsmix {
 bool Active();
 int Peak();
@@ -391,8 +392,10 @@ void TabDisplay() {
         ImGui::SetNextItemWidth(200 * g_scale);
         ImGui::SliderFloat("Area name size", &g_cfg.zoneScale, 0.5f, 2.0f, "%.2fx");
         color("Area name ink", &g_cfg.zoneColor);
+        ImGui::SameLine();
+        color("\"To <level>\" ink", &g_cfg.exitColor);
         Help("Tips sit under the hearts in the journal hand; an area's name (as you enter a level or a part of it) at the\n"
-             "bottom centre, as the game shows it, a little darker. Applies live.");
+             "bottom centre, as the game shows it, a little darker; by an exit, \"To <level>\" just under it, smaller. Applies live.");
         ImGui::TreePop();
     }
     if (ImGui::TreeNode("HUD layout (each corner)")) {
@@ -488,19 +491,30 @@ void TabGraphics() {
         RESTART(waterClarity);
         Help("How see-through the hi-res water is looking down: the riverbed, fish, eels and the raft's wake under the\n"
              "surface show through it. At a glancing angle it stays a mirror. 0 = opaque, as the game drew it.");
+        if (g_cfg.waterClarity > 0.001f) {
+            ImGui::SetNextItemWidth(220 * g_scale);
+            ImGui::SliderFloat("Waves show on clear water", &g_cfg.waterWaves, 0.0f, 12.0f, g_cfg.waterWaves <= 0.001f ? "off" : "%.1f");
+            RESTART(waterWaves);
+            Help("Where the surface is stirred (waves, ripples, wakes, splashes) the water turns opaque again by how steep it\n"
+                 "is, so the waves keep showing on see-through water. 0 = clarity alone.");
+            ImGui::Checkbox("Effects under the water show through it", &g_cfg.waterShowUnder);
+            Help("The see-through water writes no depth, so the effects drawn after it under the surface (the eels', the\n"
+                 "raft's wake, splashes) are no longer hidden behind it.");
+        }
         ImGui::Checkbox("Harry stirs the water", &g_cfg.waterLimbs);
         Help("His hands make ripples on hi-res water where they hit it at speed (a punch, waving them), and his feet\n"
              "in a kick (walking, the game's own splashes are kept).");
         ImGui::Checkbox("Underwater look", &g_cfg.underwaterLook);
         Help("With the camera under the water (swimming, diving), the picture turns blue-green and murky: colours\n"
              "dimmed, the far blurred, a heavier vignette, as the game's own underwater areas look. Eases in and out.");
-        static const char* mixItems[] = {"Off (read once)", "Wave-pushed (0.43, blue on some GPUs)", "Two scales (default)"};
+        static const char* mixItems[] = {"Off (default)", "Wave-pushed (0.43, blue on NVIDIA)", "Two scales (0.50, blue on NVIDIA)", "Two scales, vertex coordinates (test)"};
         ImGui::SetNextItemWidth(260 * g_scale);
-        ImGui::Combo("Less repetitive water texture", &g_cfg.waterLayerMix, mixItems, 3);
+        ImGui::Combo("Less repetitive water [experimental]", &g_cfg.waterLayerMix, mixItems, 4);
         RESTART(waterLayerMix);
         Help("The layer is read twice, the second time larger and shifted, so its tiles don't line up across the water.\n"
-             "Two scales (0.50) does it at fixed scales. Wave-pushed (0.43-0.49) also moved both reads with the waves:\n"
-             "on NVIDIA with the Vulkan renderer the water came out solid blue with it. Off: read once, as up to 0.42.");
+             "Two scales (0.50) does it at fixed scales; wave-pushed (0.43-0.49) also moves both reads with the waves.\n"
+             "Experimental: on NVIDIA with the Vulkan renderer both come out solid blue, still being looked into. The test\n"
+             "choice reads the second layer from coordinates the vertex shader works out (no dependent texture read).");
     }
 
     if (ImGui::Checkbox("Torch light and shadows", &g_cfg.torchLight)) ssao::Refresh();
@@ -1289,6 +1303,17 @@ bool DrawGameWindow() {
         }
         ImGui::SameLine();
         if (ImGui::Button("Close", ImVec2(110 * g_scale, 0))) open = false;
+        if (g_host == Host::Game) {
+            ImGui::SameLine();
+            if (ImGui::Button("Restart the game", ImVec2(150 * g_scale, 0))) {
+                const bool saved = SaveConfig();
+                LOG("menu: restart asked for (settings %s)", saved ? "saved" : "NOT saved");
+                if (!overlay::Restart()) SetStatus("Could not start the game again (see ptlefix.log).");
+            }
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("Saves the settings, closes the game and opens it again at once (for the (restart) settings).\n"
+                                  "Progress is only kept at the game's save points.");
+        }
         if (g_captureTarget) {
             ImGui::SameLine();
             ImGui::TextColored(ImVec4(1, 0.8f, 0.3f, 1), "Rebinding '%s': press a key or mouse button (Esc cancels)", g_captureLabel);

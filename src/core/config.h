@@ -53,6 +53,7 @@ struct FixConfig {
     uint32_t tipOutline = 0x281608;
     float zoneScale = 1.0f;        // [HUD] ZoneScale / ZoneColor / ZoneSeconds: a level's or area's name when you enter it, bottom centre
     uint32_t zoneColor = 0xC8A870; // (darker than the tips, like the game's own)
+    uint32_t exitColor = 0xA9B4A4; // [HUD] ExitColor: "To <level>" by an exit, under the area name
     float zoneSeconds = 4.0f;  // [HUD] MapNoteSeconds: a map's note (a level's known problem, what was left out)
     bool hudNotes = true;     // [HUD] Notes: speed / camera notes drawn as part of the HUD (top-left, below the hearts)
 
@@ -85,9 +86,11 @@ struct FixConfig {
     bool dof = false;         // depth of field in cutscenes
     int waterTextureSize = 0;       // hi-res water's texture layer (shadows.cpp): 0 = default (1024), 64 = the game's, 128..1024
     float waterClarity = 0.35f;     // [Graphics] WaterClarity: hi-res water see-through looking down (0 = opaque, as the game's): what is under it shows
+    float waterWaves = 4.0f;        // [Graphics] WaterWaves: with WaterClarity, waves and ripples turn the water opaque again by their slope
+    bool waterShowUnder = true;     // [Graphics] WaterShowUnder: with WaterClarity, the water writes no depth: effects drawn after it under the surface (eels, the raft's wake) show
     bool waterLimbs = true;         // [Graphics] WaterLimbs: Harry's hands and feet make ripples where they hit the water
     bool underwaterLook = true;     // [Graphics] UnderwaterLook: with the camera under the water, the picture tinted and murky (postfx.cpp)
-    int waterLayerMix = 2;          // [Graphics] WaterLayerMix: the texture layer 0 read once (up to 0.42), 1 read twice pushed by the waves (0.43-0.49: solid blue on NVIDIA + DXVK), 2 read twice at fixed scales (0.50)
+    int waterLayerMix = 0;          // [Graphics] WaterLayerMix (experimental): the texture layer 0 read once (default), 1 read twice pushed by the waves (0.43-0.49: solid blue on NVIDIA + DXVK), 2 read twice at fixed scales (0.50: blue on NVIDIA too), 3 as 2 with coordinates from the vertex shader (test)
     int waterReflectionSize = 2048; // hi-res water reflection target (original 512; water.cpp), texture layer up to 1024 (shadows.cpp)
     bool rtDepthFix = true;   // matching depth buffer for the game's render surfaces (ssao.cpp)
     bool aoDebugView = false; // [Debug] AOView: show the occlusion alone
@@ -221,6 +224,8 @@ struct FixConfig {
     int bhopHopBoostMode = 1;     // [Movement] HopBoostMode
     bool bhopInstantHop = true;   // hops skip the crouch-before-jump animation
     float heroicHold = 0.0f;      // [Movement] HeroicHold: Jump held this long while sprinting = the heroic dive (0 = off: the game's own, Jump while sprinting)
+    bool noclipImmortal = true;    // [Dev] NoclipImmortal: while flying (noclip), nothing hurts Harry
+    bool noclipHidden = true;      // [Dev] NoclipHidden: while flying, enemies don't see him (the beasts' "Harry safe from me", +0x669)
     uint8_t heroicDiveKey = 0x14; // [Controls] HeroicDiveKey: the heroic dive in one key, without sprinting (T; 0 = none)
     float bhopAirTurn = 2.5f;     // rad/s the velocity follows the wanted direction at speed
     float bhopLateWindow = 0.0f;  // a Jump press this close to landing buffers a hop instead of a double jump

@@ -1181,7 +1181,7 @@ void BeforeDraw(IDirect3DDevice9* d) {
 // [Graphics] WaterClarity: the surface blends over what was drawn under it (its alpha from the shader)
 struct Blend {
     bool on = false;
-    DWORD ab = 0, sb = 0, db = 0;
+    DWORD ab = 0, sb = 0, db = 0, zw = 1;
 };
 Blend SeeThrough(IDirect3DDevice9* d) {
     Blend b;
@@ -1202,6 +1202,10 @@ Blend SeeThrough(IDirect3DDevice9* d) {
     d->SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
     d->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_SRCALPHA);
     d->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
+    // [Graphics] WaterShowUnder: no depth from the water, so what is drawn after it under the surface
+    // (the eels' and the raft's effects) is not hidden by it
+    d->GetRenderState(D3DRS_ZWRITEENABLE, &b.zw);
+    if (g_cfg.waterShowUnder) d->SetRenderState(D3DRS_ZWRITEENABLE, FALSE);
     return b;
 }
 void Restore(IDirect3DDevice9* d, const Blend& b) {
@@ -1209,6 +1213,7 @@ void Restore(IDirect3DDevice9* d, const Blend& b) {
     d->SetRenderState(D3DRS_ALPHABLENDENABLE, b.ab);
     d->SetRenderState(D3DRS_SRCBLEND, b.sb);
     d->SetRenderState(D3DRS_DESTBLEND, b.db);
+    d->SetRenderState(D3DRS_ZWRITEENABLE, b.zw);
 }
 HRESULT STDMETHODCALLTYPE DIP_H(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, INT base, UINT mn, UINT nv, UINT start, UINT cnt) {
     BeforeDraw(d);
@@ -1317,8 +1322,11 @@ void Install() {
         const size_t at = g_vsText.find("mov o2.zw, v3.zwzw");
         const size_t def = g_vsText.find("def c[VS_SCALE_BIAS_CONSTANTS]");
         if (at != std::string::npos && def != std::string::npos && patch::MatchesHex(0x680F08, "68 D8 E3 8F 00")) {
-            g_vsText.replace(at, std::strlen("mov o2.zw, v3.zwzw"), "add o2.zw, v3.zwzw, c66.xyxy");
-            g_vsText.insert(def, "def c67, 1234.5, 0.0, 0.0, 0.0\n");
+            // 0.51: o3.zw (unused before) gets the layer's second, larger and shifted coordinates, for
+            // WaterLayerMix 3: the pixel shader reads both from the vertex shader, no dependent read
+            g_vsText.replace(at, std::strlen("mov o2.zw, v3.zwzw"),
+                             "add o2.zw, v3.zwzw, c66.xyxy\nadd r30, v3.zwzw, c66.xyxy\nmad o3.zw, r30.xyxy, c67.yyyy, c67.zwzw");
+            g_vsText.insert(def, "def c67, 1234.5, 0.43, 0.31, 0.17\n");
             const uint32_t p = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(g_vsText.c_str()));
             g_flowShader = patch::Write(0x680F09, &p, 4);
             LOG("water: flowing water stays hi-res (texture scroll in the vertex shader)%s", g_flowShader ? "" : ": NOT patched");
@@ -1370,7 +1378,16 @@ void Install() {
                     "add r13, r12, -r2\n"
                     "mad r14, r13, c34.xxxx, r2\n"
                     "mov r2, r14\n";
-                t->replace(a0, a1 + std::strlen(to) - a0, g_cfg.waterLayerMix == 0 ? once : twice);
+                // 3: the same mix as 2 with the second coordinates from the vertex shader (v3.zw)
+                const char* vsTwice =
+                    "texld_pp r2, v2.zwzw, s2\n"
+                    "texld_pp r12, v3.zwzw, s2\n"
+                    "add r13, r12, -r2\n"
+                    "mad r14, r13, c34.xxxx, r2\n"
+                    "mov r2, r14\n";
+                const int mix = g_cfg.waterLayerMix == 3 && !g_flowShader ? 0 : g_cfg.waterLayerMix;
+                t->replace(a0, a1 + std::strlen(to) - a0, mix == 0 ? once : mix == 3 ? vsTwice : twice);
+                if (mix == 3) continue;
                 const size_t d = t->find("def c34");
                 if (d != std::string::npos) t->insert(d, "def c35, 0.31, 0.17, 0.31, 0.17\n");
             }
@@ -1380,10 +1397,19 @@ void Install() {
             for (std::string* t : {&ps1, &ps2}) {
                 const size_t at = t->find("mov_pp oC0.w, c8.x\n");
                 if (at == std::string::npos) continue;
-                t->replace(at, std::strlen("mov_pp oC0.w, c8.x\n"), "mad_sat oC0.w, r4.z, c36.y, c36.x\n");
+                // 0.51: and the waves back: opaque where the surface is stirred, by the slope of its normal
+                // (r4.xy, the sine of the tilt: 0 on calm water), times [Graphics] WaterWaves
+                t->replace(at, std::strlen("mov_pp oC0.w, c8.x\n"),
+                           "mul r15.xy, r4, r4\n"
+                           "add r15.x, r15.x, r15.y\n"
+                           "rsq r15.y, r15.x\n"
+                           "rcp r15.y, r15.y\n"
+                           "mad r15.z, r4.z, c36.y, c36.x\n"
+                           "mad_sat oC0.w, r15.y, c36.z, r15.z\n");
                 const float k = g_cfg.waterClarity > 0.9f ? 0.9f : g_cfg.waterClarity;
-                char def[64];
-                std::snprintf(def, sizeof(def), "def c36, %.3f, %.3f, 0, 0\n", 1.0f - k, k);
+                const float w = g_cfg.waterWaves < 0 ? 0.0f : g_cfg.waterWaves > 20 ? 20.0f : g_cfg.waterWaves;
+                char def[80];
+                std::snprintf(def, sizeof(def), "def c36, %.3f, %.3f, %.3f, 0\n", 1.0f - k, k, w);
                 const size_t d = t->find("def c34");
                 if (d != std::string::npos) t->insert(d, def);
             }
@@ -1395,7 +1421,7 @@ void Install() {
         }
         PatchShader(0x680F23, 0x8FF0A8, ps1.c_str());
         PatchShader(0x680F3E, 0x8FF2D8, ps2.c_str());
-        LOG("water: improved hi-res water shader (sun glint, Schlick Fresnel; texture layer %s)", g_cfg.waterLayerMix == 0 ? "read once" : g_cfg.waterLayerMix == 1 ? "read twice, wave-pushed (0.43)" : "read twice");
+        LOG("water: improved hi-res water shader (sun glint, Schlick Fresnel; texture layer %s)", g_cfg.waterLayerMix == 0 ? "read once" : g_cfg.waterLayerMix == 1 ? "read twice, wave-pushed (0.43)" : g_cfg.waterLayerMix == 3 ? (g_flowShader ? "read twice, coordinates from the vertex shader" : "read once (no vertex shader patch)") : "read twice");
     }
 }
 

@@ -10,6 +10,7 @@
 #include <d3d9.h>
 
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <string>
 
@@ -95,6 +96,16 @@ void MakeDpiAware() {
 }
 
 void Init() {
+    // F1 > Restart the game (overlay::Restart): the old copy is still closing; its single-instance check
+    // and the log are free once it is gone (at most 20 s)
+    char pid[16] = {};
+    if (GetEnvironmentVariableA("PTLEFIX_RESTART_FROM", pid, sizeof(pid)) && pid[0]) {
+        SetEnvironmentVariableA("PTLEFIX_RESTART_FROM", nullptr);
+        if (HANDLE old = OpenProcess(SYNCHRONIZE, FALSE, static_cast<DWORD>(std::strtoul(pid, nullptr, 10)))) {
+            WaitForSingleObject(old, 20000);
+            CloseHandle(old);
+        }
+    }
     const std::string dir = ExeDir();
     LoadConfig((dir + "ptlefix.ini").c_str());
     if (g_cfg.log) ptlelog::Open((dir + "ptlefix.log").c_str());

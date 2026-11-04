@@ -33,7 +33,7 @@
 #include "../ui/menu.h"
 #include "diag.h"
 
-namespace overlay { bool IsOpen(); }
+namespace overlay { bool IsOpen(); bool Restart(); }
 namespace tutorials { void FeatureTick(); }
 namespace tutorials { void QueueTest(const char* id); }
 namespace levels {
@@ -43,6 +43,7 @@ bool InLevel();
 long LoadCount();
 }
 
+namespace objedit { void HideHarry(bool on); }
 namespace bhop { int FilterSwitch(void* h, int from, int to); void DiveKeyTick(void* h); }
 namespace objedit { void LogNear(float radius); }
 namespace exits { void Tick(void* harry); }
@@ -160,6 +161,45 @@ bool Held(int slot) {
     return input::RawDown(b.primary) || input::RawDown(b.secondary);
 }
 
+// noclip's own properties ([Dev] NoclipImmortal, NoclipHidden): while flying nothing hurts Harry (his
+// damage call, the vf +0xC8 HarryDamage uses (0x4EA730), returns at once, and his health is held where it
+// was) and enemies don't see him (objedit.cpp: the beasts' "Harry is safe from me")
+using Damage_t = void(__fastcall*)(void*, void*, float, void*, void*, const float*, float, int);
+Damage_t oDamage = nullptr;
+void __fastcall Damage_H(void* h, void* edx, float amount, void* a, void* src, const float* dir, float k, int x) {
+    if (g_noclip && g_cfg.noclipImmortal) return;
+    oDamage(h, edx, amount, a, src, dir, k, x);
+}
+int32_t g_heldHealth = -1;
+bool g_hiding = false;
+DWORD g_hideNext = 0;
+void NoclipProperties(void* h) {
+    if (!oDamage && h) {
+        void* prev = patch::VtableSwap(h, 0xC8 / 4, reinterpret_cast<void*>(&Damage_H));
+        if (prev && prev != reinterpret_cast<void*>(&Damage_H)) oDamage = reinterpret_cast<Damage_t>(prev);
+        LOG("dev: Harry's damage call %s (noclip: immortal)", oDamage ? "hooked" : "NOT hooked");
+    }
+    const uintptr_t pl = *reinterpret_cast<const volatile uintptr_t*>(0x9170A0);
+    int32_t* health = pl >= 0x10000 && !IsBadReadPtr(reinterpret_cast<void*>(pl + 0x638), 4) ? reinterpret_cast<int32_t*>(pl + 0x638) : nullptr;
+    if (g_noclip && g_cfg.noclipImmortal && health) {
+        if (g_heldHealth < 0) g_heldHealth = *health;
+        if (*health < g_heldHealth) *health = g_heldHealth;
+    } else {
+        g_heldHealth = -1;
+    }
+    const bool hide = g_noclip && g_cfg.noclipHidden;
+    if (hide && GetTickCount() >= g_hideNext) {  // again every half second: beasts that came since
+        g_hideNext = GetTickCount() + 500;
+        objedit::HideHarry(true);
+        if (!g_hiding) LOG("dev: noclip: hidden from enemies");
+        g_hiding = true;
+    } else if (!hide && g_hiding) {
+        objedit::HideHarry(false);
+        g_hiding = false;
+        LOG("dev: noclip: seen by enemies again");
+    }
+}
+
 void ToggleNoclip(void* h) {
     g_noclip = !g_noclip;
     g_flyValid = false;
@@ -228,6 +268,7 @@ void PollCommandFile(void* h) {
     std::fgets(line, sizeof(line), f);
     std::fclose(f);
     DeleteFileA(path);
+    for (size_t n = std::strlen(line); n && (line[n - 1] == '\n' || line[n - 1] == '\r' || line[n - 1] == ' ');) line[--n] = 0;
     char map[32];
     float p[3];
     if (std::strncmp(line, "reload", 6) == 0) {  // re-read the ini (tests switch settings without a restart)
@@ -298,6 +339,8 @@ void PollCommandFile(void* h) {
             reinterpret_cast<Switch_t>((*reinterpret_cast<void***>(h))[0x198 / 4])(h, st, 1);
             LOG("dev: command: state %d", st);
         }
+    } else if (std::strncmp(line, "noclip", 6) == 0) {  // tests: noclip on / off
+        ToggleNoclip(h);
     } else if (std::strncmp(line, "heroics", 7) == 0) {
         // "heroics": the six heroic upgrades owned (+0x1904 .. +0x192C, every 8 bytes; HarryHasHeroic 0x4EA610)
         for (int i = 0; i < 6; ++i) *reinterpret_cast<uint32_t*>(static_cast<char*>(h) + 0x1904 + 8 * i) = 1;
@@ -314,6 +357,9 @@ void PollCommandFile(void* h) {
     } else if (std::strncmp(line, "springs", 7) == 0) {  // the jiggle springs' debug view on / off
         g_cfg.jiggleView = !g_cfg.jiggleView;
         LOG("dev: command: springs %s", g_cfg.jiggleView ? "on" : "off");
+    } else if (std::strncmp(line, "restart", 7) == 0) {  // F1 > Restart the game, for tests
+        LOG("dev: command: restart");
+        overlay::Restart();
     } else if (std::strncmp(line, "hint ", 5) == 0) {  // "hint <DialogStrings row>": the game's QueueDialog, as a script would
         static char hn[64];
         lstrcpynA(hn, line + 5, sizeof(hn));
@@ -436,6 +482,7 @@ void __fastcall RunState_H(void* h) {
     if (g_cfg.devFeatures) PollCommandFile(h);
     exits::Tick(h);
     bhop::DiveKeyTick(h);
+    NoclipProperties(h);
     if (g_goPending && levels::InLevel() && lstrcmpiA(LoadedMap().c_str(), g_goMap) == 0 && levels::LoadCount() > g_goAfter) {
         g_goPending = false;
         SetPos(h, g_goPos);
@@ -623,6 +670,13 @@ void DrawSection() {
         LOG("dev: noclip %s", g_noclip ? "on" : "off");
         if (!g_noclip && inLevel) F(reinterpret_cast<void*>(h), 0x330) = 0, F(reinterpret_cast<void*>(h), 0x334) = 0;
     }
+    ImGui::Indent();
+    ImGui::Checkbox("immortal while flying", &g_cfg.noclipImmortal);
+    ImGui::SameLine();
+    ImGui::Checkbox("hidden from enemies while flying", &g_cfg.noclipHidden);
+    menu::Help("Noclip's own properties, each on or off: nothing hurts Harry while he flies, and enemies don't see\n"
+               "him (they stop chasing and attacking). Off: noclip only flies.");
+    ImGui::Unindent();
     char tip[256];
     std::snprintf(tip, sizeof(tip),
                   "Key: %s. Move with the movement keys (camera-relative), Jump flies up, Crouch flies down, Run is 3x faster.\n"

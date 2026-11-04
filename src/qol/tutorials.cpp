@@ -26,7 +26,7 @@
 #include "../input/keys.h"
 #include "diag.h"
 
-namespace overlay { bool IsOpen(); void ShowTip(const char* text, double seconds); void ShowZone(const char* text, double seconds); }
+namespace overlay { bool IsOpen(); void ShowTip(const char* text, double seconds); void ShowZone(const char* text, double seconds); void ShowExit(const char* text, double seconds); }
 namespace dev { int NoclipKey(); int SaveKey(); int LoadKey(); }
 namespace levels { bool InLevel(); }
 
@@ -394,6 +394,11 @@ void __fastcall QueueDialog_H(void* game, void*, const char** name, int a, int b
             if (!plain.empty() && std::strncmp(*name, "name ", 5) == 0) {  // a level's or area's name as you enter it
                 overlay::ShowZone(plain.c_str(), g_cfg.zoneSeconds);
                 LOG("tutorials: area name \"%s\" at the bottom", *name);
+                return;
+            }
+            if (!plain.empty() && std::strncmp(*name, "enter ", 6) == 0) {  // "To <level>" by an exit
+                overlay::ShowExit(plain.c_str(), g_cfg.zoneSeconds);
+                LOG("tutorials: exit \"%s\" at the bottom", *name);
                 return;
             }
             if (!plain.empty()) {

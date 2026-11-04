@@ -12,6 +12,8 @@ void ShowNoteFor(const char* text, double seconds);  // a longer note (a level's
 // a tip in the HUD (TipsInHud): lines split by \n, queued after the one showing (game or render thread)
 void ShowTip(const char* text, double seconds);
 void ClearTips();
+bool Restart();  // F1 > Restart the game: a new copy, then this one quits
 void ShowZone(const char* text, double seconds);  // a level's or area's name, bottom centre
+void ShowExit(const char* text, double seconds);  // "To <level>" by an exit, under the name's line
 void ResetTimer();  // a short message at the bottom of the screen (2 s)
 }  // namespace overlay

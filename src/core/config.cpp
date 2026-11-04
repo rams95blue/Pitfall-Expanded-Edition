@@ -101,6 +101,7 @@ void LoadConfig(const char* ini) {
     c.zoneScale = GetFloat("HUD", "ZoneScale", c.zoneScale);
     c.zoneColor = GetHex("HUD", "ZoneColor", c.zoneColor);
     c.zoneSeconds = GetFloat("HUD", "ZoneSeconds", c.zoneSeconds);
+    c.exitColor = GetHex("HUD", "ExitColor", c.exitColor);
     c.fpsLimit = GetInt("Display", "FpsLimit", c.fpsLimit);
     c.renderer = GetInt("Display", "Renderer", c.renderer);
     c.drawDistance = GetFloat("Display", "DrawDistance", c.drawDistance);
@@ -129,6 +130,8 @@ void LoadConfig(const char* ini) {
     c.waterLayerMix = GetInt("Graphics", "WaterLayerMix", c.waterLayerMix);
     c.underwaterLook = GetBool("Graphics", "UnderwaterLook", c.underwaterLook);
     c.waterLimbs = GetBool("Graphics", "WaterLimbs", c.waterLimbs);
+    c.waterWaves = GetFloat("Graphics", "WaterWaves", c.waterWaves);
+    c.waterShowUnder = GetBool("Graphics", "WaterShowUnder", c.waterShowUnder);
     c.waterClarity = GetFloat("Graphics", "WaterClarity", c.waterClarity);
     c.aoDepthCopy = GetInt("Graphics", "AODepthCopy", c.aoDepthCopy);
     c.aoWithMsaa = GetInt("Graphics", "AOWithMSAA", c.aoWithMsaa);
@@ -165,6 +168,8 @@ void LoadConfig(const char* ini) {
     c.zoomOutKey = GetKey("Controls", "ZoomOutKey", c.zoomOutKey);
     c.breakdanceKey = GetKey("Controls", "BreakdanceKey", c.breakdanceKey);
     c.heroicDiveKey = GetKey("Controls", "HeroicDiveKey", c.heroicDiveKey);
+    c.noclipImmortal = GetBool("Dev", "NoclipImmortal", c.noclipImmortal);
+    c.noclipHidden = GetBool("Dev", "NoclipHidden", c.noclipHidden);
     c.risingKickKey = GetKey("Controls", "RisingKickKey", c.risingKickKey);
     c.speedUpKey = GetKey("Controls", "SpeedUpKey", c.speedUpKey);
     c.speedDownKey = GetKey("Controls", "SpeedDownKey", c.speedDownKey);
@@ -390,6 +395,7 @@ bool SaveConfig() {
         ok &= PutFloat("HUD", "ZoneScale", c.zoneScale);
         std::snprintf(b, sizeof(b), "%06X", static_cast<unsigned>(c.zoneColor & 0xFFFFFF)), ok &= PutStr("HUD", "ZoneColor", b);
         ok &= PutFloat("HUD", "ZoneSeconds", c.zoneSeconds);
+        std::snprintf(b, sizeof(b), "%06X", static_cast<unsigned>(c.exitColor & 0xFFFFFF)), ok &= PutStr("HUD", "ExitColor", b);
     }
     ok &= PutInt("Display", "FpsLimit", c.fpsLimit);
     ok &= PutInt("Display", "Renderer", c.renderer);
@@ -424,6 +430,8 @@ bool SaveConfig() {
     ok &= PutInt("Graphics", "WaterLayerMix", c.waterLayerMix);
     ok &= PutInt("Graphics", "UnderwaterLook", c.underwaterLook);
     ok &= PutInt("Graphics", "WaterLimbs", c.waterLimbs);
+    ok &= PutFloat("Graphics", "WaterWaves", c.waterWaves);
+    ok &= PutInt("Graphics", "WaterShowUnder", c.waterShowUnder);
     ok &= PutFloat("Graphics", "WaterClarity", c.waterClarity);
     ok &= PutInt("Graphics", "AODepthCopy", c.aoDepthCopy);
     ok &= PutInt("Graphics", "AOWithMSAA", c.aoWithMsaa);
@@ -457,6 +465,8 @@ bool SaveConfig() {
     ok &= PutStr("Controls", "ZoomOutKey", keys::Name(c.zoomOutKey));
     ok &= PutStr("Controls", "BreakdanceKey", keys::Name(c.breakdanceKey));
     ok &= PutStr("Controls", "HeroicDiveKey", keys::Name(c.heroicDiveKey));
+    ok &= PutInt("Dev", "NoclipImmortal", c.noclipImmortal);
+    ok &= PutInt("Dev", "NoclipHidden", c.noclipHidden);
     ok &= PutStr("Controls", "RisingKickKey", keys::Name(c.risingKickKey));
     ok &= PutInt("Controls", "MouseSteer", c.grabSteer);
     ok &= PutStr("Controls", "MouseSteerKey", keys::Name(c.steerKey));

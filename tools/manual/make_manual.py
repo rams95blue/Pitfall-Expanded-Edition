@@ -23,7 +23,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, '..', '..')
 IMG = os.path.join(HERE, 'img')
 OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, 'dist', 'Expanded Edition Manual.pdf')
-VERSION = sys.argv[2] if len(sys.argv) > 2 else '0.50.0'
+VERSION = sys.argv[2] if len(sys.argv) > 2 else '0.51.0'
 
 pdfmetrics.registerFont(TTFont('Hand', os.path.join(ROOT, 'third_party', 'fonts', 'PatrickHandSC-Regular.ttf')))
 pdfmetrics.registerFont(TTFont('HandR', os.path.join(ROOT, 'third_party', 'fonts', 'PatrickHand-Regular.ttf')))
@@ -184,7 +184,7 @@ def build():
     # ---------------------------------------------------------------- 3
     s.append(P('3. The launcher and the in-game menu', 'h1'))
     s.append(P('The launcher (<b>PTLE Launcher.exe</b>) and the in-game menu (<b>F1</b>) show the same settings; changes are '
-               'saved in <b>Game\\ptlefix.ini</b>. Most apply at once; those marked <i>restart</i> need the game restarted. Every '
+               'saved in <b>Game\\ptlefix.ini</b>. Most apply at once; those marked <i>restart</i> need the game restarted (<b>Restart the game</b>, at the bottom of the F1 menu, saves and does it at once). Every '
                'setting has a <b>(?)</b> with what it does.'))
     s.append(pic('launcher.jpg', W * 0.5, 'The launcher.'))
     s.append(table([
@@ -258,14 +258,14 @@ def build():
             'The HUD and menus at their designed 4:3 shape; the HUD in the screen\'s corners, sized per corner, sliding away when idle.',
             'Frame-rate limit up to 360 fps, VSync switch, Vulkan renderer (DXVK), longer draw distances.',
             'Status panel (level, Harry\'s state and speed, mods in use, frame rate), speedrun timer, FPS counter.',
-            'Every tip (the Expanded Edition\'s and the game\'s own hint boxes) as a note under the hearts, readable, with your keys; each kind of note (tips, the game\'s hints, speed, camera zoom, map notes) stays as long as you set (F1 > HUD).',
+            'Every tip (the Expanded Edition\'s and the game\'s own hint boxes) as a note under the hearts, readable, with your keys; each kind of note (tips, the game\'s hints, speed, camera zoom, map notes) stays as long as you set (F1 > HUD). An area\'s name shows at the bottom centre as the game\'s did, and by an exit "To &lt;level&gt;" just under it.',
             'The title screen picked from the PC\'s, the Xbox prototype\'s, the PlayStation demo\'s, the Wii\'s or your own picture, the same for the splash at launch, and straight to the book menu with every intro skipped (F1 > System).',
         ]),
         ('Graphics', [
             'Ambient occlusion, bloom, sun shafts, colour grading per map, sharpening, depth of field in cutscenes.',
             'MSAA 2/4/8x, SMAA and FXAA, anisotropic filtering up to 16x, larger shadow textures.',
             'High-resolution water with real reflections, flowing currents, raft wakes and splashes.',
-            'Under the water the picture turns blue-green and murky, the far blurred (Underwater look); the water is see-through looking down, and Harry\'s hands and kicks stir it.',
+            'Under the water the picture turns blue-green and murky, the far blurred (Underwater look); the water is see-through looking down (its waves still show, and the effects under it, eels and wakes, show through), and Harry\'s hands and kicks stir it.',
             'The torch lights what is near it with flickering shadows; a lit stick of dynamite gives a faint, crackling glow.',
             'Natural motion: Harry looks where the camera looks; body physics.',
             'The launcher\'s hidden options (fog, particles, high-quality models, distance clipping).',

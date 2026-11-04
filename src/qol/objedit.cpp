@@ -502,6 +502,32 @@ void MoleTick() {
     }
 }
 
+// noclip's "hidden" (dev.cpp): every beast's "Harry is safe from me" (+0x669, what the script native
+// SetHarrySafeFromMe 7:95 sets on a beast: 0x424220) set while Harry flies, each beast's own value put
+// back after. A beast is any object the engine's type check (0x6F3930, thiscall(object, type)) finds
+// to be one (EIBeast's type 0x90D36C).
+std::map<uintptr_t, uint8_t> g_safeWas;
+void HideHarryFromBeasts(bool on) {
+    if (!on) {
+        for (const auto& kv : g_safeWas)
+            if (Readable(kv.first + 0x669, 1)) *reinterpret_cast<uint8_t*>(kv.first + 0x669) = kv.second;
+        g_safeWas.clear();
+        return;
+    }
+    std::vector<Obj> all;
+    Enumerate(all);
+    using Cast_t = void*(__thiscall*)(void*, const void*);
+    for (const Obj& o : all) {
+        if (!Readable(o.inst, 4)) continue;
+        const uintptr_t b = reinterpret_cast<uintptr_t>(reinterpret_cast<Cast_t>(0x6F3930)(reinterpret_cast<void*>(o.inst), reinterpret_cast<const void*>(0x90D36C)));
+        if (!b || !Readable(b + 0x669, 1)) continue;
+        if (!g_safeWas.count(b)) g_safeWas[b] = *reinterpret_cast<uint8_t*>(b + 0x669);
+        *reinterpret_cast<uint8_t*>(b + 0x669) = 1;
+    }
+    static size_t told = static_cast<size_t>(-1);
+    if (g_safeWas.size() != told) told = g_safeWas.size(), LOG("objedit: %u enem%s don't see Harry", static_cast<unsigned>(told), told == 1 ? "y" : "ies");
+}
+
 void ReviveCut() {
     std::vector<Obj> all;
     Enumerate(all);
@@ -1106,6 +1132,9 @@ bool InstanceAt(uintptr_t a, uint32_t* hash, const char** cls) {
     return false;
 }
 const char* ClassOfVtable(uint32_t vt) { return ClassName(vt); }
+
+// noclip's hidden (dev.cpp): enemies don't see Harry while he flies
+void HideHarry(bool on) { HideHarryFromBeasts(on); }
 
 void Tick() {
     if (!levels::InLevel()) {

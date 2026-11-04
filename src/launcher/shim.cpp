@@ -48,6 +48,10 @@ int HiResActive() { return 0; }
 float HiResMB() { return 0; }
 }  // namespace dsmix
 
+namespace overlay {
+bool Restart() { return false; }  // the game's F1 only
+}  // namespace overlay
+
 namespace postfx {
 void DrawDebugTab() {}
 }  // namespace postfx

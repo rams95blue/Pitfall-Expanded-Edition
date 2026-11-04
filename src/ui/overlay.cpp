@@ -407,6 +407,9 @@ double g_tipAt = -100;
 // colour and time
 std::string g_zone;
 double g_zoneAt = -100, g_zoneDur = 4;
+// "To <level>" by an exit (the game's "enter <level>" hint): under the area name's line, smaller
+std::string g_exit;
+double g_exitAt = -100, g_exitDur = 4;
 // tips shown lately, by text: the same one again within 30 s is dropped (a hint the game queues over and
 // over while you stand in its zone stayed on the screen for good)
 std::vector<std::pair<std::string, double>> g_tipRecent;
@@ -434,7 +437,7 @@ bool CurrentTip(std::string& text, double& start, double& dur) {
 bool NoteActive() {
     const double now = input::Now();
     if (now - input::SpeedChangedAt() < SpeedDur() || now - input::ZoomChangedAt() < ZoomDur() || now - g_noteAt < g_noteDur) return true;
-    if (now - g_zoneAt < g_zoneDur) return true;
+    if (now - g_zoneAt < g_zoneDur || now - g_exitAt < g_exitDur) return true;
     TipLock();
     const bool tip = now - g_tipAt < g_tip.seconds || !g_tipQueue.empty();
     TipUnlock();
@@ -496,6 +499,15 @@ void DrawNote() {
         const float a = std::min(1.0f, std::min(age / 0.3f, left / 0.6f));
         const ImVec2 sz = hf->CalcTextSizeA(size, FLT_MAX, disp.x * 0.8f, g_zone.c_str());
         NoteText(dl, hf, size, ImVec2((disp.x - sz.x) * 0.5f, disp.y * 0.86f - sz.y), g_zone.c_str(), a, disp.x * 0.8f, g_cfg.zoneColor, 0x140A04);
+    }
+    // "To <level>": just under the name's line (the name ends at 0.86), whether or not a name shows
+    if (now - g_exitAt < g_exitDur && (anchored || !g_cfg.hudNotes)) {
+        ImFont* hf = theme::Heading();
+        const float size = std::max(12.0f, disp.y * 0.042f * g_cfg.zoneScale);
+        const float age = static_cast<float>(now - g_exitAt), left = static_cast<float>(g_exitDur) - age;
+        const float a = std::min(1.0f, std::min(age / 0.3f, left / 0.6f));
+        const ImVec2 sz = hf->CalcTextSizeA(size, FLT_MAX, disp.x * 0.8f, g_exit.c_str());
+        NoteText(dl, hf, size, ImVec2((disp.x - sz.x) * 0.5f, disp.y * 0.86f + size * 0.3f), g_exit.c_str(), a, disp.x * 0.8f, g_cfg.exitColor, 0x0C0A06);
     }
     // a menu or the book open (the HUD's place gone): nothing, rather than the plain white copy (it showed
     // over the pause book as a second, white text)
@@ -835,6 +847,38 @@ void Quit() {
     PostMessageA(g_hwnd, WM_CLOSE, 0, 0);
 }
 
+// F1 > Restart the game: a new copy started with the same command line and folder (it waits in
+// dllmain.cpp until this one is gone: the game lets one copy run), then this one quits the game's way;
+// if it hangs, it is ended after 15 s
+DWORD WINAPI RestartWatchdog(LPVOID) {
+    Sleep(15000);
+    LOG("restart: the game did not quit in 15 s: ended");
+    TerminateProcess(GetCurrentProcess(), 0);
+    return 0;
+}
+bool RestartImpl() {
+    char exe[MAX_PATH] = {}, cwd[MAX_PATH] = {}, pid[16];
+    if (!GetModuleFileNameA(nullptr, exe, MAX_PATH)) return false;
+    GetCurrentDirectoryA(MAX_PATH, cwd);
+    std::snprintf(pid, sizeof(pid), "%lu", static_cast<unsigned long>(GetCurrentProcessId()));
+    SetEnvironmentVariableA("PTLEFIX_RESTART_FROM", pid);
+    std::string cmd = GetCommandLineA();
+    STARTUPINFOA si = {};
+    si.cb = sizeof(si);
+    PROCESS_INFORMATION pi = {};
+    const BOOL ok = CreateProcessA(exe, &cmd[0], nullptr, nullptr, FALSE, 0, nullptr, cwd, &si, &pi);
+    SetEnvironmentVariableA("PTLEFIX_RESTART_FROM", nullptr);
+    if (!ok) {
+        LOG("restart: could not start the game again (error %lu)", static_cast<unsigned long>(GetLastError()));
+        return false;
+    }
+    CloseHandle(pi.hThread), CloseHandle(pi.hProcess);
+    LOG("restart: new copy started (pid %lu); quitting this one", static_cast<unsigned long>(pi.dwProcessId));
+    CreateThread(nullptr, 0, RestartWatchdog, nullptr, 0, nullptr);
+    PostMessageA(g_hwnd, WM_CLOSE, 0, 0);
+    return true;
+}
+
 LRESULT CALLBACK WndProc_Hook(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     if (g_cfg.debugInputLog) {
         g_dbgWndThread = GetCurrentThreadId();
@@ -1028,6 +1072,17 @@ void ShowZone(const char* text, double seconds) {
     g_zone = text;
     g_zoneDur = seconds > 0.5 ? seconds : 0.5;
     g_zoneAt = input::Now();
+}
+bool Restart() { return RestartImpl(); }
+void ShowExit(const char* text, double seconds) {
+    if (!text || !*text) return;
+    if (g_exit == text && input::Now() - g_exitAt < g_exitDur) {  // asked again while it shows: keep it up
+        g_exitAt = input::Now() - std::min(0.3, input::Now() - g_exitAt);
+        return;
+    }
+    g_exit = text;
+    g_exitDur = seconds > 0.5 ? seconds : 0.5;
+    g_exitAt = input::Now();
 }
 void ShowTip(const char* text, double seconds) {
     if (!text || !*text) return;

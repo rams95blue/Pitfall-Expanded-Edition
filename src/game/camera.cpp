@@ -6,6 +6,7 @@
 #include <cstring>
 
 #include "../core/config.h"
+#include "../core/log.h"
 #include "../core/patch.h"
 #include "../core/reimpl.h"
 #include "addresses.h"
@@ -81,7 +82,17 @@ void __fastcall EGameCamera_ApplyPerspectiveImpl(EGameCamera* self, void* /*edx*
     void* cam = reinterpret_cast<char*>(self) + 0x10;
     auto setPerspective = reinterpret_cast<SetPerspective_t>((*reinterpret_cast<void***>(cam))[9]);
     Remember(self);
-    const bool original = g_cfg.cutsceneFov && (g_cineNow || self->unk5E14);
+    // a cinematic: the director running one (g_cineNow), or a camera framed wider than 4:3 (the game's
+    // cutscene cameras blend toward a 16:9 letterbox; not every scripted scene asks the director's
+    // skip query, so g_cineNow alone missed them: 0.51)
+    const bool letterbox = self->aspect + self->aspectOffset > 4.0f / 3.0f + 0.01f;
+    const bool original = g_cfg.cutsceneFov && (g_cineNow || self->unk5E14 || letterbox);
+    static int lastOriginal = -1;
+    if (g_cfg.cutsceneFov && lastOriginal != (original ? 1 : 0)) {
+        lastOriginal = original ? 1 : 0;
+        LOG("camfov: %s field of view (cinematic %d, camera flag %d, aspect %.3f)", original ? "the original" : "the offset",
+            g_cineNow ? 1 : 0, self->unk5E14 ? 1 : 0, self->aspect + self->aspectOffset);
+    }
     setPerspective(cam, self->fovDeg + self->fovOffset + (original ? 0.0f : ws::FovExtra()), self->aspect + self->aspectOffset,
                    self->nearZ, self->farZ);
     if (!updateChildren) return;
@@ -119,9 +130,12 @@ void Tick() {
     const bool cine = cutscenes::Active();
     static float lastExtra = 0;
     const float extra = ws::FovExtra();
-    const bool fovMoved = std::fabs(extra - lastExtra) > 0.05f;  // the look-up FOV changes with the view
+    static bool lastOption = g_cfg.cutsceneFov;
+    // the offset changed, or the option was switched (applies at once, in a cutscene too)
+    const bool fovMoved = std::fabs(extra - lastExtra) > 0.05f || lastOption != g_cfg.cutsceneFov;
     if (cine == g_cineNow && !fovMoved) return;
     lastExtra = extra;
+    lastOption = g_cfg.cutsceneFov;
     g_cineNow = cine;
     if (!fovMoved && (!g_cfg.cutsceneFov || extra == 0.0f)) return;
     for (EGameCamera*& c : g_cams) {
