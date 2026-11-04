@@ -143,7 +143,14 @@ HRESULT STDMETHODCALLTYPE SetVP_H(IDirect3DDevice9* d, const D3DVIEWPORT9* v) {
     return oSetVP(d, v);
 }
 HRESULT STDMETHODCALLTYPE Clear_H(IDirect3DDevice9* d, DWORD n, const D3DRECT* r, DWORD f, D3DCOLOR c, float z, DWORD s) {
-    T("  Clear flags %lX color %08lX", f, c);
+    if (g_on) {
+        D3DVIEWPORT9 vp = {};
+        d->GetViewport(&vp);
+        DWORD sc = 0;
+        d->GetRenderState(D3DRS_SCISSORTESTENABLE, &sc);
+        T("  Clear flags %lX color %08lX z %.3f rects %lu [%ld %ld %ld %ld] viewport %lu %lu %lu %lu scissor %lu from %p", f, c, z, n, r && n ? r[0].x1 : 0,
+          r && n ? r[0].y1 : 0, r && n ? r[0].x2 : 0, r && n ? r[0].y2 : 0, vp.X, vp.Y, vp.Width, vp.Height, sc, __builtin_return_address(0));
+    }
     return oClear(d, n, r, f, c, z, s);
 }
 

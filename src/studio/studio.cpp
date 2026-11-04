@@ -79,6 +79,7 @@ void BuildList() {
             char b[12];
             std::snprintf(b, sizeof(b), "#%08x", static_cast<unsigned>(h));
             nm = title = b;
+            if (const char* t = levels::DescTitle(h)) title = std::string(b) + "  " + t;
         }
         g_levels.push_back({nm, title + "  (Xbox prototype)", h, true, 2});
     }

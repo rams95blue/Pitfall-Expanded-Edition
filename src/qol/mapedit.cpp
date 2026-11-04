@@ -490,6 +490,33 @@ bool FileExists(const std::string& p) { return GetFileAttributesA(p.c_str()) != 
 // added), under the map's name, with its level, and with its own world when it has one
 // A map with a world of its own gets the gym's original dataset (lean: it loads in seconds) plus
 // whatever its objects need from the test map's cast (leveldata::Closure over its records).
+// the sky a map asks for: 0 the gym's, kNoSky none, else the level whose sky it takes
+const uint32_t kNoSky = 0xFFFFFFFFu;
+uint32_t SkyOf(int i) {
+    mapcore::Map m;
+    std::string err;
+    if (!WorldSource(i, m, err)) return 0;
+    const mapcore::Entity* w = m.Find("worldspawn");
+    const char* s = w ? w->Get("ptle_sky") : nullptr;
+    if (!s || !*s) return 0;
+    if (lstrcmpiA(s, "none") == 0) return kNoSky;
+    return s[0] == '#' ? static_cast<uint32_t>(std::strtoul(s + 1, nullptr, 16)) : leveldata::Crc32Upper(s);
+}
+// the sky models' hashes in a level's description (levels.qdp, QuickData 6FD2A39F: the LevelDescription
+// rows, 0xD0 bytes each, +4 the level hash), read from the archive (the game's own table isn't up yet)
+bool SkyModels(uint32_t level, uint32_t out[3]) {
+    Bytes q;
+    if (!resmod::ReadOriginal("QuickDatas", 0x6FD2A39F, q) || q.size() < 0x18) return false;
+    const uint32_t dataOfs = *reinterpret_cast<const uint32_t*>(&q[4]), dataSize = *reinterpret_cast<const uint32_t*>(&q[8]);
+    for (uint32_t p = dataOfs; p + 0xD0 <= dataOfs + dataSize && p + 0xD0 <= q.size(); p += 4)
+        if (*reinterpret_cast<const uint32_t*>(&q[p + 4]) == level && *reinterpret_cast<const uint32_t*>(&q[p + 8]) == level &&
+            *reinterpret_cast<const uint32_t*>(&q[p + 0x20]) == level) {
+            std::memcpy(out, &q[p + 0x14], 12);
+            return true;
+        }
+    return false;
+}
+
 bool MapDataset(int i, const Bytes& level, const Bytes* model, Bytes& out) {
     Bytes base;
     if (model ? !resmod::ReadOriginal("Datasets", kGym, base) : (!testscene::GymDataset(base) && !resmod::ReadOriginal("Datasets", kGym, base)))
@@ -525,6 +552,26 @@ bool MapDataset(int i, const Bytes& level, const Bytes* model, Bytes& out) {
                 ++n;
             }
             LOG("mapedit: %s: %u resources for its water from the Jungle Valley", WorldName(i).c_str(), static_cast<unsigned>(n));
+        }
+    }
+    {
+        // the sky of another level: its sky models and what they use, from that level's dataset
+        const uint32_t sky = SkyOf(i);
+        uint32_t models[3] = {0, 0, 0};
+        Bytes donorB;
+        leveldata::Dataset donor;
+        if (sky && sky != kNoSky && SkyModels(sky, models) && resmod::ReadOriginal("Datasets", sky, donorB) && donor.Parse(donorB.data(), donorB.size())) {
+            Bytes seed(reinterpret_cast<const uint8_t*>(models), reinterpret_cast<const uint8_t*>(models) + 12);
+            size_t n = 0;
+            for (const auto& r : leveldata::Closure(donor, seed, sky)) {
+                if (ds.Find(r.sec->name.c_str(), r.ent->hash)) continue;
+                ds.Put(r.sec->name.c_str(), r.ent->hash, r.ent->data);
+                ++n;
+            }
+            for (uint32_t mh : models)  // the models themselves (Closure leaves out the level's own world)
+                if (mh && !ds.Find("Models", mh))
+                    if (const leveldata::DsEntry* e = donor.Find("Models", mh)) ds.Put("Models", mh, e->data), ++n;
+            LOG("mapedit: %s: %u resources for the sky of %08X", WorldName(i).c_str(), static_cast<unsigned>(n), static_cast<unsigned>(sky));
         }
     }
     const std::string name = WorldName(i);
@@ -819,6 +866,21 @@ void __fastcall BuildDescs_H(void* self, void*) {
             std::memcpy(rec, gymRec, sizeof(rec));
             for (uint32_t& v : rec)  // every copy of the gym's hash (level, dataset) becomes the slot's
                 if (v == kGym) v = h;
+            // the map's sky (worldspawn "ptle_sky"): another level's sky models (+0x14, +0x18, +0x1C),
+            // or none
+            const uint32_t sky = SkyOf(i);
+            if (sky == kNoSky) {
+                rec[0x14 / 4] = rec[0x18 / 4] = rec[0x1C / 4] = 0;
+            } else if (sky) {
+                const uint8_t* r = *reinterpret_cast<const uint8_t* const*>(tbl + 4);
+                const uint32_t n = *reinterpret_cast<const uint32_t*>(tbl + 0xC);
+                for (uint32_t k = 0; r && k < n && k < 512; ++k, r += 0xD0)
+                    if (*reinterpret_cast<const uint32_t*>(r + 4) == sky) {
+                        std::memcpy(&rec[0x14 / 4], r + 0x14, 12);
+                        LOG("mapedit: %s: the sky of %08X", i < kSlots ? SlotName(i).c_str() : "box", static_cast<unsigned>(sky));
+                        break;
+                    }
+            }
             // +0: the level's name, which the world model is looked up by (0x67CEA0 hashes it): the
             // slots keep "gym" (their datasets carry the gym's field under both names), the box is
             // its own ("box" model in its dataset)

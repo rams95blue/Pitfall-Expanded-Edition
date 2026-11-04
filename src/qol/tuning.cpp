@@ -427,7 +427,7 @@ void Tab() {
         ImGui::SetNextItemWidth(300 * menu::Scale());
         if (ImGui::BeginCombo("##proto", titles[static_cast<size_t>(pickP)].c_str())) {
             for (int i = 0; i < static_cast<int>(titles.size()); ++i)
-                if (ImGui::Selectable(titles[static_cast<size_t>(i)].c_str(), i == pickP)) pickP = i;
+                if (ImGui::Selectable((titles[static_cast<size_t>(i)] + "##p" + std::to_string(i)).c_str(), i == pickP)) pickP = i;
             ImGui::EndCombo();
         }
         ImGui::SameLine();

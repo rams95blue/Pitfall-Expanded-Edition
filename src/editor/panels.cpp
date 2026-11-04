@@ -522,6 +522,25 @@ void MapSettings() {
         if (sun) w->Erase("_nosun");
         else w->Set("_nosun", "1");
     }
+    {
+        // the sky: one of the game's (levels.qdp LevelDescription +0x14 / +0x18 / +0x1C: the sky
+        // models), copied with what it needs from that level when the game builds the map
+        static const char* const keys[] = {"", "a02", "a03", "a62", "b63", "s58", "none"};
+        static const char* const names[] = {"The jungle's (the test map's, most levels)", "Ruins of El Dorado (a02)", "Crash Site (a03)",
+                                            "Ancient El Dorado (a62)", "b63 (unused)", "Mountain Sled Run (s58)", "None (black: caves)"};
+        const char* cur = w->Get("ptle_sky");
+        int sel = 0;
+        for (int i = 0; i < 7; ++i)
+            if (cur && std::strcmp(cur, keys[i]) == 0) sel = i;
+        ImGui::SetNextItemWidth(260);
+        if (ImGui::Combo("Sky", &sel, names, 7)) {
+            doc.Begin("Sky");
+            w = doc.map.World();
+            if (sel) w->Set("ptle_sky", keys[sel]);
+            else w->Erase("ptle_sky");
+        }
+        ImGui::TextDisabled("(takes effect when the game starts: F9 Run starts it)");
+    }
     int brushes = 0, faces = 0, points = 0;
     for (const Entity& e : doc.map.ents) {
         points += IsPoint(e) ? 1 : 0;

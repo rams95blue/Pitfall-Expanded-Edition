@@ -39,6 +39,20 @@ folder). It has the same settings as the F1 menu plus a Legacy tab with everythi
 launcher stored (resolution preset, all option bits including the hidden ones, clip distance,
 original keyboard and gamepad tables, gamepad device), and a Play button.
 
+**0.42.0:** **The dark squares on hi-res water, found and fixed**: they came with the HUD. The water's
+texture layer is drawn by the game's 2D code as a grid of 256 x 256 tiles; the HUD's own resizing
+(HudCorners / Hud43) took the layer's first tile, drawn where the hearts sit on screen, for a HUD piece and
+moved and shrank it, so the top-left corner of the layer was left dark and the dark L repeated across the
+water with the texture whenever the HUD was out (any renderer; found with a Direct3D trace of one frame under
+Wine, where it reproduced). Hiding the HUD (F10) also skipped the layer. The HUD now leaves draws into the
+game's render surfaces alone. **17 more unused levels**: the developers' own test levels and their names,
+from the game's own level table (levels.qdp: "0 - justin" is the big unnamed one, "0 - evan" the
+prototype's level with falling leaves, "0 - mike", "0-sound", "0-stanBeasts"...), 39 unused levels in all;
+the Xbox prototype's levels show the game's titles too (no more "?", which also tripped an ImGui ID
+error in that list). **Map Editor: a sky for your map** (Map tab: the jungle's, El Dorado's, the Crash
+Site's, Ancient El Dorado's, b63's, the Sled Run's, or none for caves). **Launcher**: the Legacy tab only
+shows with the Advanced box ticked (always without ptlefix).
+
 **0.41.0:** **The water probe shows the dark squares' source**: the 0.39 probe's dump of the water's texture
 layer has a dark L in its top-left corner, the layer tiled across the water as the squares; only the part
 of a raised layer past the game's 64x64 corner is hit, as a depth test against what the screen's corner
@@ -355,7 +369,7 @@ find and move, and it leaves a trail of splashes. **Pink pixel noise**: replacem
 file has fewer mip levels than it says were created with the missing levels uninitialised; only the
 levels the file holds are made now. **Heroic dive on a held Jump**: hold Jump from the ground and the
 jump becomes the heroic dive (the Run + Jump leap); a tap stays a jump ([Movement] HeroicHold, 0.22 s).
-**Unused levels**: F1 > Tuning > Maps lists 22 levels that ship in the files but no script loads:
+**Unused levels**: F1 > Tuning > Maps lists 39 levels (22 up to 0.41) that ship in the files but no script loads:
 development versions (a03b, s01a, c01a, b01a, s58b, m01a, a02b, b52a, a202b; names found by their
 CRC32) and unnamed ones by hash, like 47508760, jungle ruins with plane wreckage. Not done: walking
 while aiming the sling (the port removed the sling walk) and more cloth divisions (the cloth and web

@@ -118,7 +118,10 @@ const char* NameOf(uint32_t hash) {
         std::snprintf(slot, sizeof(slot), "u%02d", i);
         if (hash == Crc32Upper(slot)) return slot;
     }
-    return "?";
+    if (const char* t = DescTitle(hash)) return t;  // the game's own title ("0 - evan": a prototype's)
+    static char hex[16];
+    std::snprintf(hex, sizeof(hex), "#%08x", static_cast<unsigned>(hash));
+    return hex;
 }
 
 void Request(const char* name) {
@@ -162,7 +165,7 @@ std::string CurrentTitle() {
     for (int i = 0; i < kKnownCount; ++i)
         if (lstrcmpiA(kKnown[i], b) == 0) return kTitle[i];
     const char* t = NameOf(HashOf(b));  // the unused ones, the debug box, the new-map slots
-    return t[0] != '?' ? std::string(t) : std::string(b);
+    return t[0] != '#' ? std::string(t) : std::string(b);
 }
 
 // What the level loaded now is (status panel): a level of the retail game, one of the unused ones,

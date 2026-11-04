@@ -23,7 +23,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, '..', '..')
 IMG = os.path.join(HERE, 'img')
 OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, 'dist', 'Expanded Edition Manual.pdf')
-VERSION = sys.argv[2] if len(sys.argv) > 2 else '0.41.0'
+VERSION = sys.argv[2] if len(sys.argv) > 2 else '0.42.0'
 
 pdfmetrics.registerFont(TTFont('Hand', os.path.join(ROOT, 'third_party', 'fonts', 'PatrickHandSC-Regular.ttf')))
 pdfmetrics.registerFont(TTFont('HandR', os.path.join(ROOT, 'third_party', 'fonts', 'PatrickHand-Regular.ttf')))
@@ -289,7 +289,8 @@ def build():
         ('Content from the other versions', [
             'The Wii version\'s fixes (the Native Jungle ambush gate) and larger textures.',
             'The Xbox prototype\'s larger textures, its "Pitfall Harry" title screen and intro, and its 70 levels as they were in November 2003.',
-            '22 levels that ship in the files but no script loads, and the developers\' test map.',
+            '39 levels that ship in the files but no script loads (the developers\' own test levels among them: "0 - justin", '
+            '"0 - evan"...), and the developers\' test map.',
         ]),
         ('Modding', [
             'Mod packs (switched on and off in the launcher), texture packs (DDS / PNG, any resolution), sound packs.',
@@ -369,6 +370,8 @@ def build():
         ['Water (func_water)', 'Tools > Make water turns the selected brushes into the game\'s own water: a wave surface over '
                                'their top (hi-res water, ripples, the reflection) and water Harry swims in below it. File > New '
                                '(a room with a pond of water) is a ready one to try; tools\\mapc\\examples\\pond.map is the same.'],
+        ['Sky', 'The Map tab picks the sky: the jungle\'s (most levels), El Dorado\'s, the Crash Site\'s, Ancient El Dorado\'s, '
+                'b63\'s, the Sled Run\'s or none (black, for caves). The game copies it from that level when it starts.'],
         ['Textures (T)', 'The 3D view shows the game\'s own textures on your brushes and on a game level under the map, with '
                          'the level\'s baked light; T switches to flat colours.'],
         ['Game levels (Ctrl+Shift+L)', 'Any level of the game (story, unused, the Xbox prototype\'s) under the map, to scale '
@@ -388,13 +391,13 @@ def build():
                'brushes are left out and listed under Problems. The log is Game\\mods\\editor\\editor.log. F1 lists every key.'))
     s.append(pic('mapeditor_level.jpg', W, 'Altar of Huitaca under a new map, seen in from outside; the 2D views show its outline and objects.'))
     s.append(P('Other maps', 'h2'))
-    s.append(P('F1 > Gameplay > Maps loads any level of the game by name, the 22 levels no script loads (development versions '
+    s.append(P('F1 > Gameplay > Maps loads any level of the game by name, the 39 levels no script loads (development versions, the developers\' own test levels '
                'and cut areas) and, once imported, the Xbox prototype\'s versions of the levels. Progress is not meant to be saved '
                'in those. A level that crashes can be <b>repaired and loaded</b>: the game notes the object it crashed in, leaves '
                'it out and starts itself again straight into the level, until the level loads and stays up a minute (at most 12 '
                'tries). What was left out is listed there, with Put them back; the notes are in Game\\mods\\repair.'))
     s.append(P('The level studio', 'h2'))
-    s.append(P('The launcher\'s <b>Maps and levels</b> tab (Levels of the game) opens any level: the 51 of the story, the 22 unused ones and the Xbox '
+    s.append(P('The launcher\'s <b>Maps and levels</b> tab (Levels of the game) opens any level: the 51 of the story, the 39 unused ones and the Xbox '
                'prototype\'s 70. The level is shown in 3D with its objects as coloured markers (characters red, platforms blue, '
                'lights yellow, effects and scenery green, logic and pickups purple, cameras grey). Changes are saved to a copy, '
                '<b>Game\\mods\\packs\\Edited &lt;level&gt;</b> (on and off in Mods like any pack; for a prototype level '

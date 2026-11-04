@@ -321,6 +321,7 @@ bool g_advanced = false;  // [Launcher] Advanced: the Advanced tab (every ini se
 void SetAdvanced(bool on) {
     g_advanced = on;
     menu::SetTabHidden("Advanced", !on);
+    menu::SetTabHidden("Legacy", !on && !g_ptlefixInfo.empty());  // the original launcher's raw settings: with the Advanced tab (always without ptlefix)
     menu::SetTabExtra(on ? advanced::TabExtra : nullptr);
     WritePrivateProfileStringA("Launcher", "Advanced", on ? "1" : "0", g_ini.c_str());
 }

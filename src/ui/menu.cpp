@@ -447,8 +447,8 @@ void TabGraphics() {
         if (ImGui::Combo("Water texture layer", &ti, items, 4)) g_cfg.waterTextureSize = vals[ti];
         RESTART(waterTextureSize);
         Help("Hi-res water tiles the water's own textures into a small texture of its own (64x64). Bigger is sharper.\n"
-             "Up to 0.39 a bigger one could show dark squares repeating across the water (it was depth-tested against the\n"
-             "scene); it has a depth buffer of its own now. If you still see them, set it back to Original and send the log.");
+             "Up to 0.41 a bigger one showed dark squares repeating across the water while the HUD was out: the HUD's\n"
+             "own resizing caught the layer's first tile, drawn where the hearts sit. Fixed in 0.42.");
     }
 
     if (ImGui::Checkbox("Torch light and shadows", &g_cfg.torchLight)) ssao::Refresh();

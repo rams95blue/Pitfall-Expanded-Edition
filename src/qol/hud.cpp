@@ -325,9 +325,32 @@ bool From2DLayer(uintptr_t ret) {
     return (ret >= 0x69C2A0 && ret < 0x69C760) || (ret >= 0x69C760 && ret < 0x69CC60) || (ret >= 0x69E900 && ret < 0x69EE00);
 }
 
+// is the render target the screen (the back buffer, or a target of its size: the post effects' copy)?
+bool OnScreen(IDirect3DDevice9* dev) {
+    IDirect3DSurface9 *rt = nullptr, *bb = nullptr;
+    bool on = true;
+    if (SUCCEEDED(dev->GetRenderTarget(0, &rt)) && rt) {
+        if (SUCCEEDED(dev->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &bb)) && bb && bb != rt) {
+            D3DSURFACE_DESC a = {}, b = {};
+            rt->GetDesc(&a);
+            bb->GetDesc(&b);
+            on = a.Width == b.Width && a.Height == b.Height;
+        }
+        if (bb) bb->Release();
+        rt->Release();
+    }
+    return on;
+}
+
 HRESULT STDMETHODCALLTYPE DIPUP_Hook(IDirect3DDevice9* dev, D3DPRIMITIVETYPE type, UINT minIdx, UINT numVerts, UINT primCount,
                                      const void* idx, D3DFORMAT idxFmt, const void* verts, UINT stride) {
     const uintptr_t ret = reinterpret_cast<uintptr_t>(__builtin_return_address(0));
+    // The game's render surfaces are drawn by the same 2D code: the hi-res water's texture layer is
+    // a grid of 256 x 256 tiles (its own textures, tiled), so a raised layer's first tile sat where the
+    // hearts are and was moved and shrunk with them (the dark L on the water, repeating with the
+    // texture, whenever the HUD was out), and hiding the HUD skipped the layer. Only draws onto the
+    // screen are the HUD's.
+    if (From2DLayer(ret) && !OnScreen(dev)) return g_orig(dev, type, minIdx, numVerts, primCount, idx, idxFmt, verts, stride);
     if (screenshot::Hidden() && !g_bookLast && From2DLayer(ret)) return D3D_OK;  // HUD hidden (menus still show)
     if (!verts || stride < 16 || !From2DLayer(ret)) return g_orig(dev, type, minIdx, numVerts, primCount, idx, idxFmt, verts, stride);
     D3DVIEWPORT9 vp;

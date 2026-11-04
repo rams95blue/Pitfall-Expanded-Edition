@@ -9,4 +9,6 @@ extern const int kKnownCount;
 extern const char* const kUnused[];
 extern const char* const kUnusedTitle[];
 extern const int kUnusedCount;
+// the game's own title of a level by its hash (levels.qdp), or nullptr: "0 - evan", "a04 - Altar of Huitaca"
+const char* DescTitle(unsigned hash);
 }  // namespace levels
