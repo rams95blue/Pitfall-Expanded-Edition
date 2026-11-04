@@ -41,6 +41,7 @@ void DrawClosedLabels();
 #include "../qol/ssao.h"
 #include "../game/widescreen_state.h"
 #include "menu.h"
+#include "icons.h"
 #include "theme.h"
 
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
@@ -397,6 +398,7 @@ volatile double g_noteDur = 2.0;  // seconds shown
 struct TipNote {
     std::string text;
     double seconds;
+    std::string icon;  // the game's icon texture shown beside it (0.52), or empty
 };
 CRITICAL_SECTION g_tipLock;
 bool g_tipLockInit = false;
@@ -410,6 +412,10 @@ double g_zoneAt = -100, g_zoneDur = 4;
 // "To <level>" by an exit (the game's "enter <level>" hint): under the area name's line, smaller
 std::string g_exit;
 double g_exitAt = -100, g_exitDur = 4;
+// cinematic text (0.52: "24 hours earlier...", "To be continued...", any hint queued in a cutscene):
+// the lowest of the bottom-centre texts, its own colour
+std::string g_caption;
+double g_captionAt = -100, g_captionDur = 4;
 // tips shown lately, by text: the same one again within 30 s is dropped (a hint the game queues over and
 // over while you stand in its zone stayed on the screen for good)
 std::vector<std::pair<std::string, double>> g_tipRecent;
@@ -421,7 +427,7 @@ void TipUnlock() { LeaveCriticalSection(&g_tipLock); }
 double SpeedDur() { return g_cfg.speedNoteSeconds > 0.3 ? g_cfg.speedNoteSeconds : 0.3; }
 double ZoomDur() { return g_cfg.cameraNoteSeconds > 0.3 ? g_cfg.cameraNoteSeconds : 0.3; }
 // the tip showing now (the next from the queue when one is over); false if none
-bool CurrentTip(std::string& text, double& start, double& dur) {
+bool CurrentTip(std::string& text, double& start, double& dur, std::string* icon = nullptr) {
     const double now = input::Now();
     bool any = false;
     TipLock();
@@ -430,14 +436,17 @@ bool CurrentTip(std::string& text, double& start, double& dur) {
         g_tipQueue.erase(g_tipQueue.begin());
         g_tipAt = now;
     }
-    if (now - g_tipAt < g_tip.seconds) text = g_tip.text, start = g_tipAt, dur = g_tip.seconds, any = true;
+    if (now - g_tipAt < g_tip.seconds) {
+        text = g_tip.text, start = g_tipAt, dur = g_tip.seconds, any = true;
+        if (icon) *icon = g_tip.icon;
+    }
     TipUnlock();
     return any;
 }
 bool NoteActive() {
     const double now = input::Now();
     if (now - input::SpeedChangedAt() < SpeedDur() || now - input::ZoomChangedAt() < ZoomDur() || now - g_noteAt < g_noteDur) return true;
-    if (now - g_zoneAt < g_zoneDur || now - g_exitAt < g_exitDur) return true;
+    if (now - g_zoneAt < g_zoneDur || now - g_exitAt < g_exitDur || now - g_captionAt < g_captionDur) return true;
     TipLock();
     const bool tip = now - g_tipAt < g_tip.seconds || !g_tipQueue.empty();
     TipUnlock();
@@ -449,12 +458,13 @@ ImU32 Rgb(uint32_t c, float a) {
 }
 // one note: `text` (lines split by \n) at p, sliding in from the left (HUD) or fading (plain)
 void NoteText(ImDrawList* dl, ImFont* f, float size, ImVec2 p, const char* text, float alpha, float wrap, uint32_t fillRgb = 0xFFECBE,
-              uint32_t inkRgb = 0x281608) {
+              uint32_t inkRgb = 0x281608, float edgeK = 1.0f) {
     const ImU32 ink = Rgb(inkRgb, 0.9f * alpha), fill = Rgb(fillRgb, alpha);
-    const float o = std::max(1.0f, size / 14.0f);
-    for (int dy = -1; dy <= 1; ++dy)
-        for (int dx = -1; dx <= 1; ++dx)
-            if (dx || dy) dl->AddText(f, size, ImVec2(p.x + dx * o, p.y + dy * o), ink, text, nullptr, wrap);
+    const float o = std::max(1.0f, size / 14.0f) * edgeK;
+    if (edgeK > 0.01f)
+        for (int dy = -1; dy <= 1; ++dy)
+            for (int dx = -1; dx <= 1; ++dx)
+                if (dx || dy) dl->AddText(f, size, ImVec2(p.x + dx * o, p.y + dy * o), ink, text, nullptr, wrap);
     dl->AddText(f, size, p, fill, text, nullptr, wrap);
 }
 // how far a note has slid in (0 hidden .. 1 in place) for its age and length
@@ -465,6 +475,92 @@ float Slide(double age, double dur) {
     const float outT = static_cast<float>(age - (dur - 0.3));
     const float out = outT > 0 ? outT / 0.3f : 0.0f;
     return std::max(0.0f, ease - out * out);
+}
+
+// ---- the bottom-centre texts (0.52): from the bottom up the cinematic text, "To <level>", the area's
+// name and (TipPlace 1) the tips, stacked so they never overlap, each easing to its place as the others
+// come and go; each with its own size, ink, edge and time ([HUD] Caption*, Exit*, Zone*, TipCenter*),
+// the stack's place, gap, width, font, edge and backdrop shared ([HUD] BottomText*)
+std::vector<std::string> WrapLines(ImFont* f, float size, const std::string& text, float width) {
+    std::vector<std::string> out;
+    size_t at = 0;
+    while (at <= text.size()) {
+        const size_t nl = text.find('\n', at);
+        const std::string para = text.substr(at, nl == std::string::npos ? std::string::npos : nl - at);
+        const char* s = para.c_str();
+        const char* e = s + para.size();
+        // (an empty line: the game's <br> around an icon it drew there; left out)
+        while (s < e) {
+            const char* w = f->CalcWordWrapPosition(size, s, e, width);
+            if (w <= s) w = s + 1;
+            std::string line(s, w);
+            while (!line.empty() && line.back() == ' ') line.pop_back();
+            out.push_back(line);
+            s = w;
+            while (s < e && *s == ' ') ++s;
+        }
+        if (nl == std::string::npos) break;
+        at = nl + 1;
+    }
+    return out;
+}
+struct BottomItem {
+    std::string text, icon;
+    float size = 0, alpha = 0;
+    uint32_t ink = 0, edge = 0;
+};
+float g_bottomY[4] = {-1, -1, -1, -1};
+double g_bottomT = -1;
+void DrawBottom(ImDrawList* dl, ImVec2 disp, BottomItem (&it)[4]) {
+    const double now = input::Now();
+    const float dt = g_bottomT < 0 ? 1.0f : static_cast<float>(std::min(0.25, now - g_bottomT));
+    g_bottomT = now;
+    ImFont* f = g_cfg.bottomFont == 1 ? theme::Plain() : theme::Heading();
+    const float wrap = disp.x * std::max(0.2f, std::min(0.98f, g_cfg.bottomWidth));
+    float bottom = disp.y * std::max(0.5f, std::min(0.98f, g_cfg.bottomMargin));
+    for (int k = 0; k < 4; ++k) {
+        BottomItem& b = it[k];
+        if (b.alpha <= 0.0f || b.text.empty()) {
+            g_bottomY[k] = -1;  // comes in at its place next time
+            continue;
+        }
+        const std::vector<std::string> lines = WrapLines(f, b.size, b.text, wrap);
+        const float lineH = b.size * 1.05f;
+        float blockW = 0;
+        for (const std::string& l : lines) blockW = std::max(blockW, f->CalcTextSizeA(b.size, FLT_MAX, 0, l.c_str()).x);
+        const float blockH = lineH * static_cast<float>(lines.size());
+        float aspect = 1.0f;
+        void* tex = g_cfg.tipIcons && !b.icon.empty() ? icons::Get(g_dev, b.icon.c_str(), &aspect) : nullptr;
+        const float iconH = tex ? b.size * 1.6f * g_cfg.iconScale : 0.0f;
+        const float iconW = iconH * aspect, pad = tex ? b.size * 0.3f : 0.0f;
+        const float h = std::max(blockH, iconH);
+        const float target = bottom - h;
+        float& y = g_bottomY[k];
+        y = y < 0 ? target : y + (target - y) * std::min(1.0f, dt * 10.0f);
+        const float total = iconW + pad + blockW, x0 = (disp.x - total) * 0.5f;
+        if (g_cfg.bottomBackdrop > 0.001f) {
+            const float m = b.size * 0.35f;
+            dl->AddRectFilled(ImVec2(x0 - m * 1.5f, y - m), ImVec2(x0 + total + m * 1.5f, y + h + m), Rgb(0x000000, b.alpha * std::min(1.0f, g_cfg.bottomBackdrop)), m);
+        }
+        if (tex) {
+            const float iy = y + (h - iconH) * 0.5f;
+            dl->AddImage(static_cast<ImTextureID>(reinterpret_cast<uintptr_t>(tex)), ImVec2(x0, iy), ImVec2(x0 + iconW, iy + iconH), ImVec2(0, 0), ImVec2(1, 1),
+                         IM_COL32(255, 255, 255, static_cast<int>(255 * b.alpha)));
+        }
+        const float tx = x0 + iconW + pad;
+        float ly = y + (h - blockH) * 0.5f;
+        for (const std::string& l : lines) {
+            const float lw = f->CalcTextSizeA(b.size, FLT_MAX, 0, l.c_str()).x;
+            NoteText(dl, f, b.size, ImVec2(tx + (blockW - lw) * 0.5f, ly), l.c_str(), b.alpha, 0, b.ink, b.edge, g_cfg.bottomEdge);
+            ly += lineH;
+        }
+        bottom = y - b.size * std::max(0.0f, g_cfg.bottomGap);
+    }
+}
+float FadeAlpha(double now, double at, double dur) {
+    const float age = static_cast<float>(now - at), left = static_cast<float>(dur) - age;
+    if (age < 0 || left <= 0) return 0.0f;
+    return std::min(1.0f, std::min(age / 0.3f, left / 0.6f));
 }
 
 void DrawNote() {
@@ -484,30 +580,31 @@ void DrawNote() {
         snprintf(buf, sizeof(buf), "Camera %.2fx", ::tuning::g_camDistance);
         text = buf, start = tz, dur = ZoomDur();
     }
-    std::string tip;
+    std::string tip, tipIcon;
     double tipStart = 0, tipDur = 1;
-    const bool hasTip = CurrentTip(tip, tipStart, tipDur);
+    const bool hasTip = CurrentTip(tip, tipStart, tipDur, &tipIcon);
     ImDrawList* dl = ImGui::GetForegroundDrawList();
     const ImVec2 disp = ImGui::GetIO().DisplaySize;
     float hx, hy, hs;
     const bool anchored = ::hud::NoteAnchor(disp.x, disp.y, hx, hy, hs);
-    // a level's or area's name: bottom centre, as the game shows it, in the journal hand
-    if (now - g_zoneAt < g_zoneDur && (anchored || !g_cfg.hudNotes)) {
-        ImFont* hf = theme::Heading();
-        const float size = std::max(14.0f, disp.y * 0.06f * g_cfg.zoneScale);
-        const float age = static_cast<float>(now - g_zoneAt), left = static_cast<float>(g_zoneDur) - age;
-        const float a = std::min(1.0f, std::min(age / 0.3f, left / 0.6f));
-        const ImVec2 sz = hf->CalcTextSizeA(size, FLT_MAX, disp.x * 0.8f, g_zone.c_str());
-        NoteText(dl, hf, size, ImVec2((disp.x - sz.x) * 0.5f, disp.y * 0.86f - sz.y), g_zone.c_str(), a, disp.x * 0.8f, g_cfg.zoneColor, 0x140A04);
-    }
-    // "To <level>": just under the name's line (the name ends at 0.86), whether or not a name shows
-    if (now - g_exitAt < g_exitDur && (anchored || !g_cfg.hudNotes)) {
-        ImFont* hf = theme::Heading();
-        const float size = std::max(12.0f, disp.y * 0.042f * g_cfg.zoneScale);
-        const float age = static_cast<float>(now - g_exitAt), left = static_cast<float>(g_exitDur) - age;
-        const float a = std::min(1.0f, std::min(age / 0.3f, left / 0.6f));
-        const ImVec2 sz = hf->CalcTextSizeA(size, FLT_MAX, disp.x * 0.8f, g_exit.c_str());
-        NoteText(dl, hf, size, ImVec2((disp.x - sz.x) * 0.5f, disp.y * 0.86f + size * 0.3f), g_exit.c_str(), a, disp.x * 0.8f, g_cfg.exitColor, 0x0C0A06);
+    const bool tipCentre = g_cfg.tipPlace == 1;
+    // the bottom-centre texts (not with a menu or the book open in HUD mode)
+    if (anchored || !g_cfg.hudNotes) {
+        BottomItem it[4];
+        const float base = disp.y * 0.06f;
+        TipLock();
+        it[0].text = g_caption, it[0].alpha = FadeAlpha(now, g_captionAt, g_captionDur);
+        it[1].text = g_exit, it[1].alpha = FadeAlpha(now, g_exitAt, g_exitDur);
+        it[2].text = g_zone, it[2].alpha = FadeAlpha(now, g_zoneAt, g_zoneDur);
+        TipUnlock();
+        it[0].size = std::max(12.0f, base * g_cfg.captionScale), it[0].ink = g_cfg.captionColor, it[0].edge = g_cfg.captionEdge;
+        it[1].size = std::max(12.0f, base * g_cfg.exitScale), it[1].ink = g_cfg.exitColor, it[1].edge = g_cfg.exitEdge;
+        it[2].size = std::max(14.0f, base * g_cfg.zoneScale), it[2].ink = g_cfg.zoneColor, it[2].edge = g_cfg.zoneEdge;
+        if (hasTip && tipCentre) {
+            it[3].text = tip, it[3].icon = tipIcon, it[3].alpha = FadeAlpha(now, tipStart, tipDur);
+            it[3].size = std::max(12.0f, base * g_cfg.tipCenterScale), it[3].ink = g_cfg.tipCenterColor, it[3].edge = g_cfg.tipCenterEdge;
+        }
+        DrawBottom(dl, disp, it);
     }
     // a menu or the book open (the HUD's place gone): nothing, rather than the plain white copy (it showed
     // over the pause book as a second, white text)
@@ -522,12 +619,18 @@ void DrawNote() {
             if (k > 0) NoteText(dl, hf, size, ImVec2(hx - (tsz.x + hx + 8.0f) * (1.0f - k), y), text, 1.0f, 0);
             y += size * 1.05f;
         }
-        if (hasTip) {
+        if (hasTip && !tipCentre) {
             const float ts2 = std::max(12.0f, disp.y * 0.058f * hs * g_cfg.tipScale);
             const float wrap = disp.x * 0.5f;
             const float k = Slide(now - tipStart, tipDur);
+            float aspect = 1.0f;
+            void* tex = g_cfg.tipIcons && !tipIcon.empty() ? icons::Get(g_dev, tipIcon.c_str(), &aspect) : nullptr;
+            const float iconH = tex ? ts2 * 1.4f * g_cfg.iconScale : 0.0f, iconW = iconH * aspect, pad = tex ? ts2 * 0.25f : 0.0f;
             const ImVec2 tsz = hf->CalcTextSizeA(ts2, FLT_MAX, wrap, tip.c_str());
-            if (k > 0) NoteText(dl, hf, ts2, ImVec2(hx - (tsz.x + hx + 8.0f) * (1.0f - k), y), tip.c_str(), 1.0f, wrap, g_cfg.tipColor, g_cfg.tipOutline);
+            const float x = hx - (tsz.x + iconW + pad + hx + 8.0f) * (1.0f - k);
+            if (k > 0 && tex)
+                dl->AddImage(static_cast<ImTextureID>(reinterpret_cast<uintptr_t>(tex)), ImVec2(x, y), ImVec2(x + iconW, y + iconH));
+            if (k > 0) NoteText(dl, hf, ts2, ImVec2(x + iconW + pad, y), tip.c_str(), 1.0f, wrap, g_cfg.tipColor, g_cfg.tipOutline);
         }
         return;
     }
@@ -542,7 +645,7 @@ void DrawNote() {
         dl->AddText(f, size, p, IM_COL32(255, 255, 255, a), t, nullptr, wrap);
     };
     if (text) plain(text, start, dur, 20.0f * g_scale, disp.y * 0.82f, 0);
-    if (hasTip) plain(tip.c_str(), tipStart, tipDur, 19.0f * g_scale, disp.y * 0.66f, disp.x * 0.6f);
+    if (hasTip && !tipCentre) plain(tip.c_str(), tipStart, tipDur, 19.0f * g_scale, disp.y * 0.66f, disp.x * 0.6f);
 }
 
 void DrawFps() {
@@ -763,6 +866,7 @@ HRESULT STDMETHODCALLTYPE Present_Hook(IDirect3DDevice9* dev, const RECT* src, c
             InitImGui();
             g_backendDev = dev;
             menu::SetTimerReset(&ResetTimer);
+            menu::SetTextPreview(&PreviewTexts);
             if (g_cfg.debugOpenMenu) g_open = true;
         } else if (g_backendDev != dev) {
             // the game made a new device (some drivers make it recreate instead of Reset): move
@@ -1068,23 +1172,55 @@ void ShowQuickNote(const char* text, double seconds) {
 void ShowNote(const char* text) { ShowQuickNote(text, 2.0); }
 void ShowZone(const char* text, double seconds) {
     if (!text || !*text) return;
-    if (g_zone == text && input::Now() - g_zoneAt < g_zoneDur + 10) return;  // asked again for the same area
-    g_zone = text;
-    g_zoneDur = seconds > 0.5 ? seconds : 0.5;
-    g_zoneAt = input::Now();
+    TipLock();
+    if (!(g_zone == text && input::Now() - g_zoneAt < g_zoneDur + 10)) {  // not asked again for the same area
+        g_zone = text;
+        g_zoneDur = seconds > 0.5 ? seconds : 0.5;
+        g_zoneAt = input::Now();
+    }
+    TipUnlock();
+}
+void ShowCaption(const char* text, double seconds) {
+    if (!text || !*text) return;
+    TipLock();
+    if (g_caption == text && input::Now() - g_captionAt < g_captionDur) {
+        g_captionAt = input::Now() - std::min(0.3, input::Now() - g_captionAt);
+    } else {
+        g_caption = text;
+        g_captionDur = seconds > 0.5 ? seconds : 0.5;
+        g_captionAt = input::Now();
+    }
+    TipUnlock();
 }
 bool Restart() { return RestartImpl(); }
+// F1 > HUD > Preview the texts: one of each kind at once
+void PreviewTexts() {
+    ShowCaption("24 hours earlier...", 6.0);
+    ShowExit("To Flooded Courtyard", 6.0);
+    TipLock();
+    g_zone.clear();  // shown even if it was the last area's name
+    TipUnlock();
+    ShowZone("Mama-Oullo Tower", 6.0);
+    ClearTips();
+    TipLock();
+    g_tipRecent.clear();
+    TipUnlock();
+    ShowTipIcon("Rising Strike needed", 6.0, "icon_inv_risingstrike");
+}
 void ShowExit(const char* text, double seconds) {
     if (!text || !*text) return;
+    TipLock();
     if (g_exit == text && input::Now() - g_exitAt < g_exitDur) {  // asked again while it shows: keep it up
         g_exitAt = input::Now() - std::min(0.3, input::Now() - g_exitAt);
-        return;
+    } else {
+        g_exit = text;
+        g_exitDur = seconds > 0.5 ? seconds : 0.5;
+        g_exitAt = input::Now();
     }
-    g_exit = text;
-    g_exitDur = seconds > 0.5 ? seconds : 0.5;
-    g_exitAt = input::Now();
+    TipUnlock();
 }
-void ShowTip(const char* text, double seconds) {
+void ShowTip(const char* text, double seconds) { ShowTipIcon(text, seconds, nullptr); }
+void ShowTipIcon(const char* text, double seconds, const char* icon) {
     if (!text || !*text) return;
     TipLock();
     const double now = input::Now();
@@ -1095,7 +1231,7 @@ void ShowTip(const char* text, double seconds) {
             return;
         } else ++i;
     g_tipRecent.push_back({text, now});
-    if (g_tipQueue.size() < 8) g_tipQueue.push_back({text, seconds > 0.5 ? seconds : 0.5});
+    if (g_tipQueue.size() < 8) g_tipQueue.push_back({text, seconds > 0.5 ? seconds : 0.5, icon ? icon : ""});
     TipUnlock();
 }
 void ClearTips() {

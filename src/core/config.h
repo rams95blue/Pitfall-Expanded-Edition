@@ -55,6 +55,27 @@ struct FixConfig {
     uint32_t zoneColor = 0xC8A870; // (darker than the tips, like the game's own)
     uint32_t exitColor = 0xA9B4A4; // [HUD] ExitColor: "To <level>" by an exit, under the area name
     float zoneSeconds = 4.0f;  // [HUD] MapNoteSeconds: a map's note (a level's known problem, what was left out)
+    int tipPlace = 1;  // [HUD] TipPlace: where tips show: 0 under the hearts (sliding in), 1 bottom centre (0.52 default)
+    float tipCenterScale = 0.8f;  // [HUD] TipCenterScale: bottom-centre tips: size, ink, edge
+    uint32_t tipCenterColor = 0xF2967E;
+    uint32_t tipCenterEdge = 0x2A0906;
+    uint32_t zoneEdge = 0x140A04;  // [HUD] ZoneEdge: the area name's edge
+    float exitScale = 0.7f;  // [HUD] ExitScale: "To <level>": size, edge, seconds (ink: ExitColor)
+    uint32_t exitEdge = 0x0C0A06;
+    float exitSeconds = 4.0f;
+    float captionScale = 0.75f;  // [HUD] CaptionScale: cinematic text (as "24 hours earlier..."): size, ink, edge, seconds (0 = as long as the game asks)
+    uint32_t captionColor = 0xE4E8F2;
+    uint32_t captionEdge = 0x05070C;
+    float captionSeconds = 0.0f;
+    float bottomMargin = 0.88f;  // [HUD] BottomTextAt: the bottom-centre texts: where the lowest one ends (0.5 .. 0.98 of the screen height), the gap between them (of a line), wrap width (of the screen), font (0 journal hand, 1 plain), edge thickness, backdrop band opacity
+    float bottomGap = 0.2f;
+    float bottomWidth = 0.7f;
+    int bottomFont = 0;
+    float bottomEdge = 1.0f;
+    float bottomBackdrop = 0.0f;
+    bool tipIcons = true;  // [HUD] TipIcons: the item / move icon of a hint (the game's own, and its unused move icons) beside the text; IconScale its size
+    float iconScale = 1.0f;
+    bool pickupJingle = true;  // [HUD] PickupJingle: the game's "jingle" (heard only with the canteen) when any new item or move is received
     bool hudNotes = true;     // [HUD] Notes: speed / camera notes drawn as part of the HUD (top-left, below the hearts)
 
     // [Graphics] TorchLight: the torch Harry holds lights what is near and casts shadows (ssao.cpp)
@@ -86,11 +107,11 @@ struct FixConfig {
     bool dof = false;         // depth of field in cutscenes
     int waterTextureSize = 0;       // hi-res water's texture layer (shadows.cpp): 0 = default (1024), 64 = the game's, 128..1024
     float waterClarity = 0.35f;     // [Graphics] WaterClarity: hi-res water see-through looking down (0 = opaque, as the game's): what is under it shows
-    float waterWaves = 4.0f;        // [Graphics] WaterWaves: with WaterClarity, waves and ripples turn the water opaque again by their slope
+    float waterWaveStrength = 0.35f; // [Graphics] WaterWaveStrength (0..1): with WaterClarity, how much the waves (past the constant small ripples) turn the water opaque again
     bool waterShowUnder = true;     // [Graphics] WaterShowUnder: with WaterClarity, the water writes no depth: effects drawn after it under the surface (eels, the raft's wake) show
     bool waterLimbs = true;         // [Graphics] WaterLimbs: Harry's hands and feet make ripples where they hit the water
     bool underwaterLook = true;     // [Graphics] UnderwaterLook: with the camera under the water, the picture tinted and murky (postfx.cpp)
-    int waterLayerMix = 0;          // [Graphics] WaterLayerMix (experimental): the texture layer 0 read once (default), 1 read twice pushed by the waves (0.43-0.49: solid blue on NVIDIA + DXVK), 2 read twice at fixed scales (0.50: blue on NVIDIA too), 3 as 2 with coordinates from the vertex shader (test)
+    int waterLayerMix = 3;          // [Graphics] WaterLayerMix: the texture layer 0 read once, 1 read twice pushed by the waves (0.43-0.49: solid blue on NVIDIA + DXVK), 2 read twice at fixed scales (0.50: blue on NVIDIA too), 3 (default, 0.52) as 2 with both coordinates from the vertex shader (no dependent read: fine on NVIDIA)
     int waterReflectionSize = 2048; // hi-res water reflection target (original 512; water.cpp), texture layer up to 1024 (shadows.cpp)
     bool rtDepthFix = true;   // matching depth buffer for the game's render surfaces (ssao.cpp)
     bool aoDebugView = false; // [Debug] AOView: show the occlusion alone

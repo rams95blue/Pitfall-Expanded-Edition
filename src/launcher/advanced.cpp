@@ -220,10 +220,12 @@ void TabExtra(const char* tab) {
         const char* tab;
         const char* secs[8];
     } kMap[] = {
-        {"Display", {"Display", "Widescreen", "HUD"}},
-        {"Graphics", {"Graphics", "Game", "Textures", "PostFX"}},
-        {"Controls", {"Controls", "Movement", "Jiggle", "Gamepad", "Keyboard"}},
-        {"System", {"System", "Audio", "Reverb", "Mods", "Gameplay", "Dev", "TestMap", "Debug"}},
+        {"Display", {"Display", "Widescreen"}},
+        {"HUD", {"HUD"}},
+        {"Graphics", {"Graphics", "Game", "Textures", "PostFX", "Jiggle"}},
+        {"Controls", {"Controls", "Movement", "Gamepad", "Keyboard"}},
+        {"Audio", {"Audio", "Reverb"}},
+        {"System", {"System", "Mods", "Gameplay", "Dev", "TestMap", "Debug"}},
     };
     for (const auto& m : kMap) {
         if (std::strcmp(m.tab, tab) != 0) continue;

@@ -3,6 +3,41 @@
 Pitfall: The Lost Expedition — Expanded Edition (ptlefix). Newest first; the README says what it
 is and how to install it.
 
+## 0.52.0
+
+**The settings, sorted.** The launcher and the F1 menu have two new tabs and every tab is in sections:
+**Display** (Screen, Camera, View distance), **HUD** (the HUD, counters, texts on screen), **Graphics**
+(Anti-aliasing and filtering, Lighting and shadows, Post-processing, Water: every water option together,
+Scenery, Natural motion, Character physics, Texture packs), **Controls** (Keys, Mouse, Gamepad, then the
+movement keys, items, menus and swimming), **Audio** (volume, effects, reverb, music) and **System**
+(Startup, Window, menu and keys, Cutscenes, Mods, Memory, logs and developer tools). The splash picture
+at launch is in System > Startup now (it was only in the ini).
+
+**Texts at the bottom centre.** The tips join the area names at the bottom centre (HUD > Where tips show;
+under the hearts is still there), in their own reddish ink. From the bottom up: **cinematic text**
+("24 hours earlier...", "To be continued...", and anything the game shows during a cutscene, in its own
+cool white), "To <level>", the area's name, then the tips; stacked so they never overlap, each easing to its
+place as the others come and go. **Everything about them is configurable** (F1 > HUD > Texts on screen):
+size, ink, edge colour and time for each kind, and for the stack its place, the gap between texts, the
+widest line, the font (the journal hand or plain), the edge thickness and a dark backdrop. *Preview the
+texts* shows one of each at once.
+
+**Icons beside hints.** The icon the game's hint box shows (raft, sling, TNT, torch, gas mask, pickaxes,
+canteen...) is drawn beside the hint, and for the moves the game's own **unused icons**: Heroic Dash's
+boot, Rising Strike's and Smash Strike's fists (`icon_inv_superrun`, `_risingstrike`, `_downsmash`: in its
+files, never shown; its boxes use small map-goal versions). Hints about an item or a move with no icon in
+their box get theirs ("Press Shift repeatedly to run over those hot coals!", "Hold to refill Canteen!"...).
+
+**Pickup jingle for every new item and move.** The game has one ("jingle"), played only when you get the
+canteen. It now plays with the raft, pickaxes, TNT, gas mask, Heroic Dash and Dive, Rising Strike and the
+shaman's moves too (HUD > Pickup jingle).
+
+**Water.** *Less repetitive water* works on NVIDIA: the solid blue came from the second read's coordinates
+being worked out in the pixel shader (a dependent texture read). Both reads now take their coordinates from
+the vertex shader (your test: normal), and that is the default again. **Waves on clear water** no longer
+cancel the clarity: only the waves past the water's constant small ripples count, capped (*Waves on clear
+water*, 0.35). Water clarity and the waves apply live.
+
 ## 0.51.0
 
 **Restart the game** (bottom of the F1 menu): saves the settings, closes the game and opens it again at

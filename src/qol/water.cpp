@@ -1177,6 +1177,12 @@ void BeforeDraw(IDirect3DDevice9* d) {
         if (hit) c[0] = hit->scroll[0], c[1] = hit->scroll[1], g_anyMatch = true;
     }
     d->SetVertexShaderConstantF(66, c, 1);  // every draw: c66 may hold another shader's value
+    // the see-through water's constants (kPS1/kPS2's alpha): c36 = 1 - clarity, clarity, and the wave
+    // slope's ramp (0 under a slope of 0.12, 1 from 0.42); c37.x = how much the waves add back
+    const float k = g_cfg.waterClarity < 0 ? 0.0f : g_cfg.waterClarity > 0.9f ? 0.9f : g_cfg.waterClarity;
+    const float w = g_cfg.waterWaveStrength < 0 ? 0.0f : g_cfg.waterWaveStrength > 1 ? 1.0f : g_cfg.waterWaveStrength;
+    const float ps[8] = {1.0f - k, k, 1.0f / 0.3f, -0.12f / 0.3f, w, 0, 0, 0};
+    d->SetPixelShaderConstantF(36, ps, 2);
 }
 // [Graphics] WaterClarity: the surface blends over what was drawn under it (its alpha from the shader)
 struct Blend {
@@ -1392,27 +1398,23 @@ void Install() {
                 if (d != std::string::npos) t->insert(d, "def c35, 0.31, 0.17, 0.31, 0.17\n");
             }
         // [Graphics] WaterClarity (0.50): the surface's alpha from its Fresnel term (r4.z: 0 looking straight
-        // down, 1 at a glancing angle): 1 - clarity + clarity * fresnel; the draw blends (BeforeDraw)
-        if (g_cfg.waterClarity > 0.001f)
-            for (std::string* t : {&ps1, &ps2}) {
-                const size_t at = t->find("mov_pp oC0.w, c8.x\n");
-                if (at == std::string::npos) continue;
-                // 0.51: and the waves back: opaque where the surface is stirred, by the slope of its normal
-                // (r4.xy, the sine of the tilt: 0 on calm water), times [Graphics] WaterWaves
-                t->replace(at, std::strlen("mov_pp oC0.w, c8.x\n"),
-                           "mul r15.xy, r4, r4\n"
-                           "add r15.x, r15.x, r15.y\n"
-                           "rsq r15.y, r15.x\n"
-                           "rcp r15.y, r15.y\n"
-                           "mad r15.z, r4.z, c36.y, c36.x\n"
-                           "mad_sat oC0.w, r15.y, c36.z, r15.z\n");
-                const float k = g_cfg.waterClarity > 0.9f ? 0.9f : g_cfg.waterClarity;
-                const float w = g_cfg.waterWaves < 0 ? 0.0f : g_cfg.waterWaves > 20 ? 20.0f : g_cfg.waterWaves;
-                char def[80];
-                std::snprintf(def, sizeof(def), "def c36, %.3f, %.3f, %.3f, 0\n", 1.0f - k, k, w);
-                const size_t d = t->find("def c34");
-                if (d != std::string::npos) t->insert(d, def);
-            }
+        // down, 1 at a glancing angle): 1 - clarity + clarity * fresnel; the draw blends (SeeThrough).
+        // 0.52: the waves on top, by the slope of the wave normal (r4.xy, the sine of its tilt) past a
+        // threshold the water's constant small ripples stay under, capped by [Graphics] WaterWaveStrength
+        // (0.51 added the raw slope x4: ripples are everywhere, so the water came out opaque again).
+        // c36 / c37 come from WaterConstants() on every water draw: both apply live.
+        for (std::string* t : {&ps1, &ps2}) {
+            const size_t at = t->find("mov_pp oC0.w, c8.x\n");
+            if (at == std::string::npos) continue;
+            t->replace(at, std::strlen("mov_pp oC0.w, c8.x\n"),
+                       "mul r15.xy, r4, r4\n"
+                       "add r15.x, r15.x, r15.y\n"
+                       "rsq r15.y, r15.x\n"
+                       "rcp r15.y, r15.y\n"
+                       "mad_sat r15.w, r15.y, c36.z, c36.w\n"
+                       "mad r15.z, r4.z, c36.y, c36.x\n"
+                       "mad_sat oC0.w, r15.w, c37.x, r15.z\n");
+        }
         char g[16];
         std::snprintf(g, sizeof(g), "%.3f", g_cfg.waterGlint < 0 ? 0.0f : g_cfg.waterGlint > 1 ? 1.0f : g_cfg.waterGlint);
         for (std::string* t : {&ps1, &ps2}) {

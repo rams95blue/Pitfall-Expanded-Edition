@@ -26,6 +26,7 @@ void AddTab(const char* name, void (*draw)());
 void SetTabHidden(const char* name, bool hidden);
 void SetTabExtra(void (*fn)(const char* tab));  // drawn at the end of every tab (nullptr: none)  // a tab added with AddTab, shown or not
 void RequestClose();
+void SetTextPreview(void (*fn)());  // the overlay's preview of the on-screen texts (game only)
 void SetTimerReset(void (*fn)());  // the overlay's speedrun timer (game only)  // closes the in-game menu after this frame  // extra host tabs, drawn before "About"
 void AddTabUser(const char* name, void (*draw)(void*), void* user);  // plugin tabs
 void RemoveTabUser(void* user);

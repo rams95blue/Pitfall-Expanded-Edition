@@ -70,6 +70,7 @@ struct CameraChildNode {
 namespace {
 EGameCamera* g_cams[4] = {};
 bool g_cineNow = false;
+bool g_letterboxNow = false;  // the last camera applied was framed wider than 4:3 (a cutscene's)
 void Remember(EGameCamera* c) {
     for (EGameCamera* k : g_cams)
         if (k == c) return;
@@ -86,6 +87,7 @@ void __fastcall EGameCamera_ApplyPerspectiveImpl(EGameCamera* self, void* /*edx*
     // cutscene cameras blend toward a 16:9 letterbox; not every scripted scene asks the director's
     // skip query, so g_cineNow alone missed them: 0.51)
     const bool letterbox = self->aspect + self->aspectOffset > 4.0f / 3.0f + 0.01f;
+    g_letterboxNow = letterbox;
     const bool original = g_cfg.cutsceneFov && (g_cineNow || self->unk5E14 || letterbox);
     static int lastOriginal = -1;
     if (g_cfg.cutsceneFov && lastOriginal != (original ? 1 : 0)) {
@@ -109,6 +111,7 @@ PTLE_REIMPL(addr::EGameCamera_ApplyPerspective, EGameCamera_ApplyPerspectiveImpl
 
 namespace cutscenes { bool Active(); }
 namespace camfov {
+bool Letterboxed() { return g_letterboxNow; }
 // game thread (Present): a cinematic started or ended -> re-apply the cameras' projections
 // The camera's occlusion fade (0x46D110): an object its ray to Harry hits, with flag 0x200 / 0x1000,
 // is faded (to nothing for some types). [Display] CameraFade=0 turns the branch at 0x46D57D

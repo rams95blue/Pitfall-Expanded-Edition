@@ -23,7 +23,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, '..', '..')
 IMG = os.path.join(HERE, 'img')
 OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, 'dist', 'Expanded Edition Manual.pdf')
-VERSION = sys.argv[2] if len(sys.argv) > 2 else '0.51.0'
+VERSION = sys.argv[2] if len(sys.argv) > 2 else '0.52.0'
 
 pdfmetrics.registerFont(TTFont('Hand', os.path.join(ROOT, 'third_party', 'fonts', 'PatrickHandSC-Regular.ttf')))
 pdfmetrics.registerFont(TTFont('HandR', os.path.join(ROOT, 'third_party', 'fonts', 'PatrickHand-Regular.ttf')))
@@ -258,7 +258,7 @@ def build():
             'The HUD and menus at their designed 4:3 shape; the HUD in the screen\'s corners, sized per corner, sliding away when idle.',
             'Frame-rate limit up to 360 fps, VSync switch, Vulkan renderer (DXVK), longer draw distances.',
             'Status panel (level, Harry\'s state and speed, mods in use, frame rate), speedrun timer, FPS counter.',
-            'Every tip (the Expanded Edition\'s and the game\'s own hint boxes) as a note under the hearts, readable, with your keys; each kind of note (tips, the game\'s hints, speed, camera zoom, map notes) stays as long as you set (F1 > HUD). An area\'s name shows at the bottom centre as the game\'s did, and by an exit "To &lt;level&gt;" just under it.',
+            'Every tip (the Expanded Edition\'s and the game\'s own hint boxes) as a note under the hearts, readable, with your keys; each kind of note (tips, the game\'s hints, speed, camera zoom, map notes) stays as long as you set (F1 > HUD). At the bottom centre, stacked so they never overlap: the tips (reddish, with the item\'s or move\'s icon, the game\'s unused move icons included), the area\'s name as the game showed it, "To &lt;level&gt;" by an exit and the cinematic texts ("24 hours earlier..."), each with its own size, colours and time (F1 > HUD). The game\'s pickup jingle plays for every new item and move.',
             'The title screen picked from the PC\'s, the Xbox prototype\'s, the PlayStation demo\'s, the Wii\'s or your own picture, the same for the splash at launch, and straight to the book menu with every intro skipped (F1 > System).',
         ]),
         ('Graphics', [

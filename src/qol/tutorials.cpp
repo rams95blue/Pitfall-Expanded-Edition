@@ -12,10 +12,12 @@
 // resets them. [Gameplay] Tutorials=0 turns them off.
 #include <windows.h>
 
+#include <cctype>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <cwchar>
+#include <cwctype>
 #include <string>
 #include <vector>
 
@@ -26,7 +28,16 @@
 #include "../input/keys.h"
 #include "diag.h"
 
-namespace overlay { bool IsOpen(); void ShowTip(const char* text, double seconds); void ShowZone(const char* text, double seconds); void ShowExit(const char* text, double seconds); }
+namespace overlay {
+bool IsOpen();
+void ShowTip(const char* text, double seconds);
+void ShowTipIcon(const char* text, double seconds, const char* icon);
+void ShowZone(const char* text, double seconds);
+void ShowExit(const char* text, double seconds);
+void ShowCaption(const char* text, double seconds);
+}  // namespace overlay
+namespace cutscenes { bool Active(); }
+namespace camfov { bool Letterboxed(); }
 namespace dev { int NoclipKey(); int SaveKey(); int LoadKey(); }
 namespace levels { bool InLevel(); }
 
@@ -382,6 +393,76 @@ const void* DialogRow(void* game, const char* name) {
     return reinterpret_cast<Find_t>(0x63A8D0)(proj, table, name);
 }
 uint32_t g_hintKind = 0xFFFFFFFF;
+
+// 0.52: the icon a hint shows beside its text: the one its own box shows (<img shader=...>), the
+// map-goal move icons swapped for the inventory-style ones the game carries but never shows
+// (icon_inv_superrun, _risingstrike, _downsmash), and for hints about an item or a move with no icon
+// in their box, that item's or move's
+std::string HintIcon(const char* row, const wchar_t* text) {
+    std::string icon;
+    if (text)
+        for (const wchar_t* p = text; *p; ++p) {
+            if (p[0] != L'<' || std::towlower(p[1]) != L'i' || std::towlower(p[2]) != L'm' || std::towlower(p[3]) != L'g') continue;
+            const wchar_t* s = std::wcsstr(p, L"shader=");
+            const wchar_t* gt = std::wcschr(p, L'>');
+            if (!s || (gt && s > gt)) continue;
+            std::string n;
+            for (s += 7; *s && *s != L' ' && *s != L'>' && *s != L'"'; ++s) n.push_back(static_cast<char>(std::tolower(static_cast<int>(*s & 0x7F))));
+            if (n.compare(0, 7, "button_") == 0) continue;  // the consoles' buttons
+            icon = n;
+            break;
+        }
+    static const char* const kGoal[][2] = {{"icon_map_goal_dash", "icon_inv_superrun"},         {"icon_map_goal_rising_strike", "icon_inv_risingstrike"},
+                                           {"icon_map_goal_downsmash", "icon_inv_downsmash"}, {"icon_map_goal_tnt", "icon_inv_tnt"},
+                                           {"icon_map_goal_torch", "icon_inv_torch"},         {"icon_map_goal_sling", "icon_inv_sling"},
+                                           {"icon_map_goal_shield", "icon_inv_shield"},       {"icon_map_goal_raft", "icon_inv_raft"},
+                                           {"icon_map_goal_gasmask", "icon_inv_gasmask"},     {"icon_map_goal_pickaxe", "icon_inv_pickaxe"}};
+    for (const auto& g : kGoal)
+        if (icon == g[0]) return g[1];
+    if (!icon.empty()) return icon;
+    static const char* const kRow[][2] = {
+        {"Run Hint", "icon_inv_superrun"},
+        {"Rising Strike Explain", "icon_inv_risingstrike"}, {"m05 first rising strike hint", "icon_inv_risingstrike"},
+        {"m05 rising strike hint", "icon_inv_risingstrike"},
+        {"scorpion smash hint", "icon_inv_downsmash"}, {"a202b use strike", "icon_inv_downsmash"}, {"o01RuleEasy", "icon_inv_downsmash"},
+        {"Equip Canteen", "icon_inv_canteen"}, {"Equip Canteen and Explain", "icon_inv_canteen"}, {"Refill Canteen", "icon_inv_canteen"},
+        {"Refill Canteen and Explain", "icon_inv_canteen"}, {"Healing Font Explain", "icon_inv_canteen"},
+        {"tnt aim", "icon_inv_tnt"}, {"tnt throw", "icon_inv_tnt"}, {"tnt toss", "icon_inv_tnt"},
+        {"use gasmask", "icon_inv_gasmask"}, {"use icepick climb", "icon_inv_pickaxe"}, {"use raft", "icon_inv_raft"},
+        {"sling_reload_prompt", "icon_inv_sling"}};
+    for (const auto& r : kRow)
+        if (!std::strcmp(row, r[0])) return r[1];
+    return std::string();
+}
+// a new item or move received: the game plays its "jingle" only with the canteen (the row's script
+// "sound_jingle", ebe37105); 0.52 plays it with every one of them ([HUD] PickupJingle)
+bool Received(const char* row) {
+    static const char* const kRows[] = {"Canteen Basics",   "HowToEquip_Sling_Temp", "Raft Explain",      "ice pick lesson",
+                                        "tnt lesson",       "receive stink stuff",   "received superdive", "received superrun",
+                                        "Rising Strike First Gotten Hint", "bought slam", "bought breakdance", "bought super sling",
+                                        "b05 Tiki Challenge", "bought everything",  "bought pitfall"};
+    for (const char* r : kRows)
+        if (!std::strcmp(row, r)) return true;
+    return false;
+}
+void PlayJingle() {
+    static int ok = -1;
+    if (ok < 0) ok = patch::MatchesHex(0x4733C0, "55 8B EC 83 EC 0C 89 4D F4") ? 1 : 0;
+    void* sfx = *reinterpret_cast<void* const volatile*>(0x90F0C4);
+    if (!ok || !sfx) return;
+    reinterpret_cast<uint32_t(__thiscall*)(void*, uint32_t)>(0x4733C0)(sfx, 0x1E86B3CCu);  // ESfxManager::PlaySfx("jingle")
+    LOG("tutorials: pickup jingle");
+}
+// cinematic text: the game's captions, and any hint queued while a cutscene runs
+bool CaptionRow(const char* row) {
+    return !std::strcmp(row, "a02b 24hours eariler") || !std::strcmp(row, "to be continued") || !std::strncmp(row, "post credits congrats", 21);
+}
+bool InCinematic() {
+    const uintptr_t h = *reinterpret_cast<const volatile uintptr_t*>(0x917034);
+    const bool state = h && !IsBadReadPtr(reinterpret_cast<void*>(h + 0x3DC), 2) && *reinterpret_cast<const int16_t*>(h + 0x3DC) == 110;
+    return state || cutscenes::Active() || camfov::Letterboxed();
+}
+
 void __fastcall QueueDialog_H(void* game, void*, const char** name, int a, int b, float seconds) {
     if (g_cfg.tipsHud && name && *name && !IsBadReadPtr(*name, 1)) {
         if (g_hintKind == 0xFFFFFFFF)
@@ -397,18 +478,31 @@ void __fastcall QueueDialog_H(void* game, void*, const char** name, int a, int b
                 return;
             }
             if (!plain.empty() && std::strncmp(*name, "enter ", 6) == 0) {  // "To <level>" by an exit
-                overlay::ShowExit(plain.c_str(), g_cfg.zoneSeconds);
+                overlay::ShowExit(plain.c_str(), g_cfg.exitSeconds);
                 LOG("tutorials: exit \"%s\" at the bottom", *name);
+                return;
+            }
+            if (!plain.empty() && (CaptionRow(*name) || InCinematic())) {
+                const double sec = g_cfg.captionSeconds > 0 ? g_cfg.captionSeconds : seconds > 0 ? seconds : 4.0;
+                overlay::ShowCaption(plain.c_str(), sec);
+                LOG("tutorials: cinematic text \"%s\" at the bottom", *name);
                 return;
             }
             if (!plain.empty()) {
                 const double sec = g_cfg.gameTipSeconds > 0 ? g_cfg.gameTipSeconds : seconds > 0 ? seconds : 7.0;
-                overlay::ShowTip(plain.c_str(), sec);
-                LOG("tutorials: hint \"%s\" in the HUD", *name);
+                const std::string icon = HintIcon(*name, text);
+                overlay::ShowTipIcon(plain.c_str(), sec, icon.empty() ? nullptr : icon.c_str());
+                const uint32_t script = *reinterpret_cast<const uint32_t*>(static_cast<const char*>(row) + 4);
+                if (g_cfg.pickupJingle && (Received(*name) || script == 0xEBE37105u)) PlayJingle();
+                LOG("tutorials: hint \"%s\" in the HUD%s%s", *name, icon.empty() ? "" : " with ", icon.c_str());
                 return;
             }
         }
     }
+    // the game's own box: the jingle for the items and moves it has none for
+    if (g_cfg.pickupJingle && !g_cfg.tipsHud && name && *name && !IsBadReadPtr(*name, 1) && Received(*name))
+        if (const void* row = DialogRow(game, *name))
+            if (*reinterpret_cast<const uint32_t*>(static_cast<const char*>(row) + 4) == 0) PlayJingle();
     oQueueDialog(game, name, a, b, seconds);
 }
 
