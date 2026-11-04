@@ -21,11 +21,12 @@
 
 #include "../core/config.h"
 #include "../core/log.h"
+#include "../core/patch.h"
 #include "../input/bindings.h"
 #include "../input/keys.h"
 #include "diag.h"
 
-namespace overlay { bool IsOpen(); }
+namespace overlay { bool IsOpen(); void ShowTip(const char* text, double seconds); }
 namespace dev { int NoclipKey(); int SaveKey(); int LoadKey(); }
 namespace levels { bool InLevel(); }
 
@@ -266,7 +267,147 @@ void ContextTick() {
     g_prevState = st;
 }
 
+// ---- tips as HUD notes ([HUD] TipsInHud, 0.48): the game's markup turned into plain lines with the
+// keys as bound. <br> a new line, <prompt cmd=X> the key of that action in brackets, other tags out.
+std::string KeyOf(int slot) {
+    const bindings::Bind& b = bindings::g_binds[slot];
+    return b.primary ? keys::Name(b.primary) : "?";
+}
+std::string PromptKey(std::string cmd) {
+    for (char& c : cmd) c = static_cast<char>(c >= 'a' && c <= 'z' ? c - 32 : c);
+    struct M {
+        const char* cmd;
+        int slot;
+    };
+    static const M kMap[] = {{"JUMP", 8}, {"SWIM", 8}, {"CROUCH", 9}, {"ROLL", 9}, {"STRIKE", 10}, {"ATTACK", 10}, {"PUNCH", 10},
+                             {"HEROIC_SHIFT", 11}, {"RUN", 11}, {"HEROIC", 11}, {"LOOK_AROUND", 12}, {"LOOK", 12}, {"SNEAK", 13},
+                             {"TOGGLE_ITEM", 18}, {"ITEM", 18}, {"PAUSE", 16}, {"START", 16}};
+    for (const M& m : kMap)
+        if (cmd == m.cmd) return "[" + KeyOf(m.slot) + "]";
+    const bool left = cmd.find("LEFT") != std::string::npos, right = cmd.find("RIGHT") != std::string::npos;
+    const bool lr = cmd.find(" LR") != std::string::npos, ud = cmd.find(" UD") != std::string::npos;
+    if (cmd.find("ANALOG") != std::string::npos || cmd.find("STICK") != std::string::npos || cmd.find("DPAD") != std::string::npos) {
+        if (left || (!right && cmd.find("DPAD") == std::string::npos)) {  // the movement keys
+            if (lr) return "[" + KeyOf(2) + "/" + KeyOf(3) + "]";
+            if (ud) return "[" + KeyOf(0) + "/" + KeyOf(1) + "]";
+            return "[" + KeyOf(0) + KeyOf(2) + KeyOf(1) + KeyOf(3) + "]";
+        }
+        if (lr) return "[" + KeyOf(6) + "/" + KeyOf(7) + "]";  // the right stick: the item keys
+        if (ud) return "[" + KeyOf(4) + "/" + KeyOf(5) + "]";
+        return "[" + KeyOf(4) + "/" + KeyOf(5) + "/" + KeyOf(6) + "/" + KeyOf(7) + "]";
+    }
+    std::string w = cmd;
+    for (char& c : w) c = static_cast<char>(c == '_' ? ' ' : c >= 'A' && c <= 'Z' ? c + 32 : c);
+    return "[" + w + "]";
+}
+std::string PlainTip(const wchar_t* m) {
+    std::string out;
+    if (!m) return out;
+    for (const wchar_t* p = m; *p;) {
+        if (*p == L'<') {
+            const wchar_t* e = std::wcschr(p, L'>');
+            if (!e) break;
+            std::wstring tag(p + 1, e);
+            std::string t;
+            for (wchar_t c : tag) t.push_back(c < 128 ? static_cast<char>(c) : '?');
+            std::string lower = t;
+            for (char& c : lower) c = static_cast<char>(c >= 'A' && c <= 'Z' ? c + 32 : c);
+            if (lower == "br" || lower == "br/" || lower == "br /") {
+                while (!out.empty() && out.back() == ' ') out.pop_back();
+                out += '\n';
+            } else if (lower.compare(0, 6, "prompt") == 0) {
+                size_t at = lower.find("cmd");
+                std::string cmd;
+                if (at != std::string::npos) {
+                    at = t.find('=', at);
+                    if (at != std::string::npos) {
+                        ++at;
+                        while (at < t.size() && t[at] == ' ') ++at;
+                        if (at < t.size() && t[at] == '"') {
+                            const size_t q = t.find('"', at + 1);
+                            cmd = t.substr(at + 1, q == std::string::npos ? std::string::npos : q - at - 1);
+                        } else {
+                            const size_t sp = t.find_first_of(" /", at);
+                            cmd = t.substr(at, sp == std::string::npos ? std::string::npos : sp - at);
+                        }
+                    }
+                }
+                if (!out.empty() && out.back() != ' ' && out.back() != '\n') out += ' ';
+                out += PromptKey(cmd) + ' ';
+            }
+            p = e + 1;
+            continue;
+        }
+        const wchar_t c = *p++;
+        if (c == L' ' && !out.empty() && (out.back() == ' ' || out.back() == '\n')) continue;
+        if (c < 128) out.push_back(static_cast<char>(c));
+        else if (c < 0x800) out.push_back(static_cast<char>(0xC0 | (c >> 6))), out.push_back(static_cast<char>(0x80 | (c & 0x3F)));
+        else out.push_back(static_cast<char>(0xE0 | (c >> 12))), out.push_back(static_cast<char>(0x80 | ((c >> 6) & 0x3F))), out.push_back(static_cast<char>(0x80 | (c & 0x3F)));
+    }
+    while (!out.empty() && (out.back() == ' ' || out.back() == '\n')) out.pop_back();
+    return out;
+}
+
+// a tip's text as shown (the variants that follow the settings)
+const wchar_t* TipText(int i) {
+    if (!std::strcmp(kTips[i].id, "feature")) return FeatureText();
+    if (!std::strcmp(kTips[i].id, "bhop") && !g_cfg.bhopAutoHop)  // no hold-to-hop: press each time
+        return L"<justify align = center>Jump right as you land to keep your speed!<br>Press<prompt cmd=JUMP>on each landing to keep hopping.";
+    if (!std::strcmp(kTips[i].id, "vineclimb")) {  // the button chosen in Gameplay > Vines
+        switch (g_cfg.vineClimbButton) {
+            case 0x20: return L"<justify align = center>Hold<prompt cmd=HEROIC_SHIFT>and push up or down<br>to climb while swinging!";
+            case 0x02: return L"<justify align = center>Hold<prompt cmd=SNEAK>and push up or down<br>to climb while swinging!";
+            case 0x01: return L"<justify align = center>Hold<prompt cmd=LOOK_AROUND>and push up or down<br>to climb while swinging!";
+            case 0: return L"<justify align = center>Push up or down to climb, even while swinging!";
+            default: break;
+        }
+    }
+    return kTips[i].text;
+}
+
+// ---- the game's own hint boxes (QueueDialog, EMainGame vf 0x1C, 0x51AF90): with TipsInHud a hint
+// row (its +8 kind is the hints' own, "a70 roll hint"'s) becomes a HUD note instead of the box.
+// The row is found the way QueueDialog finds it: the DialogStrings table (0x63A720 on EMainGame
+// +0x88 with "DialogStrings" 0x888DB8), then FindRow (0x63A8D0, hooked: our ee.hint rows too).
+using QueueDialog_t = void(__thiscall*)(void*, const char**, int, int, float);
+QueueDialog_t oQueueDialog = nullptr;
+const void* DialogRow(void* game, const char* name) {
+    if (IsBadReadPtr(static_cast<char*>(game) + 0x88, 4)) return nullptr;
+    void* proj = *reinterpret_cast<void**>(static_cast<char*>(game) + 0x88);
+    if (!proj) return nullptr;
+    using Table_t = void*(__thiscall*)(void*, const char*);
+    void* table = reinterpret_cast<Table_t>(0x63A720)(proj, reinterpret_cast<const char*>(0x888DB8));
+    if (!table) return nullptr;
+    using Find_t = void*(__thiscall*)(void*, void*, const char*);
+    return reinterpret_cast<Find_t>(0x63A8D0)(proj, table, name);
+}
+uint32_t g_hintKind = 0xFFFFFFFF;
+void __fastcall QueueDialog_H(void* game, void*, const char** name, int a, int b, float seconds) {
+    if (g_cfg.tipsHud && name && *name && !IsBadReadPtr(*name, 1)) {
+        if (g_hintKind == 0xFFFFFFFF)
+            if (const void* t = DialogRow(game, "a70 roll hint")) g_hintKind = *reinterpret_cast<const uint32_t*>(static_cast<const char*>(t) + 8);
+        const void* row = DialogRow(game, *name);
+        if (row && g_hintKind != 0xFFFFFFFF && *reinterpret_cast<const uint32_t*>(static_cast<const char*>(row) + 8) == g_hintKind) {
+            const wchar_t* const* loc = *reinterpret_cast<const wchar_t* const* const*>(row);
+            const wchar_t* text = loc && !IsBadReadPtr(loc, 4) ? *loc : nullptr;
+            const std::string plain = text && !IsBadReadPtr(text, 2) ? PlainTip(text) : std::string();
+            if (!plain.empty()) {
+                const double sec = g_cfg.gameTipSeconds > 0 ? g_cfg.gameTipSeconds : seconds > 0 ? seconds : 7.0;
+                overlay::ShowTip(plain.c_str(), sec);
+                LOG("tutorials: hint \"%s\" in the HUD", *name);
+                return;
+            }
+        }
+    }
+    oQueueDialog(game, name, a, b, seconds);
+}
+
 }  // namespace
+
+void Install() {
+    oQueueDialog = reinterpret_cast<QueueDialog_t>(patch::Detour(0x51AF90, "55 8B EC 6A FF", reinterpret_cast<void*>(&QueueDialog_H)));
+    LOG("tutorials: hint boxes %s", oQueueDialog ? "hooked (TipsInHud: as HUD notes)" : "NOT hooked");
+}
 
 // bookmenu.cpp's FindRow hook: "ee.hint.<id>" in DialogStrings. `templ` is the row of a game hint.
 void* ServeRow(const char* name, const void* templ, uint32_t rowSize) {
@@ -277,19 +418,7 @@ void* ServeRow(const char* name, const void* templ, uint32_t rowSize) {
     if (r.from != templ || r.bytes.size() != rowSize) {
         r.from = const_cast<void*>(templ);
         r.bytes.assign(static_cast<const uint8_t*>(templ), static_cast<const uint8_t*>(templ) + rowSize);
-        r.text = kTips[i].text;
-        if (!std::strcmp(kTips[i].id, "feature")) r.text = FeatureText();
-        if (!std::strcmp(kTips[i].id, "bhop") && !g_cfg.bhopAutoHop)  // no hold-to-hop: press each time
-            r.text = L"<justify align = center>Jump right as you land to keep your speed!<br>Press<prompt cmd=JUMP>on each landing to keep hopping.";
-        if (!std::strcmp(kTips[i].id, "vineclimb")) {  // the button chosen in Gameplay > Vines
-            switch (g_cfg.vineClimbButton) {
-                case 0x20: r.text = L"<justify align = center>Hold<prompt cmd=HEROIC_SHIFT>and push up or down<br>to climb while swinging!"; break;
-                case 0x02: r.text = L"<justify align = center>Hold<prompt cmd=SNEAK>and push up or down<br>to climb while swinging!"; break;
-                case 0x01: r.text = L"<justify align = center>Hold<prompt cmd=LOOK_AROUND>and push up or down<br>to climb while swinging!"; break;
-                case 0: r.text = L"<justify align = center>Push up or down to climb, even while swinging!"; break;
-                default: break;
-            }
-        }
+        r.text = TipText(i);
         const void* loc = &r.text;  // ELocString = { wchar_t* }
         std::memcpy(r.bytes.data(), &loc, 4);
     }
@@ -305,6 +434,14 @@ bool Show(const char* id) {
     if (Now() - g_lastShown < 12.0) return false;  // one at a time
     const uintptr_t game = *reinterpret_cast<const volatile uintptr_t*>(0x910580);
     if (game < 0x10000 || IsBadReadPtr(reinterpret_cast<void*>(game), 12) || *reinterpret_cast<const int*>(game + 8) != 1) return false;
+    if (g_cfg.tipsHud) {  // a HUD note in the journal hand ([HUD] TipsInHud)
+        overlay::ShowTip(PlainTip(TipText(i)).c_str(), g_cfg.tipSeconds);
+        g_seen[static_cast<size_t>(i)] = true;
+        g_lastShown = Now();
+        WritePrivateProfileStringA("Tutorials", id, "1", ConfigPath());
+        LOG("tutorials: %s shown in the HUD", id);
+        return true;
+    }
     const uintptr_t vt = *reinterpret_cast<const uintptr_t*>(game);
     const uintptr_t fn = *reinterpret_cast<const uintptr_t*>(vt + 0x1C);
     if (fn < 0x401000 || fn > 0x800000) return false;
@@ -342,9 +479,17 @@ void FeatureTick() {
         WritePrivateProfileStringA("Tutorials", "Features", b, ConfigPath());
     }
     if (g_cfg.tutorials && levels::InLevel()) ContextTick();
-    if (g_featureQueue.empty() || !g_cfg.tutorials || !levels::InLevel() || overlay::IsOpen() || Now() - g_lastShown < 9.0) return;
+    const double gap = g_cfg.tipsHud ? g_cfg.tipSeconds + 0.5 : 9.0;
+    if (g_featureQueue.empty() || !g_cfg.tutorials || !levels::InLevel() || overlay::IsOpen() || Now() - g_lastShown < gap) return;
     const uintptr_t game = *reinterpret_cast<const volatile uintptr_t*>(0x910580);
     if (game < 0x10000 || IsBadReadPtr(reinterpret_cast<void*>(game), 12) || *reinterpret_cast<const int*>(game + 8) != 1) return;
+    if (g_cfg.tipsHud) {
+        overlay::ShowTip(PlainTip(g_featureQueue.front().c_str()).c_str(), g_cfg.tipSeconds);
+        g_featureQueue.erase(g_featureQueue.begin());
+        g_lastShown = Now();
+        LOG("tutorials: feature tip shown in the HUD");
+        return;
+    }
     const uintptr_t vt = *reinterpret_cast<const uintptr_t*>(game);
     const uintptr_t fn = *reinterpret_cast<const uintptr_t*>(vt + 0x1C);
     if (fn < 0x401000 || fn > 0x800000) return;

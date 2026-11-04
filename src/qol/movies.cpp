@@ -599,8 +599,9 @@ std::string FindReplacement(const char* name, bool* isBink) {
     // the Xbox prototype's intro reel and title loop ([System] TitleScreen=1; the launcher's Xbox
     // import makes them): Data\Smo\003 is the reel that ends on the logo, 004 the title loop behind
     // "Press ... to begin"
-    if (!music && (base == "003" || base == "004") && g_cfg.titleScreen == 1) {
-        const std::string stem = base == "003" ? "intro_xbox" : "title_xbox";
+    // ([System] TitleScreen=4, the player's own title: intro_custom / title_custom movies when there)
+    if (!music && (base == "003" || base == "004") && (g_cfg.titleScreen == 1 || g_cfg.titleScreen == 4)) {
+        const std::string stem = std::string(base == "003" ? "intro_" : "title_") + (g_cfg.titleScreen == 1 ? "xbox" : "custom");
         for (const char* e : {".mp4", ".avi"})
             if (Exists(g_gameDir + "mods\\ports\\" + stem + e)) return *isBink = false, g_gameDir + "mods\\ports\\" + stem + e;
     }

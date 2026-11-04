@@ -8,6 +8,9 @@ void BeforeReset();
 void AfterReset();
 bool IsOpen();
 void ShowNote(const char* text);
-void ShowNoteFor(const char* text, double seconds);  // a longer note (a level's known problem)
+void ShowNoteFor(const char* text, double seconds);  // a longer note (a level's known problem): the tip channel
+// a tip in the HUD (TipsInHud): lines split by \n, queued after the one showing (game or render thread)
+void ShowTip(const char* text, double seconds);
+void ClearTips();
 void ResetTimer();  // a short message at the bottom of the screen (2 s)
 }  // namespace overlay

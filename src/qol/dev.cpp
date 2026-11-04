@@ -314,6 +314,16 @@ void PollCommandFile(void* h) {
     } else if (std::strncmp(line, "springs", 7) == 0) {  // the jiggle springs' debug view on / off
         g_cfg.jiggleView = !g_cfg.jiggleView;
         LOG("dev: command: springs %s", g_cfg.jiggleView ? "on" : "off");
+    } else if (std::strncmp(line, "hint ", 5) == 0) {  // "hint <DialogStrings row>": the game's QueueDialog, as a script would
+        static char hn[64];
+        lstrcpynA(hn, line + 5, sizeof(hn));
+        static const char* hp = hn;
+        const uintptr_t game = *reinterpret_cast<const volatile uintptr_t*>(0x910580);
+        if (game >= 0x10000 && !IsBadReadPtr(reinterpret_cast<void*>(game), 4)) {
+            const uintptr_t fn = *reinterpret_cast<const uintptr_t*>(*reinterpret_cast<const uintptr_t*>(game) + 0x1C);
+            reinterpret_cast<void(__thiscall*)(void*, const char**, int, int, float)>(fn)(reinterpret_cast<void*>(game), &hp, 1, 1, 6.0f);
+            LOG("dev: command: hint %s", hn);
+        }
     } else if (std::sscanf(line, "tip %31s", map) == 1) {
         tutorials::QueueTest(map);
     } else if (std::sscanf(line, "map %31s", map) == 1) {
@@ -543,9 +553,33 @@ void BootTick() {
     stage = 2;
 }
 
+// [System] SkipToBook: at startup, Esc pressed for the player (every 0.6 s) through the intro reel, the
+// title movie and the title screen until the book menu is up
+void SkipToBookTick() {
+    static int stage = 0;  // 0 waiting for the book, 2 done
+    static DWORD next = 0, since = 0;
+    if (stage == 2) return;
+    if (!g_cfg.skipToBook) {
+        stage = 2;
+        return;
+    }
+    const DWORD now = GetTickCount();
+    if (!since) since = now;
+    if (now < next) return;
+    next = now + 600;
+    if (levels::InLevel() || bookmenu::HasBook() || now - since > 90000) {
+        if (bookmenu::HasBook()) LOG("dev: skip to book: the book menu is up (%.1f s)", (now - since) / 1000.0);
+        stage = 2;
+        return;
+    }
+    if (*reinterpret_cast<const volatile uint8_t*>(0x923735)) return;  // loading
+    input::PulsePause();
+}
+
 void FrameTick() {
     PollCommandFileFromFrame();
     BootTick();
+    SkipToBookTick();
     levelrepair::Tick();
 }
 void RequestGiveAll() { InterlockedExchange(&g_giveAll, 1); }

@@ -359,6 +359,23 @@ void TabDisplay() {
     }
     ImGui::Checkbox("Speed and camera notes in the HUD", &g_cfg.hudNotes);
     Help("The mouse wheel's speed and camera-distance notes appear under the hearts, sized with the HUD.\nOff: in the bottom centre.");
+    ImGui::Checkbox("Tips as HUD notes", &g_cfg.tipsHud);
+    Help("Every tip, the Expanded Edition's and the game's own hint boxes (\"Hold Crouch to roll\"), shows like the\n"
+         "speed and camera notes: in the journal hand under the hearts, with the keys as you bound them, for the time\n"
+         "set below. Off: the game's hint box.");
+    if (ImGui::TreeNode("How long each note stays")) {
+        auto secs = [](const char* label, float* v, float lo, float hi, const char* help) {
+            ImGui::SetNextItemWidth(200 * g_scale);
+            ImGui::SliderFloat(label, v, lo, hi, *v <= 0 ? "the game's" : "%.1f s");
+            Help(help);
+        };
+        secs("Expanded Edition tips", &g_cfg.tipSeconds, 2.0f, 30.0f, "The tips about the Expanded Edition's own keys and features.");
+        secs("The game's hints", &g_cfg.gameTipSeconds, 0.0f, 30.0f, "The game's own hints (as HUD notes). 0 = as long as the game asks.");
+        secs("Speed note", &g_cfg.speedNoteSeconds, 0.5f, 10.0f, "Harry's speed (mouse wheel / speed keys).");
+        secs("Camera zoom note", &g_cfg.cameraNoteSeconds, 0.5f, 10.0f, "The camera distance (zoom keys / wheel).");
+        secs("Map notes", &g_cfg.mapNoteSeconds, 2.0f, 60.0f, "A map's note: a level's known problem, what a repair left out.");
+        ImGui::TreePop();
+    }
     if (ImGui::TreeNode("HUD layout (each corner)")) {
         static const char* kNames[6] = {"Top left (hearts)", "Top right (items)", "Top centre", "Bottom left", "Bottom right", "Bottom centre"};
         for (int r = 0; r < 6; ++r) {
@@ -675,8 +692,15 @@ void TabControls() {
             ImGui::TableNextColumn();
             char id[32];
             if (a.locked) {
+                // Pause: Esc stays (greyed: it can't change, the game pauses on Esc only and uses it as
+                // Back in its menus); the secondary is any key of yours, which presses Esc for it
                 ImGui::TextDisabled("%s", keys::Name(b.primary));
+                if (ImGui::IsItemHovered())
+                    ImGui::SetTooltip("Esc always pauses: the game checks that one key (and uses it as Back in its menus).\n"
+                                      "Put your own pause key in the second column.");
                 ImGui::TableNextColumn();
+                snprintf(id, sizeof(id), "s%d", a.slot);
+                KeyButton(id, &b.secondary, a.label);
                 continue;
             }
             snprintf(id, sizeof(id), "p%d", a.slot);
@@ -1092,6 +1116,9 @@ void TabSystem() {
     ImGui::Checkbox("Skip the logo movies at startup", &g_cfg.skipIntros);
     Help("Aspyr, Activision, NVIDIA and Edge of Reality logos. The title screen and story movies still play.");
     RESTART(skipIntros);
+    ImGui::Checkbox("Skip all intros: straight to the book menu", &g_cfg.skipToBook);
+    Help("At startup the intro reel, the title movie and the \"Press ... to begin\" screen are passed by themselves\n"
+         "(Esc pressed for you) and the game opens on the book menu.");
     {
         const char* cut[] = {"Play them", "Skip in-engine cutscenes", "Skip cutscenes and story movies"};
         ImGui::SetNextItemWidth(260 * g_scale);
@@ -1122,12 +1149,17 @@ void TabSystem() {
     Help("Written onto the game's own main-menu book, in the game's own handwriting font.");
     RESTART(branding);
     {
-        bool beta = g_cfg.titleScreen == 1;
-        if (ImGui::Checkbox("Title screen from the Xbox prototype (\"Pitfall Harry\")", &beta)) g_cfg.titleScreen = beta ? 1 : 0;
-        Help("The intro reel, title movie and title still of the November 2003 Xbox build, with the earlier\n"
-             "\"Pitfall Harry\" logo. Needs the Xbox prototype imported once (Launcher > Mods > From the Xbox\n"
-             "prototype), which writes intro_xbox.avi and title_xbox.avi to Game\\mods\\ports; .mp4 files of\n"
-             "the same names there are preferred.");
+        static const char* kTitles[] = {"The PC's own", "Xbox prototype (\"Pitfall Harry\")", "PlayStation demo (\"Pitfall Harry\", parrot)",
+                                        "Wii version", "Your own picture"};
+        ImGui::SetNextItemWidth(260 * g_scale);
+        ImGui::Combo("Title screen", &g_cfg.titleScreen, kTitles, 5);
+        Help("The \"Press ... to begin\" screen at startup:\n"
+             "- Xbox prototype: the November 2003 build's intro reel, title movie and still, with the earlier \"Pitfall Harry\"\n"
+             "  logo. Needs the prototype imported once (Launcher > Mods > From the Xbox prototype).\n"
+             "- PlayStation demo: the same \"Pitfall Harry\" title with a parrot, left unused in the PC's own files.\n"
+             "- Wii version: its title still (Launcher > Mods > From the Wii version imports it).\n"
+             "- Your own picture: Game\\mods\\ports\\title_custom.png (any size; 2:1 fits best). title_custom.mp4 / .avi\n"
+             "  and intro_custom.mp4 / .avi there replace the title movie and the intro reel too.");
         RESTART(titleScreen);
     }
     LargeAddressAware();

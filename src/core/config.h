@@ -42,6 +42,12 @@ struct FixConfig {
     bool hudShowOnHealth = true;  // [HUD] ShowOnHealth: the HUD comes out on damage and healing
     int hudAutoHide = 1;      // [HUD] AutoHide: 0 = the game's HUD option, 1 = slides away when idle, 2 = always shown
     float hudHideDelay = 4.0f;// [HUD] HideDelay: seconds before an idle HUD slides away (the game's is 5)
+    bool tipsHud = true;           // [HUD] TipsInHud: every tip (ours and the game's hint boxes) as a HUD note in the journal hand
+    float tipSeconds = 7.0f;       // [HUD] TipSeconds: an Expanded Edition tip
+    float gameTipSeconds = 7.0f;   // [HUD] GameTipSeconds: one of the game's own hints (0 = the time the game asks)
+    float speedNoteSeconds = 1.2f; // [HUD] SpeedNoteSeconds: the speed note (mouse wheel / speed keys)
+    float cameraNoteSeconds = 1.2f;// [HUD] CameraNoteSeconds: the camera zoom note
+    float mapNoteSeconds = 12.0f;  // [HUD] MapNoteSeconds: a map's note (a level's known problem, what was left out)
     bool hudNotes = true;     // [HUD] Notes: speed / camera notes drawn as part of the HUD (top-left, below the hearts)
 
     // [Graphics] TorchLight: the torch Harry holds lights what is near and casts shadows (ssao.cpp)
@@ -56,6 +62,8 @@ struct FixConfig {
     bool ao = true;           // screen-space ambient occlusion (ssao.cpp)
     float aoDistance = 140.0f;  // AO fades out by this distance (units); pixels past it skip the pass
     int aoWithMsaa = 0;       // AO + MSAA without a depth resolve: 0 use SMAA instead of MSAA (fast), 1 keep MSAA (depth copy pass)
+    bool dxvkDescriptorHeap = false;  // [Graphics] DxvkDescriptorHeap: DXVK's descriptor-heap binding (newer NVIDIA drivers): off,
+                                      // the hi-res water's texture layer read the wave normals through it (solid blue water, 0.47)
     bool dxvkResolveZ = true;     // [Graphics] DxvkResolveZ: DXVK reports an AMD GPU so its RESZ depth resolve works (AO + MSAA)
     int aoDepthCopy = 0;      // with MSAA: 0 auto (resolve if supported), 1 resolve (RESZ), 2 redraw
     float aoStrength = 1.0f;  // 0..2
@@ -154,6 +162,7 @@ struct FixConfig {
     bool altF4Quits = true;
     bool pauseOnFocusLoss = true;
     bool branding = true;         // "Expanded Edition" on the main menu, painted onto the game's texture
+    int splash = 0;               // [System] Splash: the picture at launch (Data\Splash.arc): 0 the PC's, 1 Xbox prototype's title, 2 PlayStation demo's, 3 Wii's, 4 mods\ports\splash_custom.png
     int titleScreen = 1;          // [System] TitleScreen: 0 the PC's, 1 the Xbox prototype's "Pitfall Harry" (imported)
     bool devFeatures = kDevFeaturesDefault;  // cheats and developer tools (noclip, object editor...) (launcher: System)
     bool tempMapEdits = false;    // story map edits (F1 > Objects) are deleted when the game closes
@@ -162,6 +171,7 @@ struct FixConfig {
     bool bookMenu = true;     // EXPANDED EDITION page in the game's own Options (bookmenu.cpp)
     int menuTheme = 0;            // 0 = journal (game look), 1 = dark
     bool skipIntros = true;       // skip the four startup logo movies
+    bool skipToBook = false;      // [System] SkipToBook: past the intro reel, the title movie and the title screen to the book menu
     bool skipLoadMessage = true;  // no "Load successful" box to confirm after loading a game
     int skipCutscenes = 0;        // 0 play, 1 skip in-engine cutscenes, 2 also the story movies (cutscenes.cpp)
     uint8_t screenshotKey = 0x58;  // F12: PNG in Game\\screenshots (screenshot.cpp)

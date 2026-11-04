@@ -18,6 +18,7 @@
 // mods\res file would, unless a mods\res file of the player's already does.
 // Texture rows are stored bottom-up (the game's UV convention), so images are flipped in and out.
 // [System] Branding=1
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -29,7 +30,10 @@
 
 #include "../core/config.h"
 #include "../core/log.h"
+#include "../core/patch.h"
 #include "resmod.h"
+#include "../../third_party/stb/stb_dxt.h"
+#include "../../third_party/stb/stb_image.h"
 
 namespace branding {
 namespace {
@@ -311,27 +315,279 @@ bool OnTexture(uint32_t hash, const uint8_t* bits, int pitch, int w, int h, int 
 }
 
 namespace {
-void TitleProvider() {
-    if (g_cfg.titleScreen != 1) return;
+// [System] TitleScreen: 0 the PC's own, 1 the Xbox prototype's "Pitfall Harry" (imported by the
+// launcher: mods\ports\7EE0F10B_xbox.bin), 2 the PlayStation magazine demo's (the PC's own unused
+// "opmtitlescreen", 12D1A370: the same title with a parrot), 3 the Wii version's (imported:
+// mods\ports\7EE0F10B_wii.bin), 4 the player's own picture (mods\ports\title_custom.png, any size,
+// drawn into the PC title's 512x256 DXT1 texture). The still is the "Press ... to begin" screen after
+// the title movie (004.smo: replaced only for the Xbox prototype, or by title_custom.avi/.mp4).
+std::string PortsDir() {
     std::string path = ConfigPath();
-    path = path.substr(0, path.find_last_of("\\/") + 1) + "mods\\ports\\7EE0F10B_xbox.bin";
+    return path.substr(0, path.find_last_of("\\/") + 1) + "mods\\ports\\";
+}
+bool ReadAll(const std::string& path, std::vector<uint8_t>& b) {
     HANDLE f = CreateFileA(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
-    if (f == INVALID_HANDLE_VALUE) {
-        LOG("title: the Xbox prototype's title screen isn't imported (Launcher > Mods > From the Xbox prototype)");
-        return;
-    }
-    std::vector<uint8_t> b(GetFileSize(f, nullptr));
+    if (f == INVALID_HANDLE_VALUE) return false;
+    b.resize(GetFileSize(f, nullptr));
     DWORD got = 0;
     const BOOL ok = !b.empty() && ReadFile(f, b.data(), static_cast<DWORD>(b.size()), &got, nullptr) && got == b.size();
     CloseHandle(f);
-    if (!ok || b.size() < 32 || std::memcmp(b.data(), "TXFL", 4) != 0) {
-        LOG("title: %s is not a texture", path.c_str());
+    return ok;
+}
+// a TXFL's name, its 20-byte header and its pixels' offset
+bool TxflParts(const std::vector<uint8_t>& t, size_t& nameEnd) {
+    if (t.size() < 32 || std::memcmp(t.data(), "TXFL", 4) != 0) return false;
+    nameEnd = 4;
+    while (nameEnd < t.size() && t[nameEnd]) ++nameEnd;
+    return nameEnd + 21 <= t.size();
+}
+// the same texture under the title's own name (the game files textures by it)
+std::vector<uint8_t> Renamed(const std::vector<uint8_t>& t, size_t nameEnd) {
+    static const char kName[] = "title_screen_still";
+    std::vector<uint8_t> o(t.begin(), t.begin() + 4);
+    o.insert(o.end(), kName, kName + sizeof(kName));  // with its 0
+    o.insert(o.end(), t.begin() + static_cast<long>(nameEnd) + 1, t.end());
+    return o;
+}
+// the player's picture in the PC title's own layout: DXT1, its size, rows bottom-up, its mip levels
+bool CustomTitle(const std::vector<uint8_t>& pc, std::vector<uint8_t>& out, std::string& why) {
+    size_t ne = 0;
+    if (!TxflParts(pc, ne)) return why = "the game's title texture can't be read", false;
+    const uint8_t* hdr = &pc[ne + 1];
+    const int fmt = hdr[0], w = hdr[2] | hdr[3] << 8, h = hdr[4] | hdr[5] << 8;
+    const uint32_t flags = hdr[10] | hdr[11] << 8 | hdr[12] << 16 | static_cast<uint32_t>(hdr[13]) << 24;
+    const int mips = (flags & 0x20) ? std::max(1, hdr[14] | hdr[15] << 8) : 1;
+    if (fmt != 0x8E || w % 4 || h % 4) return why = "the game's title texture isn't DXT1", false;
+    std::vector<uint8_t> file;
+    if (!ReadAll(PortsDir() + "title_custom.png", file)) return why = "no mods\\ports\\title_custom.png", false;
+    int iw = 0, ih = 0, n = 0;
+    unsigned char* px = stbi_load_from_memory(file.data(), static_cast<int>(file.size()), &iw, &ih, &n, 4);
+    if (!px) return why = "title_custom.png is not a PNG this can read", false;
+    out.assign(pc.begin(), pc.begin() + static_cast<long>(ne) + 21);
+    int lw = w, lh = h;
+    for (int m = 0; m < mips && lw >= 4 && lh >= 4; ++m, lw /= 2, lh /= 2) {
+        // this level: the picture scaled to it (box filter over the source pixels), flipped
+        std::vector<uint8_t> lvl(static_cast<size_t>(lw) * lh * 4);
+        for (int y = 0; y < lh; ++y)
+            for (int x = 0; x < lw; ++x) {
+                const int sx0 = x * iw / lw, sx1 = std::max(sx0 + 1, (x + 1) * iw / lw);
+                const int sy0 = y * ih / lh, sy1 = std::max(sy0 + 1, (y + 1) * ih / lh);
+                unsigned acc[4] = {}, cnt = 0;
+                for (int sy = sy0; sy < sy1 && sy < ih; ++sy)
+                    for (int sx = sx0; sx < sx1 && sx < iw; ++sx, ++cnt)
+                        for (int k = 0; k < 4; ++k) acc[k] += px[(static_cast<size_t>(sy) * iw + sx) * 4 + k];
+                uint8_t* q = &lvl[(static_cast<size_t>(lh - 1 - y) * lw + x) * 4];
+                for (int k = 0; k < 4; ++k) q[k] = static_cast<uint8_t>(cnt ? acc[k] / cnt : 0);
+            }
+        for (int by = 0; by < lh; by += 4)
+            for (int bx = 0; bx < lw; bx += 4) {
+                unsigned char block[64], dst[8];
+                for (int y = 0; y < 4; ++y) std::memcpy(block + y * 16, &lvl[(static_cast<size_t>(by + y) * lw + bx) * 4], 16);
+                stb_compress_dxt_block(dst, block, 0, STB_DXT_HIGHQUAL);
+                out.insert(out.end(), dst, dst + 8);
+            }
+    }
+    stbi_image_free(px);
+    return true;
+}
+// ---- the splash (Data\Splash.arc: a 512x512 BMP the game loads with D3DX at 0x696F61 before
+// anything else, the picture with the legal lines). [System] Splash picks another one: a title still
+// (decoded from its TXFL) on black, or the player's own picture; written as a BMP to
+// mods\ports\splash_*.arc and the game's path pointed at it. The game draws the texture upside down,
+// so the BMP's rows are stored top first (as the PC's own file has them).
+uint16_t G16(const uint8_t* p) { return static_cast<uint16_t>(p[0] | p[1] << 8); }
+uint32_t G32(const uint8_t* p) { return p[0] | p[1] << 8 | p[2] << 16 | static_cast<uint32_t>(p[3]) << 24; }
+uint32_t C565(uint16_t c) {
+    const uint32_t r = (c >> 11) & 31, g = (c >> 5) & 63, b = c & 31;
+    return 0xFF000000u | ((r << 3) | (r >> 2)) << 16 | ((g << 2) | (g >> 4)) << 8 | ((b << 3) | (b >> 2));
+}
+uint32_t CMix(uint32_t a, uint32_t b, int wa, int wb, int d) {
+    uint32_t o = 0xFF000000u;
+    for (int s = 0; s < 24; s += 8) o |= ((((a >> s) & 0xFF) * wa + ((b >> s) & 0xFF) * wb) / d) << s;
+    return o;
+}
+// TXFL -> ARGB rows as stored (the editor's gametex.cpp decodes the same way)
+bool DecodeTxfl(const std::vector<uint8_t>& d, std::vector<uint32_t>& px, unsigned& w, unsigned& h) {
+    size_t e = 0;
+    if (!TxflParts(d, e)) return false;
+    const uint8_t fmt = d[e + 1];
+    w = G16(&d[e + 3]), h = G16(&d[e + 5]);
+    const size_t p = e + 21;
+    if (!w || !h || w > 4096 || h > 4096) return false;
+    px.assign(static_cast<size_t>(w) * h, 0xFF000000u);
+    auto morton = [&](unsigned x, unsigned y) {
+        uint32_t v = 0;
+        int bit = 0;
+        for (int i = 0; i < 16; ++i) {
+            if ((1u << i) < w) v |= ((x >> i) & 1u) << bit++;
+            if ((1u << i) < h) v |= ((y >> i) & 1u) << bit++;
+        }
+        return v;
+    };
+    if (fmt == 0x8E) {
+        const unsigned bw = (w + 3) / 4, bh = (h + 3) / 4;
+        if (p + static_cast<size_t>(bw) * bh * 8 > d.size()) return false;
+        for (unsigned by = 0; by < bh; ++by)
+            for (unsigned bx = 0; bx < bw; ++bx) {
+                const uint8_t* c = &d[p + (static_cast<size_t>(by) * bw + bx) * 8];
+                const uint16_t c0 = G16(c), c1 = G16(c + 2);
+                uint32_t pal[4] = {C565(c0), C565(c1), 0, 0};
+                if (c0 > c1) pal[2] = CMix(pal[0], pal[1], 2, 1, 3), pal[3] = CMix(pal[0], pal[1], 1, 2, 3);
+                else pal[2] = CMix(pal[0], pal[1], 1, 1, 2), pal[3] = 0xFF000000u;
+                const uint32_t bits = G32(c + 4);
+                for (int i = 0; i < 16; ++i) {
+                    const unsigned x = bx * 4 + i % 4, y = by * 4 + i / 4;
+                    if (x < w && y < h) px[static_cast<size_t>(y) * w + x] = pal[(bits >> (i * 2)) & 3];
+                }
+            }
+        return true;
+    }
+    if (fmt == 0x8D) {
+        if (p + static_cast<size_t>(w) * h + 1024 > d.size()) return false;
+        const uint8_t* pal = &d[p + static_cast<size_t>(w) * h];
+        for (unsigned y = 0; y < h; ++y)
+            for (unsigned x = 0; x < w; ++x) {
+                const uint8_t* c = pal + d[p + morton(x, y)] * 4;
+                px[static_cast<size_t>(y) * w + x] = 0xFF000000u | static_cast<uint32_t>(c[0]) << 16 | static_cast<uint32_t>(c[1]) << 8 | c[2];
+            }
+        return true;
+    }
+    if (fmt == 0x8C) {
+        if (p + static_cast<size_t>(w) * h * 4 > d.size()) return false;
+        for (unsigned y = 0; y < h; ++y)
+            for (unsigned x = 0; x < w; ++x) px[static_cast<size_t>(y) * w + x] = 0xFF000000u | G32(&d[p + static_cast<size_t>(morton(x, y)) * 4]);
+        return true;
+    }
+    return false;
+}
+// `img` (w x h ARGB, top row first) fitted into a 512 x 512 BMP on black, written to `path`
+bool WriteSplash(const std::string& path, const std::vector<uint32_t>& img, unsigned w, unsigned h) {
+    const unsigned S = 512;
+    std::vector<uint32_t> out(static_cast<size_t>(S) * S, 0xFF000000u);
+    const double k = std::min(static_cast<double>(S) / w, static_cast<double>(S) / h);
+    const unsigned dw = std::max(1u, static_cast<unsigned>(w * k)), dh = std::max(1u, static_cast<unsigned>(h * k));
+    const unsigned ox = (S - dw) / 2, oy = (S - dh) / 2;
+    for (unsigned y = 0; y < dh; ++y)
+        for (unsigned x = 0; x < dw; ++x) {
+            const unsigned sx0 = x * w / dw, sx1 = std::max(sx0 + 1, (x + 1) * w / dw), sy0 = y * h / dh, sy1 = std::max(sy0 + 1, (y + 1) * h / dh);
+            unsigned acc[3] = {}, n = 0;
+            for (unsigned sy = sy0; sy < sy1 && sy < h; ++sy)
+                for (unsigned sx = sx0; sx < sx1 && sx < w; ++sx, ++n) {
+                    const uint32_t c = img[static_cast<size_t>(sy) * w + sx];
+                    acc[0] += c & 0xFF, acc[1] += (c >> 8) & 0xFF, acc[2] += (c >> 16) & 0xFF;
+                }
+            if (n) out[static_cast<size_t>(oy + y) * S + ox + x] = 0xFF000000u | (acc[2] / n) << 16 | (acc[1] / n) << 8 | (acc[0] / n);
+        }
+    std::vector<uint8_t> b(54 + static_cast<size_t>(S) * S * 3, 0);
+    b[0] = 'B', b[1] = 'M';
+    auto put32 = [&](size_t at, uint32_t v) { b[at] = v & 0xFF, b[at + 1] = (v >> 8) & 0xFF, b[at + 2] = (v >> 16) & 0xFF, b[at + 3] = v >> 24; };
+    put32(2, static_cast<uint32_t>(b.size())), put32(10, 54), put32(14, 40), put32(18, S), put32(22, S);
+    b[26] = 1, b[28] = 24;
+    put32(34, static_cast<uint32_t>(S) * S * 3);
+    for (unsigned y = 0; y < S; ++y)  // the top row first (see above)
+        for (unsigned x = 0; x < S; ++x) {
+            const uint32_t c = out[static_cast<size_t>(y) * S + x];
+            uint8_t* q = &b[54 + (static_cast<size_t>(y) * S + x) * 3];
+            q[0] = c & 0xFF, q[1] = (c >> 8) & 0xFF, q[2] = (c >> 16) & 0xFF;
+        }
+    HANDLE f = CreateFileA(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (f == INVALID_HANDLE_VALUE) return false;
+    DWORD wr = 0;
+    const BOOL ok = WriteFile(f, b.data(), static_cast<DWORD>(b.size()), &wr, nullptr);
+    CloseHandle(f);
+    return ok && wr == b.size();
+}
+// a title still (TXFL, rows bottom-up as the game stores textures) as a splash
+bool TitleSplash(const std::vector<uint8_t>& txfl, const std::string& path) {
+    std::vector<uint32_t> px;
+    unsigned w = 0, h = 0;
+    if (!DecodeTxfl(txfl, px, w, h)) return false;
+    std::vector<uint32_t> top(px.size());
+    for (unsigned y = 0; y < h; ++y) std::memcpy(&top[static_cast<size_t>(y) * w], &px[static_cast<size_t>(h - 1 - y) * w], w * 4);
+    return WriteSplash(path, top, w, h);
+}
+const char* const kSplashFile[5] = {"", "splash_xbox.arc", "splash_psdemo.arc", "splash_wii.arc", "splash_custom.arc"};
+char g_splashPath[MAX_PATH] = "";
+void SplashInstall() {
+    const int k = g_cfg.splash;
+    if (k <= 0 || k > 4) return;
+    const std::string dir = PortsDir(), out = dir + kSplashFile[k];
+    bool ok = false;
+    std::string why;
+    if (k == 1 || k == 3) {
+        std::vector<uint8_t> t;
+        ok = ReadAll(dir + (k == 1 ? "7EE0F10B_xbox.bin" : "7EE0F10B_wii.bin"), t) && TitleSplash(t, out);
+        if (!ok) why = k == 1 ? "the Xbox prototype isn't imported" : "the Wii version isn't imported";
+    } else if (k == 2) {
+        ok = GetFileAttributesA(out.c_str()) != INVALID_FILE_ATTRIBUTES;  // made when the game's index is read (TitleProvider)
+        if (!ok) why = "made at this start, shown from the next";
+    } else {
+        std::vector<uint8_t> file;
+        int iw = 0, ih = 0, n = 0;
+        unsigned char* px = ReadAll(dir + "splash_custom.png", file) ? stbi_load_from_memory(file.data(), static_cast<int>(file.size()), &iw, &ih, &n, 4) : nullptr;
+        if (px) {
+            std::vector<uint32_t> img(static_cast<size_t>(iw) * ih);
+            for (size_t i = 0; i < img.size(); ++i)
+                img[i] = 0xFF000000u | static_cast<uint32_t>(px[i * 4]) << 16 | static_cast<uint32_t>(px[i * 4 + 1]) << 8 | px[i * 4 + 2];
+            stbi_image_free(px);
+            ok = WriteSplash(out, img, static_cast<unsigned>(iw), static_cast<unsigned>(ih));
+        } else {
+            why = "no mods\\ports\\splash_custom.png (or not a PNG)";
+        }
+    }
+    if (!ok) {
+        LOG("splash: %s: %s; the PC's is shown", kSplashFile[k], why.c_str());
         return;
     }
-    LOG("title: the Xbox prototype's title screen %s", resmod::ReplaceLikeLoose("Textures", kTitle, b) ? "in use" : "not used (a mods\\res file replaces it)");
+    lstrcpynA(g_splashPath, out.c_str(), MAX_PATH);
+    const uint32_t p = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(g_splashPath));
+    if (patch::MatchesHex(0x696F61, "68 24 D2 8A 00") && patch::Write(0x696F62, &p, 4)) LOG("splash: %s", out.c_str());
+    else LOG("splash: the game's splash loader isn't as expected: the PC's is shown");
+}
+
+void TitleProvider() {
+    // the PlayStation demo's title as a splash, for [System] Splash=2 (the archives are read here, after
+    // the splash is shown: made once, used from the next start)
+    {
+        const std::string sp = PortsDir() + kSplashFile[2];
+        std::vector<uint8_t> o;
+        if (GetFileAttributesA(sp.c_str()) == INVALID_FILE_ATTRIBUTES && g_cfg.splash == 2 && resmod::ReadOriginal("Textures", 0x12D1A370, o)) {
+            CreateDirectoryA(PortsDir().c_str(), nullptr);
+            LOG("splash: %s %s", sp.c_str(), TitleSplash(o, sp) ? "made" : "could not be made");
+        }
+    }
+    const int t = g_cfg.titleScreen;
+    if (t <= 0 || t > 4) return;
+    static const char* const kWhat[5] = {"", "the Xbox prototype's", "the PlayStation demo's", "the Wii version's", "your own (title_custom.png)"};
+    std::vector<uint8_t> b;
+    std::string why;
+    bool ok = false;
+    if (t == 1 || t == 3) {
+        const std::string path = PortsDir() + (t == 1 ? "7EE0F10B_xbox.bin" : "7EE0F10B_wii.bin");
+        size_t ne = 0;
+        ok = ReadAll(path, b) && TxflParts(b, ne);
+        if (!ok) why = t == 1 ? "not imported (Launcher > Mods > From the Xbox prototype)" : "not imported (Launcher > Mods > From the Wii version)";
+    } else if (t == 2) {
+        std::vector<uint8_t> o;
+        size_t ne = 0;
+        ok = resmod::ReadOriginal("Textures", 0x12D1A370, o) && TxflParts(o, ne);
+        if (ok) b = Renamed(o, ne);
+        else why = "the game's opmtitlescreen texture isn't in this copy of the game";
+    } else {
+        std::vector<uint8_t> pc;
+        ok = resmod::ReadOriginal("Textures", kTitle, pc) && CustomTitle(pc, b, why);
+    }
+    if (!ok) {
+        LOG("title: %s title screen: %s; the PC's is used", kWhat[t], why.c_str());
+        return;
+    }
+    LOG("title: %s title screen %s", kWhat[t], resmod::ReplaceLikeLoose("Textures", kTitle, b) ? "in use" : "not used (a mods\\res file replaces it)");
 }
 }  // namespace
 
-void Install() { resmod::AddProvider(&TitleProvider); }
+void Install() {
+    resmod::AddProvider(&TitleProvider);
+    SplashInstall();
+}
 
 }  // namespace branding

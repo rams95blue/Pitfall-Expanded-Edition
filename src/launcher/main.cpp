@@ -455,7 +455,11 @@ void DrawUi() {
         if (ImGui::Checkbox("Advanced", &adv)) SetAdvanced(adv);
         menu::Help("Advanced: the Advanced tab (every setting of ptlefix.ini, the hidden ones too: tuning values,\n"
                    "debug and test switches, per-map overrides, extras, with what each does), and at the end of the\n"
-                   "Display, Graphics, Controls and System tabs every setting of their part, with exact values.");
+                   "Display, Graphics, Controls and System tabs every setting of their part, with exact values.\n"
+                   "It also shows the Legacy tab: the original launcher's own settings (Start.exe's resolution preset,\n"
+                   "every option bit including the hidden ones, clip distance, the original keyboard and gamepad\n"
+                   "tables, the gamepad device). With ptlefix those are mostly replaced by the other tabs, so Legacy\n"
+                   "stays hidden until Advanced is on.");
     }
     ImGui::SameLine();
     ImGui::SetCursorPosX(io.DisplaySize.x - bsz.x - ImGui::GetStyle().WindowPadding.x);

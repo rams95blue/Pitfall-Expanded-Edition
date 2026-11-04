@@ -159,6 +159,10 @@ void __cdecl Keyboard_Poll_Hook() {
     if (g_cfg.breakdanceKey) state[g_cfg.breakdanceKey] = 0;  // and the special-move keys
     if (g_cfg.risingKickKey) state[g_cfg.risingKickKey] = 0;
     if (g_cfg.zoomOutKey) state[g_cfg.zoomOutKey] = 0;
+    // a Pause key of the player's (the Pause binding's secondary): it presses Esc, the only key the
+    // game pauses on
+    if (const uint8_t pk = bindings::g_binds[16].secondary)
+        if (pk != 0x01 && (state[pk] & 0x80)) state[pk] = 0, state[0x01] = 0x80;
     if (g_cfg.speedWheel) {  // and the speed keys while speed control is on
         if (g_cfg.speedUpKey) state[g_cfg.speedUpKey] = 0;
         if (g_cfg.speedDownKey) state[g_cfg.speedDownKey] = 0;

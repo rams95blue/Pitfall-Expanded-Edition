@@ -351,7 +351,7 @@ bool g_xformOpen = false;   // the Transform dialog
 void OpenSlot(const std::string& path) {
     Map m;
     std::string err;
-    const bool box = BaseName(path) == "box.map";
+    const bool box = BaseName(path) == "box";  // (BaseName drops the extension: "box.map" never matched, 0.39-0.47)
     if (box) {
         if (!mapcore::Parse(debugbox::kMap, m, err)) {
             Say("the built-in box does not parse: " + err);
@@ -1300,6 +1300,11 @@ void ScriptStep() {
     else if (line == "check") RunCheck();
     else if (line == "build") CmdBuild();
     else if (line == "buildinto") CmdBuildInto();
+    else if (std::sscanf(line.c_str(), "slot %d", &i) == 1 && i >= 0 && i < 9) {
+        const std::string p = SlotPath(i);
+        if (Exists(p)) OpenFile(p);
+        else OpenSlot(p);
+    }
     else if (line == "undobuild") {
         std::string m;
         UndoLevelBuild(m);

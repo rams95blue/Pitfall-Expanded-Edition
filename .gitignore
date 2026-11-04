@@ -8,3 +8,4 @@ __pycache__/
 *.log
 __pycache__/
 decomp/
+tools/test/regress-*.txt

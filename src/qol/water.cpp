@@ -982,12 +982,17 @@ void WpDraw(IDirect3DDevice9* d, const char* kind, UINT count) {
     d->GetRenderState(D3DRS_ZENABLE, &ze);
     d->GetRenderState(D3DRS_ZWRITEENABLE, &zw);
     d->GetRenderState(D3DRS_COLORWRITEENABLE, &cw);
+    // the device's own pixel shader: the one we saw set (g_curPS) can differ after a state block put
+    // another back (ssao.cpp), and a null one here means the water draws without its shader
+    IDirect3DPixelShader9* devPS = nullptr;
+    d->GetPixelShader(&devPS);
+    if (devPS) devPS->Release();
     float c66[4] = {}, c22[4] = {};
     d->GetVertexShaderConstantF(66, c66, 1);
     d->GetPixelShaderConstantF(22, c22, 1);
     LOG("waterprobe: draw %s (%u prims), vs %p%s ps %p, target %p %ux%u fmt %d, blend %lu %lu/%lu, z %lu write %lu, colour mask %lX, c66 %.3f %.3f, "
         "ps c22 %.3f",
-        kind, count, static_cast<void*>(g_curVS), g_curVS && g_curVS == g_waterVS ? " (hi-res water)" : "", static_cast<void*>(g_curPS), static_cast<void*>(rt),
+        kind, count, static_cast<void*>(g_curVS), g_curVS && g_curVS == g_waterVS ? " (hi-res water)" : "", static_cast<void*>(devPS), static_cast<void*>(rt),
         rd.Width, rd.Height, static_cast<int>(rd.Format), ab, sb, db, ze, zw, cw, c66[0], c66[1], c22[0]);
     IDirect3DBaseTexture9* tx[5] = {g_vtex, nullptr, nullptr, nullptr, nullptr};
     for (DWORD i = 0; i < 4; ++i) {

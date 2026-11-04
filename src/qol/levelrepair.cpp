@@ -452,7 +452,7 @@ void Tick() {
         if (playing || GetTickCount() - issueSince > 20000) {  // or after 20 s (a level stuck in a cutscene)
             char b[128];
             std::snprintf(b, sizeof(b), "Known problem with this level:\n%s", g_issueText);
-            overlay::ShowNoteFor(b, 12.0);
+            overlay::ShowNoteFor(b, g_cfg.mapNoteSeconds);
             LOG("levelrepair: on screen: %s", b);
             g_issueLevel = 0;
             issueSince = 0;

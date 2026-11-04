@@ -612,34 +612,72 @@ void IntroDone(void* h, bool first, int16_t state) {
 // stays a plain jump. Hops (Jump still held from the air) never count.
 double g_heroicPressAt = -1;
 bool g_ownDive = false;  // the dive asked for by holding Jump (FilterSwitch lets it through)
-void HeroicHoldTick(void* h, bool introFirst) {
-    if (g_cfg.heroicHold <= 0.0f) return;
-    if (introFirst) g_heroicPressAt = (!g_t.hopIntro && JumpDown()) ? Now() : -1;
-    if (g_heroicPressAt < 0) return;
+// 0.48: the hold is decided in the jump's crouch (the intro, still on the ground): while Jump is held
+// the crouch waits (its length, +0x3D4, pushed out), and the dive starts from it when the hold time is
+// up; letting go jumps at once. Up to 0.47 the plain jump started and the dive came out of it in the
+// air: Harry hopped, then dived.
+float g_introLen = -1;  // the crouch's own length while it waits
+bool HeroicOwned(void* h) { return *reinterpret_cast<uint32_t*>(static_cast<char*>(h) + 0x1924) != 0; }
+void Dive(void* h) {
+    if (g_cfg.debugInputLog) LOG("bhop: Jump held %.2f s: heroic dive", g_cfg.heroicHold);
+    g_ownDive = true;
+    SwitchState(h, 28);
+    g_ownDive = false;
+}
+// the crouch's frames: true when the dive was started (the crouch's own logic is skipped)
+bool HeroicIntroFrame(void* h, bool first) {
+    if (first) {
+        g_introLen = -1;
+        g_heroicPressAt = (g_cfg.heroicHold > 0.0f && !g_t.hopIntro && JumpDown() && HeroicOwned(h)) ? Now() : -1;
+        return false;
+    }
+    if (g_heroicPressAt < 0) return false;
+    if (!JumpDown()) {  // a tap: the jump goes now
+        if (g_introLen >= 0) F(h, 0x3D4) = g_introLen;
+        g_introLen = -1;
+        g_heroicPressAt = -1;
+        return false;
+    }
+    if (Now() - g_heroicPressAt >= g_cfg.heroicHold) {
+        g_heroicPressAt = -1;
+        g_introLen = -1;
+        Dive(h);
+        return true;
+    }
+    return false;
+}
+// after the crouch's frame: keep it waiting while the hold is undecided
+void HeroicIntroHold(void* h) {
+    if (g_heroicPressAt < 0 || S16(h, 0x3DC) != kJumpIntro) return;
+    if (g_introLen < 0) g_introLen = F(h, 0x3D4);
+    F(h, 0x3D4) = 1e6f;
+}
+// from the air (a jump whose crouch was skipped): the old way, the jump turns into the dive
+void HeroicHoldTick(void* h) {
+    if (g_cfg.heroicHold <= 0.0f || g_heroicPressAt < 0) return;
     if (!JumpDown() || F(h, 0x3D0) > 0.6f) {
         g_heroicPressAt = -1;
         return;
     }
     if (Now() - g_heroicPressAt < g_cfg.heroicHold) return;
     g_heroicPressAt = -1;
-    if (*reinterpret_cast<uint32_t*>(static_cast<char*>(h) + 0x1924) == 0) return;  // the heroic not owned yet
-    if (g_cfg.debugInputLog) LOG("bhop: Jump held %.2f s: heroic dive", g_cfg.heroicHold);
-    g_ownDive = true;
-    SwitchState(h, 28);
-    g_ownDive = false;
+    if (!HeroicOwned(h)) return;
+    Dive(h);
 }
 
 void __fastcall JumpIntro_Hook(void* h) {
     const bool first = TrackFrame(h);
     const bool hop = g_t.hopIntro;
+    if (HeroicIntroFrame(h, first)) return;
     oJumpIntro(h);
     if (first) {
         const bool keep = g_t.hopIntro;
         g_t.hopIntro = hop;
-        HeroicHoldTick(h, true);
+        if (g_heroicPressAt >= 0 && hop) g_heroicPressAt = -1;
         g_t.hopIntro = keep;
     }
     IntroDone(h, first, kJumpIntro);
+    HeroicIntroHold(h);
 }
 // the shield's jump (103: JumpSetup, then shieldjumploop 104 when its length is up)
 Fn_t oShieldJump = nullptr;
@@ -686,7 +724,7 @@ void __fastcall Jumping_Hook(void* h) {
     if (first) g_t.usedDouble = false;
     if (!first) AirPress(h, true);
     SpeedJump(h, oJumping, first);
-    if (S16(h, 0x3DC) == kJumping) HeroicHoldTick(h, false);
+    if (S16(h, 0x3DC) == kJumping) HeroicHoldTick(h);
 }
 void __fastcall DoubleJump_Hook(void* h) {
     const bool first = TrackFrame(h);

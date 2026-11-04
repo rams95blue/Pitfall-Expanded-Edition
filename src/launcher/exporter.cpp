@@ -21,6 +21,7 @@
 
 #include <windows.h>
 #include <shellapi.h>
+#include <mmsystem.h>
 #include <wincodec.h>
 
 #include <algorithm>
@@ -1222,6 +1223,21 @@ ports::Result PortsImport(const Bytes& ind, bool wii, const ports::FileReader& r
         MakeDir(g_game + "mods"), MakeDir(g_game + "mods\\ports");
         if (WriteFile(g_game + "mods\\ports\\7EE0F10B_xbox.bin", title.data(), title.size())) r.title = true, wrote("mods\\ports\\7EE0F10B_xbox.bin");
     }
+    // the Wii version's title still, converted to the PC's layout: kept aside too, used when
+    // [System] TitleScreen=3
+    if (wii) {
+        const auto* e = other.Find("Textures", 0x7EE0F10B);
+        const auto* pe = pc.Find("Textures", 0x7EE0F10B);
+        Bytes a, b, out;
+        const ports::FileReader rpc = FolderReader(g_game + "data\\");
+        if (e && pe && e->second && pe->second) {
+            a.resize(e->second), b.resize(pe->second);
+            if (rd("textures.arc", e->first, e->second, a.data()) && rpc("textures.arc", pe->first, pe->second, b.data()) && ports::WiiTextureToPc(a, b, out)) {
+                MakeDir(g_game + "mods"), MakeDir(g_game + "mods\\ports");
+                if (WriteFile(g_game + "mods\\ports\\7EE0F10B_wii.bin", out.data(), out.size())) r.title = true, wrote("mods\\ports\\7EE0F10B_wii.bin");
+            }
+        }
+    }
     static const struct {
         uint32_t hash;
         const char* file;
@@ -2085,6 +2101,131 @@ void PacksSection(float s, bool busy) {
     ImGui::EndDisabled();
 }
 
+// ---------------------------------------------------------------- sound test
+// Every sound of the game by its name, played here (the PC's 16-bit copy, else the Xbox ADPCM
+// decoded), with the ones no story level uses marked: the cut mole's lines ("scene59_1moleline1"..5,
+// "s58b_mole_talk" and his throws) and the sounds only the unused and developer levels carry
+// (tools/level/inventory: inventory.exe).
+struct TestSound {
+    std::string name;
+    uint32_t hash = 0;
+    std::vector<uint32_t> samples;
+    bool cut = false;
+};
+std::vector<TestSound> g_sounds;
+bool g_soundsListed = false;
+Bytes g_playing;  // the WAV being played (PlaySound reads it while it plays)
+std::string g_soundMsg;
+const uint32_t kCutSounds[] = {
+    // the mole (s58b, 0 - Lonnie)
+    0x80EE4A9E, 0x87838E87, 0x7571FB66, 0x19E71B24, 0x6EE02BB2, 0xF084BE11,
+    // in no story level (unused and developer levels)
+    0x0D39D27E, 0x1000534E, 0x13897BB9, 0x1BDFBF63, 0x24F8FEDF, 0x44EDA79D, 0x47F3DBD6, 0x4AA61624, 0x4F0F8E5B, 0x57076C59,
+    0x65FBFA84, 0x8BF07A35, 0x8DAE9E57, 0x90F9CF9C, 0x929AE563, 0x9FACDB19, 0xAC308C08, 0xB16F2607, 0xB7CD84F2, 0xB8C53D5C,
+    0xBABB1995, 0xC25D778B, 0xCEAC8844, 0xCE437158, 0xE159754D, 0xE20EF838, 0xE62339FF, 0xF0328EB5, 0xF4A6DD69};
+void ListSounds() {
+    g_sounds.clear();
+    g_soundsListed = true;
+    if (!LoadIndex(g_game + "data\\")) {
+        g_soundMsg = "The game's archives (data\\index.ind) can't be read.";
+        return;
+    }
+    const Section* smp = Find("Samples");
+    const Section* snd = Find("Sounds");
+    if (!smp || !snd) return;
+    std::map<uint32_t, bool> isSample;
+    for (const Entry& e : smp->entries) isSample[e.hash] = true;
+    Bytes b;
+    for (const Entry& e : snd->entries) {
+        if (!ReadEntry(*snd, e, b) || b.size() < 8) continue;
+        TestSound t;
+        t.hash = e.hash;
+        for (size_t i = 6; i < b.size() && b[i]; ++i) t.name.push_back(static_cast<char>(b[i]));
+        for (size_t i = 0; i + 4 <= b.size(); ++i) {
+            const uint32_t v = U32(&b[i]);
+            if (isSample.count(v) && std::find(t.samples.begin(), t.samples.end(), v) == t.samples.end()) t.samples.push_back(v);
+        }
+        if (t.samples.empty()) continue;
+        for (uint32_t c : kCutSounds)
+            if (c == e.hash) t.cut = true;
+        if (t.name.empty()) t.name = Hex(e.hash);
+        g_sounds.push_back(std::move(t));
+    }
+    std::sort(g_sounds.begin(), g_sounds.end(), [](const TestSound& a, const TestSound& b) { return a.cut != b.cut ? a.cut : a.name < b.name; });
+    g_soundMsg = std::to_string(g_sounds.size()) + " sounds.";
+}
+void PlayTestSound(const TestSound& t, size_t which) {
+    const Section* smp = Find("Samples");
+    if (!smp || which >= t.samples.size()) return;
+    size_t idx = smp->entries.size();
+    for (size_t i = 0; i < smp->entries.size(); ++i)
+        if (smp->entries[i].hash == t.samples[which]) idx = i;
+    std::vector<int16_t> pcm;
+    int ch = 1, rate = 22050;
+    if (idx == smp->entries.size() || !SamplePcm(g_game + "data\\", *smp, idx, pcm, ch, rate)) {
+        g_soundMsg = t.name + ": can't be decoded.";
+        return;
+    }
+    PlaySoundA(nullptr, nullptr, 0);  // stop the last one before its buffer goes
+    const uint32_t bytes = static_cast<uint32_t>(pcm.size() * 2);
+    g_playing.assign(44 + bytes, 0);
+    auto put = [&](size_t at, uint32_t v, int n) { for (int k = 0; k < n; ++k) g_playing[at + k] = static_cast<uint8_t>(v >> (8 * k)); };
+    std::memcpy(&g_playing[0], "RIFF", 4), put(4, 36 + bytes, 4), std::memcpy(&g_playing[8], "WAVEfmt ", 8);
+    put(16, 16, 4), put(20, 1, 2), put(22, static_cast<uint32_t>(ch), 2), put(24, static_cast<uint32_t>(rate), 4);
+    put(28, static_cast<uint32_t>(rate * ch * 2), 4), put(32, static_cast<uint32_t>(ch * 2), 2), put(34, 16, 2);
+    std::memcpy(&g_playing[36], "data", 4), put(40, bytes, 4);
+    std::memcpy(&g_playing[44], pcm.data(), bytes);
+    PlaySoundA(reinterpret_cast<const char*>(g_playing.data()), nullptr, SND_MEMORY | SND_ASYNC | SND_NODEFAULT);
+    char b[160];
+    std::snprintf(b, sizeof(b), "%s: %.1f s, %d Hz%s", t.name.c_str(), static_cast<double>(pcm.size()) / ch / rate, rate, ch == 2 ? " stereo" : "");
+    g_soundMsg = b;
+}
+void SoundTest(bool busy) {
+    if (!ImGui::CollapsingHeader("Sound test")) return;
+    ImGui::TextWrapped("Every sound of the game by its name, played here. The cut ones come first: the mole's lines and "
+                       "throws (from the unused Sled Run), and the sounds only the unused and developer levels have.");
+    if (busy) {
+        ImGui::TextDisabled("(after the export or import running now)");
+        return;
+    }
+    if (!g_soundsListed && ImGui::Button("List the sounds")) ListSounds();
+    if (!g_soundsListed) return;
+    static char filter[64] = "";
+    static bool cutOnly = true;
+    ImGui::SetNextItemWidth(220 * menu::Scale());
+    ImGui::InputTextWithHint("##sndfilter", "filter by name", filter, sizeof(filter));
+    ImGui::SameLine();
+    ImGui::Checkbox("Only the cut ones", &cutOnly);
+    ImGui::SameLine();
+    if (ImGui::SmallButton("Stop")) PlaySoundA(nullptr, nullptr, 0);
+    ImGui::BeginChild("sounds", ImVec2(0, 220 * menu::Scale()), true);
+    std::string f = filter;
+    for (char& c : f) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    for (size_t i = 0; i < g_sounds.size(); ++i) {
+        const TestSound& t = g_sounds[i];
+        if (cutOnly && !t.cut) continue;
+        if (!f.empty()) {
+            std::string n = t.name;
+            for (char& c : n) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            if (n.find(f) == std::string::npos) continue;
+        }
+        ImGui::PushID(static_cast<int>(i));
+        for (size_t k = 0; k < t.samples.size() && k < 6; ++k) {
+            if (k) ImGui::SameLine();
+            char lab[16];
+            std::snprintf(lab, sizeof(lab), t.samples.size() > 1 ? "Play %u" : "Play", static_cast<unsigned>(k + 1));
+            ImGui::PushID(static_cast<int>(k));
+            if (ImGui::SmallButton(lab)) PlayTestSound(t, k);
+            ImGui::PopID();
+        }
+        ImGui::SameLine();
+        ImGui::Text("%s%s", t.name.c_str(), t.cut ? "   (cut)" : "");
+        ImGui::PopID();
+    }
+    ImGui::EndChild();
+    if (!g_soundMsg.empty()) ImGui::TextDisabled("%s", g_soundMsg.c_str());
+}
+
 void Tab() {
     const float s = menu::Scale();
     const bool busyAll = g_running != 0;
@@ -2145,6 +2286,8 @@ void Tab() {
     ImGui::TextDisabled("Models: positions are the model's own; skinned models are in their bind pose. Level maps are\n"
                         "models too (named after the level). Animations, scripts and level files are only in the raw export.");
 
+    ImGui::Spacing();
+    SoundTest(busy);
     // ---- import
     ImGui::Spacing();
     ImGui::SeparatorText("Import replacements");

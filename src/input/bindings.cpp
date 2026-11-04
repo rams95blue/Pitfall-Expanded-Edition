@@ -37,7 +37,7 @@ const Action kActions[] = {
     {"ItemRight", "Item right / camera", 7, false},
     {"Extra100", "Back button (Xbox Back, 0x100)", 17, false},
     {"Extra400", "Right stick click (Xbox, 0x400)", 19, false},
-    {"Pause", "Pause (fixed)", 16, true},
+    {"Pause", "Pause (Esc, and a key of yours)", 16, true},
 };
 constexpr int kActionCount = static_cast<int>(sizeof(kActions) / sizeof(kActions[0]));
 
@@ -119,7 +119,10 @@ void Load(const char* ini) {
         g_binds[a.slot].primary = keys::FromName(trim(buf));
         g_binds[a.slot].secondary = comma ? keys::FromName(trim(comma + 1)) : 0;
     }
-    g_binds[16] = {0x01, 0};  // Pause is always Esc (the game edge-triggers only DIK 1)
+    // Pause is always Esc (the game edge-triggers only DIK 1, and Esc is Back in its menus); the
+    // secondary is a key of the player's that presses Esc for it (input.cpp)
+    g_binds[16].primary = 0x01;
+    if (g_binds[16].secondary == 0x01) g_binds[16].secondary = 0;
     LOG("bindings: %s", found ? "loaded from [Keyboard]" : "no [Keyboard] section, using Modern preset");
 }
 

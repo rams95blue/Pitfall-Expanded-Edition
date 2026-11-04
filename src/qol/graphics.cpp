@@ -6,6 +6,7 @@
 //     the game reads its settings, before the window and device are created.
 //   - Direct3DCreate9 import thunk (0x70F022): wrap IDirect3D9::CreateDevice.
 //   - IDirect3DDevice9::Reset / SetSamplerState via vtable.
+#include <string>
 #include <d3d9.h>
 #include <windows.h>
 
@@ -328,21 +329,30 @@ Direct3DCreate9_t VulkanCreate() {
     GetModuleFileNameA(nullptr, path, MAX_PATH);
     char* slash = strrchr(path, '\\');
     if (!slash) return nullptr;
-    // DXVK exposes the "RESZ" MSAA depth resolve (what lets ambient occlusion run with MSAA in one
-    // pass, ssao.cpp) only on AMD GPUs; told the GPU is AMD's it does it on any. Nothing in the game
-    // looks at the vendor. [Graphics] DxvkResolveZ=0 leaves DXVK as it is.
-    if (g_cfg.dxvkResolveZ && g_cfg.ao && g_cfg.msaa != 0) {
+    // ptlefix's own DXVK settings, in dxvk\ptlefix_dxvk.conf (DXVK_CONFIG_FILE):
+    // - DXVK exposes the "RESZ" MSAA depth resolve (what lets ambient occlusion run with MSAA in one
+    //   pass, ssao.cpp) only on AMD GPUs; told the GPU is AMD's it does it on any. Nothing in the game
+    //   looks at the vendor. [Graphics] DxvkResolveZ=0 leaves DXVK as it is.
+    // - DXVK 3.1's descriptor-heap binding model (VK_EXT_descriptor_heap, newer NVIDIA drivers) gave
+    //   the hi-res water's pixel shader the wave normals (a vertex texture) where its texture layer
+    //   is: the water came out solid blue (0.47 report, RTX 3060, driver 610). Off unless
+    //   [Graphics] DxvkDescriptorHeap=1.
+    {
+        std::string text = "# written by ptlefix at every start ([Graphics] DxvkResolveZ, DxvkDescriptorHeap)\r\n";
+        const bool resz = g_cfg.dxvkResolveZ && g_cfg.ao && g_cfg.msaa != 0;
+        if (resz) text += "d3d9.customVendorId = 1002\r\n";
+        if (!g_cfg.dxvkDescriptorHeap) text += "dxvk.enableDescriptorHeap = False\r\n";
         char conf[MAX_PATH];
         lstrcpynA(conf, path, MAX_PATH);
         strcpy(strrchr(conf, '\\') + 1, "dxvk\\ptlefix_dxvk.conf");
         HANDLE f = CreateFileA(conf, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
         if (f != INVALID_HANDLE_VALUE) {
-            static const char kConf[] = "# written by ptlefix ([Graphics] DxvkResolveZ): the RESZ depth resolve for AO + MSAA\r\nd3d9.customVendorId = 1002\r\n";
             DWORD w = 0;
-            WriteFile(f, kConf, sizeof(kConf) - 1, &w, nullptr);
+            WriteFile(f, text.data(), static_cast<DWORD>(text.size()), &w, nullptr);
             CloseHandle(f);
             SetEnvironmentVariableA("DXVK_CONFIG_FILE", conf);
-            LOG("d3d: DXVK told the GPU is AMD's, for the MSAA depth resolve AO uses (%s)", conf);
+            LOG("d3d: DXVK settings (%s):%s%s", conf, resz ? " told the GPU is AMD's (the MSAA depth resolve AO uses);" : "",
+                g_cfg.dxvkDescriptorHeap ? " descriptor heap DXVK's choice" : " descriptor heap off");
         }
     }
     strcpy(slash + 1, "dxvk\\d3d9.dll");

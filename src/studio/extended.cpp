@@ -35,13 +35,23 @@ struct Exhibit {
     const char* kin;
     const char* what;
     float lift;  // game units above the pad's top (effects hang in the air)
+    bool wall;   // a wall at the pad's back, the object against it (a lever)
+    // an effect no object of its level shows (only in its dataset): the object above (an emitter) shows
+    // it instead of its own particle type, brought from `swapLevel`
+    uint32_t swapFrom = 0, swapTo = 0;
+    const char* swapLevel = nullptr;
+    uint32_t swapHash = 0;
 };
 
 const Exhibit kExhibits[] = {
-    {"s58b", 0x5511C46Cu, false, "EIMole", "Mole01", "", "mole", "the mole (a cut enemy that throws dynamite; only in the unused Sled Run variant)", 0},
-    {"#b252ee26", 0xB252EE26u, false, "EISavePoint", "SavePoint03", "", "", "the save point object (only in the test level \"0 - jacobm\")", 0},
-    {"#8147ea91", 0x8147EA91u, true, "EIParticleEmit", "", "giant_torch", "", "a giant torch flame (only in the Xbox prototype)", 0.5f},
-    {"#9316749c", 0x9316749Cu, true, "EIParticleEmit", "", "pf_cin_lightning_spark", "", "lightning sparks from a cut cutscene (only in the Xbox prototype)", 2},
+    {"s58b", 0x5511C46Cu, false, "EIMole", "Mole01", "", "mole", "the mole (a cut enemy that throws dynamite; only in the unused Sled Run variant)", 0, false},
+    {"#b252ee26", 0xB252EE26u, false, "EISavePoint", "SavePoint03", "", "", "the save point lever (only in the test level \"0 - jacobm\")", 0, true},
+    {"#8147ea91", 0x8147EA91u, true, "EIParticleEmit", "", "giant_torch", "", "a giant torch flame (only in the Xbox prototype)", 0.5f, false},
+    {"#9316749c", 0x9316749Cu, true, "EIParticleEmit", "", "pf_cin_lightning_spark", "", "lightning sparks from a cut cutscene (only in the Xbox prototype)", 2, false},
+    {"#8147ea91", 0x8147EA91u, true, "EIParticleEmit", "", "giant_torch", "", "a small flame geyser (only in the Xbox prototype, where nothing shows it)", 0.2f, false,
+     0xEB682F2Du, 0xC75171A7u, "#cfd2fe10", 0xCFD2FE10u},
+    {"#3e7ee822", 0x3E7EE822u, true, "EI", "", "Breakable_Icicle_Platform_A", "", "a falling icicle platform (only in the Xbox prototype)", 0, false},
+    {"#b8d5ce86", 0xB8D5CE86u, true, "EI", "", "Pillar_Chunk_206", "", "a breakable pillar (only in the Xbox prototype)", 0, false},
 };
 const int kCount = sizeof(kExhibits) / sizeof(kExhibits[0]);
 
@@ -88,6 +98,8 @@ std::string MapText() {
         double x, y;
         PadAt(i, x, y);
         Box(s, x - kPad / 2, y - kPad / 2, 0, x + kPad / 2, y + kPad / 2, kPadH, "c00_ws_rockwall");
+        if (kExhibits[i].wall)  // at the pad's back (away from the start), for an object made to sit on one
+            Box(s, x - kPad / 2, y - kPad / 2 - 24, 0, x + kPad / 2, y - kPad / 2, kPadH + 120, "c00_ws_rockwall");
     }
     // a low rim around the plane, so its edge is seen
     Box(s, -kHalf, -kHalf, 0, kHalf, -kHalf + 48, 24, "c00_ws_rockwall");
@@ -208,6 +220,7 @@ bool BuildExtended(const Archive& a, std::string& log) {
         }
         double x, y;
         PadAt(i, x, y);
+        if (e.wall) y -= kPad / 2 - 6;  // against the wall
         const float at[3] = {static_cast<float>(kSpawn[0] + x * o.scale), static_cast<float>(kSpawn[1] + y * o.scale),
                              static_cast<float>(kPadH * o.scale + e.lift)};  // the start's feet (24 below it) on the plane, at the spawn
         std::string l;
@@ -228,6 +241,30 @@ bool BuildExtended(const Archive& a, std::string& log) {
                 }
             }
             l += " With it " + std::to_string(k) + " more of its own (voice lines, animations).";
+        }
+        if (n.group >= 0 && e.swapFrom) {  // another particle type on this emitter
+            LevelDoc other;
+            other.original = true;
+            const leveldata::DsEntry* pt = nullptr;
+            if (other.Open(a, e.swapLevel, e.swapHash, true, err))
+                if (const leveldata::DsSection* sec = other.ds.Section("ParticleTypes"))
+                    for (const leveldata::DsEntry& en : sec->entries)
+                        if (en.hash == e.swapTo) pt = &en;
+            Bytes& rec = d.groups[static_cast<size_t>(n.group)].records[static_cast<size_t>(n.record)].data;
+            int swapped = 0;
+            for (size_t k = 4; pt && k + 4 <= rec.size(); ++k) {
+                uint32_t v;
+                std::memcpy(&v, &rec[k], 4);
+                if (v == e.swapFrom) std::memcpy(&rec[k], &e.swapTo, 4), ++swapped;
+            }
+            if (pt && swapped) {
+                for (const leveldata::ResRef& rr : leveldata::Closure(other.ds, pt->data, other.hash))
+                    if (!d.ds.Find(rr.sec->name.c_str(), rr.ent->hash)) d.ds.Put(rr.sec->name.c_str(), rr.ent->hash, rr.ent->data);
+                if (!d.ds.Find("ParticleTypes", pt->hash)) d.ds.Put("ParticleTypes", pt->hash, pt->data);
+                l += " Its effect swapped for the one from " + std::string(e.swapLevel) + ".";
+            } else {
+                l += " (the effect to swap in wasn't found: it shows its own)";
+            }
         }
         log += std::string(n.group >= 0 ? "+ " : "- ") + e.what + ": " + l + "\n";
         if (n.group >= 0) ++added;

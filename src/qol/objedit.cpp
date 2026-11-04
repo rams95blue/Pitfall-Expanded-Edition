@@ -438,11 +438,77 @@ void PlayAnim(uintptr_t inst, uint32_t anim, bool restore) {
 // Cut content brought back (ptfextended): the mole stood in his bind pose. In s58b his level's script
 // gave him his animation ("mole_setup": SetIdleAnim) and that script isn't in other levels, so every
 // channel of his is pointed at his own throw ("themoleanimthrow"), as the animation player does.
+// the cut mole as an enemy (0.48): the unused Sled Run's scripts aimed him with SetBeastTarget (7:49,
+// 0x422C30: the beast's +0x37C, through 0x4189B0, which also registers the beast with its target) and
+// SetBeastShotAccuracy (+0x644), then played his throw. Here his target is Harry, and while Harry is
+// within 35 units he throws every few seconds (his throw animation, "themoleanimthrow").
+std::vector<uintptr_t> g_moles;
+// the throw lands about a second after it starts: Harry is hurt if he's still near where it was aimed
+// (HarryDamage, 6:278 0x4EA730: Harry's vf +0xC8 (amount, Harry, the source, a zero vector, 1, 0)).
+// The dynamite itself isn't drawn yet: what spawns it in the mole's own code is not found.
+uintptr_t g_throwBy = 0;
+float g_throwAt[3] = {};
+DWORD g_throwLands = 0;
+void MoleLand() {
+    if (!g_throwLands || GetTickCount() < g_throwLands) return;
+    g_throwLands = 0;
+    const uintptr_t harry = *reinterpret_cast<const volatile uintptr_t*>(0x917034);
+    float hp[3];
+    if (!Readable(harry, 0x10) || !GetPos(harry, hp) || !Readable(g_throwBy, 4)) return;
+    const float dx = hp[0] - g_throwAt[0], dy = hp[1] - g_throwAt[1], dz = hp[2] - g_throwAt[2];
+    if (dx * dx + dy * dy + dz * dz > 3.0f * 3.0f) {
+        LOG("objedit: the mole's throw missed (Harry moved away)");
+        return;
+    }
+    const uintptr_t vt = *reinterpret_cast<const uintptr_t*>(harry);
+    if (!Readable(vt + 0xC8, 4)) return;
+    // pushed away from the mole (the directional HarryDamage, 6:279 0x4EA7A0: the direction from the
+    // given point to Harry, normalised; a zero one made Harry's "frozen" reaction)
+    float mp[3] = {0, 0, 0}, dir[3] = {0, 0, 1};
+    if (GetPos(g_throwBy, mp)) {
+        const float ex = hp[0] - mp[0], ey = hp[1] - mp[1], len = std::sqrt(ex * ex + ey * ey);
+        if (len > 0.01f) dir[0] = ex / len, dir[1] = ey / len, dir[2] = 0;
+    }
+    const float* zero = dir;
+    using Damage_t = void(__thiscall*)(void*, float, void*, void*, const float*, float, int);
+    reinterpret_cast<Damage_t>(*reinterpret_cast<const uintptr_t*>(vt + 0xC8))(reinterpret_cast<void*>(harry), 1.0f, reinterpret_cast<void*>(harry),
+                                                                              reinterpret_cast<void*>(g_throwBy), zero, 1.0f, 0);
+    const uintptr_t pl = *reinterpret_cast<const volatile uintptr_t*>(0x9170A0);
+    LOG("objedit: the mole's throw hit Harry (health now %d, state %d)", Readable(pl + 0x638, 4) ? *reinterpret_cast<const int32_t*>(pl + 0x638) : -1,
+        Readable(harry + 0x3DC, 2) ? *reinterpret_cast<const int16_t*>(harry + 0x3DC) : -1);
+}
+void MoleTick() {
+    static DWORD next = 0;
+    MoleLand();
+    if (g_moles.empty() || GetTickCount() < next) return;
+    next = GetTickCount() + 3200;
+    const uintptr_t harry = *reinterpret_cast<const volatile uintptr_t*>(0x917034);
+    float hp[3];
+    if (!Readable(harry, 0x10) || !GetPos(harry, hp)) return;
+    for (uintptr_t m : g_moles) {
+        if (!Readable(m, 0x648) || *reinterpret_cast<const uintptr_t*>(m) != 0x88A668) continue;
+        float mp[3];
+        if (!GetPos(m, mp)) continue;
+        const float d = std::sqrt((mp[0] - hp[0]) * (mp[0] - hp[0]) + (mp[1] - hp[1]) * (mp[1] - hp[1]) + (mp[2] - hp[2]) * (mp[2] - hp[2]));
+        if (d > 35.0f) continue;
+        if (*reinterpret_cast<const uintptr_t*>(m + 0x37C) != harry) {
+            reinterpret_cast<void(__thiscall*)(void*, void*)>(0x4189B0)(reinterpret_cast<void*>(m), reinterpret_cast<void*>(harry));
+            *reinterpret_cast<float*>(m + 0x644) = 0.6f;
+            LOG("objedit: mole %08X: Harry is his target (%.1f units away)", static_cast<unsigned>(m), d);
+        }
+        reinterpret_cast<void(__thiscall*)(void*)>(0x4185F0)(reinterpret_cast<void*>(m));  // TurnBeastToFaceTarget
+        PlayAnim(m, 0xC562E551u, false);  // "themoleanimthrow"
+        g_throwBy = m, std::memcpy(g_throwAt, hp, sizeof(hp)), g_throwLands = GetTickCount() + 1100;
+    }
+}
+
 void ReviveCut() {
     std::vector<Obj> all;
     Enumerate(all);
+    g_moles.clear();
     for (const Obj& o : all) {
         if (o.vt != 0x88A668) continue;
+        g_moles.push_back(o.inst);
         const uintptr_t ctl = o.inst + 0xB4;
         std::vector<std::pair<uint32_t, uintptr_t>> ch;
         if (Readable(ctl + 0x2C + 8, 4)) Channels(*reinterpret_cast<const uintptr_t*>(ctl + 0x2C + 8), ch, 0);
@@ -1076,7 +1142,9 @@ void Tick() {
     }
     static DWORD reviveAt = 0;
     if (fresh) reviveAt = GetTickCount() + 2500;
+    if (fresh) g_moles.clear();
     if (reviveAt && GetTickCount() > reviveAt) reviveAt = 0, ReviveCut();
+    MoleTick();
     if (!fresh && GetTickCount() - g_wantTick > 600 && acts.empty() && !g_animTest && !g_animTestWas) return;
 
     const std::string map = CurrentMap();

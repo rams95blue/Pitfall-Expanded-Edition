@@ -23,7 +23,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, '..', '..')
 IMG = os.path.join(HERE, 'img')
 OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, 'dist', 'Expanded Edition Manual.pdf')
-VERSION = sys.argv[2] if len(sys.argv) > 2 else '0.47.0'
+VERSION = sys.argv[2] if len(sys.argv) > 2 else '0.48.0'
 
 pdfmetrics.registerFont(TTFont('Hand', os.path.join(ROOT, 'third_party', 'fonts', 'PatrickHandSC-Regular.ttf')))
 pdfmetrics.registerFont(TTFont('HandR', os.path.join(ROOT, 'third_party', 'fonts', 'PatrickHand-Regular.ttf')))
@@ -236,7 +236,7 @@ def build():
         ['Expanded Edition menu', 'F1'],
         ['Screenshot (PNG, Game\\screenshots)', 'F12'],
         ['Hide / show the HUD', 'F10'],
-        ['Pause, back in the book menus', 'Esc'],
+        ['Pause, back in the book menus (Esc always; a second pause key of yours in Controls)', 'Esc'],
     ], [W * 0.62, W * 0.38], key_col=1))
     s.append(Spacer(1, 6))
     s.append(P('Controllers are read through XInput (Xbox-style pads) with separate triggers; the buttons are '
@@ -257,6 +257,8 @@ def build():
             'The HUD and menus at their designed 4:3 shape; the HUD in the screen\'s corners, sized per corner, sliding away when idle.',
             'Frame-rate limit up to 360 fps, VSync switch, Vulkan renderer (DXVK), longer draw distances.',
             'Status panel (level, Harry\'s state and speed, mods in use, frame rate), speedrun timer, FPS counter.',
+            'Every tip (the Expanded Edition\'s and the game\'s own hint boxes) as a note under the hearts, readable, with your keys; each kind of note (tips, the game\'s hints, speed, camera zoom, map notes) stays as long as you set (F1 > HUD).',
+            'The title screen picked from the PC\'s, the Xbox prototype\'s, the PlayStation demo\'s, the Wii\'s or your own picture, the same for the splash at launch, and straight to the book menu with every intro skipped (F1 > System).',
         ]),
         ('Graphics', [
             'Ambient occlusion, bloom, sun shafts, colour grading per map, sharpening, depth of field in cutscenes.',
@@ -271,7 +273,7 @@ def build():
             'Rebindable keys and mouse buttons (two per action), XInput controllers, a modern preset.',
             'Item wheel on Tab + W A S D, quick items on 1-4, item use with the mouse, mouse steering on ledges and vines, vine climbing keys.',
             'Sling with the mouse, walking while aiming the sling (a move the port had cut), with Harry\'s own walk on his legs.',
-            'Heroic moves in one key (breakdance strike, rising kick), heroic dive on a held Jump, Esc goes back in the book menus.',
+            'Heroic moves in one key (breakdance strike, rising kick), heroic dive on a held Jump (decided in the crouch, no hop first), Esc goes back in the book menus.',
             'Tips in context the first time a feature is used, with your own keys.',
         ]),
         ('Movement and gameplay', [
@@ -291,10 +293,13 @@ def build():
             'The Xbox prototype\'s larger textures, its "Pitfall Harry" title screen and intro, and its 70 levels as they were in November 2003.',
             '39 levels that ship in the files but no script loads (the developers\' own test levels among them: "0 - justin", '
             '"0 - evan"...), and the developers\' test map.',
+            'ptfextended, a map of its own with the cut content on pads (Launcher > Maps and levels > Levels of the game: Build): '
+            'the mole, who turns to Harry and throws while he is near; the save-point lever on its wall; the Xbox prototype\'s '
+            'giant torch, lightning sparks, small flame geyser, falling icicle platform and breakable pillar.',
         ]),
         ('Modding', [
             'Mod packs (switched on and off in the launcher), texture packs (DDS / PNG, any resolution), sound packs.',
-            'Export of the music, movies, sounds, textures and models; import of upscaled versions.',
+            'Export of the music, movies, sounds, textures and models; import of upscaled versions; a sound test with the cut sounds first (Launcher > Mods).',
             'Object editor (move, add, delete characters, enemies and platforms in any level), map editor (section 6).',
             'Plugin DLLs with a C API, a script disassembler and assembler, archive tools.',
         ]),

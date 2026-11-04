@@ -54,6 +54,7 @@ void DropTemporary(const char* when);
 namespace shadows { void Install(); }
 namespace water { void Install(); }
 namespace bookmenu { void Install(); }
+namespace tutorials { void Install(); }
 namespace levels { void Install(); }
 namespace objedit { void Install(); }
 namespace maptab { void Install(); }
@@ -140,6 +141,7 @@ void Init() {
     shadows::Install();
     water::Install();
     bookmenu::Install();
+    tutorials::Install();
     levels::Install();
     objedit::Install();
     maptab::Install();

@@ -383,64 +383,129 @@ void DrawStatus() {
     }
 }
 
-// Speed wheel / zoom note: bottom centre, fades out 1.2 s after the last change.
-char g_noteText[128] = "";
+// Notes in the HUD. Two channels:
+// - quick notes: the speed (mouse wheel / speed keys) and camera-zoom notes and short messages
+//   (screenshot saved), one line, the latest wins; [HUD] SpeedNoteSeconds / CameraNoteSeconds
+// - tips (0.48): the Expanded Edition's tips and, with [HUD] TipsInHud, the game's own hint boxes,
+//   and a map's notes; a few lines under the quick note, one after the other from a queue, each for
+//   its own time ([HUD] TipSeconds, GameTipSeconds, MapNoteSeconds)
+// [HUD] Notes: part of the HUD, below the hearts, in the journal hand, sliding in from the left edge
+// like the game's HUD widgets and out again; off, in the bottom centre.
+char g_noteText[256] = "";
 volatile double g_noteAt = -10;
 volatile double g_noteDur = 2.0;  // seconds shown
+struct TipNote {
+    std::string text;
+    double seconds;
+};
+CRITICAL_SECTION g_tipLock;
+bool g_tipLockInit = false;
+std::vector<TipNote> g_tipQueue;
+TipNote g_tip;
+double g_tipAt = -100;
+void TipLock() {
+    if (!g_tipLockInit) InitializeCriticalSection(&g_tipLock), g_tipLockInit = true;
+    EnterCriticalSection(&g_tipLock);
+}
+void TipUnlock() { LeaveCriticalSection(&g_tipLock); }
+double SpeedDur() { return g_cfg.speedNoteSeconds > 0.3 ? g_cfg.speedNoteSeconds : 0.3; }
+double ZoomDur() { return g_cfg.cameraNoteSeconds > 0.3 ? g_cfg.cameraNoteSeconds : 0.3; }
+// the tip showing now (the next from the queue when one is over); false if none
+bool CurrentTip(std::string& text, double& start, double& dur) {
+    const double now = input::Now();
+    bool any = false;
+    TipLock();
+    if (now - g_tipAt >= g_tip.seconds && !g_tipQueue.empty()) {
+        g_tip = g_tipQueue.front();
+        g_tipQueue.erase(g_tipQueue.begin());
+        g_tipAt = now;
+    }
+    if (now - g_tipAt < g_tip.seconds) text = g_tip.text, start = g_tipAt, dur = g_tip.seconds, any = true;
+    TipUnlock();
+    return any;
+}
 bool NoteActive() {
     const double now = input::Now();
-    return now - input::SpeedChangedAt() < 1.2 || now - input::ZoomChangedAt() < 1.2 || now - g_noteAt < g_noteDur;
+    if (now - input::SpeedChangedAt() < SpeedDur() || now - input::ZoomChangedAt() < ZoomDur() || now - g_noteAt < g_noteDur) return true;
+    TipLock();
+    const bool tip = now - g_tipAt < g_tip.seconds || !g_tipQueue.empty();
+    TipUnlock();
+    return tip;
+}
+
+// one note: `text` (lines split by \n) at p, sliding in from the left (HUD) or fading (plain)
+void NoteText(ImDrawList* dl, ImFont* f, float size, ImVec2 p, const char* text, float alpha, float wrap) {
+    const ImU32 ink = IM_COL32(40, 22, 8, static_cast<int>(230 * alpha)), fill = IM_COL32(255, 236, 190, static_cast<int>(255 * alpha));
+    const float o = std::max(1.0f, size / 14.0f);
+    for (int dy = -1; dy <= 1; ++dy)
+        for (int dx = -1; dx <= 1; ++dx)
+            if (dx || dy) dl->AddText(f, size, ImVec2(p.x + dx * o, p.y + dy * o), ink, text, nullptr, wrap);
+    dl->AddText(f, size, p, fill, text, nullptr, wrap);
+}
+// how far a note has slid in (0 hidden .. 1 in place) for its age and length
+float Slide(double age, double dur) {
+    if (age < 0 || age >= dur) return 0.0f;
+    const float in = std::min(1.0f, static_cast<float>(age) / 0.18f);
+    const float ease = 1.0f - (1.0f - in) * (1.0f - in) * (1.0f - in);
+    const float outT = static_cast<float>(age - (dur - 0.3));
+    const float out = outT > 0 ? outT / 0.3f : 0.0f;
+    return std::max(0.0f, ease - out * out);
 }
 
 void DrawNote() {
     const double now = input::Now();
     const double ts = input::SpeedChangedAt(), tz = input::ZoomChangedAt();
     char buf[48];
-    double t, start;
-    char nb[128];
-    const char* text = buf;
+    double start = -100, dur = 1;
+    char nb[256];
+    const char* text = nullptr;
     if (g_noteAt >= ts && g_noteAt >= tz && now - g_noteAt < g_noteDur) {  // a message (screenshot saved...)
         lstrcpynA(nb, g_noteText, sizeof(nb));
-        text = nb;
-        t = g_noteAt + g_noteDur - 1.2;  // shown g_noteDur (2 s) where the others show 1.2
-        start = g_noteAt;
-    } else if (ts >= tz) {
+        text = nb, start = g_noteAt, dur = g_noteDur;
+    } else if (ts >= tz && now - ts < SpeedDur()) {
         snprintf(buf, sizeof(buf), "Speed %.0f%%", input::SpeedLevel() * 100.0f);
-        t = start = ts;
-    } else {
+        text = buf, start = ts, dur = SpeedDur();
+    } else if (tz > ts && now - tz < ZoomDur()) {
         snprintf(buf, sizeof(buf), "Camera %.2fx", ::tuning::g_camDistance);
-        t = start = tz;
+        text = buf, start = tz, dur = ZoomDur();
     }
-    const float age = static_cast<float>(now - t);
-    if (age >= 1.2f) return;
-    const int a = age < 0.8f ? 255 : static_cast<int>(255 * (1.2f - age) / 0.4f);
+    std::string tip;
+    double tipStart = 0, tipDur = 1;
+    const bool hasTip = CurrentTip(tip, tipStart, tipDur);
     ImDrawList* dl = ImGui::GetForegroundDrawList();
-    // [HUD] Notes: part of the HUD, below the hearts, in the journal hand, sliding in from the left
-    // edge like the game's HUD widgets and out again
-    float hx, hy, hs;
     const ImVec2 disp = ImGui::GetIO().DisplaySize;
+    float hx, hy, hs;
     if (::hud::NoteAnchor(disp.x, disp.y, hx, hy, hs)) {
         ImFont* hf = theme::Heading();
         const float size = std::max(13.0f, disp.y * 0.075f * hs);
-        const float in = std::min(1.0f, static_cast<float>(now - start) / 0.18f), out = age > 0.9f ? (age - 0.9f) / 0.3f : 0.0f;
-        const float ease = 1.0f - (1.0f - in) * (1.0f - in) * (1.0f - in);
-        const ImVec2 tsz = hf->CalcTextSizeA(size, FLT_MAX, 0, text);
-        const float slide = (tsz.x + hx + 8.0f) * ((1.0f - ease) + out * out);
-        const ImVec2 p(hx - slide, hy);
-        const ImU32 ink = IM_COL32(40, 22, 8, 230), fill = IM_COL32(255, 236, 190, 255);
-        const float o = std::max(1.0f, size / 14.0f);
-        for (int dy = -1; dy <= 1; ++dy)
-            for (int dx = -1; dx <= 1; ++dx)
-                if (dx || dy) dl->AddText(hf, size, ImVec2(p.x + dx * o, p.y + dy * o), ink, text);
-        dl->AddText(hf, size, p, fill, text);
+        float y = hy;
+        if (text) {
+            const float k = Slide(now - start, dur);
+            const ImVec2 tsz = hf->CalcTextSizeA(size, FLT_MAX, 0, text);
+            if (k > 0) NoteText(dl, hf, size, ImVec2(hx - (tsz.x + hx + 8.0f) * (1.0f - k), y), text, 1.0f, 0);
+            y += size * 1.05f;
+        }
+        if (hasTip) {
+            const float ts2 = std::max(14.0f, disp.y * 0.058f * hs);
+            const float wrap = disp.x * 0.5f;
+            const float k = Slide(now - tipStart, tipDur);
+            const ImVec2 tsz = hf->CalcTextSizeA(ts2, FLT_MAX, wrap, tip.c_str());
+            if (k > 0) NoteText(dl, hf, ts2, ImVec2(hx - (tsz.x + hx + 8.0f) * (1.0f - k), y), tip.c_str(), 1.0f, wrap);
+        }
         return;
     }
     ImFont* f = theme::Plain();
-    const float size = 20.0f * g_scale;
-    const ImVec2 ts2 = f->CalcTextSizeA(size, FLT_MAX, 0, text);
-    const ImVec2 p((ImGui::GetIO().DisplaySize.x - ts2.x) * 0.5f, ImGui::GetIO().DisplaySize.y * 0.82f);
-    dl->AddText(f, size, ImVec2(p.x + 1, p.y + 1), IM_COL32(0, 0, 0, a * 2 / 3), text);
-    dl->AddText(f, size, p, IM_COL32(255, 255, 255, a), text);
+    auto plain = [&](const char* t, double st, double du, float size, float yAt, float wrap) {
+        const float age = static_cast<float>(now - st), left = static_cast<float>(du) - age;
+        if (age < 0 || left <= 0) return;
+        const int a = left > 0.4f ? 255 : static_cast<int>(255 * left / 0.4f);
+        const ImVec2 sz = f->CalcTextSizeA(size, FLT_MAX, wrap, t);
+        const ImVec2 p((disp.x - sz.x) * 0.5f, yAt);
+        dl->AddText(f, size, ImVec2(p.x + 1, p.y + 1), IM_COL32(0, 0, 0, a * 2 / 3), t, nullptr, wrap);
+        dl->AddText(f, size, p, IM_COL32(255, 255, 255, a), t, nullptr, wrap);
+    };
+    if (text) plain(text, start, dur, 20.0f * g_scale, disp.y * 0.82f, 0);
+    if (hasTip) plain(tip.c_str(), tipStart, tipDur, 19.0f * g_scale, disp.y * 0.66f, disp.x * 0.6f);
 }
 
 void DrawFps() {
@@ -925,11 +990,24 @@ bool IsOpen() { return g_open; }
 void ResetTimer() {
     g_timerTotal = g_timerZone = 0;
 }
-void ShowNote(const char* text) { ShowNoteFor(text, 2.0); }
-void ShowNoteFor(const char* text, double seconds) {
+void ShowNoteFor(const char* text, double seconds) { ShowTip(text, seconds); }
+void ShowQuickNote(const char* text, double seconds) {
     lstrcpynA(g_noteText, text, sizeof(g_noteText));
     g_noteDur = seconds;
     g_noteAt = input::Now();
+}
+void ShowNote(const char* text) { ShowQuickNote(text, 2.0); }
+void ShowTip(const char* text, double seconds) {
+    if (!text || !*text) return;
+    TipLock();
+    if (g_tipQueue.size() < 8) g_tipQueue.push_back({text, seconds > 0.5 ? seconds : 0.5});
+    TipUnlock();
+}
+void ClearTips() {
+    TipLock();
+    g_tipQueue.clear();
+    g_tipAt = -100;
+    TipUnlock();
 }
 
 void DebugAttach(IDirect3DDevice9* dev, HWND hwnd, IDirect3D9* d3d, int tab) {

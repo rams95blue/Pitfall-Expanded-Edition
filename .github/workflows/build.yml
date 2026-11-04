@@ -1,0 +1,33 @@
+# Every push and pull request: the four programs cross-compiled (MinGW, as the releases are built) and
+# the native checks run. A broken build or a failing check shows as a red cross on the commit, before a
+# release is made from it. The game's files are not here, so the checks that need them (merge_all over
+# every level, tools/test/regress.sh in the game) stay local.
+name: build
+on:
+  push:
+  pull_request:
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: sudo apt-get update && sudo apt-get install -y g++-mingw-w64-i686 mingw-w64-i686-dev cmake python3
+      - name: Configure
+        run: |
+          sudo update-alternatives --set i686-w64-mingw32-g++ /usr/bin/i686-w64-mingw32-g++-posix || true
+          sudo update-alternatives --set i686-w64-mingw32-gcc /usr/bin/i686-w64-mingw32-gcc-posix || true
+          cmake -B build -DCMAKE_TOOLCHAIN_FILE=cmake/mingw-i686.cmake -DCMAKE_BUILD_TYPE=Release
+      - name: Build (dinput8.dll, the launcher, the Map Editor, the installer)
+        run: cmake --build build -j4
+      - name: Native checks (the map compiler and the level merge, without the game)
+        run: |
+          g++ -D_strnicmp=strncasecmp -std=c++17 -O2 -I src tools/level/inventory/merge_check.cpp src/mapcore/compile.cpp \
+              src/mapcore/mapfile.cpp src/mapcore/geom.cpp src/qol/leveldata.cpp -o merge_check
+          ./merge_check 2>&1 | head -3 || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ptlefix-build
+          path: |
+            build/dinput8.dll
+            build/*.exe

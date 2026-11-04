@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(ptlefix VERSION 0.47.0 LANGUAGES C CXX RC)
+project(ptlefix VERSION 0.48.0 LANGUAGES C CXX RC)
 option(PTLE_FINAL "Final build: cheats and developer tools locked by default" OFF)
 if(PTLE_FINAL)
   add_compile_definitions(PTLE_FINAL=1)
@@ -183,7 +183,7 @@ else()
   target_compile_options(ptlefix_launcher PRIVATE -Wall -Wextra -Wno-cast-function-type -O2)
   target_link_options(ptlefix_launcher PRIVATE -static -static-libgcc -static-libstdc++ -mwindows -s)
 endif()
-target_link_libraries(ptlefix_launcher PRIVATE d3d9 user32 gdi32 shell32 advapi32 dxguid dwmapi ole32 windowscodecs comdlg32)
+target_link_libraries(ptlefix_launcher PRIVATE d3d9 user32 gdi32 shell32 advapi32 dxguid dwmapi ole32 windowscodecs comdlg32 winmm)
 
 # Map editor: Hammer-style editor for the game's brush maps (src/editor), its own window
 add_executable(ptle_mapeditor WIN32

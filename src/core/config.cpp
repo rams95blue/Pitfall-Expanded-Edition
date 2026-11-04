@@ -83,6 +83,12 @@ void LoadConfig(const char* ini) {
     c.hudShowOnHealth = GetBool("HUD", "ShowOnHealth", c.hudShowOnHealth);
     c.hudHideDelay = GetFloat("HUD", "HideDelay", c.hudHideDelay);
     c.hudNotes = GetBool("HUD", "Notes", c.hudNotes);
+    c.tipsHud = GetBool("HUD", "TipsInHud", c.tipsHud);
+    c.tipSeconds = GetFloat("HUD", "TipSeconds", c.tipSeconds);
+    c.gameTipSeconds = GetFloat("HUD", "GameTipSeconds", c.gameTipSeconds);
+    c.speedNoteSeconds = GetFloat("HUD", "SpeedNoteSeconds", c.speedNoteSeconds);
+    c.cameraNoteSeconds = GetFloat("HUD", "CameraNoteSeconds", c.cameraNoteSeconds);
+    c.mapNoteSeconds = GetFloat("HUD", "MapNoteSeconds", c.mapNoteSeconds);
     c.fpsLimit = GetInt("Display", "FpsLimit", c.fpsLimit);
     c.renderer = GetInt("Display", "Renderer", c.renderer);
     c.drawDistance = GetFloat("Display", "DrawDistance", c.drawDistance);
@@ -111,6 +117,7 @@ void LoadConfig(const char* ini) {
     c.aoDepthCopy = GetInt("Graphics", "AODepthCopy", c.aoDepthCopy);
     c.aoWithMsaa = GetInt("Graphics", "AOWithMSAA", c.aoWithMsaa);
     c.dxvkResolveZ = GetBool("Graphics", "DxvkResolveZ", c.dxvkResolveZ);
+    c.dxvkDescriptorHeap = GetBool("Graphics", "DxvkDescriptorHeap", c.dxvkDescriptorHeap);
     c.aoDistance = GetFloat("Graphics", "AODistance", c.aoDistance);
     c.aoQuality = GetInt("Graphics", "AOQuality", c.aoQuality);
     if (c.aoQuality < 0 || c.aoQuality > 2) c.aoQuality = 1;
@@ -223,6 +230,7 @@ void LoadConfig(const char* ini) {
     c.altF4Quits = GetBool("System", "AltF4Quits", c.altF4Quits);
     c.pauseOnFocusLoss = GetBool("System", "PauseOnFocusLoss", c.pauseOnFocusLoss);
     c.skipIntros = GetBool("System", "SkipIntroMovies", c.skipIntros);
+    c.skipToBook = GetBool("System", "SkipToBook", c.skipToBook);
     c.menuTheme = GetInt("System", "MenuStyle", c.menuTheme);
     c.mods = GetBool("System", "Mods", c.mods);
     {
@@ -238,6 +246,7 @@ void LoadConfig(const char* ini) {
     c.devFeatures = GetBool("System", "DebugFeatures", c.devFeatures);
     c.branding = GetBool("System", "Branding", c.branding);
     c.titleScreen = GetInt("System", "TitleScreen", c.titleScreen);
+    c.splash = GetInt("System", "Splash", c.splash);
     c.plugins = GetBool("System", "Plugins", c.plugins);
     c.bookMenu = GetBool("System", "BookMenu", c.bookMenu);
     c.skipLoadMessage = GetBool("System", "SkipLoadMessage", c.skipLoadMessage);
@@ -350,6 +359,12 @@ bool SaveConfig() {
     ok &= PutInt("HUD", "ShowOnHealth", c.hudShowOnHealth);
     ok &= PutFloat("HUD", "HideDelay", c.hudHideDelay);
     ok &= PutInt("HUD", "Notes", c.hudNotes);
+    ok &= PutInt("HUD", "TipsInHud", c.tipsHud);
+    ok &= PutFloat("HUD", "TipSeconds", c.tipSeconds);
+    ok &= PutFloat("HUD", "GameTipSeconds", c.gameTipSeconds);
+    ok &= PutFloat("HUD", "SpeedNoteSeconds", c.speedNoteSeconds);
+    ok &= PutFloat("HUD", "CameraNoteSeconds", c.cameraNoteSeconds);
+    ok &= PutFloat("HUD", "MapNoteSeconds", c.mapNoteSeconds);
     ok &= PutInt("Display", "FpsLimit", c.fpsLimit);
     ok &= PutInt("Display", "Renderer", c.renderer);
     ok &= PutFloat("Display", "DrawDistance", c.drawDistance);
@@ -383,6 +398,7 @@ bool SaveConfig() {
     ok &= PutInt("Graphics", "AODepthCopy", c.aoDepthCopy);
     ok &= PutInt("Graphics", "AOWithMSAA", c.aoWithMsaa);
     ok &= PutInt("Graphics", "DxvkResolveZ", c.dxvkResolveZ);
+    ok &= PutInt("Graphics", "DxvkDescriptorHeap", c.dxvkDescriptorHeap);
     ok &= PutFloat("Graphics", "AODistance", c.aoDistance);
     ok &= PutInt("Graphics", "AOQuality", c.aoQuality);
 
@@ -475,6 +491,7 @@ bool SaveConfig() {
     ok &= PutInt("System", "AltF4Quits", c.altF4Quits);
     ok &= PutInt("System", "PauseOnFocusLoss", c.pauseOnFocusLoss);
     ok &= PutInt("System", "SkipIntroMovies", c.skipIntros);
+    ok &= PutInt("System", "SkipToBook", c.skipToBook);
     ok &= PutInt("System", "MenuStyle", c.menuTheme);
     ok &= PutInt("System", "Mods", c.mods);
     ok &= PutStr("Mods", "Packs", c.modPacks);
@@ -484,6 +501,7 @@ bool SaveConfig() {
     ok &= PutInt("System", "DebugFeatures", c.devFeatures);
     ok &= PutInt("System", "Branding", c.branding);
     ok &= PutInt("System", "TitleScreen", c.titleScreen);
+    ok &= PutInt("System", "Splash", c.splash);
     ok &= PutInt("System", "Plugins", c.plugins);
     ok &= PutInt("System", "BookMenu", c.bookMenu);
     ok &= PutInt("System", "SkipLoadMessage", c.skipLoadMessage);
