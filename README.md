@@ -39,6 +39,19 @@ folder). It has the same settings as the F1 menu plus a Legacy tab with everythi
 launcher stored (resolution preset, all option bits including the hidden ones, clip distance,
 original keyboard and gamepad tables, gamepad device), and a Play button.
 
+**0.43.0:** **Ice picks on the movement keys**: on the Xbox each pick had its own stick, which on the
+PC became WASD for one hand and the arrow keys for the other, while turning the camera with the mouse swung
+the right pick too. Now the movement keys (or the left stick) drive whichever pick is next, a full push and
+let go per stroke, and the mouse leaves the picks alone (a hint says so the first time). **Heroic dive only
+by holding Jump** (HeroicHold above 0): the game's own dive (Jump with the heroic button held, which the
+modern keys' sprint triggers, or Jump while super-running) is now a plain jump, so a tap of Space never
+dives. **Less repetitive water**: the hi-res water shader samples its texture layer twice, at two scales
+and slightly rotated, and the waves bend the lookup, so the tiling no longer lines up. **Harry's hair**
+jiggles about half as much. **Nicole's chest** no longer sinks inward while jumping and falling (half the
+travel in the air, a tighter inward limit). **Sling waist**: walking sideways while aiming, the hips now turn
+at most 50 degrees from the chest (was 65), a twist that read as a broken waist. **Dynamite fuse** casts a brighter,
+wider light while held. (The sprint-in-the-air speed boost is AirDash, intended: [Movement] AirDash.)
+
 **0.42.0:** **The dark squares on hi-res water, found and fixed**: they came with the HUD. The water's
 texture layer is drawn by the game's 2D code as a grid of 256 x 256 tiles; the HUD's own resizing
 (HudCorners / Hud43) took the layer's first tile, drawn where the hearts sit on screen, for a HUD piece and

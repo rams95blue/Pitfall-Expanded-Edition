@@ -568,6 +568,32 @@ void SwapDialogKeys(void* self) {
     }
 }
 
+// Ice picks (state 56 icepicking, 0x4C7B70): on the Xbox each hand had its own stick (left stick, left
+// pick; right stick, right pick), pushed all the way and let go between strokes. On the keys that was
+// WASD for one hand and the arrow keys (the item keys feed the right stick) for the other, and the
+// mouse turning the camera moved the right stick too: picks swung by themselves and directions
+// mixed. The movement keys (or the left stick) now drive whichever pick moves next (Harry +0x12C0 is
+// the hand that moved last), the other stick stays still, and the mouse leaves the picks alone.
+void IcePicks(void* self) {
+    const uintptr_t h = *reinterpret_cast<const volatile uintptr_t*>(0x917034);
+    if (h < 0x10000 || IsBadReadPtr(reinterpret_cast<void*>(h + 0x12C0), 4)) return;
+    if (*reinterpret_cast<const int16_t*>(h + 0x3DC) != 56) return;
+    const int next = *reinterpret_cast<const uint8_t*>(h + 0x12C0) ^ 1;
+    const float lx = F(self, 0x70), ly = F(self, 0x74);
+    // a firm push counts (the game wants 0.95 of a squared axis): the keys give 1, a stick near it
+    auto Firm = [](float v) { return std::fabs(v) > 0.6f ? (v > 0 ? 1.0f : -1.0f) : (std::fabs(v) < 0.1f ? 0.0f : v); };
+    const float x = Firm(lx), y = Firm(ly);
+    if (next == 0) {
+        F(self, 0x5C) = F(self, 0x70) = x, F(self, 0x60) = F(self, 0x74) = y;
+        F(self, 0x64) = F(self, 0x78) = 0, F(self, 0x68) = F(self, 0x7C) = 0;
+    } else {
+        F(self, 0x64) = F(self, 0x78) = x, F(self, 0x68) = F(self, 0x7C) = y;
+        F(self, 0x5C) = F(self, 0x70) = 0, F(self, 0x60) = F(self, 0x74) = 0;
+    }
+    static bool once = false;
+    if (!once) once = true, LOG("input: ice picks on the movement keys (each stroke goes to the pick whose turn it is)");
+}
+
 void __fastcall PCController_Update_Hook(void* self, void* /*edx*/) {
     Update_Orig(self);
     BookKeys(self);
@@ -717,6 +743,7 @@ void __fastcall PCController_Update_Hook(void* self, void* /*edx*/) {
     SpecialMoves(self);
     Inject(self);
     RopeModifier(self);
+    IcePicks(self);
     g_mon.buttons = U(self, 0x6C);
     g_mon.lx = F(self, 0x70);
     g_mon.ly = F(self, 0x74);

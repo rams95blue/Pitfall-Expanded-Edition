@@ -48,8 +48,8 @@ struct BoneDef {
 // offsets add up down the chain, so the tip trails the most.
 const BoneDef kBones[] = {
     // Harry (and Nicole / the native athlete wearing his rig)
-    {"BackPFlapBone_1", 0.10f, 2.0f}, {"F_HairBone", 0.05f, 0.5f}, {"L_HairBone", 0.05f, 0.5f},
-    {"R_HairBone", 0.05f, 0.5f},      {"SlingBone_2", 0.10f, 2.0f}, {"HatBone", 0.02f, 0.0f},
+    {"BackPFlapBone_1", 0.10f, 2.0f}, {"F_HairBone", 0.022f, 0.25f}, {"L_HairBone", 0.022f, 0.25f},
+    {"R_HairBone", 0.022f, 0.25f},    {"SlingBone_2", 0.10f, 2.0f}, {"HatBone", 0.02f, 0.0f},
     // Mama Monkey
     {"Bone_Breast", 0.12f, 1.0f}, {"Bone_FaceHair", 0.03f, 0.5f}, {"Bone_Hair_L", 0.04f, 0.6f}, {"Bone_Hair_R", 0.04f, 0.6f},
     {"Bone_Belly", 0.06f, 1.5f},  // also penguins

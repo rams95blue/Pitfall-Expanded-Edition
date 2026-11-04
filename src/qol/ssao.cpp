@@ -843,8 +843,8 @@ void DrawTorch(IDirect3DDevice9* d, const D3DVIEWPORT9& vp, bool sparks) {
         rng = rng * 1664525u + 1013904223u;
         const float pop = (rng >> 24) < 40 ? 0.25f : 0.0f;
         flicker = 0.7f + 0.15f * std::sin(t * 41.0f) + 0.1f * std::sin(t * 67.0f + 2.1f) + pop;
-        radius *= 0.45f;
-        strength *= 0.4f;
+        radius *= 0.65f;    // (0.45 and 0.4 up to 0.42: too faint to notice next to the torch)
+        strength *= 0.75f;
         shadow = 0.0f;
         col[0] = 1.0f, col[1] = 0.82f, col[2] = 0.5f;
     }

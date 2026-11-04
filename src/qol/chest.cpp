@@ -48,6 +48,7 @@
 #include "../core/config.h"
 #include "../core/log.h"
 #include "../core/patch.h"
+#include "../game/addresses.h"
 #include "../game/anim.h"
 
 namespace chest {
@@ -520,6 +521,15 @@ void OnCompute(anim::Controller* c, const float* root) {
     for (int i = 0; i < s.nTr; ++i) std::memcpy(s.tr[s.cur][i], &c->world[i].m[12], 12);
     LeaveCriticalSection(&g_lock);
 
+    // in the air (jump, double jump, fall, the jump's crouch) the torso's sharp take-off and turns made
+    // the springs lag far, and a lag mapped into the body read as the chest sinking in (Nicole): less
+    // reach there, and almost nothing inward
+    bool air = false;
+    {
+        const char* hp = *reinterpret_cast<const char* const volatile*>(addr::g_pHarry);
+        const int st = hp ? *reinterpret_cast<const volatile int16_t*>(hp + 0x3DC) : -1;
+        air = st == 9 || st == 11 || st == 26 || st == 27 || st == 28;
+    }
     float off[kAreas][2][3] = {};
     for (int k = 0; k < kAreas; ++k) {
         const Area& ar = s.par.a[k];
@@ -531,7 +541,7 @@ void OnCompute(anim::Controller* c, const float* root) {
         const Tune& tu = kTune[k];
         const float scale = ar.radius / tu.refRadius;
         const float stiffness = tu.stiffness, damping = tu.damping;
-        const float gravity = tu.gravity * scale, maxOff = tu.maxOff * AreaStrength(k) * scale;
+        const float gravity = tu.gravity * scale, maxOff = tu.maxOff * AreaStrength(k) * scale * (air ? 0.5f : 1.0f);
         for (int side = 0; side < (ar.single ? 1 : 2); ++side) {
             const float* m = c->world[ar.anchor[side]].m;
             const float* bind = ar.c[side];
@@ -570,7 +580,7 @@ void OnCompute(anim::Controller* c, const float* root) {
             // and the surface folded through itself. Inward is limited to a quarter of the reach,
             // softly, outward stays free.
             {
-                const float in = 0.25f * maxOff;
+                const float in = (air ? 0.06f : 0.25f) * maxOff;
                 float& y = off[k][side][1];
                 const bool frontArea = ar.filter == kFront;
                 const bool backArea = ar.filter == kBack;

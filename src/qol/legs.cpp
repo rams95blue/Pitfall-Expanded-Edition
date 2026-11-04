@@ -273,14 +273,17 @@ void Apply(anim::Controller* c, const float* root) {
             g_weight = g_weight < 0 ? 0 : g_weight > 1 ? 1 : g_weight;
             if (walking) {
                 // any direction: the walk (forwards, or backwards when the step points behind him)
-                // with the pelvis and legs turned towards the step, up to 65 degrees; the spine
+                // with the pelvis and legs turned towards the step, up to 50 degrees; the spine
                 // keeps the aim, so the body twists at the waist like a strafing walk.
                 // The step's direction, smoothed over ~0.1 s (sliding along a wall switches it between
                 // the axes from frame to frame, and the legs flipped between forwards and backwards)
                 const float k = dt / 0.1f > 1 ? 1 : dt / 0.1f;
                 g_dir[0] += (fwd - g_dir[0]) * k, g_dir[1] += (sling::WalkSide() - g_dir[1]) * k;
                 const float ang = std::atan2(g_dir[1], g_dir[0]);  // the step's angle from his facing
-                const float lim = 1.13f;  // 65 degrees: the most the hips turn from the chest
+                // 50 degrees: the most the hips turn from the chest (65 up to 0.42: the probe showed the
+                // chest 60-65 degrees off the hips walking sideways, a twist that read as a broken waist;
+                // the feet slide a little more on a sideways step instead)
+                const float lim = 0.87f;
                 // forwards or backwards: whichever keeps the hips nearest the aim's stance (turned
                 // about 45 degrees to his left of the chest, an archer's stance) and the legs nearest
                 // the step's direction. Sideways to his right he backs off with the hips still turned

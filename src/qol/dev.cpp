@@ -194,7 +194,11 @@ bool __fastcall Switch_H(void* h, void* edx, int state, int run) {
         if (g_blocked++ < 5) LOG("dev: noclip blocked state %d", state);
         return false;
     }
-    if (harry && !g_allowSwitch && bhop::FilterSwitch(h, State(h), state) < 0) return false;  // coasting (bhop.cpp)
+    if (harry && !g_allowSwitch) {
+        const int to = bhop::FilterSwitch(h, State(h), state);  // coasting, the heroic dive on a hold (bhop.cpp)
+        if (to < 0) return false;
+        state = to;
+    }
     return oSwitch(h, edx, state, run);
 }
 void ToIdle(void* h) {

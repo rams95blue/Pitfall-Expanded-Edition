@@ -611,6 +611,7 @@ void IntroDone(void* h, bool first, int16_t state) {
 // Holding Jump from a standing / running jump for HeroicHold seconds turns that jump into it; a tap
 // stays a plain jump. Hops (Jump still held from the air) never count.
 double g_heroicPressAt = -1;
+bool g_ownDive = false;  // the dive asked for by holding Jump (FilterSwitch lets it through)
 void HeroicHoldTick(void* h, bool introFirst) {
     if (g_cfg.heroicHold <= 0.0f) return;
     if (introFirst) g_heroicPressAt = (!g_t.hopIntro && JumpDown()) ? Now() : -1;
@@ -623,7 +624,9 @@ void HeroicHoldTick(void* h, bool introFirst) {
     g_heroicPressAt = -1;
     if (*reinterpret_cast<uint32_t*>(static_cast<char*>(h) + 0x1924) == 0) return;  // the heroic not owned yet
     if (g_cfg.debugInputLog) LOG("bhop: Jump held %.2f s: heroic dive", g_cfg.heroicHold);
+    g_ownDive = true;
     SwitchState(h, 28);
+    g_ownDive = false;
 }
 
 void __fastcall JumpIntro_Hook(void* h) {
@@ -929,6 +932,13 @@ int Chain() { return g_t.chain; }
 // shield walk) going idle while Harry still coasts faster than a walk with the stick let go is
 // refused, so friction, not the idle state, stops him.
 int FilterSwitch(void* h, int from, int to) {
+    // HeroicHold: the dive only by holding Jump. The game's own (Jump with the heroic button held, as
+    // sprinting does on the modern keys, or Jump while super-running) becomes a plain jump.
+    if (to == 28 && g_cfg.heroicHold > 0.0f && !g_ownDive) {
+        if (from == kJumpIntro || from == kJumping || from == kDoubleJump || from == kFalling) return -1;
+        if (g_cfg.debugInputLog) LOG("bhop: the game's heroic dive from state %d: a plain jump (hold Jump %.2f s for the dive)", from, g_cfg.heroicHold);
+        return kJumpIntro;
+    }
     if (!On() || to != 0 || (from != kWalkRun && from != 100)) return to;
     float dx, dy;
     if (WishDir(h, dx, dy) || !Coasting(h)) return to;

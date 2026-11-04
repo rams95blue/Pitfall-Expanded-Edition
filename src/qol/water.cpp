@@ -431,7 +431,9 @@ const char kPS1[] =
     "def c8, 1, 4.5, 0, -1\n"
     "def c9, 4.5, 0.2, 1.2, 0\n"
     "def c30, 0.36, 0.48, 0.80, 0\n"   // sun direction (world, Z up)
-    "def c31, 300, GLINT, 5, 0\n"      // glint power, glint strength ([Graphics] WaterGlint), Fresnel exponent
+    "def c31, 300, GLINT, 5, 0\n"
+    "def c33, 0.43, 0.43, 0.31, 0.17\n"
+    "def c34, 0.4, 0.03, 0, 0\n"      // glint power, glint strength ([Graphics] WaterGlint), Fresnel exponent
     "dcl_texcoord0 v2\n"
     "dcl_texcoord1 v3\n"
     "dcl_texcoord2 v4.xyz\n"
@@ -442,8 +444,14 @@ const char kPS1[] =
     "dcl_2d s2\n"
     "texld_pp r0, v2.xyxy, s0\n"
     "texld_pp r1, v2.xyxy, s1\n"
-    "texld_pp r2, v2.zwzw, s2\n"
     "nrm_pp r4.xyz, v5\n"
+    // the texture layer, less repetitive (0.43): read twice, the second time 0.43 as large and shifted,
+    // and both pushed about by the wave normal, so its tiles no longer line up across the water
+    "mad r11.xy, r4.xyxy, c34.y, v2.zwzw\n"
+    "texld_pp r2, r11.xyxy, s2\n"
+    "mad r11.zw, r11.xyxy, c33.xyxy, c33.zwzw\n"
+    "texld_pp r12, r11.zwzw, s2\n"
+    "lrp_pp r2, c34.x, r12, r2\n"
     "nrm_pp r7.xyz, v6\n"
     // sun glint first: r4.z is reused for the Fresnel term below (0.11-0.16 computed the glint
     // after that, with a broken normal: the bright streak across some water)
@@ -473,6 +481,8 @@ const char kPS2[] =
     "def c9, 4.5, 0.2, 1.2, 0\n"
     "def c30, 0.36, 0.48, 0.80, 0\n"
     "def c31, 300, GLINT, 5, 0\n"
+    "def c33, 0.43, 0.43, 0.31, 0.17\n"
+    "def c34, 0.4, 0.03, 0, 0\n"
     "def c32, 0.7, 0.08, 2, 0\n"     // the light map's floor (see below)
     "dcl_texcoord0 v2\n"
     "dcl_texcoord1 v3\n"
@@ -485,14 +495,18 @@ const char kPS2[] =
     "dcl_2d s3\n"
     "texld_pp r0, v2.xyxy, s0\n"
     "texld_pp r1, v2.xyxy, s1\n"
-    "texld_pp r2, v2.zwzw, s2\n"
+    "nrm_pp r4.xyz, v5\n"
+    "mad r11.xy, r4.xyxy, c34.y, v2.zwzw\n"   // the layer twice (see kPS1)
+    "texld_pp r2, r11.xyxy, s2\n"
+    "mad r11.zw, r11.xyxy, c33.xyxy, c33.zwzw\n"
+    "texld_pp r12, r11.zwzw, s2\n"
+    "lrp_pp r2, c34.x, r12, r2\n"
     "texld_pp r3, v3.xyxy, s3\n"
     // s3 is the patch's light map (shadows, light pools), multiplied in twice: where it is black the
     // water came out pitch black, with only the glint and the reflection on it, while the original
     // water keeps its texture there, dimmed. A floor: max(l, 0.7 l + 0.08) (unchanged from 0.27 up)
     "mad r10.xyz, r3, c32.x, c32.y\n"
     "max r3.xyz, r3, r10\n"
-    "nrm_pp r4.xyz, v5\n"
     "nrm_pp r7.xyz, v6\n"
     "add r8.xyz, r7, c30\n"
     "nrm r9.xyz, r8\n"

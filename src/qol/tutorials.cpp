@@ -207,6 +207,8 @@ const Ctx* Contexts(size_t* n) {
          [] { return std::wstring(kCenter) + Key(g_cfg.risingKickKey) + L": rising kick in one key<br>(charged " + Act(10) + L" + " + Act(8) + L")."; }},
         {"ctx.look", [](int16_t s, float) { return g_cfg.mouseInLook && s == 45; },
          [] { return std::wstring(kCenter) + L"While " + Act(12) + L" is held,<br>the mouse looks around."; }},
+        {"ctx.icepicks2", [](int16_t s, float) { return s == 56; },
+         [] { return std::wstring(kCenter) + L"Ice wall: the movement keys swing the picks, one stroke a press<br>(up, down, sideways); the picks take turns by themselves."; }},
         {"ctx.icepick", [](int16_t s, float) { return g_cfg.itemMouse && (s == 56 || s == 93) && !MouseFor(5).empty(); },
          [] { return std::wstring(kCenter) + L"Ice picks: hold " + Key(g_cfg.itemMouseKey) + L" and press " + MouseFor(5) +
                      L"<br>to spin them."; }},
