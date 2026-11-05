@@ -151,7 +151,6 @@ void LoadConfig(const char* ini) {
     c.dof = GetBool("Graphics", "DepthOfField", c.dof);
     c.rtDepthFix = GetBool("Graphics", "RenderTargetDepthFix", c.rtDepthFix);
     c.waterReflectionSize = GetInt("Graphics", "WaterReflectionSize", c.waterReflectionSize);
-    c.waterReflectionRate = GetInt("Graphics", "WaterReflectionRate", c.waterReflectionRate);
     c.waterTextureSize = GetInt("Graphics", "WaterTextureSize", c.waterTextureSize);
     c.waterLayerMix = GetInt("Graphics", "WaterLayerMix", c.waterLayerMix);
     c.underwaterLook = GetBool("Graphics", "UnderwaterLook", c.underwaterLook);
@@ -159,8 +158,12 @@ void LoadConfig(const char* ini) {
     c.waterWaveStrength = GetFloat("Graphics", "WaterWaveStrength", c.waterWaveStrength);
     c.waterShowUnder = GetBool("Graphics", "WaterShowUnder", c.waterShowUnder);
     c.iceBlockLit = GetBool("Graphics", "IceBlockLighting", c.iceBlockLit);
-    c.waterReflectionCull = GetBool("Graphics", "WaterReflectionCull", c.waterReflectionCull);
-    c.waterReflectionShare = GetBool("Graphics", "WaterReflectionShare", c.waterReflectionShare);
+    c.waterReflections = GetInt("Graphics", "WaterReflections", -1);
+    if (c.waterReflections < 0) {  // an ini from before 0.60: both old switches off = every frame, else balanced
+        const bool cull = GetBool("Graphics", "WaterReflectionCull", true), share = GetBool("Graphics", "WaterReflectionShare", true);
+        c.waterReflections = !cull && !share ? 0 : 1;
+    }
+    if (c.waterReflections > 2) c.waterReflections = 2;
     c.waterClarity = GetFloat("Graphics", "WaterClarity", c.waterClarity);
     c.aoDepthCopy = GetInt("Graphics", "AODepthCopy", c.aoDepthCopy);
     c.aoWithMsaa = GetInt("Graphics", "AOWithMSAA", c.aoWithMsaa);
@@ -484,7 +487,6 @@ bool SaveConfig() {
     ok &= PutInt("Graphics", "DepthOfField", c.dof);
     ok &= PutInt("Graphics", "RenderTargetDepthFix", c.rtDepthFix);
     ok &= PutInt("Graphics", "WaterReflectionSize", c.waterReflectionSize);
-    ok &= PutInt("Graphics", "WaterReflectionRate", c.waterReflectionRate);
     ok &= PutInt("Graphics", "WaterTextureSize", c.waterTextureSize);
     ok &= PutInt("Graphics", "WaterLayerMix", c.waterLayerMix);
     ok &= PutInt("Graphics", "UnderwaterLook", c.underwaterLook);
@@ -492,8 +494,7 @@ bool SaveConfig() {
     ok &= PutFloat("Graphics", "WaterWaveStrength", c.waterWaveStrength);
     ok &= PutInt("Graphics", "WaterShowUnder", c.waterShowUnder);
     ok &= PutInt("Graphics", "IceBlockLighting", c.iceBlockLit);
-    ok &= PutInt("Graphics", "WaterReflectionCull", c.waterReflectionCull);
-    ok &= PutInt("Graphics", "WaterReflectionShare", c.waterReflectionShare);
+    ok &= PutInt("Graphics", "WaterReflections", c.waterReflections);
     ok &= PutFloat("Graphics", "WaterClarity", c.waterClarity);
     ok &= PutInt("Graphics", "AODepthCopy", c.aoDepthCopy);
     ok &= PutInt("Graphics", "AOWithMSAA", c.aoWithMsaa);

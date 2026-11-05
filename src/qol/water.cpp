@@ -1239,7 +1239,7 @@ void* ReflectionOf(IDirect3DDevice9* d) {
 }
 IDirect3DQuery9* BeginQuery(IDirect3DDevice9* d, void*& refl) {
     refl = nullptr;
-    if (!g_cfg.waterReflectionCull || !g_waterVS || g_curVS != g_waterVS) return nullptr;
+    if (g_cfg.waterReflections < 1 || !g_waterVS || g_curVS != g_waterVS) return nullptr;
     if (d != g_occDev) ReleaseQueries(), g_occDev = d;
     PollQueries();
     IDirect3DSurface9* rt = nullptr;  // into the screen only
@@ -1250,6 +1250,10 @@ IDirect3DQuery9* BeginQuery(IDirect3DDevice9* d, void*& refl) {
     refl = ReflectionOf(d);
     if (!refl) return nullptr;
     ssao::ReflectionDrawn(refl, 0, false, 0);
+    // 0.60: no occlusion query any more. Polling them made DXVK flush its work early (and the answer came a
+    // frame or two late, so water coming into view showed an old reflection); the water being drawn on
+    // screen at all is what decides now.
+    return nullptr;
     if (g_occPending.size() > 64) return nullptr;
     IDirect3DQuery9* q = nullptr;
     if (!g_occFree.empty()) q = g_occFree.back(), g_occFree.pop_back();

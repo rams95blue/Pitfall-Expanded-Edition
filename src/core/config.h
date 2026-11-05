@@ -113,8 +113,10 @@ struct FixConfig {
     int waterTextureSize = 0;       // hi-res water's texture layer (shadows.cpp): 0 = default (1024), 64 = the game's, 128..1024
     float waterClarity = 0.80f;     // [Graphics] WaterClarity: hi-res water see-through looking down (0 = opaque, as the game's): what is under it shows
     float waterWaveStrength = 0.45f; // [Graphics] WaterWaveStrength (0..1): with WaterClarity, how much the waves (past the constant small ripples) turn the water opaque again
-    bool waterReflectionShare = true; // [Graphics] WaterReflectionShare: patches at one height share one reflection pass (ssao.cpp)
-    bool waterReflectionCull = true; // [Graphics] WaterReflectionCull: reflections of water hidden or off screen are not redrawn, far ones every 4th frame
+    // [Graphics] WaterReflections (0.60, replaces WaterReflectionCull / Share / Rate): 0 every water surface's
+    // reflection every frame (as up to 0.52), 1 balanced (default): only for water drawn on screen, and water at
+    // one height shares one; 2 fast: also one reflection a frame, the others take turns (ssao.cpp)
+    int waterReflections = 1;
     bool iceBlockLit = true;        // [Graphics] IceBlockLighting: the ice block Harry is frozen in gets his light mask (qol/icecube.cpp)
     bool waterShowUnder = true;     // [Graphics] WaterShowUnder: with WaterClarity, the water writes no depth: effects drawn after it under the surface (eels, the raft's wake) show
     bool waterLimbs = true;         // [Graphics] WaterLimbs: Harry's hands and feet make ripples where they hit the water
@@ -132,7 +134,6 @@ struct FixConfig {
     bool waterShader = true;  // improved hi-res water pixel shader (sun glint, Schlick Fresnel)
     float waterGlint = 0.2f;
     float waterSplash = 1.5f;     // hi-res water: a splash's (ripple, wake) size in world units (0 = the game's own: a square pit)
-    int waterReflectionRate = 1;  // 0 every frame, 1 auto (default 0.57: two reflections a frame, one while frames drop, the biggest first), 2 every other frame (ssao.cpp)
     int waterDetail = 8;          // hi-res water simulation grid multiplier (1 original, 2 double, up to 1024 cells)      // sun glint strength in the improved water shader (0 = none)
     int fog = 1;              // hidden in the launcher (part of the intended look)
     int particles = 1;        // hidden

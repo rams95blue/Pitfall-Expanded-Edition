@@ -1201,7 +1201,7 @@ void DecideReflection(IDirect3DDevice9* d) {
     if (g_reflDoneFrame != g_frameNo) g_reflDoneFrame = g_frameNo, g_reflDoneN = 0;
     float cam[32];
     if (FAILED(d->GetVertexShaderConstantF(24, cam, 4)) || FAILED(d->GetVertexShaderConstantF(36, cam + 16, 4))) return;
-    if (g_cfg.waterReflectionShare) {
+    if (g_cfg.waterReflections >= 1) {
         for (int i = 0; i < g_reflDoneN; ++i) {
             if (g_reflDone[i].s == g_reflCur) continue;
             bool eq = true;
@@ -1223,8 +1223,8 @@ void DecideReflection(IDirect3DDevice9* d) {
     // 0.57: a budget of reflections drawn per frame, the biggest on screen first: two, or one while
     // frames drop with Auto updates (the default). The others take turns, the smaller the rarer, each
     // keeping its last picture in between. (0.56 halved them only past two, and only with the culling on.)
-    if (g_cfg.waterReflectionRate != 0) {
-        const int budget = g_cfg.waterReflectionRate == 1 && g_reflHalf ? 1 : 2;
+    if (g_cfg.waterReflections == 2) {
+        const int budget = 1;
         const int rank = ReflRank(g_reflCur);  // reflections in view with more of the screen than this one
         if (rank >= budget || g_reflDoneN >= budget) {
             const unsigned every = 2u + static_cast<unsigned>(rank > budget ? rank - budget : 0);
@@ -1417,7 +1417,7 @@ int ReflRank(IDirect3DSurface9* s) {
 }
 long g_statReflCulled = 0;
 bool ReflWanted(IDirect3DSurface9* s, int slot) {
-    if (!g_cfg.waterReflectionCull) return true;
+    if (g_cfg.waterReflections < 1) return true;
     const ReflVis* v = VisOf(s, false);
     if (!v) return true;
     if (g_frameNo - v->drawn > 3) return false;  // its water is not being drawn
@@ -1463,13 +1463,8 @@ void ReflectionRate() {
     slow = (slow << 1) | (dt > budget * 1.15 ? 1u : 0u);
     const bool active = now - g_reflLastSeen < 1.0;  // a reflection drawn within the last second
     const bool was = g_reflHalf;
-    if (g_cfg.waterReflectionRate == 2) g_reflHalf = active;
-    else if (g_cfg.waterReflectionRate == 1) {
-        int n = 0;
-        for (uint32_t b = slow; b; b &= b - 1) ++n;
-        if (!g_reflHalf) g_reflHalf = active && n >= 12;  // (0.57: 12 of 32, was 20)  // most of the last half second slow, with reflections drawn
-        else if (!active) g_reflHalf = false;              // no water in view: back to every frame
-    } else g_reflHalf = false;
+    (void)active;
+    g_reflHalf = false;  // (0.60: the every-other-frame modes are gone: WaterReflections=2 takes turns instead)
     if (g_reflHalf != was) {
         static int logs = 0;
         if (logs++ < 20) LOG("water: reflections %s", g_reflHalf ? "redrawn every other frame (frames over the budget)" : "redrawn every frame again");
@@ -1556,7 +1551,7 @@ HRESULT STDMETHODCALLTYPE SetRT_H(IDirect3DDevice9* d, DWORD i, IDirect3DSurface
     if (i == 0 && !g_inRun) {
         const int slot = s ? ReflSlot(s) : -1;
         g_inRefl = slot >= 0;
-        g_reflSkip = g_inRefl && g_cfg.waterReflectionRate == 2 && g_reflHalf && ((static_cast<unsigned>(slot) + g_frameNo) & 1u);
+        g_reflSkip = false;
         if (g_inRefl && !g_reflSkip && !ReflWanted(s, slot)) g_reflSkip = true, ++g_statReflCulled;
         g_reflDecide = g_inRefl && !g_reflSkip;
         g_reflCur = s, g_reflCurSlot = slot;

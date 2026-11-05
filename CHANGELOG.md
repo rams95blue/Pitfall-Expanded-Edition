@@ -3,6 +3,27 @@
 Pitfall: The Lost Expedition — Expanded Edition (ptlefix). Newest first; the README says what it
 is and how to install it.
 
+## 0.60.0
+
+**Water reflections: one setting instead of three** (Graphics > Water > *Water reflections*). *Skip hidden and
+distant reflections*, *Share reflections between water at the same height* and *Water reflection updates* are
+replaced by one choice:
+- *Every surface, every frame*: as up to 0.52.
+- *Balanced* (default): only water the game draws on screen gets its reflection redrawn, and water at one
+  height shares one.
+- *Fast*: as Balanced, but only one reflection is drawn each frame and the others take turns.
+
+An ini from before keeps its behaviour: both old switches off means every frame, otherwise Balanced.
+
+**No more occlusion queries on the water.** The old skip measured how much of each water surface was visible
+with GPU queries and read the answers back every frame. Reading them made DXVK hand its work to the GPU early,
+in pieces. The answers also came a frame or two late, so water coming into view showed an old, darker
+reflection until they arrived. Now only whether the water is drawn on screen at all decides. Water hidden
+behind a wall but still in view gets its reflection drawn again, as up to 0.52.
+
+**Gone: the every-other-frame and take-turns modes as defaults.** They left reflections behind the camera,
+which looked like flicker and darker water. They remain only in *Fast*.
+
 ## 0.59.0
 
 **Fixed: the river lag with ambient occlusion on** (found by testing: AO on together with *Effects under the
