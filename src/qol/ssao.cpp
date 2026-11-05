@@ -55,7 +55,7 @@ namespace levels { std::string CurrentTitle(); bool InLevel(); }
 namespace headlook { bool Grip(float* pos, float* dir); }
 namespace hud { bool IsUiProjection(const float* c24); bool BookShown(); }
 
-namespace water { void ReleaseQueries(); }
+namespace water { void ReleaseQueries(); bool DrawingWater(); }
 namespace ssao {
 namespace {
 
@@ -989,6 +989,12 @@ bool MaskWanted(IDirect3DDevice9* d) {
     // drawn before the characters, so the depth test let them through, and the sky behind a
     // character took its occlusion away (the "see-through" characters)
     if (g_curNear > 10.0f) return false;
+    // (0.59: not the see-through hi-res water. With "Effects under the water show through it" it is blended
+    // and writes no depth, so it counted as see-through and was drawn a third time into the mask, with its
+    // whole shaders at full resolution and MSAA: 75 -> 41 fps over Jungle Valley's river with AO on. Its
+    // depth is written in a pass of its own right after (water.cpp), so the AO is worked out on its
+    // surface, not through it, and the mask has nothing to do there.)
+    if (water::DrawingWater()) return false;
     DWORD ab = 0, zw = 0;
     d->GetRenderState(D3DRS_ALPHABLENDENABLE, &ab);
     if (!ab) return false;

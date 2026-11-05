@@ -3,6 +3,17 @@
 Pitfall: The Lost Expedition — Expanded Edition (ptlefix). Newest first; the README says what it
 is and how to install it.
 
+## 0.59.0
+
+**Fixed: the river lag with ambient occlusion on** (found by testing: AO on together with *Effects under the
+water show through it*). The AO keeps a layer of see-through things (waterfalls, glass, smoke) so it fades out
+over them. Each blended surface that writes no depth is drawn into that layer again. With that water option on,
+the hi-res water is such a surface. So the whole river was drawn one more time, with its full shaders at full
+resolution and MSAA: 75 down to 41 fps in Jungle Valley on an RTX 3060. The water no longer goes into that
+layer. Since 0.53 it writes its own depth right after it is drawn, so the AO is worked out on its surface.
+This also fixes the AO looking softer and smeared over the river and the banks next to it with that option
+on. It now looks the same either way.
+
 ## 0.58.0
 
 **Fixed: big water cost a lot of GPU time since 0.53** (Jungle Valley's river: about 42 fps on an RTX 3060
