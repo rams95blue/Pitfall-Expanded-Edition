@@ -90,6 +90,7 @@ struct FixConfig {
     // [Graphics]
     int msaa = 8;             // -1 = launcher's FSAA (2x), 0 off, 2/4/8 (clamped to what the GPU supports)
     int anisotropy = 16;      // 0/1 off
+    int pauseBackdrop = 2048;    // [Display] PauseBackdrop: the paused game's picture behind the book (game 256; shadows.cpp)
     int shadowResolution = 2048; // character shadow texture (original 64); 0 = original (shadows.cpp)
     bool ao = true;           // screen-space ambient occlusion (ssao.cpp)
     float aoDistance = 140.0f;  // AO fades out by this distance (units); pixels past it skip the pass
@@ -112,6 +113,7 @@ struct FixConfig {
     int waterTextureSize = 0;       // hi-res water's texture layer (shadows.cpp): 0 = default (1024), 64 = the game's, 128..1024
     float waterClarity = 0.80f;     // [Graphics] WaterClarity: hi-res water see-through looking down (0 = opaque, as the game's): what is under it shows
     float waterWaveStrength = 0.45f; // [Graphics] WaterWaveStrength (0..1): with WaterClarity, how much the waves (past the constant small ripples) turn the water opaque again
+    bool waterReflectionShare = true; // [Graphics] WaterReflectionShare: patches at one height share one reflection pass (ssao.cpp)
     bool waterReflectionCull = true; // [Graphics] WaterReflectionCull: reflections of water hidden or off screen are not redrawn, far ones every 4th frame
     bool iceBlockLit = true;        // [Graphics] IceBlockLighting: the ice block Harry is frozen in gets his light mask (qol/icecube.cpp)
     bool waterShowUnder = true;     // [Graphics] WaterShowUnder: with WaterClarity, the water writes no depth: effects drawn after it under the surface (eels, the raft's wake) show

@@ -533,7 +533,10 @@ void __fastcall QueueDialog_H(void* game, void*, const char** name, int a, int b
             }
             if (!plain.empty() && std::strncmp(*name, "enter ", 6) == 0) {  // "To <level>" by an exit
                 overlay::ShowExit(plain.c_str(), g_cfg.exitSeconds);
-                LOG("tutorials: exit \"%s\" at the bottom", *name);
+                static std::string lastExit;  // (the game asks for it once per trigger it touches: up to 16 at a time)
+                static DWORD lastExitAt = 0;
+                if (lastExit != *name || GetTickCount() - lastExitAt > 3000) LOG("tutorials: exit \"%s\" at the bottom", *name);
+                lastExit = *name, lastExitAt = GetTickCount();
                 return;
             }
             if (!plain.empty() && (CaptionRow(*name) || InCinematic())) {

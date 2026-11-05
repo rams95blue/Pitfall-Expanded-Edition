@@ -366,6 +366,17 @@ void TabHud() {
         Help("The title and book menu backgrounds, the movies and the loading screens are 4:3 pictures the game stretched\n"
              "across a wide screen. Fill keeps their shape and fills the width; bars shows all of them. Applies live.");
     }
+    {
+        static const char* kPb[] = {"256 (the game's, blocky)", "1024", "2048 (default)"};
+        static const int kPbVals[] = {256, 1024, 2048};
+        int pb = 2;
+        for (int i = 0; i < 3; ++i)
+            if (g_cfg.pauseBackdrop == kPbVals[i] || (i == 0 && g_cfg.pauseBackdrop < 512)) pb = i;
+        ImGui::SetNextItemWidth(260 * g_scale);
+        if (ImGui::Combo("Paused game behind the book", &pb, kPb, 3)) g_cfg.pauseBackdrop = kPbVals[pb];
+        Help("When you pause, the game takes a picture of the scene for the background behind the book. It was\n"
+             "256x256, stretched over the whole screen: blurry and blocky. Applies the next time you pause.");
+    }
     ImGui::Checkbox("HUD in the corners", &g_cfg.hudCorners);
     Help("The hearts, items and counters keep their 4:3 size but move to the screen's corners. Menus stay centred.");
     ImGui::SetNextItemWidth(220 * g_scale);
@@ -680,7 +691,11 @@ void TabGraphics() {
         ImGui::Checkbox("Skip hidden and distant reflections", &g_cfg.waterReflectionCull);
         Help("A pond's reflection is the whole scene drawn a second time. With this on, it is not redrawn while that water\n"
              "is behind other geometry or off screen (its last reflection stays), and only every 4th frame when the water\n"
-             "is far away. Several ponds in view no longer cost a full redraw each. Applies at once."); 
+             "is far away, and past two reflections a frame the others take turns. Several ponds in view no longer cost a\n"
+             "full redraw each. Applies at once.");
+        ImGui::Checkbox("Share reflections between water at the same height", &g_cfg.waterReflectionShare);
+        Help("A river in pieces or ponds side by side each drew the same reflection again. With this on it is drawn once\n"
+             "and copied to the others. Applies at once.");
     }
     {
         static const char* items[] = {"Original (64)", "256", "512", "1024"};

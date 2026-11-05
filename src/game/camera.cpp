@@ -110,6 +110,7 @@ PTLE_REIMPL(addr::EGameCamera_ApplyPerspective, EGameCamera_ApplyPerspectiveImpl
             "55 8B EC 83 EC 14 89 4D EC 8B 45 EC 8B 88 64 5D 00 00");
 
 namespace cutscenes { bool Active(); }
+namespace shadows { void PauseBackdropPatch(); }
 namespace camfov {
 bool Letterboxed() { return g_letterboxNow; }
 // game thread (Present): a cinematic started or ended -> re-apply the cameras' projections
@@ -130,6 +131,7 @@ void CameraFadePatch() {
 }
 void Tick() {
     CameraFadePatch();
+    shadows::PauseBackdropPatch();
     const bool cine = cutscenes::Active();
     static float lastExtra = 0;
     const float extra = ws::FovExtra();

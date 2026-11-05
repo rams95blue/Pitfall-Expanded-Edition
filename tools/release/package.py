@@ -27,6 +27,11 @@ def main():
     build, out = args
     final = '--final' in sys.argv
     ver = version()
+    # every program must have been built at this version (0.55.0 shipped a DLL built before the bump)
+    for exe in ('dinput8.dll', 'PTLE Launcher.exe', 'PTLE Map Editor.exe', 'PTLE Setup.exe'):
+        data = open(os.path.join(build, exe), 'rb').read()
+        if ver.encode() not in data and ver.encode('utf-16-le') not in data:
+            sys.exit('%s was not built at version %s: rebuild everything (cmake .. && make)' % (exe, ver))
     os.makedirs(out, exist_ok=True)
     zpath = os.path.join(out, 'Pitfall-Expanded-Edition-%s.zip' % ver)
     ini = open(os.path.join(ROOT, 'dist', 'ptlefix.ini'), 'rb').read()

@@ -127,6 +127,12 @@ bool g_maskUsed = false;                  // drawn into this frame (cleared on f
 IDirect3DStateBlock9* g_sb = nullptr;
 // water reflection update rate (see ReflectionRate)
 bool g_inRefl = false, g_reflSkip = false, g_reflHalf = false;
+bool g_reflDecide = false;            // a reflection pass begun: decide at its first draw (sharing, budget)
+IDirect3DSurface9* g_reflCur = nullptr;
+int g_reflCurSlot = 0;
+long g_statReflShared = 0, g_statReflBudget = 0;
+bool g_bookMode = false;   // the main menu's book is up (no level): the AO pass waits for its 3D draws
+int g_bookZDraws = 0;      // depth-writing draws since the book's projection
 unsigned g_frameNo = 0;
 double g_reflLastSeen = -10;
 long g_statReflDraws = 0, g_statReflSkipped = 0;
@@ -716,7 +722,7 @@ void RunBody() {
         const float wx = static_cast<float>(vp.Width) / g_w, wy = static_cast<float>(vp.Height) / g_h;
         const float pc[4 * 5] = {
             A, B, 1.0f / px, 1.0f / py,
-            1.0f / g_w, 1.0f / g_h, g_cfg.aoRadius, 1.6f,
+            1.0f / g_w, 1.0f / g_h, g_cfg.aoRadius * (g_bookMode ? 0.3f : 1.0f), 1.6f,  // (the book is a few units across)
             fadeStart, fadeEnd, 0.12f, 0.08f,
             1.0f / aw, 1.0f / ah, g_cfg.aoStrength, AODebug() ? static_cast<float>(AODebugMode()) : 0.0f,
             static_cast<float>(vp.X) / g_w, static_cast<float>(vp.Y) / g_h, 1.0f / wx, 1.0f / wy,
@@ -911,6 +917,7 @@ HRESULT STDMETHODCALLTYPE VSC_H(IDirect3DDevice9* d, UINT r, const float* f, UIN
         std::memcpy(g_proj, f, sizeof(g_proj));
         d->GetViewport(&g_projVP);
         g_pending = true;
+        g_bookZDraws = 0;
         g_viewOk = false;
         for (int p = g_pairCount; p-- > 0 && !g_viewOk;) {
             bool eq = true;
@@ -1168,20 +1175,79 @@ struct DebugDraw {
         if (old) old->Release();
     }
 };
-HRESULT STDMETHODCALLTYPE DP_H(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, UINT sv, UINT pc) {
-    if (g_inRefl && !g_inRun) {
-        if (g_reflSkip) {
-            ++g_statReflSkipped;
-            return D3D_OK;
+// 0.56: reflections at one height are one picture. Every water patch had its own reflection pass,
+// each drawing the whole scene again mirrored about its own surface; patches at the same height (a
+// river in pieces, ponds side by side) drew the same picture several times a frame (Jungle Valley:
+// four passes a frame, 5000 draws, 43 fps on an RTX 3060). At a pass's first draw its mirrored camera
+// (projection c24..c27, view c36..c39) is compared with the passes already drawn this frame: the same
+// camera means the same picture, so it is copied (StretchRect) and the pass's draws are dropped. And
+// with [Graphics] WaterReflectionCull, past two drawn reflections a frame the others take turns
+// (every other frame).
+struct ReflDone {
+    IDirect3DSurface9* s;
+    float cam[32];
+};
+ReflDone g_reflDone[8];
+int g_reflDoneN = 0;
+unsigned g_reflDoneFrame = ~0u;
+void DecideReflection(IDirect3DDevice9* d) {
+    if (g_reflDoneFrame != g_frameNo) g_reflDoneFrame = g_frameNo, g_reflDoneN = 0;
+    float cam[32];
+    if (FAILED(d->GetVertexShaderConstantF(24, cam, 4)) || FAILED(d->GetVertexShaderConstantF(36, cam + 16, 4))) return;
+    if (g_cfg.waterReflectionShare) {
+        for (int i = 0; i < g_reflDoneN; ++i) {
+            if (g_reflDone[i].s == g_reflCur) continue;
+            bool eq = true;
+            for (int k = 0; k < 32 && eq; ++k) eq = std::fabs(g_reflDone[i].cam[k] - cam[k]) <= 1e-4f * (1.0f + std::fabs(cam[k]));
+            if (!eq) continue;
+            D3DSURFACE_DESC a = {}, b = {};
+            g_reflDone[i].s->GetDesc(&a);
+            g_reflCur->GetDesc(&b);
+            if (a.Width != b.Width || a.Height != b.Height || a.Format != b.Format) continue;
+            if (SUCCEEDED(d->StretchRect(g_reflDone[i].s, nullptr, g_reflCur, nullptr, D3DTEXF_NONE))) {
+                g_reflSkip = true;
+                ++g_statReflShared;
+                static int logs = 0;
+                if (logs++ < 3) LOG("water: a reflection at the same height as another drawn this frame: copied (%ux%u)", b.Width, b.Height);
+                return;
+            }
         }
-        ++g_statReflDraws;
     }
+    if (g_cfg.waterReflectionCull && g_reflDoneN >= 2 && ((g_frameNo + static_cast<unsigned>(g_reflCurSlot)) & 1u)) {
+        g_reflSkip = true;  // over the budget: kept from the last frame it was drawn
+        ++g_statReflBudget;
+        return;
+    }
+    if (g_reflDoneN < 8) {
+        g_reflDone[g_reflDoneN].s = g_reflCur;
+        std::memcpy(g_reflDone[g_reflDoneN].cam, cam, sizeof(cam));
+        ++g_reflDoneN;
+    }
+}
+// a draw in a reflection pass: true = dropped (the pass is kept, shared or over the budget)
+bool ReflSkipDraw(IDirect3DDevice9* d) {
+    if (!g_inRefl || g_inRun) return false;
+    if (g_reflDecide) {
+        g_reflDecide = false;
+        if (!g_reflSkip) DecideReflection(d);
+    }
+    if (g_reflSkip) {
+        ++g_statReflSkipped;
+        return true;
+    }
+    ++g_statReflDraws;
+    return false;
+}
+
+HRESULT STDMETHODCALLTYPE DP_H(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, UINT sv, UINT pc) {
+    if (ReflSkipDraw(d)) return D3D_OK;
     HRESULT hr;
     {
         DebugDraw dd(d);
         hr = oDP(d, t, sv, pc);
     }
     if (g_probeRec) ++g_probeDraws;
+    if (g_bookMode && g_pending && !g_done && g_curRT == g_bb && DepthWriting(d)) ++g_bookZDraws;
     if (diag::On()) diag::CountDraw();
     if (MaskWanted(d)) {
         MaskDraw md(d);
@@ -1199,19 +1265,14 @@ HRESULT STDMETHODCALLTYPE DP_H(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, UINT sv,
 }
 
 HRESULT STDMETHODCALLTYPE DIP_H(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, INT bv, UINT mi, UINT nv, UINT si, UINT pc) {
-    if (g_inRefl && !g_inRun) {
-        if (g_reflSkip) {
-            ++g_statReflSkipped;
-            return D3D_OK;
-        }
-        ++g_statReflDraws;
-    }
+    if (ReflSkipDraw(d)) return D3D_OK;
     HRESULT hr;
     {
         DebugDraw dd(d);
         hr = oDIP(d, t, bv, mi, nv, si, pc);
     }
     if (g_probeRec) ++g_probeDraws;
+    if (g_bookMode && g_pending && !g_done && g_curRT == g_bb && DepthWriting(d)) ++g_bookZDraws;
     if (diag::On()) diag::CountDraw();
     if (MaskWanted(d)) {
         MaskDraw md(d);
@@ -1229,13 +1290,7 @@ HRESULT STDMETHODCALLTYPE DIP_H(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, INT bv,
 }
 
 HRESULT STDMETHODCALLTYPE DPUP_H(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, UINT pc, const void* v, UINT stride) {
-    if (g_inRefl && !g_inRun) {
-        if (g_reflSkip) {
-            ++g_statReflSkipped;
-            return D3D_OK;
-        }
-        ++g_statReflDraws;
-    }
+    if (ReflSkipDraw(d)) return D3D_OK;
     HRESULT hr;
     {
         DebugDraw dd(d);
@@ -1366,10 +1421,11 @@ void ReflectionRate() {
     {  // the culling's count, every 2 minutes while it skips
         static double logAt = 0;
         static long logged = 0;
-        if (g_statReflCulled != logged && NowS() - logAt > 120.0) {
+        if (g_statReflCulled + g_statReflShared + g_statReflBudget != logged && NowS() - logAt > 120.0) {
             logAt = NowS();
-            LOG("water: %ld reflection passes skipped so far (water hidden, off screen or far)", g_statReflCulled);
-            logged = g_statReflCulled;
+            LOG("water: reflection passes so far: %ld skipped (water hidden, off screen or far), %ld copied (same height), %ld taking turns",
+                g_statReflCulled, g_statReflShared, g_statReflBudget);
+            logged = g_statReflCulled + g_statReflShared + g_statReflBudget;
         }
     }
     static double last = 0;
@@ -1477,6 +1533,8 @@ HRESULT STDMETHODCALLTYPE SetRT_H(IDirect3DDevice9* d, DWORD i, IDirect3DSurface
         g_inRefl = slot >= 0;
         g_reflSkip = g_inRefl && g_reflHalf && ((static_cast<unsigned>(slot) + g_frameNo) & 1u);
         if (g_inRefl && !g_reflSkip && !ReflWanted(s, slot)) g_reflSkip = true, ++g_statReflCulled;
+        g_reflDecide = g_inRefl && !g_reflSkip;
+        g_reflCur = s, g_reflCurSlot = slot;
         if (g_inRefl) {
             ++g_statReflPasses;
             g_reflLastSeen = NowS();
@@ -1489,14 +1547,8 @@ HRESULT STDMETHODCALLTYPE SetRT_H(IDirect3DDevice9* d, DWORD i, IDirect3DSurface
 
 HRESULT STDMETHODCALLTYPE DIPUP_H(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, UINT mi, UINT nv, UINT pc, const void* idx, D3DFORMAT f,
                                   const void* v, UINT stride) {
-    if (g_inRefl && !g_inRun) {
-        if (g_reflSkip) {
-            ++g_statReflSkipped;
-            return D3D_OK;
-        }
-        ++g_statReflDraws;
-    }
-    if (g_pending && !g_done && stride == 28) Run();  // 2D layer: FVF 0x144 (XYZRHW, DIFFUSE, TEX1)
+    if (ReflSkipDraw(d)) return D3D_OK;
+    if (g_pending && !g_done && stride == 28 && (!g_bookMode || g_bookZDraws > 0)) Run();  // (the book: after its pages, not at the picture behind it)  // 2D layer: FVF 0x144 (XYZRHW, DIFFUSE, TEX1)
     const HRESULT hr = oDIPUP(d, t, mi, nv, pc, idx, f, v, stride);
     if (g_probeRec) ++g_probeDraws;
     if (diag::On()) diag::CountDraw();
@@ -1526,6 +1578,7 @@ void DebugOverride() {
 HRESULT STDMETHODCALLTYPE Present_H(IDirect3DDevice9* d, const RECT* a, const RECT* b, HWND w, const RGNDATA* r) {
     loadprof::NotePresentThread();
     ReflectionRate();
+    g_bookMode = hud::BookShown() && !levels::InLevel();
     if (g_cfg.debugTrace != diag::On()) g_cfg.debugTrace ? diag::Start() : diag::Stop();
     if (diag::On()) diag::OnPresent(d);
     if (g_pending && !g_done && d == g_dev) {

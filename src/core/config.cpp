@@ -137,6 +137,7 @@ void LoadConfig(const char* ini) {
     c.msaa = GetInt("Graphics", "MSAA", c.msaa);
     c.anisotropy = GetInt("Graphics", "Anisotropy", c.anisotropy);
     c.shadowResolution = GetInt("Graphics", "ShadowResolution", c.shadowResolution);
+    c.pauseBackdrop = GetInt("Display", "PauseBackdrop", c.pauseBackdrop);
     c.ao = GetBool("Graphics", "AmbientOcclusion", c.ao);
     c.aoStrength = GetFloat("Graphics", "AOStrength", c.aoStrength);
     c.aoRadius = GetFloat("Graphics", "AORadius", c.aoRadius);
@@ -159,6 +160,7 @@ void LoadConfig(const char* ini) {
     c.waterShowUnder = GetBool("Graphics", "WaterShowUnder", c.waterShowUnder);
     c.iceBlockLit = GetBool("Graphics", "IceBlockLighting", c.iceBlockLit);
     c.waterReflectionCull = GetBool("Graphics", "WaterReflectionCull", c.waterReflectionCull);
+    c.waterReflectionShare = GetBool("Graphics", "WaterReflectionShare", c.waterReflectionShare);
     c.waterClarity = GetFloat("Graphics", "WaterClarity", c.waterClarity);
     c.aoDepthCopy = GetInt("Graphics", "AODepthCopy", c.aoDepthCopy);
     c.aoWithMsaa = GetInt("Graphics", "AOWithMSAA", c.aoWithMsaa);
@@ -464,6 +466,7 @@ bool SaveConfig() {
     ok &= PutInt("Graphics", "MSAA", c.msaa);
     ok &= PutInt("Graphics", "Anisotropy", c.anisotropy);
     ok &= PutInt("Graphics", "ShadowResolution", c.shadowResolution);
+    ok &= PutInt("Display", "PauseBackdrop", c.pauseBackdrop);
     ok &= PutInt("Graphics", "AmbientOcclusion", c.ao);
     ok &= PutFloat("Graphics", "AOStrength", c.aoStrength);
     ok &= PutFloat("Graphics", "AORadius", c.aoRadius);
@@ -490,6 +493,7 @@ bool SaveConfig() {
     ok &= PutInt("Graphics", "WaterShowUnder", c.waterShowUnder);
     ok &= PutInt("Graphics", "IceBlockLighting", c.iceBlockLit);
     ok &= PutInt("Graphics", "WaterReflectionCull", c.waterReflectionCull);
+    ok &= PutInt("Graphics", "WaterReflectionShare", c.waterReflectionShare);
     ok &= PutFloat("Graphics", "WaterClarity", c.waterClarity);
     ok &= PutInt("Graphics", "AODepthCopy", c.aoDepthCopy);
     ok &= PutInt("Graphics", "AOWithMSAA", c.aoWithMsaa);

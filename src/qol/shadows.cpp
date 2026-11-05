@@ -74,6 +74,25 @@ uint32_t __fastcall SetSize_Hook(void* self, void* /*edx*/, int w, int h, int fm
 
 }  // namespace
 
+// The pause book's backdrop (0.56): pausing renders the scene once into a 256x256 render surface
+// (created at 0x599DDE: width and height pushed as 256 into its description) and the book menu draws
+// it across the screen behind the book: a blurry, blocky picture of the game. [Display] PauseBackdrop
+// sets its size (default 2048; 0 = the game's 256). Applies the next time the game is paused.
+void PauseBackdropPatch() {
+    static int applied = -1;
+    const int want = g_cfg.pauseBackdrop >= 512 ? (g_cfg.pauseBackdrop > 4096 ? 4096 : g_cfg.pauseBackdrop) : 256;
+    if (want == applied) return;
+    if (applied < 0 && !patch::MatchesHex(0x599DDE, "C7 45 C4 00 01 00 00 C7 45 C8 00 01 00 00")) {
+        applied = want;  // not the expected code: leave it
+        LOG("shadows: the pause backdrop's size not recognised, left at 256");
+        return;
+    }
+    patch::WriteValue<int32_t>(0x599DE1, want);
+    patch::WriteValue<int32_t>(0x599DE8, want);
+    if (applied >= 0 || want != 256) LOG("shadows: pause backdrop %dx%d (originally 256x256)", want, want);
+    applied = want;
+}
+
 void Install() {
     if (!patch::MatchesHex(kSetSize, "55 8B EC 6A FF 68")) {
         LOG("shadows: RenderSurface::SetSize not recognised, not hooked");

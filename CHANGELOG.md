@@ -3,6 +3,26 @@
 Pitfall: The Lost Expedition — Expanded Edition (ptlefix). Newest first; the README says what it
 is and how to install it.
 
+## 0.56.0
+
+**Faster water with several ponds or river pieces in view.** Every water surface drew the whole scene again
+for its reflection, each one every frame. In Jungle Valley that was about four extra scene passes and 5000
+draws a frame, down to 43 fps on an RTX 3060.
+- Surfaces at the same height now share one reflection: it is drawn once and copied to the others
+  (Graphics > Water > *Share reflections between water at the same height*, on).
+- With *Skip hidden and distant reflections* on, at most two reflections are drawn each frame; any others take
+  turns, one frame each.
+
+**The paused game behind the book is sharp.** Pausing drew the scene into a 256x256 picture stretched over the
+whole screen, so it came out blocky. It is 2048x2048 now (HUD > *Paused game behind the book*: 256, 1024 or
+2048).
+
+**Fixed: no ambient occlusion on the main menu book** (0.55). The AO pass ran when the picture behind the book
+was drawn, before the book itself, so it found nothing to shade. It now waits for the book's pages; the crease
+and the page edges get their contact shadows.
+
+**Smaller log**: an exit's "To <level>" line is logged once, not once per trigger the game touches (up to 16).
+
 ## 0.55.0
 
 **The ice block now shades** (Graphics > *Light the ice block Harry is frozen in*, on by default): while Harry
