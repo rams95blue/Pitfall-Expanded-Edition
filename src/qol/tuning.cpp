@@ -513,6 +513,18 @@ void Tab() {
             ImGui::SetNextItemWidth(w);
             ImGui::SliderFloat("Stop speed (x run)", &g_cfg.bhopStopSpeed, 0.0f, 1.0f, "%.3f");
             menu::Help("pm_stopspeed: below this speed friction works as if at this speed (100 of 320 = 0.3125).");
+            bool glide = g_cfg.glideSpeed > 0.01f;
+            if (ImGui::Checkbox("Momentum glide", &glide)) g_cfg.glideSpeed = glide ? 1.3f : 0.0f;
+            menu::Help("Once Harry is fast enough (faster than his run, from hops, the double jump, a slope or the roll), the\n"
+                       "ground friction almost goes away: his momentum carries him on by itself with no key held, and he\n"
+                       "coasts until something stops him or he slows below the glide speed.");
+            if (glide) {
+                ImGui::SetNextItemWidth(w);
+                ImGui::SliderFloat("Glide from (x run)", &g_cfg.glideSpeed, 1.05f, 3.0f, "%.2f");
+                ImGui::SetNextItemWidth(w);
+                ImGui::SliderFloat("Glide friction", &g_cfg.glideFriction, 0.0f, 1.0f, "%.2f");
+                menu::Help("How much of the ground friction is kept while gliding: 0 = none (he never slows on flat ground).");
+            }
         }
         ImGui::Checkbox("Air strafing", &g_cfg.bhopAirStrafe);
         menu::Help("The air formulas below. Off: speed is only kept, and steering follows the direction held.");

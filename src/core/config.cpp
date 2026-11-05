@@ -129,6 +129,7 @@ void LoadConfig(const char* ini) {
     c.fpsLimit = GetInt("Display", "FpsLimit", c.fpsLimit);
     c.renderer = GetInt("Display", "Renderer", c.renderer);
     c.drawDistance = GetFloat("Display", "DrawDistance", c.drawDistance);
+    c.farLayerDepth = GetBool("Display", "FarLayerDepth", c.farLayerDepth);
     c.objectDistance = GetFloat("Display", "ObjectDistance", c.objectDistance);
     c.vsync = GetBool("Display", "VSync", c.vsync);
     c.vsyncCompositor = GetBool("Display", "WindowedVSync", c.vsyncCompositor);
@@ -156,6 +157,7 @@ void LoadConfig(const char* ini) {
     c.waterLimbs = GetBool("Graphics", "WaterLimbs", c.waterLimbs);
     c.waterWaveStrength = GetFloat("Graphics", "WaterWaveStrength", c.waterWaveStrength);
     c.waterShowUnder = GetBool("Graphics", "WaterShowUnder", c.waterShowUnder);
+    c.iceBlockLit = GetBool("Graphics", "IceBlockLighting", c.iceBlockLit);
     c.waterReflectionCull = GetBool("Graphics", "WaterReflectionCull", c.waterReflectionCull);
     c.waterClarity = GetFloat("Graphics", "WaterClarity", c.waterClarity);
     c.aoDepthCopy = GetInt("Graphics", "AODepthCopy", c.aoDepthCopy);
@@ -202,6 +204,7 @@ void LoadConfig(const char* ini) {
     if (!(c.zoomStep >= 0.0f && c.zoomStep <= 1.0f)) c.zoomStep = 0.0f;
     c.cameraDistance = GetFloat("Controls", "CameraDistance", c.cameraDistance);
     c.grabSteer = GetBool("Controls", "MouseSteer", c.grabSteer);
+    c.steerCamera = GetBool("Controls", "SteerCamera", c.steerCamera);
     c.steerKey = GetKey("Controls", "MouseSteerKey", c.steerKey);
     c.skipCutsceneKey = GetKey("Controls", "SkipCutsceneKey", c.skipCutsceneKey);
     c.screenshotKey = GetKey("Controls", "ScreenshotKey", c.screenshotKey);
@@ -321,6 +324,8 @@ void LoadConfig(const char* ini) {
     c.bhopFriction = GetFloat("Movement", "GroundFriction", c.bhopFriction);
     c.bhopGroundAccel = GetFloat("Movement", "GroundAccelerate", c.bhopGroundAccel);
     c.bhopStopSpeed = GetFloat("Movement", "StopSpeed", c.bhopStopSpeed);
+    c.glideSpeed = GetFloat("Movement", "GlideSpeed", c.glideSpeed);
+    c.glideFriction = GetFloat("Movement", "GlideFriction", c.glideFriction);
     c.bhopAirModel = GetInt("Movement", "AirModel", c.bhopAirModel);
     c.bhopQAirAccel = GetFloat("Movement", "QuakeAirAccelerate", c.bhopQAirAccel);
     c.bhopQAirStop = GetFloat("Movement", "QuakeAirStopAccelerate", c.bhopQAirStop);
@@ -450,6 +455,7 @@ bool SaveConfig() {
     ok &= PutInt("Display", "FpsLimit", c.fpsLimit);
     ok &= PutInt("Display", "Renderer", c.renderer);
     ok &= PutFloat("Display", "DrawDistance", c.drawDistance);
+    ok &= PutInt("Display", "FarLayerDepth", c.farLayerDepth);
     ok &= PutFloat("Display", "ObjectDistance", c.objectDistance);
     ok &= PutInt("Display", "VSync", c.vsync);
     ok &= PutInt("Display", "WindowedVSync", c.vsyncCompositor);
@@ -482,6 +488,7 @@ bool SaveConfig() {
     ok &= PutInt("Graphics", "WaterLimbs", c.waterLimbs);
     ok &= PutFloat("Graphics", "WaterWaveStrength", c.waterWaveStrength);
     ok &= PutInt("Graphics", "WaterShowUnder", c.waterShowUnder);
+    ok &= PutInt("Graphics", "IceBlockLighting", c.iceBlockLit);
     ok &= PutInt("Graphics", "WaterReflectionCull", c.waterReflectionCull);
     ok &= PutFloat("Graphics", "WaterClarity", c.waterClarity);
     ok &= PutInt("Graphics", "AODepthCopy", c.aoDepthCopy);
@@ -521,6 +528,7 @@ bool SaveConfig() {
     ok &= PutStr("Controls", "RisingKickKey", keys::Name(c.risingKickKey));
     ok &= PutFloat("Controls", "CameraDistance", c.cameraDistance);
     ok &= PutInt("Controls", "MouseSteer", c.grabSteer);
+    ok &= PutInt("Controls", "SteerCamera", c.steerCamera);
     ok &= PutStr("Controls", "MouseSteerKey", keys::Name(c.steerKey));
     ok &= PutStr("Controls", "SkipCutsceneKey", keys::Name(c.skipCutsceneKey));
     ok &= PutStr("Controls", "ScreenshotKey", keys::Name(c.screenshotKey));
@@ -620,6 +628,8 @@ bool SaveConfig() {
     ok &= PutFloat("Movement", "GroundFriction", c.bhopFriction);
     ok &= PutFloat("Movement", "GroundAccelerate", c.bhopGroundAccel);
     ok &= PutFloat("Movement", "StopSpeed", c.bhopStopSpeed);
+    ok &= PutFloat("Movement", "GlideSpeed", c.glideSpeed);
+    ok &= PutFloat("Movement", "GlideFriction", c.glideFriction);
     ok &= PutInt("Movement", "AirModel", c.bhopAirModel);
     ok &= PutFloat("Movement", "QuakeAirAccelerate", c.bhopQAirAccel);
     ok &= PutFloat("Movement", "QuakeAirStopAccelerate", c.bhopQAirStop);

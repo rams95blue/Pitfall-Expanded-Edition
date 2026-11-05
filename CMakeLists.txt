@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(ptlefix VERSION 0.54.0 LANGUAGES C CXX RC)
+project(ptlefix VERSION 0.55.0 LANGUAGES C CXX RC)
 option(PTLE_FINAL "Final build: cheats and developer tools locked by default" OFF)
 if(PTLE_FINAL)
   add_compile_definitions(PTLE_FINAL=1)
@@ -97,6 +97,8 @@ add_library(ptlefix SHARED
   src/ui/overlay.cpp
   src/ui/icons.cpp
   src/qol/fullbright.cpp
+    src/qol/icecube.cpp
+    src/qol/farlayers.cpp
   third_party/imgui/imgui.cpp
   third_party/imgui/imgui_draw.cpp
   third_party/imgui/imgui_tables.cpp

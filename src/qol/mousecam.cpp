@@ -275,7 +275,10 @@ void __fastcall Follow_Hook(void* self, void* /*edx*/, uint32_t arg) {
     int dx = 0, dy = 0;
     // steering Harry's movement: the mouse is his stick, the camera stays; steering his hands (0.54) or
     // paddling the raft, the camera keeps turning with the mouse
-    if (!input::Steering() || g_cfg.steerTarget == 0) input::TakeMouseDelta(&dx, &dy);
+    // [Controls] SteerCamera (0.55, off by default): the camera turns with the mouse while the hands are
+    // steered; off, it stays where it is (the hands need the mouse to themselves: reaching and grabbing
+    // went astray with the view turning under them)
+    if (!input::Steering() || (g_cfg.steerTarget == 0 && g_cfg.steerCamera)) input::TakeMouseDelta(&dx, &dy);
     float& pitch = F(self, 0x150);
     float& yaw = F(self, 0x154);
     if (g_logged < 3) {

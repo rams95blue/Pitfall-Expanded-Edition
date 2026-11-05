@@ -555,6 +555,7 @@ void EndFrame() {
 // moved with it. Returns false outside play (no HUD window in the last half second, or a menu book).
 // the bottom-centre texts may show: no menu book (main menu, pause book) on screen, and in play (the HUD
 // window drawn lately, or the main game in its play mode: cutscenes included)
+bool BookShown() { return g_bookLast; }
 bool TextsAllowed() {
     if (g_bookLast) return false;
     const uintptr_t game = *reinterpret_cast<const volatile uintptr_t*>(0x910580);

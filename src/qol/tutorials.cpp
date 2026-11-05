@@ -481,6 +481,20 @@ void JingleTick() {
     const uint32_t h = reinterpret_cast<uint32_t(__thiscall*)(void*, uint32_t)>(0x4733C0)(sfx, 0x1E86B3CCu);  // "jingle"
     LOG("tutorials: pickup jingle (handle %u)", static_cast<unsigned>(h));
 }
+// 0.55: hints whose keys the Expanded Edition changed, told with the keys as they are now
+std::string K(int slot) { return "[" + KeyOf(slot) + "]"; }
+std::string TipOverride(const char* row) {
+    const std::string mm = g_cfg.grabSteer && g_cfg.steerKey ? std::string(NiceName(g_cfg.steerKey)) : std::string();
+    if (!std::strcmp(row, "use raft"))  // raftwater: input.cpp's Raft
+        return "Paddle: " + K(14) + "/" + K(2) + " the left arm, " + K(15) + "/" + K(3) + " the right arm\n(or " + K(0) + "/" + K(1) +
+               " and the arrows)" + (mm.empty() ? std::string(".") : ", or hold [" + mm + "] and move the mouse.");
+    if (!std::strcmp(row, "use icepick climb"))  // input.cpp's IcePicks
+        return "Ice wall: each press of a movement key\nswings a pick that way.";
+    if (!std::strcmp(row, "Vine Climb Hint") && g_cfg.ropeKeys)
+        return (g_cfg.ropeModKey ? "Hold [" + std::string(NiceName(g_cfg.ropeModKey)) + "]: " : std::string()) + "[" + NiceName(g_cfg.ropeUpKey) +
+               "]/[" + NiceName(g_cfg.ropeDownKey) + "] climb up and down vines" + (mm.empty() ? std::string("!") : ",\nhold [" + mm + "] and move the mouse to swing!");
+    return std::string();
+}
 // cinematic text: the game's captions, and any hint queued while a cutscene runs
 bool CaptionRow(const char* row) {
     return !std::strcmp(row, "a02b 24hours eariler") || !std::strcmp(row, "to be continued") || !std::strncmp(row, "post credits congrats", 21);
@@ -509,7 +523,9 @@ void __fastcall QueueDialog_H(void* game, void*, const char** name, int a, int b
         if (row && g_hintKind != 0xFFFFFFFF && *reinterpret_cast<const uint32_t*>(static_cast<const char*>(row) + 8) == g_hintKind) {
             const wchar_t* const* loc = *reinterpret_cast<const wchar_t* const* const*>(row);
             const wchar_t* text = loc && !IsBadReadPtr(loc, 4) ? *loc : nullptr;
-            const std::string plain = text && !IsBadReadPtr(text, 2) ? PlainTip(text) : std::string();
+            std::string plain = text && !IsBadReadPtr(text, 2) ? PlainTip(text) : std::string();
+            const std::string over = TipOverride(*name);
+            if (!over.empty() && !plain.empty()) plain = over;
             if (!plain.empty() && std::strncmp(*name, "name ", 5) == 0) {  // a level's or area's name as you enter it
                 overlay::ShowZone(plain.c_str(), g_cfg.zoneSeconds);
                 LOG("tutorials: area name \"%s\" at the bottom", *name);

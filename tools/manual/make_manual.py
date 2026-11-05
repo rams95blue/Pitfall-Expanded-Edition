@@ -23,7 +23,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, '..', '..')
 IMG = os.path.join(HERE, 'img')
 OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, 'dist', 'Expanded Edition Manual.pdf')
-VERSION = sys.argv[2] if len(sys.argv) > 2 else '0.54.0'
+VERSION = sys.argv[2] if len(sys.argv) > 2 else '0.55.0'
 
 pdfmetrics.registerFont(TTFont('Hand', os.path.join(ROOT, 'third_party', 'fonts', 'PatrickHandSC-Regular.ttf')))
 pdfmetrics.registerFont(TTFont('HandR', os.path.join(ROOT, 'third_party', 'fonts', 'PatrickHand-Regular.ttf')))
@@ -226,7 +226,8 @@ def build():
         ['Item / camera directions', 'Arrow keys'],
         ['Quick items (hold: change what the slot holds)', '1 2 3 4'],
         ['Use the item with the mouse', 'hold Left Alt + mouse buttons'],
-        ['Steer Harry with the mouse (ledges, vines)', 'middle mouse button'],
+        ['Steer Harry with the mouse (ledges, vines; the camera holds still)', 'middle mouse button'],
+        ['Paddle the raft (on the water): left arm forward / back, right arm forward / back', 'Q / A, E / D (or hold the middle mouse button and move the mouse)'],
         ['Walk (toggle)', 'Caps Lock'],
         ['Breakdance strike / rising kick', 'B / G'],
         ['Heroic dive (without sprinting; while sprinting Jump dives)', 'T'],

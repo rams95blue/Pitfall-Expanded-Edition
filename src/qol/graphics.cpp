@@ -23,6 +23,7 @@
 
 namespace water { void OnDevice(IDirect3DDevice9* dev); }
 namespace fullbright { void OnDevice(IDirect3DDevice9* dev); }
+namespace farlayers { void OnDevice(IDirect3DDevice9* dev); }
 namespace d3dtrace { void OnDevice(IDirect3DDevice9* dev); }
 namespace hud { void OnDevice(IDirect3DDevice9* dev); }
 namespace textures { void OnDevice(IDirect3DDevice9* dev); }
@@ -318,6 +319,7 @@ HRESULT STDMETHODCALLTYPE CreateDevice_Hook(IDirect3D9* self, UINT adapter, D3DD
         // hud saw our code as the caller and stopped recognising the 2D layer: menu text and the book's
         // 2D parts were drawn stretched across the screen again
         fullbright::OnDevice(*out);
+        farlayers::OnDevice(*out);
         ssao::OnDevice(*out);  // before hud: hud's DIPUP hook must be the one the game calls
         hud::OnDevice(*out);  // after the trace so its return-address filter sees game code
         textures::OnDevice(*out);

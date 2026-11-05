@@ -18,6 +18,7 @@ struct FixConfig {
     int height = 0;
     int windowMode = 1;       // 0 fullscreen, 1 borderless window
     float objectDistance = 4.0f; // multiplies the culling frustum's far plane (objects, enemies), up to drawDistance
+    bool farLayerDepth = true;  // [Display] FarLayerDepth: see-through world layers drawn with no depth test get one (qol/farlayers.cpp)
     float drawDistance = 4.0f; // multiplies the 3D camera's far clip plane (1 = original, max 4)
     int renderer = 1;         // 0 = Direct3D 9, 1 = Vulkan (DXVK, dxvk\\d3d9.dll, shipped; falls back to 0)
     int fpsLimit = 75;        // frame rate cap (original 60)
@@ -78,7 +79,7 @@ struct FixConfig {
     float iconScale = 1.0f;
     bool receivedBox = true;  // [HUD] ReceivedBox: a new item or move shows in the game's own box (as the original), with the jingle
     bool pickupJingle = true;  // [HUD] PickupJingle: the game's "jingle" (heard only with the canteen) when any new item or move is received
-    int pictureShape = 1;  // [Display] PictureShape: full-screen pictures (menu backgrounds, movies, loading screens) on a wide screen: 0 stretched, 1 fill the width (top/bottom cut), 2 4:3 with black bars
+    int pictureShape = 0;  // [Display] PictureShape: full-screen pictures (menu backgrounds, movies, loading screens) on a wide screen: 0 stretched (default), 1 fill the width (top/bottom cut), 2 4:3 with black bars
     bool hudNotes = true;     // [HUD] Notes: speed / camera notes drawn as part of the HUD (top-left, below the hearts)
 
     // [Graphics] TorchLight: the torch Harry holds lights what is near and casts shadows (ssao.cpp)
@@ -112,6 +113,7 @@ struct FixConfig {
     float waterClarity = 0.80f;     // [Graphics] WaterClarity: hi-res water see-through looking down (0 = opaque, as the game's): what is under it shows
     float waterWaveStrength = 0.45f; // [Graphics] WaterWaveStrength (0..1): with WaterClarity, how much the waves (past the constant small ripples) turn the water opaque again
     bool waterReflectionCull = true; // [Graphics] WaterReflectionCull: reflections of water hidden or off screen are not redrawn, far ones every 4th frame
+    bool iceBlockLit = true;        // [Graphics] IceBlockLighting: the ice block Harry is frozen in gets his light mask (qol/icecube.cpp)
     bool waterShowUnder = true;     // [Graphics] WaterShowUnder: with WaterClarity, the water writes no depth: effects drawn after it under the surface (eels, the raft's wake) show
     bool waterLimbs = true;         // [Graphics] WaterLimbs: Harry's hands and feet make ripples where they hit the water
     bool underwaterLook = true;     // [Graphics] UnderwaterLook: with the camera under the water, the picture tinted and murky (postfx.cpp)
@@ -143,6 +145,7 @@ struct FixConfig {
     bool escBack = true;
     bool swimInvert = false;       // [Controls] SwimInvert: keep the game's plane-like up/down under water           // [Controls] EscBack: Esc goes Back in the book menus (input.cpp BookKeys)
     float cameraDistance = 14.0f;  // [Controls] CameraDistance: Harry's follow camera distance everywhere (the zoom keys multiply it); 0 = the game's own per area
+    bool steerCamera = false;      // [Controls] SteerCamera: the camera keeps turning while the steer key moves Harry's hands (off: locked)
     bool grabSteer = true;         // hold steerKey: mouse motion steers Harry (ledges, vines, grabs)
     uint8_t steerKey = 0xF3;       // Mouse3 (middle)
     int steerTarget = 0;           // 0 = Harry's hands (right stick), 1 = movement (left stick)
@@ -239,6 +242,8 @@ struct FixConfig {
     float bhopFriction = 6.0f;    // pm_friction (Quake 6, Source sv_friction 4)
     float bhopGroundAccel = 10.0f; // pm_accelerate (Quake 10, CPMA 15, Source 10 / CS:GO 5.5)
     float bhopStopSpeed = 0.3125f; // pm_stopspeed as a fraction of run speed (100 of 320)
+    float glideSpeed = 1.3f;      // [Movement] GlideSpeed: above this (x run speed) the ground friction drops to GlideFriction: Harry coasts (0 = off)
+    float glideFriction = 0.08f;  // [Movement] GlideFriction: the ground friction kept while gliding (fraction)
     int bhopAirModel = 0;         // 0 Source (AirAccelerate), 1 Quake/CPMA (+air control and A/D strafe)
     float bhopQAirAccel = 1.0f;   // pm_airaccelerate
     float bhopQAirStop = 2.5f;    // cpm_airstopaccelerate (pulling against the motion)

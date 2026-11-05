@@ -320,13 +320,6 @@ void TabDisplay() {
         }
     }
     ImGui::SeparatorText("Camera");
-    {
-        static const char* kShape[] = {"Stretched (as the game did)", "Fill the width (top and bottom cut)", "4:3 with black bars"};
-        ImGui::SetNextItemWidth(260 * g_scale);
-        ImGui::Combo("Full-screen pictures", &g_cfg.pictureShape, kShape, 3);
-        Help("The title and book menu backgrounds, the movies and the loading screens are 4:3 pictures the game stretched\n"
-             "across a wide screen. Fill keeps their shape and fills the width; bars shows all of them. Applies live.");
-    }
     ImGui::Checkbox("Hor+ widescreen", &g_cfg.widescreen);
     RESTART(widescreen);
     ImGui::SetNextItemWidth(220 * g_scale);
@@ -342,6 +335,12 @@ void TabDisplay() {
     ImGui::SliderFloat("Draw distance", &g_cfg.drawDistance, 1.0f, 4.0f, "%.1fx");
     Help("Pushes the 3D view's far clip plane out (default 1x = the game's). Distant scenery the level\n"
          "already loads stops being cut off. Applies live.");
+    if (g_cfg.drawDistance > 1.01f) {
+        ImGui::Checkbox("Keep far smoke layers behind scenery", &g_cfg.farLayerDepth);
+        Help("A few levels have see-through scenery layers (smoke and cloud bands) the game draws with no depth test,\n"
+             "trusting its far plane to cut them off. With a longer draw distance they come into view and were drawn over\n"
+             "everything (the black smoke dome in Twin Villages). On, they are hidden behind nearer things. Applies live.");
+    }
     ImGui::SetNextItemWidth(220 * g_scale);
     ImGui::SliderFloat("Object draw distance", &g_cfg.objectDistance, 1.0f, 4.0f, "%.1fx");
     Help("How far the engine keeps drawing objects, characters and enemies (its culling distance; at most the draw\n"
@@ -360,6 +359,13 @@ void TabHud() {
     ImGui::SeparatorText("HUD");
     ImGui::Checkbox("4:3 HUD and menus", &g_cfg.hud43);
     Help("Draws the HUD, menu text and prompts in a centred 4:3 area instead of stretching them\nto the full width. Applies live.");
+    {
+        static const char* kShape[] = {"Stretched (as the game did, default)", "Fill the width (top and bottom cut)", "4:3 with black bars"};
+        ImGui::SetNextItemWidth(260 * g_scale);
+        ImGui::Combo("Full-screen pictures", &g_cfg.pictureShape, kShape, 3);
+        Help("The title and book menu backgrounds, the movies and the loading screens are 4:3 pictures the game stretched\n"
+             "across a wide screen. Fill keeps their shape and fills the width; bars shows all of them. Applies live.");
+    }
     ImGui::Checkbox("HUD in the corners", &g_cfg.hudCorners);
     Help("The hearts, items and counters keep their 4:3 size but move to the screen's corners. Menus stay centred.");
     ImGui::SetNextItemWidth(220 * g_scale);
@@ -585,6 +591,10 @@ void TabGraphics() {
     ImGui::SliderFloat("AO distance", &g_cfg.aoDistance, 20.0f, 300.0f, "%.0f units");
     Help("AO fades out by this distance and pixels beyond it skip the occlusion pass entirely (faster in wide views).\n"
          "Harry is about 6 units tall. Note the bigger cost with MSAA is the depth copy (see 'AO with MSAA').");
+    ImGui::Checkbox("Light the ice block Harry is frozen in", &g_cfg.iceBlockLit);
+    Help("While Harry is frozen the game replaces his light with a strong flat blue, and the ice block he is in is\n"
+         "lit the same way: it shows as one saturated blue shape with no shading. On, the level's own light is kept with\n"
+         "a little blue on top and a cold tint, so the block's faces shade. Applies live.");
     TriState("Detailed shadows", &g_cfg.shadows);
     RESTART(shadows);
     static const char* shItems[] = {"Original (64)", "256", "512", "1024", "2048"};
@@ -871,10 +881,10 @@ void TabControls() {
         }
     }
     ImGui::Checkbox("Hold a button to use the mouse for Harry's hands", &g_cfg.grabSteer);
-    Help("While the key is held the mouse moves Harry's hands like the item (arrow) keys: reach and grab in the\n"
-         "direction you move the mouse, let go to drop the hands; the camera keeps turning with it. On the raft it\n"
-         "paddles (up and down both arms, sideways to turn). 'Movement' instead moves Harry like the movement keys\n"
-         "(the camera stays still then). The key does nothing else in game.");
+    Help("While the key is held the camera stays still and the mouse moves Harry's hands like the item (arrow) keys:\n"
+         "reach and grab in the direction you move the mouse, let go to drop the hands. On the raft it paddles (up and\n"
+         "down both arms, sideways to turn). 'Movement' instead moves Harry like the movement keys. The key does\n"
+         "nothing else in game.");
     if (g_cfg.grabSteer) {
         ImGui::SameLine();
         KeyButton("steer", &g_cfg.steerKey, "Steer");
@@ -882,6 +892,11 @@ void TabControls() {
         static const char* targets[] = {"Hands", "Movement"};
         ImGui::SetNextItemWidth(120 * g_scale);
         ImGui::Combo("##steertarget", &g_cfg.steerTarget, targets, 2);
+        if (g_cfg.steerTarget == 0) {
+            ImGui::Checkbox("Camera turns while steering the hands", &g_cfg.steerCamera);
+            Help("Off (default): the camera is locked while the key is held, so the hands get all of the mouse. On: the\n"
+                 "camera turns with the same motion (reaching and grabbing can go astray as the view turns).");
+        }
     }
     ImGui::Checkbox("Mouse aims in Look / sling mode", &g_cfg.mouseInLook);
     Help("While the Look button is held (first person, sling aiming) the mouse turns the view.");

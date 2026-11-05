@@ -194,7 +194,14 @@ void Friction(float& vx, float& vy, float dt) {
     if (sp < 1e-4f) { vx = vy = 0; return; }
     const float stop = g_cfg.bhopStopSpeed * Run();
     const float control = sp < stop ? stop : sp;
-    float ns = sp - control * g_cfg.bhopFriction * dt;
+    // momentum glide: above GlideSpeed (x run) the friction fades to GlideFriction over the next 15%, so
+    // a fast Harry coasts on with no key held instead of stopping in a few steps
+    float fr = g_cfg.bhopFriction;
+    if (g_cfg.glideSpeed > 0.01f) {
+        const float from = g_cfg.glideSpeed * Run(), t = (sp - from) / (0.15f * from);
+        if (t > 0) fr *= 1.0f + (t > 1 ? 1 : t) * (g_cfg.glideFriction - 1.0f);
+    }
+    float ns = sp - control * fr * dt;
     if (ns < 0) ns = 0;
     vx *= ns / sp;
     vy *= ns / sp;

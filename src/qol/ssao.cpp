@@ -50,10 +50,10 @@
 #include "postfx.h"
 #include "ssao_shaders_bin.h"
 #include "ssao.h"
-namespace levels { std::string CurrentTitle(); }
+namespace levels { std::string CurrentTitle(); bool InLevel(); }
 
 namespace headlook { bool Grip(float* pos, float* dir); }
-namespace hud { bool IsUiProjection(const float* c24); }
+namespace hud { bool IsUiProjection(const float* c24); bool BookShown(); }
 
 namespace water { void ReleaseQueries(); }
 namespace ssao {
@@ -899,8 +899,10 @@ HRESULT STDMETHODCALLTYPE VSC_H(IDirect3DDevice9* d, UINT r, const float* f, UIN
     // (not the HUD's or a menu's 3D window: drawn after the world into the same back buffer, its
     // projection took the world's place, and the frame's view matrix was then counted as missing,
     // so the torch light never drew while the HUD showed)
+    // (0.55: in the main menu, outside a level, the book's own 3D window is the view: the AO pass runs on
+    // the book once it is drawn, at the menu text's first quad)
     if (r == 24 && n >= 4 && f && !g_done && (!g_bb || g_curRT == g_bb) && std::fabs(f[14] + 1.0f) < 1e-3f && std::fabs(f[15]) < 1e-4f && f[11] < 0.0f &&
-        !hud::IsUiProjection(f)) {
+        (!hud::IsUiProjection(f) || (hud::BookShown() && !levels::InLevel()))) {
         // The world's projection comes several times a frame (the world, a pass with another near
         // plane, then the world's again right before the depth clear this pass runs at, with its
         // view only after that). A projection seen earlier this frame with its view gets that view

@@ -3,6 +3,38 @@
 Pitfall: The Lost Expedition — Expanded Edition (ptlefix). Newest first; the README says what it
 is and how to install it.
 
+## 0.55.0
+
+**The ice block now shades** (Graphics > *Light the ice block Harry is frozen in*, on by default): while Harry
+is frozen the game swaps his light for a strong flat blue, and the ice block he is in is lit the same way. It
+showed as one saturated blue shape with no shading. Now the level's own light is kept, with a little blue on
+top and a cold tint on the level's lights, so the block's faces shade. The other colour effects (shock,
+poison, hurt) are unchanged.
+
+**Momentum glide** (Gameplay > Momentum movement > *Momentum glide*, on): once Harry is going faster than his
+run (hops, the double jump, a slope, the roll), the ground friction almost disappears and his momentum
+carries him on by himself with no key held, until something stops him or he drops below the glide speed.
+*Glide from* sets that speed (1.3x run) and *Glide friction* how much friction is left (0.08).
+
+**Fixed: the black smoke dome drawn over everything** (Twin Villages and wherever a level has such a layer):
+some see-through scenery layers are drawn by the game with no depth test, trusting its far plane to cut them
+off. With the longer draw distance they came into view on top of everything in front of them. They now get
+the depth test (Display > *Keep far smoke layers behind scenery*, on).
+
+**The raft**: the paddle keys only take over once the raft is on the water. While it slides down the bank,
+W A S D move Harry as before. Mouse paddling with the middle mouse button now works: moving the mouse makes
+full strokes (small motions were too weak to count as strokes).
+
+**Middle mouse locks the camera again**: holding it, the mouse only moves Harry's hands. Controls >
+*Camera turns while steering the hands* brings back the 0.54 behaviour of turning both together.
+
+**Hints with the new keys**: the raft, ice-wall and vine hints name the keys as they are now. The raft hint
+gives both arms' keys and the mouse.
+
+**Full-screen pictures** moved to the HUD tab and stretch by default, as the game did.
+
+**Ambient occlusion on the book menu**: the main menu's book gets the same contact shadows as the levels.
+
 ## 0.54.0
 
 **Fixed: noclip crashed the game** in the story maps (0.53): hidden noclip told the enemies chasing Harry to

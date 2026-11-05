@@ -610,7 +610,7 @@ bool OnRaft() {
     const uintptr_t h = *reinterpret_cast<const volatile uintptr_t*>(0x917034);
     if (h < 0x10000 || IsBadReadPtr(reinterpret_cast<void*>(h + 0x3DC), 2)) return false;
     const int16_t st = *reinterpret_cast<const int16_t*>(h + 0x3DC);
-    return st >= 107 && st <= 110;
+    return st == 109;  // raftwater only: on the ground (raftland, 110) WASD still moves Harry down the slope
 }
 void Raft(void* self) {
     static float mf = 0, mt = 0;  // the mouse's paddle stroke (forward, turn), leaking back to rest
@@ -624,17 +624,22 @@ void Raft(void* self) {
     };
     const float lk = (key(14) ? 1.0f : 0.0f) - (key(2) ? 1.0f : 0.0f);
     const float rk = (key(15) ? 1.0f : 0.0f) - (key(3) ? 1.0f : 0.0f);
+    // 0.55: a stroke is the stick pushed all the way one way and then the other: the mouse's motion is
+    // turned into full pushes (a small motion was a tiny push that never counted as a stroke, 0.54), held
+    // while the mouse keeps going that way and let go a moment after it stops
     if (g_steering) {
         int dx = 0, dy = 0;
         TakeHandDelta(&dx, &dy);
-        const float k = 0.01f * g_cfg.mouseSens;
-        mf = mf * 0.8f + static_cast<float>(g_cfg.mouseInvertY ? dy : -dy) * k;
-        mt = mt * 0.8f + static_cast<float>(g_cfg.mouseInvertX ? -dx : dx) * k;
+        const float k = 0.06f * g_cfg.mouseSens;
+        mf = mf * 0.9f + static_cast<float>(g_cfg.mouseInvertY ? dy : -dy) * k;
+        mt = mt * 0.9f + static_cast<float>(g_cfg.mouseInvertX ? -dx : dx) * k;
     } else {
         mf *= 0.8f, mt *= 0.8f;
     }
-    auto clamp = [](float v) { return v > 1.0f ? 1.0f : v < -1.0f ? -1.0f : v; };
-    float l = clamp(mf + mt), r = clamp(mf - mt);
+    auto push = [](float v) { return v > 0.25f ? 1.0f : v < -0.25f ? -1.0f : 0.0f; };
+    float l = 0, r = 0;
+    if (std::fabs(mf) >= std::fabs(mt)) l = r = push(mf);  // up / down: both arms
+    else l = push(mt), r = -push(mt);                        // sideways: one forward, one back
     if (lk != 0) l = lk;
     if (rk != 0) r = rk;
     if (l != 0 && std::fabs(l) >= std::fabs(F(self, 0x60))) F(self, 0x60) = F(self, 0x74) = l;
