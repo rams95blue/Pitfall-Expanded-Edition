@@ -3,6 +3,20 @@
 Pitfall: The Lost Expedition — Expanded Edition (ptlefix). Newest first; the README says what it
 is and how to install it.
 
+## 0.62.1
+
+- **Hi-res water solid blue (NVIDIA with DXVK) fixed.** 0.62.0's shoreline worked out each pixel's screen
+  position in the water's pixel shader, and on NVIDIA with DXVK any texture coordinate computed in that shader
+  turns the whole water solid blue (as *Less repetitive water* did in 0.43-0.50). The vertex shader now hands the
+  screen position over and the depth is read with it directly. *Soft, uneven shoreline* is built into the water's
+  shaders at start: turning it on takes a restart, and with it off the shaders are exactly 0.61's.
+- **The wet look shows.** The lighting change was too small to see (-38% ambient, -16% direct). Wet Harry is now
+  about half as bright and slightly cooler, easing back as he dries. It also only touches Harry: the same
+  lighting code serves the beast, monkey, penguin and scorpion forms.
+- **Camera zoom back at 1.0x when a game starts.** The zoom started at 0.85x unless set in the menu, and the
+  zoom keys' changes carried over into a loaded save. Loading a save or starting a new game now resets it to the
+  menu's *Camera distance* (1.0x by default).
+
 ## 0.62.0
 
 **Harry gets wet** (Graphics > Water > *Harry gets wet*, [Graphics] WetHarry, WetDryTime). After swimming, water

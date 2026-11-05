@@ -116,8 +116,13 @@ void Shade(float* r) {
     g_light = (r[0] + r[1] + r[2] + r[4] + r[5] + r[6]) / 3.0f;
     const float k = Wetness();
     if (k <= 0) return;
-    const float amb = 1.0f - 0.38f * k, dir = 1.0f - 0.16f * k;
-    for (int i = 0; i < 3; ++i) r[i] *= amb, r[4 + i] *= dir, r[12 + i] *= dir, r[20 + i] *= dir;
+    // (0.62.0's -38% ambient, -16% lights didn't show: a wet cloth or skin is about half as bright, a little cooler)
+    static const float kTint[3] = {0.93f, 0.97f, 1.0f};
+    const float amb = 1.0f - 0.55f * k, dir = 1.0f - 0.40f * k;
+    for (int i = 0; i < 3; ++i) {
+        const float t = 1.0f + k * (kTint[i] - 1.0f);
+        r[i] *= amb * t, r[4 + i] *= dir * t, r[12 + i] *= dir * t, r[20 + i] *= dir * t;
+    }
     static bool logged = false;
     if (!logged) logged = true, LOG("wet: Harry is wet (lighting darkened, drops falling)");
 }

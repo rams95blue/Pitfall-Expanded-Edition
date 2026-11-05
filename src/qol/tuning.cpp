@@ -41,6 +41,7 @@ namespace water { void Probe(); }
 namespace levels {
 void Request(const char* name);
 void TestMap();
+bool InLevel();
 const char* NameOf(uint32_t hash);
 uint32_t Hash(const char* name);
 extern const char* const kKnown[];
@@ -63,6 +64,7 @@ const char* SaveHereMessage();
 namespace tuning {
 
 float g_camDistance = 1.0f;  // read by mousecam
+float g_camDistanceSaved = 1.0f;  // [Camera] Distance: what a game starts with (the zoom keys change it while playing)
 
 namespace {
 
@@ -204,6 +206,7 @@ void SaveVar(int i) {
 }
 
 void SaveCamera() {
+    g_camDistanceSaved = g_camDistance;
     char buf[32];
     snprintf(buf, sizeof(buf), "%.2f", g_camDistance);
     WritePrivateProfileStringA("Camera", "Distance", buf, ConfigPath());
@@ -693,6 +696,12 @@ void TestingAndMaps() { DrawTestingAndMaps(); }
 
 // on the game thread, once per frame (PCController::Update hook)
 void OnGameFrame() {
+    // 0.62: entering a level from the book (a save loaded, a new game) starts at the saved zoom again, 1.0x unless
+    // set in the menu; the zoom keys' changes last for that session of play only
+    static bool wasIn = true;
+    const bool in = ::levels::InLevel();
+    if (in && !wasIn) g_camDistance = g_camDistanceSaved;
+    wasIn = in;
     if (!g_applyPending) return;
     g_applyPending = false;
     reinterpret_cast<void(__cdecl*)()>(0x4CBB70)();
@@ -712,9 +721,10 @@ void Install() {
         }
     }
     char buf[32];
-    GetPrivateProfileStringA("Camera", "Distance", "0.85", buf, sizeof(buf), ini);  // a little closer than the game
+    GetPrivateProfileStringA("Camera", "Distance", "1.0", buf, sizeof(buf), ini);  // 0.62: the game's (was 0.85)
     g_camDistance = static_cast<float>(atof(buf));
     if (!(g_camDistance >= 0.25f && g_camDistance <= 4.0f)) g_camDistance = 1.0f;
+    g_camDistanceSaved = g_camDistance;
     LOG("tuning: %d variable(s) changed, camera distance %.2fx", n, g_camDistance);
     menu::AddTab("Gameplay", Tab);
 }

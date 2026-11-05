@@ -121,6 +121,7 @@ struct Flow {
 Flow g_flow[32];
 volatile LONG g_flowCount = 0;
 bool g_flowShader = false;      // the water vertex shader takes the scroll (c66)
+bool g_shoreVS = false;         // ... and outputs the screen position for the shoreline (o10)
 IDirect3DVertexShader9* volatile g_waterVS = nullptr;
 volatile bool g_anyMatch = false;   // a flowing patch's draw has been recognised this session
 volatile LONG g_waterDraws = 0;     // draws with the hi-res water shader
@@ -1560,7 +1561,7 @@ struct ShoreState {
 const D3DSAMPLERSTATETYPE kShoreSs[5] = {D3DSAMP_MINFILTER, D3DSAMP_MAGFILTER, D3DSAMP_MIPFILTER, D3DSAMP_ADDRESSU, D3DSAMP_ADDRESSV};
 ShoreState Shore(IDirect3DDevice9* d, const Blend& b) {
     ShoreState s;
-    if (!g_waterVS || g_curVS != g_waterVS || !g_cfg.waterShader) return s;
+    if (!g_waterVS || g_curVS != g_waterVS || !g_cfg.waterShader || !g_shoreVS) return s;
     // off: harmless values (no division by zero in the shader, whatever s4 holds)
     float c[16] = {-1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0};
     IDirect3DTexture9* depth = nullptr;
@@ -1757,8 +1758,28 @@ void Install() {
             g_vsText.replace(at, std::strlen("mov o2.zw, v3.zwzw"),
                              "add o2.zw, v3.zwzw, c66.xyxy\nadd r30, v3.zwzw, c66.xyxy\nmad o3.zw, r30.xyxy, c67.yyyy, c67.zwzw");
             g_vsText.insert(def, "def c67, 1234.5, 0.43, 0.31, 0.17\n");
+            // 0.62.1 [Graphics] WaterShore: the screen position for the depth read, as projective coordinates (o10, read
+            // with texldp). 0.62.0 worked them out in the pixel shader from vPos, and on NVIDIA with DXVK every
+            // coordinate computed in this pixel shader turns the whole water solid blue (as WaterLayerMix 1/2 did)
+            const size_t pos = g_vsText.find("mov o0, r21");
+            const size_t dcl = g_vsText.find("dcl_texcoord7 o9.xyzw");
+            if (g_cfg.waterShore && pos != std::string::npos && dcl != std::string::npos) {
+                const size_t eol = g_vsText.find('\n', pos);
+                if (eol != std::string::npos) {
+                    g_vsText.insert(eol + 1,
+                                    "mul r22.xy, r21.xy, c94.xy\n"
+                                    "mad r22.x, r21.w, c94.x, r22.x\n"
+                                    "mad r22.y, r21.w, c94.y, -r22.y\n"
+                                    "mov r22.z, c95.x\n"
+                                    "mov r22.w, r21.w\n"
+                                    "mov o10, r22\n");
+                    g_vsText.insert(dcl, "dcl_texcoord8 o10.xyzw\n");
+                    g_shoreVS = true;
+                }
+            }
             const uint32_t p = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(g_vsText.c_str()));
             g_flowShader = patch::Write(0x680F09, &p, 4);
+            g_shoreVS = g_shoreVS && g_flowShader;
             LOG("water: flowing water stays hi-res (texture scroll in the vertex shader)%s", g_flowShader ? "" : ": NOT patched");
         } else {
             LOG("water: water vertex shader not as expected: flowing water falls back to classic water");
@@ -1830,6 +1851,7 @@ void Install() {
         // 0.62 [Graphics] WaterShore (see Shore()): r19.w the fade by the depth under the surface, r19.z the foam's
         // alpha, r20.x the foam added to the colour
         for (std::string* t : {&ps1, &ps2}) {
+            if (!g_shoreVS) break;  // (WaterShore off at start, or the vertex shader not patched: the shader as 0.61)
             const size_t col = t->find("mov_pp oC0.xyz, r0\n");
             const size_t dclV = t->find("dcl_texcoord4 v6.xyz\n");
             const size_t dclS = t->find("dcl_2d s2\n");
@@ -1847,9 +1869,7 @@ void Install() {
                        "mad_sat r20.w, r15.w, c37.x, r15.z\n"
                        "mad_sat oC0.w, r20.w, r19.w, r19.z\n");
             t->insert(col,
-                      "add r16.xy, vPos.xy, c42.xy\n"
-                      "mul r16.xy, r16.xy, c38.zw\n"
-                      "texld r17, r16, s4\n"
+                      "texldp r17, v7, s4\n"            // (projective coordinates from the vertex shader, see there)
                       "add r17.x, r17.x, -c38.x\n"
                       "rcp r17.x, r17.x\n"
                       "mul r17.x, r17.x, c38.y\n"       // the scene's view depth under this pixel
@@ -1876,7 +1896,7 @@ void Install() {
                       "add r0.xyz, r0, r20.x\n"
                       "mul r19.z, r20.x, c42.x\n");
             t->insert(dclS, "dcl_2d s4\n");  // (from the back: the earlier positions stay valid)
-            t->insert(dclV, "dcl vPos.xy\n");
+            t->insert(dclV, "dcl_texcoord8 v7\n");
             t->insert(def, "def c42, 0.5, 0.5, 0.333, 0.45\n");
         }
         char g[16];
