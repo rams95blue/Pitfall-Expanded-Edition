@@ -1767,6 +1767,8 @@ IDirect3DTexture9* SceneDepth(IDirect3DDevice9* d, bool zwriteOff, float* size) 
     if (pxs) pxs->Release();
     return g_depthTex;
 }
+// Harry has the torch out (wet.cpp: he dries faster by it)
+bool TorchInHand() { return TorchHeld(); }
 bool InOwnPass() { return g_inRun; }
 long ReflectionsCulled() { return g_statReflCulled; }
 void NoteRenderSurface(void* surface) {

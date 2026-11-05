@@ -16,11 +16,15 @@
 
 #include "../core/config.h"
 #include "../core/log.h"
+#include "../core/patch.h"
+#include "ssao_shaders_bin.h"
 
 #include <vector>
 
 namespace headlook { int Body(float (*out)[3]); }
 namespace gametex { bool Load(const char* name, std::vector<uint32_t>& px, UINT& w, UINT& h); }
+namespace ssao { bool TorchInHand(); }
+namespace textures { uint32_t HashOf(const void* tex); }
 namespace water {
 bool SurfaceAt(float x, float y, float* z);
 void QueueDrip(float x, float y, float amp);
@@ -45,7 +49,6 @@ int HarryState() {
     return *reinterpret_cast<const int16_t*>(h + 0x3DC);
 }
 
-volatile double g_lastWet = -1e9;  // when Harry was last in the water
 volatile float g_light = 0.8f;     // how bright Harry is lit (the drops follow it)
 
 struct Drop {
@@ -153,35 +156,49 @@ bool MakeTexture(IDirect3DDevice9* d) {
 
 }  // namespace
 
-// how wet Harry is, 0..1: 1 in the water, then drying over WetDryTime (any thread)
+// how wet Harry is, 0..1: 1 in the water, then drying over WetDryTime, or WetTorchDryTime while he holds the
+// torch out (0.62.3: the level falls at the rate of the moment, so pulling the torch out halfway dries the rest
+// fast). Any thread; the level is stepped under a lock.
+CRITICAL_SECTION g_wetCs;
+volatile LONG g_wetCsInit = 0;
+double g_wetT = 0;
+float g_wetLevel = 0;
 float Wetness() {
     if (!g_cfg.wetHarry) return 0;
+    if (InterlockedCompareExchange(&g_wetCsInit, 1, 0) == 0) InitializeCriticalSection(&g_wetCs), g_wetCsInit = 2;
+    while (g_wetCsInit != 2) Sleep(0);
     const int st = HarryState();
     const double now = Now();
+    EnterCriticalSection(&g_wetCs);
     if (st < 0) {
-        g_lastWet = -1e9;
-        return 0;
+        g_wetLevel = 0;
+    } else if (InWater(st)) {
+        g_wetLevel = 1;
+    } else if (g_wetLevel > 0 && now > g_wetT) {
+        const float dry = ssao::TorchInHand() ? (g_cfg.wetTorchDryTime < 0.5f ? 0.5f : g_cfg.wetTorchDryTime)
+                                              : (g_cfg.wetDryTime < 1 ? 1.0f : g_cfg.wetDryTime);
+        const double dt = now - g_wetT < 0.25 ? now - g_wetT : 0.25;
+        g_wetLevel -= static_cast<float>(dt / dry);
+        if (g_wetLevel < 0) g_wetLevel = 0;
     }
-    if (InWater(st)) {
-        g_lastWet = now;
-        return 1;
-    }
-    const float dry = g_cfg.wetDryTime < 1 ? 1.0f : g_cfg.wetDryTime;
-    const float t = static_cast<float>((now - g_lastWet) / dry);
-    if (t >= 1) return 0;
-    const float k = 1 - t;
+    g_wetT = now;
+    const float k = g_wetLevel;
+    LeaveCriticalSection(&g_wetCs);
     return k * k * (3 - 2 * k);  // eases out at both ends
 }
 
+volatile float g_wetNow = 0;  // the game thread's last Wetness(), for the render thread's draw hook
 // Harry's lighting result (icecube.cpp: ambient r[0..2], light 1 r[4..6], light 2 r[12..14], averaged r[20..22])
 // made darker and deeper while he is wet: a wet surface loses its diffuse, matte brightness, the ambient most
 void Shade(float* r) {
     g_light = (r[0] + r[1] + r[2] + r[4] + r[5] + r[6]) / 3.0f;
     const float k = Wetness();
+    g_wetNow = k;
     if (k <= 0) return;
-    // (0.62.0's -38% ambient, -16% lights didn't show: a wet cloth or skin is about half as bright, a little cooler)
-    static const float kTint[3] = {0.93f, 0.97f, 1.0f};
-    const float amb = 1.0f - 0.55f * k, dir = 1.0f - 0.40f * k;
+    g_wetNow = k;
+    // a little darker and cooler all over; the outfit's darkening and the skin's sheen are the wet pass's (below)
+    static const float kTint[3] = {0.95f, 0.98f, 1.0f};
+    const float amb = 1.0f - 0.20f * k, dir = 1.0f - 0.08f * k;
     for (int i = 0; i < 3; ++i) {
         const float t = 1.0f + k * (kTint[i] - 1.0f);
         r[i] *= amb * t, r[4 + i] *= dir * t, r[12 + i] *= dir * t, r[20 + i] *= dir * t;
@@ -335,22 +352,23 @@ void Draw(IDirect3DDevice9* d, const float* view, const float* proj) {
         verts[nv++] = q[0], verts[nv++] = q[2], verts[nv++] = q[3];
     }
     const int nDrop = nv;
-    // the splashes: four frames over their short life, upright facing the camera, standing on the ground
+    // the splashes: four frames over their short life, lying on the ground (0.62.2 stood them up facing the
+    // camera, and the ones landing in front of Harry's feet were drawn over his boots), turned with the camera
     if (g_gameSplash) {
-        const float up[3] = {0, 0, 1};
-        float s[3] = {up[1] * back[2] - up[2] * back[1], up[2] * back[0] - up[0] * back[2], up[0] * back[1] - up[1] * back[0]};
-        float sl = std::sqrt(s[0] * s[0] + s[1] * s[1] + s[2] * s[2]);
-        if (sl > 1e-3f)
-            for (float& x : s) x /= sl;
+        float ax[2] = {right[0], right[1]};
+        const float al = std::sqrt(ax[0] * ax[0] + ax[1] * ax[1]);
+        if (al > 1e-3f) ax[0] /= al, ax[1] /= al;
+        else ax[0] = 1, ax[1] = 0;
+        const float ay[2] = {-ax[1], ax[0]};
         for (const Splash& sp : g_splash) {
-            if (sp.t0 <= 0 || now - sp.t0 >= kSplashLife || sl <= 1e-3f) continue;
+            if (sp.t0 <= 0 || now - sp.t0 >= kSplashLife || al <= 1e-3f) continue;
             const int fr = static_cast<int>((now - sp.t0) / kSplashLife * 4) & 3;
-            const float u0 = fr * 0.25f, u1 = u0 + 0.25f, hw = sp.size * 0.5f, ht = sp.size;
+            const float u0 = fr * 0.25f, u1 = u0 + 0.25f, hw = sp.size * 0.5f, z = sp.p[2] + 0.03f;
             const float* o = sp.p;
-            const DV q[4] = {{{o[0] - s[0] * hw, o[1] - s[1] * hw, o[2]}, col, {u0, 1}},
-                             {{o[0] + s[0] * hw, o[1] + s[1] * hw, o[2]}, col, {u1, 1}},
-                             {{o[0] + s[0] * hw, o[1] + s[1] * hw, o[2] + ht}, col, {u1, 0}},
-                             {{o[0] - s[0] * hw, o[1] - s[1] * hw, o[2] + ht}, col, {u0, 0}}};
+            const DV q[4] = {{{o[0] - ax[0] * hw - ay[0] * hw, o[1] - ax[1] * hw - ay[1] * hw, z}, col, {u0, 1}},
+                             {{o[0] + ax[0] * hw - ay[0] * hw, o[1] + ax[1] * hw - ay[1] * hw, z}, col, {u1, 1}},
+                             {{o[0] + ax[0] * hw + ay[0] * hw, o[1] + ax[1] * hw + ay[1] * hw, z}, col, {u1, 0}},
+                             {{o[0] - ax[0] * hw + ay[0] * hw, o[1] - ax[1] * hw + ay[1] * hw, z}, col, {u0, 0}}};
             if (nv + 6 > kMax * 6 + kMaxSplash * 6) break;
             verts[nv++] = q[0], verts[nv++] = q[1], verts[nv++] = q[2];
             verts[nv++] = q[0], verts[nv++] = q[2], verts[nv++] = q[3];
@@ -452,6 +470,104 @@ void Draw(IDirect3DDevice9* d, const float* view, const float* proj) {
     d->SetTransform(D3DTS_PROJECTION, &op);
     static int logged = 0;
     if (logged++ == 0) LOG("wet: drops drawn (%d falling)", alive);
+}
+
+// ---- 0.62.3: the wet pass. While Harry is wet each of his draws is made a second time with ssao_shaders.h's
+// kWetPS, depth EQUAL (only his own pixels), blended dst * alpha + rgb: the outfit darker and deeper, the skin (told
+// apart by its colour in the texture, as his textures carry skin and clothes side by side) less so and with a
+// sheen where the light on it is strongest. Harry's draws are known by their texture (the content hashes of his
+// textures, as the texture dump / export names them).
+namespace {
+using DIP_t = HRESULT(STDMETHODCALLTYPE*)(IDirect3DDevice9*, D3DPRIMITIVETYPE, INT, UINT, UINT, UINT, UINT);
+DIP_t oDIP = nullptr;
+IDirect3DPixelShader9* g_wetPS = nullptr;
+IDirect3DDevice9* g_wetDev = nullptr;
+bool HarryTexture(uint32_t h) {
+    switch (h) {
+        case 0x998F4E61:  // harrybody
+        case 0x3EB87382:  // harrybodyparts
+        case 0x9F474BC5:  // harrybodyparts_snow
+        case 0x747078D4:  // harryhead
+        case 0x40D16960:  // harryface_pack
+        case 0x53E16BBC:  // harry_boots_pack
+        case 0x95D07E19:  // harrybkpack
+        case 0xCB62FE92:  // harry_face_clean
+        case 0xC7C28467:  // harry_face_ruff
+        case 0xED9DAD70:  // harry_whiphat
+            return true;
+        default:
+            return false;
+    }
+}
+template <class F>
+void WetPass(IDirect3DDevice9* d, F draw) {
+    const float k = g_wetNow;
+    if (k < 0.01f || !g_cfg.wetHarry || g_cfg.wetSkin <= 0) return;
+    IDirect3DBaseTexture9* tex = nullptr;
+    d->GetTexture(0, &tex);
+    const uint32_t h = textures::HashOf(tex);
+    if (tex) tex->Release();
+    if (!HarryTexture(h)) return;
+    IDirect3DVertexShader9* vs = nullptr;
+    d->GetVertexShader(&vs);
+    if (!vs) return;  // (fixed function: no vertex shader outputs to pair a ps_2_0 with)
+    vs->Release();
+    if (d != g_wetDev) {
+        g_wetDev = d, g_wetPS = nullptr;
+        const bool ok = SUCCEEDED(d->CreatePixelShader(reinterpret_cast<const DWORD*>(ssao::kWetPS_bin), &g_wetPS));
+        LOG("wet: wet look shader %s", ok ? "made" : "NOT made");
+    }
+    if (!g_wetPS) return;
+    static const D3DRENDERSTATETYPE kRs[] = {D3DRS_ZFUNC, D3DRS_ZWRITEENABLE, D3DRS_ALPHABLENDENABLE, D3DRS_SRCBLEND, D3DRS_DESTBLEND, D3DRS_BLENDOP,
+                                             D3DRS_SEPARATEALPHABLENDENABLE, D3DRS_ALPHATESTENABLE, D3DRS_FOGENABLE, D3DRS_COLORWRITEENABLE,
+                                             D3DRS_SRGBWRITEENABLE};
+    constexpr int kN = sizeof(kRs) / sizeof(kRs[0]);
+    DWORD rs[kN];
+    for (int i = 0; i < kN; ++i) d->GetRenderState(kRs[i], &rs[i]);
+    IDirect3DPixelShader9* ps = nullptr;
+    d->GetPixelShader(&ps);
+    float c0[4] = {};
+    d->GetPixelShaderConstantF(0, c0, 1);
+    const float s = g_cfg.wetSkin > 2 ? 2.0f : g_cfg.wetSkin;
+    const float w[4] = {k, 1.0f - 0.45f * s, 1.0f - 0.10f * s, 0.30f * s};  // wetness, outfit, skin, sheen
+    d->SetPixelShader(g_wetPS);
+    d->SetPixelShaderConstantF(0, w, 1);
+    d->SetRenderState(D3DRS_ZFUNC, D3DCMP_EQUAL);
+    d->SetRenderState(D3DRS_ZWRITEENABLE, FALSE);
+    d->SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
+    d->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_ONE);
+    d->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_SRCALPHA);
+    d->SetRenderState(D3DRS_BLENDOP, D3DBLENDOP_ADD);
+    d->SetRenderState(D3DRS_SEPARATEALPHABLENDENABLE, FALSE);
+    d->SetRenderState(D3DRS_ALPHATESTENABLE, FALSE);
+    d->SetRenderState(D3DRS_FOGENABLE, FALSE);
+    d->SetRenderState(D3DRS_COLORWRITEENABLE, 7);
+    d->SetRenderState(D3DRS_SRGBWRITEENABLE, FALSE);
+    draw();
+    for (int i = 0; i < kN; ++i) d->SetRenderState(kRs[i], rs[i]);
+    d->SetPixelShaderConstantF(0, c0, 1);
+    d->SetPixelShader(ps);
+    if (ps) ps->Release();
+    static int logged = 0;
+    if (logged++ == 0) LOG("wet: wet look drawn on Harry (texture %08X)", static_cast<unsigned>(h));
+}
+HRESULT STDMETHODCALLTYPE DIP_H(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, INT base, UINT mn, UINT nv, UINT start, UINT cnt) {
+    const HRESULT hr = oDIP(d, t, base, mn, nv, start, cnt);
+    WetPass(d, [&] { oDIP(d, t, base, mn, nv, start, cnt); });
+    return hr;
+}
+using DP_t = HRESULT(STDMETHODCALLTYPE*)(IDirect3DDevice9*, D3DPRIMITIVETYPE, UINT, UINT);
+DP_t oDP = nullptr;
+HRESULT STDMETHODCALLTYPE DP_H(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, UINT start, UINT cnt) {
+    const HRESULT hr = oDP(d, t, start, cnt);
+    WetPass(d, [&] { oDP(d, t, start, cnt); });
+    return hr;
+}
+}  // namespace
+void OnDevice(IDirect3DDevice9* dev) {
+    if (!dev) return;
+    patch::DeviceHook(dev, 82, reinterpret_cast<void*>(&DIP_H), &oDIP);
+    patch::DeviceHook(dev, 81, reinterpret_cast<void*>(&DP_H), &oDP);
 }
 
 void OnDeviceLost() {

@@ -5,7 +5,8 @@
 // saturated blue, with no shading. [Graphics] IceBlockLighting=1 (default): during the frozen effect the
 // level's ambient is kept with a little of the blue added, the level's lights get a cold tint, and when
 // fewer than two lights reach Harry a soft key light from above is added, so the block's faces shade.
-// Off: the game's own result. The other colour effects (shock, poison, hurt) are left as they are.
+// Off: the game's own result. 0.62.3: the electric shock's (record 0x910E28: colour 0, 2, 2: Harry came out flat
+// cyan the same way) gets the same treatment with an electric tint. Poison (0x910DB0) and hurt are left as they are.
 #include <windows.h>
 
 #include <cmath>
@@ -26,6 +27,7 @@ const auto Gather = reinterpret_cast<Gather_t>(0x614590);
 using TintUpdate_t = void(__thiscall*)(void*, float*);
 const auto TintUpdate = reinterpret_cast<TintUpdate_t>(0x54AA00);
 constexpr uintptr_t kFrozenRecord = 0x910DD8;
+constexpr uintptr_t kShockRecord = 0x910E28;  // (flags 0x20010000 in 0x547400's choice)
 
 float& F(void* p, int off) { return *reinterpret_cast<float*>(static_cast<char*>(p) + off); }
 
@@ -45,14 +47,17 @@ void __fastcall HarryLighting(char* self, void* /*edx*/, uint32_t /*unused*/, fl
     // penguin and scorpion he becomes): Harry's own only
     if (reinterpret_cast<uintptr_t>(self) == *reinterpret_cast<const volatile uintptr_t*>(0x917034)) wet::Shade(r);
     const uintptr_t rec = *reinterpret_cast<const uintptr_t*>(self + 0x910);
-    if (!g_cfg.iceBlockLit || rec != kFrozenRecord || !*reinterpret_cast<const uint8_t*>(self + 0x900)) return;
-    // how far the effect has blended in (0..1), from the blue channel
+    const bool shock = rec == kShockRecord;
+    if (!g_cfg.iceBlockLit || (rec != kFrozenRecord && !shock) || !*reinterpret_cast<const uint8_t*>(self + 0x900)) return;
+    // how far the effect has blended in (0..1), from the blue channel (the shock's: green, it is cyan)
     const float* col = reinterpret_cast<const float*>(rec + 0x10);
-    const float span = col[2] - level[2];
-    float k = std::fabs(span) > 1e-4f ? (r[2] - level[2]) / span : 1.0f;
+    const int ch = shock ? 1 : 2;
+    const float span = col[ch] - level[ch];
+    float k = std::fabs(span) > 1e-4f ? (r[ch] - level[ch]) / span : 1.0f;
     k = k < 0 ? 0 : k > 1 ? 1 : k;
     if (k <= 0) return;
-    static const float kCold[3] = {0.70f, 0.86f, 1.0f};
+    static const float kIce[3] = {0.70f, 0.86f, 1.0f}, kSpark[3] = {0.62f, 1.0f, 1.0f};
+    const float* kCold = shock ? kSpark : kIce;
     for (int i = 0; i < 3; ++i) {
         r[i] = level[i] + k * (col[i] * 0.16f);  // the level's ambient, a little blue on top
         const float t = 1.0f + k * (kCold[i] * 1.9f - 1.0f);
@@ -64,7 +69,7 @@ void __fastcall HarryLighting(char* self, void* /*edx*/, uint32_t /*unused*/, fl
         for (int i = 0; i < 3; ++i) r[12 + i] = k * kCold[i] * 0.30f, r[16 + i] = kDir[i];
     }
     static bool logged = false;
-    if (!logged) logged = true, LOG("icecube: frozen lighting adjusted (ambient %.2f %.2f %.2f, light 1 %.2f %.2f %.2f)", r[0], r[1], r[2], r[4], r[5], r[6]);
+    if (!logged) logged = true, LOG("icecube: frozen / shocked lighting adjusted (ambient %.2f %.2f %.2f, light 1 %.2f %.2f %.2f)", r[0], r[1], r[2], r[4], r[5], r[6]);
 }
 PTLE_REIMPL(0x547270, HarryLighting, "55 8B EC 83 EC 20 89 4D E0 8B 45 10 50 8B 4D 0C 51");
 

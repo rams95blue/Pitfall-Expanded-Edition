@@ -1524,7 +1524,13 @@ bool QuadDepth(IDirect3DDevice9* d, INT base, UINT mn, UINT nv) {
     d->SetVertexShader(g_quadVS);
     d->SetPixelShader(g_depthPS);
     d->SetFVF(D3DFVF_XYZ);
-    oDPUP(d, D3DPT_TRIANGLEFAN, 2, r->q, sizeof(float) * 3);
+    // 0.62.3: a little under the patch's resting height. The waves (the simulation's height, up to 15 units a
+    // step) dip below it, deepest in the eels' and the raft's own wakes, and the flat depth hid the effects they
+    // leave at the surface there (0.61-0.62.2; the mesh depth of 0.58-0.60 followed the waves)
+    float q[4][3];
+    std::memcpy(q, r->q, sizeof(q));
+    for (auto& v : q) v[2] -= 2.5f;
+    oDPUP(d, D3DPT_TRIANGLEFAN, 2, q, sizeof(float) * 3);
     d->SetStreamSource(0, vb, off, stride);  // (DrawPrimitiveUP unbinds stream 0)
     d->SetVertexDeclaration(decl);
     d->SetVertexShader(vs);
@@ -1621,9 +1627,10 @@ void ShorePass(IDirect3DDevice9* d, INT base, UINT mn, UINT nv) {
     const float A = vp[k] / vp[4 + k], B = vp[3] - A * vp[7];
     const float width = g_cfg.waterShoreWidth < 0.1f ? 0.1f : g_cfg.waterShoreWidth;
     const float t = static_cast<float>(std::fmod(Seconds(), 1000.0));
-    const float c[12] = {A, B, 1.0f / size[0], 1.0f / size[1], eye[2], 1.0f / width, g_cfg.waterShoreFoam, width * 0.8f,
-                         0.11f, t * 0.013f, t * 0.009f, 0};
-    d->SetPixelShaderConstantF(200, c, 3);
+    const float noise = width * 0.4f < 1.0f ? width * 0.4f : 1.0f;
+    const float c[16] = {A, B, 1.0f / size[0], 1.0f / size[1], eye[2], 1.0f / width, g_cfg.waterShoreFoam, noise,
+                         0.11f, t * 0.013f, t * 0.009f, 0.04f, 0, 0, 0, 0};
+    d->SetPixelShaderConstantF(200, c, 4);
     // what this pass changes, put back after it
     static const D3DRENDERSTATETYPE kRs[] = {D3DRS_ZENABLE, D3DRS_ZWRITEENABLE, D3DRS_ZFUNC, D3DRS_CULLMODE, D3DRS_ALPHABLENDENABLE, D3DRS_SRCBLEND,
                                              D3DRS_DESTBLEND, D3DRS_BLENDOP, D3DRS_SEPARATEALPHABLENDENABLE, D3DRS_ALPHATESTENABLE,

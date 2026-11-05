@@ -602,10 +602,11 @@ void TabGraphics() {
     ImGui::SliderFloat("AO distance", &g_cfg.aoDistance, 20.0f, 300.0f, "%.0f units");
     Help("AO fades out by this distance and pixels beyond it skip the occlusion pass entirely (faster in wide views).\n"
          "Harry is about 6 units tall. Note the bigger cost with MSAA is the depth copy (see 'AO with MSAA').");
-    ImGui::Checkbox("Light the ice block Harry is frozen in", &g_cfg.iceBlockLit);
+    ImGui::Checkbox("Light the ice block Harry is frozen in (and the shock)", &g_cfg.iceBlockLit);
     Help("While Harry is frozen the game replaces his light with a strong flat blue, and the ice block he is in is\n"
          "lit the same way: it shows as one saturated blue shape with no shading. On, the level's own light is kept with\n"
-         "a little blue on top and a cold tint, so the block's faces shade. Applies live.");
+         "a little blue on top and a cold tint, so the block's faces shade. The electric shock's flat cyan gets the same\n"
+         "treatment. Applies live.");
     TriState("Detailed shadows", &g_cfg.shadows);
     RESTART(shadows);
     static const char* shItems[] = {"Original (64)", "256", "512", "1024", "2048"};
@@ -738,6 +739,13 @@ void TabGraphics() {
         if (g_cfg.wetHarry) {
             ImGui::SetNextItemWidth(220 * g_scale);
             ImGui::SliderFloat("Drying time", &g_cfg.wetDryTime, 5.0f, 120.0f, "%.0f s");
+            ImGui::SetNextItemWidth(220 * g_scale);
+            ImGui::SliderFloat("Drying time by the torch", &g_cfg.wetTorchDryTime, 1.0f, 60.0f, "%.0f s");
+            Help("While Harry holds the torch out he dries this fast instead (from how wet he is at that moment).");
+            ImGui::SetNextItemWidth(220 * g_scale);
+            ImGui::SliderFloat("Wet look", &g_cfg.wetSkin, 0.0f, 2.0f, g_cfg.wetSkin <= 0.001f ? "off" : "%.2f");
+            Help("How wet Harry looks: his outfit darker and deeper, his skin (told apart by its colour) with a sheen\n"
+                 "where the light falls on it.");
             static const char* dropItems[] = {"Expanded Edition (bead)", "The game's droplet"};
             ImGui::SetNextItemWidth(220 * g_scale);
             ImGui::Combo("Drops", &g_cfg.wetDropStyle, dropItems, 2);

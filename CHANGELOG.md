@@ -3,6 +3,26 @@
 Pitfall: The Lost Expedition — Expanded Edition (ptlefix). Newest first; the README says what it
 is and how to install it.
 
+## 0.62.3
+
+- **Wet look on Harry's skin and clothes** (Graphics > Water > *Wet look*, [Graphics] WetSkin). While he is wet,
+  each of Harry's draws is made once more with a shader of the Expanded Edition's: his outfit goes darker and
+  deeper, his skin less so, with a sheen where the light on it is strongest. His textures carry skin and clothes
+  side by side, so the skin is told apart by its colour. The overall darkening of 0.62.1 is lighter now.
+- **Drying by the torch:** with the torch out Harry dries in *Drying time by the torch* (6 s by default,
+  [Graphics] WetTorchDryTime), from however wet he is at that moment.
+- **Drops:** the Expanded Edition's bead is the default again (the game's droplet stays a choice). The splashes
+  where they land now lie flat on the ground: standing up they were drawn over Harry's boots.
+- **Shoreline:** it only fades the water near land now (the bottom has to reach the surface somewhere around the
+  pixel). In the ice caves the shallow water Harry wades in was shallow everywhere and came out see-through with
+  noise across it. The edge noise is smaller. New defaults: fade depth 4 units, foam 0.10.
+- **Effects at the water's surface (the eels', the raft's) show again.** The flat depth 0.61 draws for see-through
+  water sat at the surface's resting height, and the waves dip below it (deepest in the wakes those effects sit
+  in): it is now 2.5 units lower.
+- **The electric shock lit like the ice:** the shock turned Harry flat cyan the way the frozen effect turned the
+  ice block blue. *Light the ice block Harry is frozen in (and the shock)* keeps the level's light under it with an
+  electric tint.
+
 ## 0.62.2
 
 - **Shoreline rebuilt as a pass of its own** (the water stayed solid blue on NVIDIA with DXVK in 0.62.0/.1). The

@@ -603,9 +603,10 @@ IDirect3DTexture9* Replacement(uint32_t hash) {
 }
 
 // a game texture starts / stops drawing a replacement (lock held)
+std::unordered_map<const void*, uint32_t> g_replHash;  // replacement texture -> the game texture's hash (HashOf)
 void Use(Info& i, IDirect3DTexture9* repl) {
     i.repl = repl;
-    if (repl) ++g_users[i.hash];
+    if (repl) ++g_users[i.hash], g_replHash[repl] = i.hash;
 }
 void Drop(Info& i) {
     if (!i.repl) return;
@@ -615,7 +616,7 @@ void Drop(Info& i) {
     g_users.erase(u);
     auto l = g_loaded.find(i.hash);
     if (l != g_loaded.end()) {
-        if (l->second) l->second->Release();
+        if (l->second) g_replHash.erase(l->second), l->second->Release();
         g_loaded.erase(l);  // loaded again if the texture comes back
         g_generated.erase(i.hash);
     }
@@ -717,6 +718,19 @@ HRESULT STDMETHODCALLTYPE UnlockRect_H(IDirect3DTexture9* t, UINT level) {
 }
 
 }  // namespace
+// the content hash of a game texture (the dump / export / replacement name), 0 if not known (any thread)
+uint32_t HashOf(const void* tex) {
+    if (!oCreateTexture || !tex) return 0;
+    EnterCriticalSection(&g_lock);
+    auto it = g_tex.find(static_cast<IDirect3DTexture9*>(const_cast<void*>(tex)));
+    uint32_t h = it != g_tex.end() ? it->second.hash : 0;
+    if (it == g_tex.end()) {  // a replacement drawn in its place (texture packs): the game texture's hash
+        auto r = g_replHash.find(tex);
+        if (r != g_replHash.end()) h = r->second;
+    }
+    LeaveCriticalSection(&g_lock);
+    return h;
+}
 void Counts(int& available, int& replaced) {
     available = static_cast<int>(g_files.size());
     replaced = g_stats[3];
@@ -819,7 +833,7 @@ void OnDevice(IDirect3DDevice9* dev) {
         CreateDirectoryA((g_dir + "dump").c_str(), nullptr);
     }
     if (g_cfg.mods) ScanReplacements();  // with the other mods ([System] Mods), from every root
-    if (!g_dump && g_files.empty() && !g_cfg.branding) {
+    if (!g_dump && g_files.empty() && !g_cfg.branding && !g_cfg.wetHarry) {  // (wet.cpp tells Harry's textures by their hash)
         LOG("textures: nothing to dump or replace, not hooked");
         return;
     }

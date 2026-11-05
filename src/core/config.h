@@ -119,11 +119,13 @@ struct FixConfig {
     int waterReflections = 1;
     bool iceBlockLit = true;        // [Graphics] IceBlockLighting: the ice block Harry is frozen in gets his light mask (qol/icecube.cpp)
     bool waterShore = true;         // [Graphics] WaterShore: see-through water fades out by its depth at the shore, uneven, with foam (qol/water.cpp)
-    float waterShoreWidth = 1.2f;   // [Graphics] WaterShoreWidth: how deep (units) the water is where it is fully there
-    float waterShoreFoam = 0.35f;   // [Graphics] WaterShoreFoam: the foam line's brightness (0 = none)
+    float waterShoreWidth = 4.0f;   // [Graphics] WaterShoreWidth: how deep (units) the water is where it is fully there
+    float waterShoreFoam = 0.10f;   // [Graphics] WaterShoreFoam: the foam line's brightness (0 = none)
     bool wetHarry = true;           // [Graphics] WetHarry: after the water Harry drips and looks wet until he dries (qol/wet.cpp)
     float wetDryTime = 30.0f;       // [Graphics] WetDryTime: seconds until he is dry
-    int wetDropStyle = 1;           // [Graphics] WetDropStyle: 0 the Expanded Edition's bead, 1 the game's own droplet (+ its rain splash)
+    float wetSkin = 1.0f;           // [Graphics] WetSkin: the wet look's strength on Harry (outfit darker, skin sheen), 0 = off
+    float wetTorchDryTime = 6.0f;   // [Graphics] WetTorchDryTime: seconds to dry with the torch out
+    int wetDropStyle = 0;           // [Graphics] WetDropStyle: 0 the Expanded Edition's bead, 1 the game's own droplet (+ its rain splash)
     bool waterShowUnder = true;     // [Graphics] WaterShowUnder: with WaterClarity, the water writes no depth: effects drawn after it under the surface (eels, the raft's wake) show
     bool waterLimbs = true;         // [Graphics] WaterLimbs: Harry's hands and feet make ripples where they hit the water
     bool underwaterLook = true;     // [Graphics] UnderwaterLook: with the camera under the water, the picture tinted and murky (postfx.cpp)

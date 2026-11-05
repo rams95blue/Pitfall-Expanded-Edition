@@ -302,6 +302,28 @@ float4 main(float2 uv : TEXCOORD0) : COLOR0 {
 // texture layer (s2, sampled twice and subtracted: zero on average) pushes in and out, with a faint foam line.
 // (0.62.0/.1 did this inside the water's own pixel shader: on NVIDIA with DXVK that shader turns solid blue
 // whenever a texture coordinate is computed in it.)
+// 0.62.3 wet Harry (wet.cpp): drawn again over each of Harry's draws while he is wet, with the game's own vertex
+// shader (its light in COLOR0, the texture coordinates in TEXCOORD0), depth EQUAL, blended as dst * alpha + rgb:
+// the outfit darker (alpha), the skin (told by its colour in the texture: warm, pinkish, bright) less so and with
+// a sheen where the light is strongest (rgb). c0: wetness, outfit factor, skin factor, sheen strength.
+inline const char kWetPS[] = R"(
+sampler2D tex : register(s0);
+float4 W : register(c0);
+float4 main(float2 uv : TEXCOORD0, float4 diff : COLOR0) : COLOR {
+    float3 c = tex2D(tex, uv).rgb;
+    float mx = max(c.r, max(c.g, c.b)), mn = min(c.r, min(c.g, c.b));
+    float sat = (mx - mn) / max(mx, 0.001);
+    float rg = c.r - c.g, gb = c.g - c.b;
+    float skin = saturate(rg * 8 - 0.6) * saturate(gb * 8) * saturate((rg - gb * 0.8) * 10 + 0.5) * saturate((mx - 0.5) * 5) *
+                 saturate(1 - abs(sat - 0.4) * 3);
+    skin = smoothstep(0.35, 0.75, skin);
+    float k = W.x;
+    float dark = lerp(1, lerp(W.y, W.z, skin), k);
+    float lum = dot(diff.rgb, float3(0.333, 0.333, 0.334));
+    float sheen = k * W.w * pow(saturate(lum * 1.1), 5) * (0.3 + 0.7 * skin);
+    return float4(sheen * float3(0.95, 0.97, 1.0), dark);
+}
+)";
 inline const char kShoreVS[] = R"(
 float4 wvp[4] : register(c88);
 float4 ofs : register(c64);
@@ -320,16 +342,35 @@ sampler2D depthTex : register(s5);
 sampler2D bgTex : register(s6);
 float4 S0 : register(c200);  // projection A, B (view distance = B / (d - A)), 1/width, 1/height
 float4 S1 : register(c201);  // eye height, 1/band depth, foam, edge noise (units)
-float4 S2 : register(c202);  // noise scale (1/units), its drift x, y
+float4 S2 : register(c202);  // noise scale (1/units), its drift x, y, land search radius (uv at 10 units away)
+float4 S3 : register(c203);  // darkening towards the edge (mud), 0
+// how deep the bottom is under the surface at uv (vertically), for a surface pixel at view distance zw
+float Depth(float2 uv, float zw, float hgt) {
+    float zs = S0.y / (tex2D(depthTex, uv).r - S0.x);
+    return (zs / zw - 1) * hgt;
+}
 float4 main(float4 w : TEXCOORD0, float2 vp : VPOS) : COLOR {
     float2 uv = (vp + 0.5) * S0.zw;
-    float d = tex2D(depthTex, uv).r;
-    float zs = S0.y / (d - S0.x);
-    float h = (zs / w.w - 1) * abs(S1.x - w.z);
+    float hgt = abs(S1.x - w.z);
+    float h = Depth(uv, w.w, hgt);
+    // 0.62.3: only near land. A shallow pool (the ice caves' water Harry wades in) is shallow everywhere and came
+    // out see-through with noise across it: the fade now needs the bottom to reach the surface (land) somewhere
+    // around the pixel, looked for at eight points
+    float r = clamp(S2.w * 10 / w.w, 0.002, 0.1);
+    float m = 1e6;
+    m = min(m, Depth(uv + float2(r, 0), w.w, hgt));
+    m = min(m, Depth(uv - float2(r, 0), w.w, hgt));
+    m = min(m, Depth(uv + float2(0, r), w.w, hgt));
+    m = min(m, Depth(uv - float2(0, r), w.w, hgt));
+    m = min(m, Depth(uv + float2(r, r) * 0.7, w.w, hgt));
+    m = min(m, Depth(uv - float2(r, r) * 0.7, w.w, hgt));
+    m = min(m, Depth(uv + float2(r, -r) * 0.7, w.w, hgt));
+    m = min(m, Depth(uv + float2(-r, r) * 0.7, w.w, hgt));
+    float nearLand = saturate((0.6 - min(m, h)) / 0.5);
     float n = tex2D(layer, w.xy * S2.x + S2.yz).g - tex2D(layer, w.xy * (S2.x * 0.37) - S2.yz * 0.6 + 0.31).g;
-    float e = saturate((h + n * S1.w) * S1.y);
+    float e = lerp(1, saturate((h + n * S1.w) * S1.y), nearLand);
     float foam = e * (1 - e) * 4 * S1.z;
-    float3 bg = tex2D(bgTex, uv).rgb;
+    float3 bg = tex2D(bgTex, uv).rgb * (1 - S3.x * (1 - e));
     return float4(bg + foam * 0.45, saturate(1 - e + foam * 0.35));
 }
 )";
