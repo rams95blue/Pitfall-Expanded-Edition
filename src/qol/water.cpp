@@ -48,11 +48,15 @@
 #include "ssao_shaders_bin.h"
 
 namespace headlook { double Limbs(float (*out)[3]); }
+namespace textures { uint32_t HashOf(const void* tex); }
 namespace ssao {
 bool IsReflectionSurface(void* s);
 void ReflectionDrawn(void* s, unsigned long pixels, bool havePixels, unsigned frame);
 unsigned FrameNo();
-IDirect3DTexture9* SceneDepth(IDirect3DDevice9* d, bool zwriteOff, float* size);
+IDirect3DTexture9* SceneDepth(IDirect3DDevice9* d, bool zwriteOff, float* size, bool copyOnly = false, bool again = false);
+bool MainCamera(float* pos, float* fwd);
+bool IsBackBufferTarget(IDirect3DDevice9* d);
+bool DepthIsBuffer();
 }  // namespace ssao
 namespace water { void ReleaseQueries(); }
 
@@ -1583,9 +1587,9 @@ bool ShoreReady(IDirect3DDevice9* d) {
     return g_shoreVSh && g_shorePSh;
 }
 // once a frame, before the first see-through water: the scene so far (with MSAA, resolved by the copy)
-bool ShoreBackground(IDirect3DDevice9* d, UINT w, UINT h) {
+bool ShoreBackground(IDirect3DDevice9* d, UINT w, UINT h, bool again = false) {
     const unsigned f = ssao::FrameNo();
-    if (f == g_bgFrame) return g_bgOk;
+    if (f == g_bgFrame && !again) return g_bgOk;
     g_bgFrame = f, g_bgOk = false;
     if (g_bgW != w || g_bgH != h || !g_bgSurf) {
         ShoreRelease();
@@ -1702,26 +1706,165 @@ void ShorePass(IDirect3DDevice9* d, INT base, UINT mn, UINT nv) {
     static int logged = 0;
     if (logged++ == 0) LOG("water: shoreline drawn (%.0fx%.0f, projection A %.4f B %.3f)", size[0], size[1], A, B);
 }
+// ---- mud (0.63 [Graphics] MudShore): the game's mud and quicksand surfaces, known by their textures
+bool MudTexture(uint32_t h) {
+    switch (h) {
+        case 0xF913E49A:  // a_jj_quicksand
+        case 0xD2BF754C:  // a_jj_quicksand_no_alpha
+        case 0xCE18BCEB:  // a_jj_quicksand_b09
+        case 0xC8AA73E8:  // a_aj_mud_wallows
+        case 0x82296FEA:  // a_aj_mud_wallows_no_alpha
+        case 0x443C6E04:  // a_jj_watermud
+        case 0x7F4AABFA:  // db_mud_transition
+            return true;
+        default:
+            return false;
+    }
+}
+// The mud's edge (ssao_shaders.h kMudVS / kMudPS): before a mud surface is drawn, the scene's depth and colour
+// without it (the first mud draw of a frame takes them again, as the ground around it has been drawn since the
+// water's); after it, the same draw once more with the mud pass. Opaque mud only: the game's own blended edge
+// strips (mud_wallows_blend) are left as they are. With MSAA it reads the depth resolve; without, the depth buffer
+// itself: then the mud is drawn without writing depth, the pass reads the depth as it was, and the mud's depth is
+// written after it by a depth-only draw.
+IDirect3DVertexShader9* g_mudVSh = nullptr;
+IDirect3DPixelShader9* g_mudPSh = nullptr;
+IDirect3DDevice9* g_mudDev = nullptr;
+unsigned g_mudFrame = ~0u;
+IDirect3DTexture9* g_mudDepth = nullptr;
+bool g_mudDepthLater = false;  // no MSAA: the mud's own depth is written after the pass
+float g_mudSize[2] = {};
+bool MudPrepare(IDirect3DDevice9* d) {
+    if (!g_cfg.mudShore) return false;
+    IDirect3DBaseTexture9* tex = nullptr;
+    d->GetTexture(0, &tex);
+    const uint32_t h = textures::HashOf(tex);
+    if (tex) tex->Release();
+    if (!MudTexture(h) || !ssao::IsBackBufferTarget(d)) return false;
+    DWORD ab = 0;
+    d->GetRenderState(D3DRS_ALPHABLENDENABLE, &ab);
+    IDirect3DVertexShader9* vs = nullptr;
+    d->GetVertexShader(&vs);
+    if (vs) vs->Release();
+    if (ab || !vs) return false;
+    if (d != g_mudDev) {
+        g_mudDev = d, g_mudVSh = nullptr, g_mudPSh = nullptr, g_mudFrame = ~0u;
+        const bool ok = SUCCEEDED(d->CreateVertexShader(reinterpret_cast<const DWORD*>(ssao::kMudVS_bin), &g_mudVSh)) &&
+                        SUCCEEDED(d->CreatePixelShader(reinterpret_cast<const DWORD*>(ssao::kMudPS_bin), &g_mudPSh));
+        LOG("water: mud edge pass %s", ok ? "ready" : "NOT made (shaders refused)");
+    }
+    if (!g_mudVSh || !g_mudPSh) return false;
+    const bool first = ssao::FrameNo() != g_mudFrame;
+    g_mudFrame = ssao::FrameNo();
+    g_mudDepth = ssao::SceneDepth(d, true, g_mudSize, false, first);
+    g_mudDepthLater = ssao::DepthIsBuffer();
+    return g_mudDepth && ShoreBackground(d, static_cast<UINT>(g_mudSize[0]), static_cast<UINT>(g_mudSize[1]), first);
+}
+template <class F>
+void MudPass(IDirect3DDevice9* d, F draw) {
+    auto depthOnly = [&] {  // (no MSAA: the mud was drawn without its depth; whatever happens, it gets it)
+        if (!g_mudDepthLater) return;
+        DWORD cw = 0;
+        d->GetRenderState(D3DRS_COLORWRITEENABLE, &cw);
+        d->SetRenderState(D3DRS_COLORWRITEENABLE, 0);
+        draw();
+        d->SetRenderState(D3DRS_COLORWRITEENABLE, cw);
+    };
+    float vp[8] = {}, cam[3] = {}, fwd[3] = {};
+    if (FAILED(d->GetVertexShaderConstantF(34, vp, 2)) || !ssao::MainCamera(cam, fwd)) return depthOnly();
+    // clip z = A * view z + B (the w row, c35, is view z)
+    int k = 0;
+    for (int i = 1; i < 3; ++i)
+        if (std::fabs(vp[4 + i]) > std::fabs(vp[4 + k])) k = i;
+    if (std::fabs(vp[4 + k]) < 1e-6f) return depthOnly();
+    const float A = vp[k] / vp[4 + k], B = vp[3] - A * vp[7];
+    const float band = g_cfg.mudShoreWidth < 0.1f ? 0.1f : g_cfg.mudShoreWidth;
+    const float c[8] = {A, B, 1.0f / g_mudSize[0], 1.0f / g_mudSize[1], cam[2], 1.0f / band, band * 0.35f, g_cfg.mudShoreDark};
+    d->SetPixelShaderConstantF(200, c, 2);
+    static const D3DRENDERSTATETYPE kRs[] = {D3DRS_ZFUNC, D3DRS_ZWRITEENABLE, D3DRS_ALPHABLENDENABLE, D3DRS_SRCBLEND, D3DRS_DESTBLEND, D3DRS_BLENDOP,
+                                             D3DRS_SEPARATEALPHABLENDENABLE, D3DRS_ALPHATESTENABLE, D3DRS_COLORWRITEENABLE, D3DRS_FOGENABLE,
+                                             D3DRS_SRGBWRITEENABLE, D3DRS_DEPTHBIAS};
+    constexpr int kN = sizeof(kRs) / sizeof(kRs[0]);
+    static const D3DSAMPLERSTATETYPE kSs[] = {D3DSAMP_MINFILTER, D3DSAMP_MAGFILTER, D3DSAMP_MIPFILTER, D3DSAMP_ADDRESSU, D3DSAMP_ADDRESSV, D3DSAMP_SRGBTEXTURE};
+    DWORD rs[kN], ss[2][6];
+    for (int i = 0; i < kN; ++i) d->GetRenderState(kRs[i], &rs[i]);
+    for (int st = 0; st < 2; ++st)
+        for (int i = 0; i < 6; ++i) d->GetSamplerState(5 + st, kSs[i], &ss[st][i]);
+    IDirect3DBaseTexture9 *t5 = nullptr, *t6 = nullptr;
+    d->GetTexture(5, &t5);
+    d->GetTexture(6, &t6);
+    IDirect3DVertexShader9* vs = nullptr;
+    IDirect3DPixelShader9* ps = nullptr;
+    d->GetVertexShader(&vs);
+    d->GetPixelShader(&ps);
+    d->SetVertexShader(g_mudVSh);
+    d->SetPixelShader(g_mudPSh);
+    d->SetTexture(5, g_mudDepth);
+    d->SetTexture(6, g_bgTex);
+    for (int st = 5; st <= 6; ++st) {
+        d->SetSamplerState(st, D3DSAMP_MINFILTER, D3DTEXF_POINT);
+        d->SetSamplerState(st, D3DSAMP_MAGFILTER, D3DTEXF_POINT);
+        d->SetSamplerState(st, D3DSAMP_MIPFILTER, D3DTEXF_NONE);
+        d->SetSamplerState(st, D3DSAMP_ADDRESSU, D3DTADDRESS_CLAMP);
+        d->SetSamplerState(st, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP);
+        d->SetSamplerState(st, D3DSAMP_SRGBTEXTURE, 0);
+    }
+    d->SetRenderState(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
+    d->SetRenderState(D3DRS_ZWRITEENABLE, FALSE);
+    d->SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
+    d->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_ONE);
+    d->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_SRCALPHA);
+    d->SetRenderState(D3DRS_BLENDOP, D3DBLENDOP_ADD);
+    d->SetRenderState(D3DRS_SEPARATEALPHABLENDENABLE, FALSE);
+    d->SetRenderState(D3DRS_ALPHATESTENABLE, FALSE);
+    d->SetRenderState(D3DRS_COLORWRITEENABLE, 7);
+    d->SetRenderState(D3DRS_FOGENABLE, FALSE);
+    d->SetRenderState(D3DRS_SRGBWRITEENABLE, FALSE);
+    d->SetRenderState(D3DRS_DEPTHBIAS, 0);
+    draw();
+    for (int i = 0; i < kN; ++i) d->SetRenderState(kRs[i], rs[i]);
+    for (int st = 0; st < 2; ++st)
+        for (int i = 0; i < 6; ++i) d->SetSamplerState(5 + st, kSs[i], ss[st][i]);
+    d->SetTexture(5, t5);
+    d->SetTexture(6, t6);
+    d->SetVertexShader(vs);
+    d->SetPixelShader(ps);
+    depthOnly();  // the mud's own depth, now that the pass has read the depth buffer without it
+    for (IUnknown* u : {static_cast<IUnknown*>(t5), static_cast<IUnknown*>(t6), static_cast<IUnknown*>(vs), static_cast<IUnknown*>(ps)})
+        if (u) u->Release();
+    static int logged = 0;
+    if (logged++ == 0) LOG("water: mud edge drawn (projection A %.4f B %.3f)", A, B);
+}
 HRESULT STDMETHODCALLTYPE DIP_H(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, INT base, UINT mn, UINT nv, UINT start, UINT cnt) {
+    const bool mud = MudPrepare(d);
+    DWORD mudZw = TRUE;
+    if (mud && g_mudDepthLater) d->GetRenderState(D3DRS_ZWRITEENABLE, &mudZw), d->SetRenderState(D3DRS_ZWRITEENABLE, FALSE);
     BeforeDraw(d);
     void* refl = nullptr;
     IDirect3DQuery9* q = BeginQuery(d, refl);
     const Blend b = SeeThrough(d);
     const bool shore = ShorePrepare(d, b);
     const HRESULT hr = oDIP(d, t, base, mn, nv, start, cnt);
+    if (mud && g_mudDepthLater) d->SetRenderState(D3DRS_ZWRITEENABLE, mudZw);
     EndQuery(q, refl);
     if (shore) ShorePass(d, base, mn, nv);
+    if (mud) MudPass(d, [&] { oDIP(d, t, base, mn, nv, start, cnt); });
     if (b.on && !QuadDepth(d, base, mn, nv)) DepthPass(d, [&] { oDIP(d, t, base, mn, nv, start, cnt); });
     Restore(d, b);
     return hr;
 }
 HRESULT STDMETHODCALLTYPE DP_H(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, UINT start, UINT cnt) {
+    const bool mud = MudPrepare(d);
+    DWORD mudZw = TRUE;
+    if (mud && g_mudDepthLater) d->GetRenderState(D3DRS_ZWRITEENABLE, &mudZw), d->SetRenderState(D3DRS_ZWRITEENABLE, FALSE);
     BeforeDraw(d);
     void* refl = nullptr;
     IDirect3DQuery9* q = BeginQuery(d, refl);
     const Blend b = SeeThrough(d);
     const HRESULT hr = oDP(d, t, start, cnt);
+    if (mud && g_mudDepthLater) d->SetRenderState(D3DRS_ZWRITEENABLE, mudZw);
     EndQuery(q, refl);
+    if (mud) MudPass(d, [&] { oDP(d, t, start, cnt); });
     if (b.on) DepthPass(d, [&] { oDP(d, t, start, cnt); });
     Restore(d, b);
     return hr;

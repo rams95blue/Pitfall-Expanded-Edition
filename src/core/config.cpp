@@ -160,6 +160,9 @@ void LoadConfig(const char* ini) {
     c.waterShore = GetBool("Graphics", "WaterShore", c.waterShore);
     c.waterShoreWidth = GetFloat("Graphics", "WaterShoreWidth", c.waterShoreWidth);
     c.waterShoreFoam = GetFloat("Graphics", "WaterShoreFoam", c.waterShoreFoam);
+    c.mudShore = GetBool("Graphics", "MudShore", c.mudShore);
+    c.mudShoreWidth = GetFloat("Graphics", "MudShoreWidth", c.mudShoreWidth);
+    c.mudShoreDark = GetFloat("Graphics", "MudShoreDark", c.mudShoreDark);
     c.wetHarry = GetBool("Graphics", "WetHarry", c.wetHarry);
     c.wetDryTime = GetFloat("Graphics", "WetDryTime", c.wetDryTime);
     c.wetDropStyle = GetInt("Graphics", "WetDropStyle", c.wetDropStyle);
@@ -504,6 +507,9 @@ bool SaveConfig() {
     ok &= PutInt("Graphics", "WaterShore", c.waterShore);
     ok &= PutFloat("Graphics", "WaterShoreWidth", c.waterShoreWidth);
     ok &= PutFloat("Graphics", "WaterShoreFoam", c.waterShoreFoam);
+    ok &= PutInt("Graphics", "MudShore", c.mudShore);
+    ok &= PutFloat("Graphics", "MudShoreWidth", c.mudShoreWidth);
+    ok &= PutFloat("Graphics", "MudShoreDark", c.mudShoreDark);
     ok &= PutInt("Graphics", "WetHarry", c.wetHarry);
     ok &= PutFloat("Graphics", "WetDryTime", c.wetDryTime);
     ok &= PutInt("Graphics", "WetDropStyle", c.wetDropStyle);

@@ -3,6 +3,18 @@
 Pitfall: The Lost Expedition — Expanded Edition (ptlefix). Newest first; the README says what it
 is and how to install it.
 
+## 0.63.0
+
+**Soft mud edges** (Graphics > Water > *Soft mud edges*, [Graphics] MudShore, MudShoreWidth, MudShoreDark). The
+game's mud and quicksand surfaces ended in a hard straight line where their flat surface met the ground. They are
+now found by their textures (a_aj_mud_wallows, a_jj_watermud, a_jj_quicksand and their variants), and after each
+one is drawn the same mesh is drawn once more with an edge pass of the Expanded Edition's, using the level
+geometry's own transforms. From the depth of the ground under the mud, the mud thins out where it gets shallow
+(1.5 units by default, less than the water's 4), with no foam; the ground along the edge turns darker, as if wet,
+and the mud itself darkens towards its rim. The edge wanders with the mud's own texture. With MSAA it reads the
+depth resolve; without MSAA the mud is drawn without its depth first, the pass reads the depth buffer, and the
+mud's depth is written right after. The game's own blended edge strips are left as they are.
+
 ## 0.62.3
 
 - **Wet look on Harry's skin and clothes** (Graphics > Water > *Wet look*, [Graphics] WetSkin). While he is wet,

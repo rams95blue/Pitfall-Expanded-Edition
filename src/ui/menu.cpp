@@ -733,6 +733,17 @@ void TabGraphics() {
         ImGui::Checkbox("Harry stirs the water", &g_cfg.waterLimbs);
         Help("His hands make ripples on hi-res water where they hit it at speed (a punch, waving them), and his feet\n"
              "in a kick (walking, the game's own splashes are kept).");
+        ImGui::Checkbox("Soft mud edges", &g_cfg.mudShore);
+        Help("The game's mud and quicksand ended in a hard straight line where their flat surface meets the ground. On,\n"
+             "they fade into the ground where they get shallow (from the depth of what is under them), the ground along\n"
+             "the edge darker and wet, the mud darker towards its rim. Needs MSAA with the depth resolve (the Vulkan\n"
+             "renderer). Applies live.");
+        if (g_cfg.mudShore) {
+            ImGui::SetNextItemWidth(220 * g_scale);
+            ImGui::SliderFloat("Mud fade depth", &g_cfg.mudShoreWidth, 0.2f, 4.0f, "%.1f units");
+            ImGui::SetNextItemWidth(220 * g_scale);
+            ImGui::SliderFloat("Wet ground at the edge", &g_cfg.mudShoreDark, 0.0f, 1.0f, "%.2f");
+        }
         ImGui::Checkbox("Harry gets wet", &g_cfg.wetHarry);
         Help("After swimming, water drips off Harry (the drops ripple the water they fall into) and he looks wet, darker,\n"
              "drying off over the time below. Applies live.");

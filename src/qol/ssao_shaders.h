@@ -375,4 +375,57 @@ float4 main(float4 w : TEXCOORD0, float2 vp : VPOS) : COLOR {
 }
 )";
 
+
+// 0.63 the mud's edge (water.cpp MudPass): drawn again over each of the game's mud and quicksand surfaces with
+// the level geometry's own transforms (world rows c44..c46, view-projection c32..c35, as the game's shader for
+// them reads them), blended dst * alpha + rgb: where the ground under the mud is near (its edge, from the scene's
+// depth before the mud), the scene as it was is shown back through it, the ground there darker (wet), and the
+// mud itself darker towards its rim; the edge wanders with the mud's own texture.
+inline const char kMudVS[] = R"(
+float4 world[3] : register(c44);
+float4 vp[4] : register(c32);
+struct VO { float4 p : POSITION; float2 uv : TEXCOORD0; float4 w : TEXCOORD1; };
+VO main(float4 p : POSITION, float2 uv : TEXCOORD0) {
+    float4 w = float4(dot(p, world[0]), dot(p, world[1]), dot(p, world[2]), 1);
+    VO o;
+    o.p = float4(dot(w, vp[0]), dot(w, vp[1]), dot(w, vp[2]), dot(w, vp[3]));
+    o.uv = uv;
+    o.w = float4(w.xyz, o.p.w);
+    return o;
+}
+)";
+inline const char kMudPS[] = R"(
+sampler2D mudTex : register(s0);
+sampler2D depthTex : register(s5);
+sampler2D bgTex : register(s6);
+float4 S0 : register(c200);  // projection A, B, 1/width, 1/height
+float4 M1 : register(c201);  // eye height, 1/band depth, edge noise (units), darkening
+float Depth(float2 uv, float zw, float hgt) {
+    float zs = S0.y / (tex2D(depthTex, uv).r - S0.x);
+    return (zs / zw - 1) * hgt;
+}
+float4 main(float2 uv : TEXCOORD0, float4 w : TEXCOORD1, float2 vp : VPOS) : COLOR {
+    float2 suv = (vp + 0.5) * S0.zw;
+    float hgt = abs(M1.x - w.z);
+    float h = Depth(suv, w.w, hgt);
+    float r = clamp(0.4 / w.w, 0.002, 0.1);
+    float m = 1e6;
+    m = min(m, Depth(suv + float2(r, 0), w.w, hgt));
+    m = min(m, Depth(suv - float2(r, 0), w.w, hgt));
+    m = min(m, Depth(suv + float2(0, r), w.w, hgt));
+    m = min(m, Depth(suv - float2(0, r), w.w, hgt));
+    m = min(m, Depth(suv + float2(r, r) * 0.7, w.w, hgt));
+    m = min(m, Depth(suv - float2(r, r) * 0.7, w.w, hgt));
+    m = min(m, Depth(suv + float2(r, -r) * 0.7, w.w, hgt));
+    m = min(m, Depth(suv + float2(-r, r) * 0.7, w.w, hgt));
+    float nearLand = saturate((0.6 - min(m, h)) / 0.5);
+    float n = tex2D(mudTex, uv * 1.7).g - tex2D(mudTex, uv * 0.53 + 0.31).g;
+    float e = lerp(1, saturate((h + n * M1.z) * M1.y), nearLand);
+    float a = 1 - e;                 // how much of the ground shows through
+    float rim = nearLand * saturate(1.3 - e);
+    float3 bg = tex2D(bgTex, suv).rgb * (1 - M1.w * 0.8 * rim);
+    return float4(bg * a, (1 - a) * (1 - M1.w * 0.6 * rim));
+}
+)";
+
 }  // namespace ssao

@@ -121,6 +121,9 @@ struct FixConfig {
     bool waterShore = true;         // [Graphics] WaterShore: see-through water fades out by its depth at the shore, uneven, with foam (qol/water.cpp)
     float waterShoreWidth = 4.0f;   // [Graphics] WaterShoreWidth: how deep (units) the water is where it is fully there
     float waterShoreFoam = 0.10f;   // [Graphics] WaterShoreFoam: the foam line's brightness (0 = none)
+    bool mudShore = true;           // [Graphics] MudShore: the mud's and quicksand's edges fade into the ground, darker (qol/water.cpp)
+    float mudShoreWidth = 1.5f;     // [Graphics] MudShoreWidth: how deep (units) the mud is where it is fully there
+    float mudShoreDark = 0.5f;      // [Graphics] MudShoreDark: how much darker the wet ground and the mud's rim get (0..1)
     bool wetHarry = true;           // [Graphics] WetHarry: after the water Harry drips and looks wet until he dries (qol/wet.cpp)
     float wetDryTime = 30.0f;       // [Graphics] WetDryTime: seconds until he is dry
     float wetSkin = 1.0f;           // [Graphics] WetSkin: the wet look's strength on Harry (outfit darker, skin sheen), 0 = off

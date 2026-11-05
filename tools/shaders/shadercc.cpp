@@ -92,6 +92,8 @@ int main(int argc, char** argv) {
         {"kShoreVS_bin", ssao::kShoreVS, "vs_3_0"},
         {"kShorePS_bin", ssao::kShorePS, "ps_3_0"},
         {"kWetPS_bin", ssao::kWetPS, "ps_2_0"},
+        {"kMudVS_bin", ssao::kMudVS, "vs_3_0"},
+        {"kMudPS_bin", ssao::kMudPS, "ps_3_0"},
     };
     const std::string vs = std::string(post::kSmaaHeadVS) + smaa + "\n", ps = std::string(post::kSmaaHeadPS) + smaa + "\n";
     const Item postItems[] = {

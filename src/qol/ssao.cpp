@@ -1713,14 +1713,16 @@ unsigned FrameNo() { return g_frameNo; }
 // back buffer's size, or null. With MSAA and the RESZ resolve it is resolved here (once a frame, before the
 // first water draw: the land under the water is all drawn by then); with the redraw copy it is current;
 // without MSAA it is the depth buffer itself, readable only while the draw writes no depth (zwriteOff).
-IDirect3DTexture9* SceneDepth(IDirect3DDevice9* d, bool zwriteOff, float* size) {
+// copyOnly: a copy of the depth as it is now, never the depth buffer itself (water.cpp's mud pass: the mud has
+// written its depth by the time it is read); again: resolve again even if this frame's is done (once per caller)
+IDirect3DTexture9* SceneDepth(IDirect3DDevice9* d, bool zwriteOff, float* size, bool copyOnly, bool again) {
     if (!g_active || !g_depthTex || d != g_dev || g_inRun || g_done || (g_bb && g_curRT != g_bb)) return nullptr;
     size[0] = static_cast<float>(g_w), size[1] = static_cast<float>(g_h);
-    if (!g_msaa) return zwriteOff && g_curDS == g_depthSurf ? g_depthTex : nullptr;
-    if (g_mirror) return (g_cfg.ao || g_cfg.dof || g_cfg.torchLight) ? g_depthTex : nullptr;
+    if (!g_msaa) return !copyOnly && zwriteOff && g_curDS == g_depthSurf ? g_depthTex : nullptr;
+    if (g_mirror) return !copyOnly && (g_cfg.ao || g_cfg.dof || g_cfg.torchLight) ? g_depthTex : nullptr;
     if (!g_resz || !g_reszChecked) return nullptr;
     static unsigned resolved = ~0u;
-    if (resolved == g_frameNo) return g_depthTex;
+    if (resolved == g_frameNo && !again) return g_depthTex;
     resolved = g_frameNo;
     // the same resolve as RunBody's, with everything it touches put back (this is mid-frame)
     DWORD ps = 0, fvf = 0, ze = 0, zw = 0, cw = 0;
@@ -1767,6 +1769,10 @@ IDirect3DTexture9* SceneDepth(IDirect3DDevice9* d, bool zwriteOff, float* size) 
     if (pxs) pxs->Release();
     return g_depthTex;
 }
+// drawing into the screen's back buffer (not a reflection, shadow or simulation target)
+// the readable depth is the depth buffer itself (no MSAA): a draw may read it only while it writes none
+bool DepthIsBuffer() { return !g_msaa; }
+bool IsBackBufferTarget(IDirect3DDevice9* d) { return g_active && d == g_dev && g_bb && g_curRT == g_bb && !g_inRun; }
 // Harry has the torch out (wet.cpp: he dries faster by it)
 bool TorchInHand() { return TorchHeld(); }
 bool InOwnPass() { return g_inRun; }
