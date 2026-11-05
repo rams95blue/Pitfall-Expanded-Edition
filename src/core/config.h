@@ -123,6 +123,7 @@ struct FixConfig {
     float waterShoreFoam = 0.35f;   // [Graphics] WaterShoreFoam: the foam line's brightness (0 = none)
     bool wetHarry = true;           // [Graphics] WetHarry: after the water Harry drips and looks wet until he dries (qol/wet.cpp)
     float wetDryTime = 30.0f;       // [Graphics] WetDryTime: seconds until he is dry
+    int wetDropStyle = 1;           // [Graphics] WetDropStyle: 0 the Expanded Edition's bead, 1 the game's own droplet (+ its rain splash)
     bool waterShowUnder = true;     // [Graphics] WaterShowUnder: with WaterClarity, the water writes no depth: effects drawn after it under the surface (eels, the raft's wake) show
     bool waterLimbs = true;         // [Graphics] WaterLimbs: Harry's hands and feet make ripples where they hit the water
     bool underwaterLook = true;     // [Graphics] UnderwaterLook: with the camera under the water, the picture tinted and murky (postfx.cpp)

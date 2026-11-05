@@ -28,6 +28,11 @@
 #include "../game/anim.h"
 #include "jiggle.h"
 
+namespace wet { float Wetness(); }
+namespace {
+bool HarryHair(const char* n) { return !std::strcmp(n, "F_HairBone") || !std::strcmp(n, "L_HairBone") || !std::strcmp(n, "R_HairBone"); }
+}  // namespace
+
 namespace jiggle {
 
 std::string g_testNode;
@@ -193,6 +198,9 @@ void Apply(anim::Controller* c, const float* root) {
     }
     const float rt = std::sqrt(root[12] * root[12] + root[13] * root[13] + root[14] * root[14]);
     const bool worldCall = rt > 5.0f;  // level coordinates; the model-space root sits near the origin
+    // 0.62.2: Harry's hair while he is wet (wet.cpp): heavier (more damping, more gravity), hanging lower (a sag
+    // the spring settles into) and with more reach for it, so it droops and barely bounces
+    const float wetK = worldCall ? wet::Wetness() : 0.0f;
     anim::Matrix44* m = c->world;
     const float maxScale = g_cfg.jiggleStrength;
     if (worldCall) {
@@ -241,10 +249,14 @@ void Apply(anim::Controller* c, const float* root) {
                 // a few substeps keep the spring stable at low frame rates
                 const int steps = 4;
                 const float h = dt / steps;
+                const bool hair = wetK > 0 && HarryHair(s.def->name);
+                const float damp = g_cfg.jiggleDamping * (hair ? 1.0f + 2.5f * wetK : 1.0f);
+                const float grav = s.def->gravity * (hair ? 1.0f + 4.0f * wetK : 1.0f);
+                const float sag = hair ? wetK * 0.9f * s.def->maxOffset * maxScale * r.scale : 0.0f;
                 for (int it = 0; it < steps; ++it) {
                     for (int a = 0; a < 3; ++a) {
-                        float acc = g_cfg.jiggleStiffness * (p[a] - s.q[a]) - g_cfg.jiggleDamping * s.v[a];
-                        if (a == 2) acc -= s.def->gravity * r.scale;  // world Z is up (X/Y are the ground plane)
+                        float acc = g_cfg.jiggleStiffness * (p[a] - (a == 2 ? sag : 0.0f) - s.q[a]) - damp * s.v[a];
+                        if (a == 2) acc -= grav * r.scale;  // world Z is up (X/Y are the ground plane)
                         s.v[a] += acc * h;
                         s.q[a] += s.v[a] * h;
                     }
@@ -252,7 +264,8 @@ void Apply(anim::Controller* c, const float* root) {
             }
             float d[3] = {s.q[0] - p[0], s.q[1] - p[1], s.q[2] - p[2]};
             const float len = std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
-            const float lim = s.def->maxOffset * maxScale * r.scale;
+            const bool wetHair = wetK > 0 && HarryHair(s.def->name);
+            const float lim = s.def->maxOffset * maxScale * r.scale * (wetHair ? 1.0f + wetK : 1.0f);
             // soft limit: the shown lag eases into the bone's reach (lim * tanh(len / lim)) instead of
             // stopping dead at it, which made the motion read stiff; the simulated point may go up to
             // twice as far, and loses the speed that would carry it further out

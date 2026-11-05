@@ -162,6 +162,7 @@ void LoadConfig(const char* ini) {
     c.waterShoreFoam = GetFloat("Graphics", "WaterShoreFoam", c.waterShoreFoam);
     c.wetHarry = GetBool("Graphics", "WetHarry", c.wetHarry);
     c.wetDryTime = GetFloat("Graphics", "WetDryTime", c.wetDryTime);
+    c.wetDropStyle = GetInt("Graphics", "WetDropStyle", c.wetDropStyle);
     c.iceBlockLit = GetBool("Graphics", "IceBlockLighting", c.iceBlockLit);
     c.waterReflections = GetInt("Graphics", "WaterReflections", -1);
     if (c.waterReflections < 0) {  // an ini from before 0.60: both old switches off = every frame, else balanced
@@ -503,6 +504,7 @@ bool SaveConfig() {
     ok &= PutFloat("Graphics", "WaterShoreFoam", c.waterShoreFoam);
     ok &= PutInt("Graphics", "WetHarry", c.wetHarry);
     ok &= PutFloat("Graphics", "WetDryTime", c.wetDryTime);
+    ok &= PutInt("Graphics", "WetDropStyle", c.wetDropStyle);
     ok &= PutInt("Graphics", "IceBlockLighting", c.iceBlockLit);
     ok &= PutInt("Graphics", "WaterReflections", c.waterReflections);
     ok &= PutFloat("Graphics", "WaterClarity", c.waterClarity);

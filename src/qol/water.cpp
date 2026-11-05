@@ -45,6 +45,7 @@
 #include "../core/log.h"
 #include "../core/patch.h"
 #include "../core/verbose.h"
+#include "ssao_shaders_bin.h"
 
 namespace headlook { double Limbs(float (*out)[3]); }
 namespace ssao {
@@ -121,7 +122,6 @@ struct Flow {
 Flow g_flow[32];
 volatile LONG g_flowCount = 0;
 bool g_flowShader = false;      // the water vertex shader takes the scroll (c66)
-bool g_shoreVS = false;         // ... and outputs the screen position for the shoreline (o10)
 IDirect3DVertexShader9* volatile g_waterVS = nullptr;
 volatile bool g_anyMatch = false;   // a flowing patch's draw has been recognised this session
 volatile LONG g_waterDraws = 0;     // draws with the hi-res water shader
@@ -1547,69 +1547,163 @@ void Restore(IDirect3DDevice9* d, const Blend& b) {
     d->SetRenderState(D3DRS_DESTBLEND, b.db);
     d->SetRenderState(D3DRS_ZWRITEENABLE, b.zw);
 }
-// 0.62 [Graphics] WaterShore: where the flat water meets the land it ended in a hard, ruler-straight line (the
-// plane cutting the bank). The see-through water now fades out by how deep the water is under each pixel (the
-// scene's depth there, ssao::SceneDepth, against the surface's own), the edge pushed in and out by the water's
-// texture layer and its waves so it wanders like a real waterline, with a faint foam line along it.
-// kPS1/kPS2 read c38 (projection A, B; 1/width, 1/height), c39 (the view-projection's w row: view depth),
-// c40 (eye height, 1/band width, foam, on) and s4 (the depth texture); c40.w = 0 turns it off.
-struct ShoreState {
-    bool set = false;
-    IDirect3DBaseTexture9* old = nullptr;
-    DWORD ss[5] = {};
-};
-const D3DSAMPLERSTATETYPE kShoreSs[5] = {D3DSAMP_MINFILTER, D3DSAMP_MAGFILTER, D3DSAMP_MIPFILTER, D3DSAMP_ADDRESSU, D3DSAMP_ADDRESSV};
-ShoreState Shore(IDirect3DDevice9* d, const Blend& b) {
-    ShoreState s;
-    if (!g_waterVS || g_curVS != g_waterVS || !g_cfg.waterShader || !g_shoreVS) return s;
-    // off: harmless values (no division by zero in the shader, whatever s4 holds)
-    float c[16] = {-1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0};
-    IDirect3DTexture9* depth = nullptr;
-    float size[2] = {};
-    if (b.on && g_cfg.waterShore) depth = ssao::SceneDepth(d, g_cfg.waterShowUnder != 0, size);
-    float vp[8] = {}, eye[4] = {};
-    if (depth && SUCCEEDED(d->GetVertexShaderConstantF(78, vp, 2)) && SUCCEEDED(d->GetVertexShaderConstantF(65, eye, 1))) {
-        // clip z = A * view z + B, and the w row is view z: A from the largest of the w row's xyz, B from the rest
-        int k = 0;
-        for (int i = 1; i < 3; ++i)
-            if (std::fabs(vp[4 + i]) > std::fabs(vp[4 + k])) k = i;
-        if (std::fabs(vp[4 + k]) > 1e-6f) {
-            const float A = vp[k] / vp[4 + k], B = vp[3] - A * vp[7];
-            const float width = g_cfg.waterShoreWidth < 0.1f ? 0.1f : g_cfg.waterShoreWidth;
-            const float cc[16] = {A, B, 1.0f / size[0], 1.0f / size[1], vp[4], vp[5], vp[6], vp[7], eye[2], 1.0f / width, g_cfg.waterShoreFoam, 1.0f,
-                                  width * 0.6f, 6.0f, 0, 0};
-            std::memcpy(c, cc, sizeof(c));
-            s.set = true;
-            d->GetTexture(4, &s.old);
-            for (int i = 0; i < 5; ++i) d->GetSamplerState(4, kShoreSs[i], &s.ss[i]);
-            d->SetTexture(4, depth);
-            d->SetSamplerState(4, D3DSAMP_MINFILTER, D3DTEXF_POINT);
-            d->SetSamplerState(4, D3DSAMP_MAGFILTER, D3DTEXF_POINT);
-            d->SetSamplerState(4, D3DSAMP_MIPFILTER, D3DTEXF_NONE);
-            d->SetSamplerState(4, D3DSAMP_ADDRESSU, D3DTADDRESS_CLAMP);
-            d->SetSamplerState(4, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP);
-            static int logged = 0;
-            if (logged++ < 2) LOG("water: shoreline from the scene depth (%.0fx%.0f, A %.4f B %.3f)", size[0], size[1], A, B);
-        }
-    }
-    d->SetPixelShaderConstantF(38, c, 4);  // every water draw (all zero: off)
-    return s;
+// 0.62.2 [Graphics] WaterShore: where the flat water met the land it ended in a ruler-straight line (the plane
+// cutting the bank). After each see-through patch's colour, its flat rectangle is drawn once more with a pass of
+// our own (ssao_shaders.h kShoreVS / kShorePS): from the scene's depth (ssao::SceneDepth) it knows how deep the
+// bottom is under each pixel, and where that is shallow it draws the scene as it was before the water (copied
+// once a frame, before the first water) back over it: the water thins out towards the land along an edge the
+// water's texture layer pushes in and out, with a faint foam line. 0.62.0/.1 did this inside the water's own pixel
+// shader, and on NVIDIA with DXVK that shader turns solid blue whenever a texture coordinate is computed in it.
+IDirect3DDevice9* g_shoreDev = nullptr;
+IDirect3DVertexShader9* g_shoreVSh = nullptr;
+IDirect3DPixelShader9* g_shorePSh = nullptr;
+IDirect3DTexture9* g_bgTex = nullptr;
+IDirect3DSurface9* g_bgSurf = nullptr;
+UINT g_bgW = 0, g_bgH = 0;
+unsigned g_bgFrame = ~0u;
+bool g_bgOk = false;
+void ShoreRelease() {
+    if (g_bgSurf) g_bgSurf->Release();
+    if (g_bgTex) g_bgTex->Release();
+    g_bgSurf = nullptr, g_bgTex = nullptr, g_bgW = g_bgH = 0, g_bgFrame = ~0u;
 }
-void Unshore(IDirect3DDevice9* d, ShoreState& s) {
-    if (!s.set) return;
-    d->SetTexture(4, s.old);
-    for (int i = 0; i < 5; ++i) d->SetSamplerState(4, kShoreSs[i], s.ss[i]);
-    if (s.old) s.old->Release();
+bool ShoreReady(IDirect3DDevice9* d) {
+    if (d != g_shoreDev) {
+        g_shoreDev = d, g_shoreVSh = nullptr, g_shorePSh = nullptr, g_bgTex = nullptr, g_bgSurf = nullptr, g_bgW = g_bgH = 0;
+        const bool ok = SUCCEEDED(d->CreateVertexShader(reinterpret_cast<const DWORD*>(ssao::kShoreVS_bin), &g_shoreVSh)) &&
+                        SUCCEEDED(d->CreatePixelShader(reinterpret_cast<const DWORD*>(ssao::kShorePS_bin), &g_shorePSh));
+        LOG("water: shoreline pass %s", ok ? "ready" : "NOT made (shaders refused)");
+    }
+    return g_shoreVSh && g_shorePSh;
+}
+// once a frame, before the first see-through water: the scene so far (with MSAA, resolved by the copy)
+bool ShoreBackground(IDirect3DDevice9* d, UINT w, UINT h) {
+    const unsigned f = ssao::FrameNo();
+    if (f == g_bgFrame) return g_bgOk;
+    g_bgFrame = f, g_bgOk = false;
+    if (g_bgW != w || g_bgH != h || !g_bgSurf) {
+        ShoreRelease();
+        g_bgFrame = f;
+        if (FAILED(d->CreateTexture(w, h, 1, D3DUSAGE_RENDERTARGET, D3DFMT_X8R8G8B8, D3DPOOL_DEFAULT, &g_bgTex, nullptr)) || !g_bgTex ||
+            FAILED(g_bgTex->GetSurfaceLevel(0, &g_bgSurf))) {
+            ShoreRelease();
+            g_bgFrame = f;
+            return false;
+        }
+        g_bgW = w, g_bgH = h;
+    }
+    IDirect3DSurface9* rt = nullptr;
+    if (FAILED(d->GetRenderTarget(0, &rt)) || !rt) return false;
+    g_bgOk = SUCCEEDED(d->StretchRect(rt, nullptr, g_bgSurf, nullptr, D3DTEXF_NONE));
+    rt->Release();
+    return g_bgOk;
+}
+// before the water's colour: the scene's depth and colour as they are without the water (once a frame)
+IDirect3DTexture9* g_shoreDepth = nullptr;
+float g_shoreSize[2] = {};
+bool ShorePrepare(IDirect3DDevice9* d, const Blend& b) {
+    if (!b.on || !g_cfg.waterShore || !g_cfg.waterShader || !g_cfg.waterShowUnder || !ShoreReady(d)) return false;
+    // (without MSAA the depth read is the depth buffer itself: only while the water writes none, WaterShowUnder)
+    g_shoreDepth = ssao::SceneDepth(d, true, g_shoreSize);
+    return g_shoreDepth && ShoreBackground(d, static_cast<UINT>(g_shoreSize[0]), static_cast<UINT>(g_shoreSize[1]));
+}
+void ShorePass(IDirect3DDevice9* d, INT base, UINT mn, UINT nv) {
+    IDirect3DTexture9* depth = g_shoreDepth;
+    const float size[2] = {g_shoreSize[0], g_shoreSize[1]};
+    const PatchRect* r = RectOf(d, base, mn, nv);
+    float vp[8] = {}, eye[4] = {};
+    if (!r || FAILED(d->GetVertexShaderConstantF(78, vp, 2)) || FAILED(d->GetVertexShaderConstantF(65, eye, 1))) return;
+    // clip z = A * view z + B (the w row is view z): A from the largest of the w row's xyz, B from the rest
+    int k = 0;
+    for (int i = 1; i < 3; ++i)
+        if (std::fabs(vp[4 + i]) > std::fabs(vp[4 + k])) k = i;
+    if (std::fabs(vp[4 + k]) < 1e-6f) return;
+    const float A = vp[k] / vp[4 + k], B = vp[3] - A * vp[7];
+    const float width = g_cfg.waterShoreWidth < 0.1f ? 0.1f : g_cfg.waterShoreWidth;
+    const float t = static_cast<float>(std::fmod(Seconds(), 1000.0));
+    const float c[12] = {A, B, 1.0f / size[0], 1.0f / size[1], eye[2], 1.0f / width, g_cfg.waterShoreFoam, width * 0.8f,
+                         0.11f, t * 0.013f, t * 0.009f, 0};
+    d->SetPixelShaderConstantF(200, c, 3);
+    // what this pass changes, put back after it
+    static const D3DRENDERSTATETYPE kRs[] = {D3DRS_ZENABLE, D3DRS_ZWRITEENABLE, D3DRS_ZFUNC, D3DRS_CULLMODE, D3DRS_ALPHABLENDENABLE, D3DRS_SRCBLEND,
+                                             D3DRS_DESTBLEND, D3DRS_BLENDOP, D3DRS_SEPARATEALPHABLENDENABLE, D3DRS_ALPHATESTENABLE,
+                                             D3DRS_COLORWRITEENABLE, D3DRS_FOGENABLE, D3DRS_STENCILENABLE, D3DRS_DEPTHBIAS, D3DRS_SRGBWRITEENABLE};
+    constexpr int kN = sizeof(kRs) / sizeof(kRs[0]);
+    static const D3DSAMPLERSTATETYPE kSs[] = {D3DSAMP_MINFILTER, D3DSAMP_MAGFILTER, D3DSAMP_MIPFILTER, D3DSAMP_ADDRESSU, D3DSAMP_ADDRESSV, D3DSAMP_SRGBTEXTURE};
+    DWORD rs[kN], ss[2][6];
+    for (int i = 0; i < kN; ++i) d->GetRenderState(kRs[i], &rs[i]);
+    for (int st = 0; st < 2; ++st)
+        for (int i = 0; i < 6; ++i) d->GetSamplerState(5 + st, kSs[i], &ss[st][i]);
+    IDirect3DBaseTexture9 *t5 = nullptr, *t6 = nullptr;
+    d->GetTexture(5, &t5);
+    d->GetTexture(6, &t6);
+    IDirect3DVertexBuffer9* vb = nullptr;
+    UINT off = 0, stride = 0;
+    d->GetStreamSource(0, &vb, &off, &stride);
+    IDirect3DVertexDeclaration9* decl = nullptr;
+    d->GetVertexDeclaration(&decl);
+    DWORD fvf = 0;
+    d->GetFVF(&fvf);
+    IDirect3DVertexShader9* vs = nullptr;
+    IDirect3DPixelShader9* ps = nullptr;
+    d->GetVertexShader(&vs);
+    d->GetPixelShader(&ps);
+
+    d->SetVertexShader(g_shoreVSh);
+    d->SetPixelShader(g_shorePSh);
+    d->SetFVF(D3DFVF_XYZ);
+    d->SetTexture(5, depth);
+    d->SetTexture(6, g_bgTex);
+    for (int st = 5; st <= 6; ++st) {
+        d->SetSamplerState(st, D3DSAMP_MINFILTER, D3DTEXF_POINT);
+        d->SetSamplerState(st, D3DSAMP_MAGFILTER, D3DTEXF_POINT);
+        d->SetSamplerState(st, D3DSAMP_MIPFILTER, D3DTEXF_NONE);
+        d->SetSamplerState(st, D3DSAMP_ADDRESSU, D3DTADDRESS_CLAMP);
+        d->SetSamplerState(st, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP);
+        d->SetSamplerState(st, D3DSAMP_SRGBTEXTURE, 0);
+    }
+    d->SetRenderState(D3DRS_ZENABLE, TRUE);
+    d->SetRenderState(D3DRS_ZWRITEENABLE, FALSE);
+    d->SetRenderState(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
+    d->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
+    d->SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
+    d->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_SRCALPHA);
+    d->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
+    d->SetRenderState(D3DRS_BLENDOP, D3DBLENDOP_ADD);
+    d->SetRenderState(D3DRS_SEPARATEALPHABLENDENABLE, FALSE);
+    d->SetRenderState(D3DRS_ALPHATESTENABLE, FALSE);
+    d->SetRenderState(D3DRS_COLORWRITEENABLE, 7);
+    d->SetRenderState(D3DRS_FOGENABLE, FALSE);
+    d->SetRenderState(D3DRS_STENCILENABLE, FALSE);
+    d->SetRenderState(D3DRS_DEPTHBIAS, 0);
+    d->SetRenderState(D3DRS_SRGBWRITEENABLE, FALSE);
+    oDPUP(d, D3DPT_TRIANGLEFAN, 2, r->q, sizeof(float) * 3);
+
+    for (int i = 0; i < kN; ++i) d->SetRenderState(kRs[i], rs[i]);
+    for (int st = 0; st < 2; ++st)
+        for (int i = 0; i < 6; ++i) d->SetSamplerState(5 + st, kSs[i], ss[st][i]);
+    d->SetTexture(5, t5);
+    d->SetTexture(6, t6);
+    d->SetStreamSource(0, vb, off, stride);
+    if (decl) d->SetVertexDeclaration(decl);
+    else d->SetFVF(fvf);
+    d->SetVertexShader(vs);
+    d->SetPixelShader(ps);
+    for (IUnknown* u : {static_cast<IUnknown*>(t5), static_cast<IUnknown*>(t6), static_cast<IUnknown*>(vb), static_cast<IUnknown*>(decl),
+                        static_cast<IUnknown*>(vs), static_cast<IUnknown*>(ps)})
+        if (u) u->Release();
+    static int logged = 0;
+    if (logged++ == 0) LOG("water: shoreline drawn (%.0fx%.0f, projection A %.4f B %.3f)", size[0], size[1], A, B);
 }
 HRESULT STDMETHODCALLTYPE DIP_H(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, INT base, UINT mn, UINT nv, UINT start, UINT cnt) {
     BeforeDraw(d);
     void* refl = nullptr;
     IDirect3DQuery9* q = BeginQuery(d, refl);
     const Blend b = SeeThrough(d);
-    ShoreState sh = Shore(d, b);
+    const bool shore = ShorePrepare(d, b);
     const HRESULT hr = oDIP(d, t, base, mn, nv, start, cnt);
-    Unshore(d, sh);
     EndQuery(q, refl);
+    if (shore) ShorePass(d, base, mn, nv);
     if (b.on && !QuadDepth(d, base, mn, nv)) DepthPass(d, [&] { oDIP(d, t, base, mn, nv, start, cnt); });
     Restore(d, b);
     return hr;
@@ -1619,9 +1713,7 @@ HRESULT STDMETHODCALLTYPE DP_H(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, UINT sta
     void* refl = nullptr;
     IDirect3DQuery9* q = BeginQuery(d, refl);
     const Blend b = SeeThrough(d);
-    ShoreState sh = Shore(d, b);
     const HRESULT hr = oDP(d, t, start, cnt);
-    Unshore(d, sh);
     EndQuery(q, refl);
     if (b.on) DepthPass(d, [&] { oDP(d, t, start, cnt); });
     Restore(d, b);
@@ -1656,6 +1748,7 @@ void QueueDrip(float x, float y, float amp) {
     LeaveCriticalSection(&g_dripLock);
 }
 void ReleaseQueries() {
+    ShoreRelease();  // (default pool: before a Reset)
     for (OccQ& o : g_occPending) o.q->Release();
     for (IDirect3DQuery9* q : g_occFree) q->Release();
     g_occPending.clear();
@@ -1758,28 +1851,8 @@ void Install() {
             g_vsText.replace(at, std::strlen("mov o2.zw, v3.zwzw"),
                              "add o2.zw, v3.zwzw, c66.xyxy\nadd r30, v3.zwzw, c66.xyxy\nmad o3.zw, r30.xyxy, c67.yyyy, c67.zwzw");
             g_vsText.insert(def, "def c67, 1234.5, 0.43, 0.31, 0.17\n");
-            // 0.62.1 [Graphics] WaterShore: the screen position for the depth read, as projective coordinates (o10, read
-            // with texldp). 0.62.0 worked them out in the pixel shader from vPos, and on NVIDIA with DXVK every
-            // coordinate computed in this pixel shader turns the whole water solid blue (as WaterLayerMix 1/2 did)
-            const size_t pos = g_vsText.find("mov o0, r21");
-            const size_t dcl = g_vsText.find("dcl_texcoord7 o9.xyzw");
-            if (g_cfg.waterShore && pos != std::string::npos && dcl != std::string::npos) {
-                const size_t eol = g_vsText.find('\n', pos);
-                if (eol != std::string::npos) {
-                    g_vsText.insert(eol + 1,
-                                    "mul r22.xy, r21.xy, c94.xy\n"
-                                    "mad r22.x, r21.w, c94.x, r22.x\n"
-                                    "mad r22.y, r21.w, c94.y, -r22.y\n"
-                                    "mov r22.z, c95.x\n"
-                                    "mov r22.w, r21.w\n"
-                                    "mov o10, r22\n");
-                    g_vsText.insert(dcl, "dcl_texcoord8 o10.xyzw\n");
-                    g_shoreVS = true;
-                }
-            }
             const uint32_t p = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(g_vsText.c_str()));
             g_flowShader = patch::Write(0x680F09, &p, 4);
-            g_shoreVS = g_shoreVS && g_flowShader;
             LOG("water: flowing water stays hi-res (texture scroll in the vertex shader)%s", g_flowShader ? "" : ": NOT patched");
         } else {
             LOG("water: water vertex shader not as expected: flowing water falls back to classic water");
@@ -1848,17 +1921,9 @@ void Install() {
         // threshold the water's constant small ripples stay under, capped by [Graphics] WaterWaveStrength
         // (0.51 added the raw slope x4: ripples are everywhere, so the water came out opaque again).
         // c36 / c37 come from WaterConstants() on every water draw: both apply live.
-        // 0.62 [Graphics] WaterShore (see Shore()): r19.w the fade by the depth under the surface, r19.z the foam's
-        // alpha, r20.x the foam added to the colour
         for (std::string* t : {&ps1, &ps2}) {
-            if (!g_shoreVS) break;  // (WaterShore off at start, or the vertex shader not patched: the shader as 0.61)
-            const size_t col = t->find("mov_pp oC0.xyz, r0\n");
-            const size_t dclV = t->find("dcl_texcoord4 v6.xyz\n");
-            const size_t dclS = t->find("dcl_2d s2\n");
-            const size_t def = t->find("def c34");
             const size_t at = t->find("mov_pp oC0.w, c8.x\n");
-            if (col == std::string::npos || dclV == std::string::npos || dclS == std::string::npos || def == std::string::npos || at == std::string::npos)
-                continue;
+            if (at == std::string::npos) continue;
             t->replace(at, std::strlen("mov_pp oC0.w, c8.x\n"),
                        "mul r15.xy, r4, r4\n"
                        "add r15.x, r15.x, r15.y\n"
@@ -1866,38 +1931,7 @@ void Install() {
                        "rcp r15.y, r15.y\n"
                        "mad_sat r15.w, r15.y, c36.z, c36.w\n"
                        "mad r15.z, r4.z, c36.y, c36.x\n"
-                       "mad_sat r20.w, r15.w, c37.x, r15.z\n"
-                       "mad_sat oC0.w, r20.w, r19.w, r19.z\n");
-            t->insert(col,
-                      "texldp r17, v7, s4\n"            // (projective coordinates from the vertex shader, see there)
-                      "add r17.x, r17.x, -c38.x\n"
-                      "rcp r17.x, r17.x\n"
-                      "mul r17.x, r17.x, c38.y\n"       // the scene's view depth under this pixel
-                      "mov r18.xyz, v4\n"
-                      "mov r18.w, c8.x\n"
-                      "dp4 r18.x, r18, c39\n"          // the surface's view depth
-                      "rcp r18.y, r18.x\n"
-                      "mad r18.z, r17.x, r18.y, c8.w\n"
-                      "add r18.w, c40.x, -v4.z\n"
-                      "mul r18.z, r18.z, r18_abs.w\n"  // how far the bottom is under the surface (vertically)
-                      "dp3 r19.x, r2, c42.z\n"         // the texture layer and the waves push the edge about
-                      "add r19.x, r19.x, -c42.w\n"
-                      "mad r19.x, r4.x, c41.y, r19.x\n"
-                      "mul r19.x, r19.x, c41.x\n"
-                      "add r19.y, r18.z, r19.x\n"
-                      "mul_sat r19.z, r19.y, c40.y\n"
-                      "lrp r19.w, c40.w, r19.z, c8.x\n"
-                      "add r20.x, c8.x, -r19.z\n"      // foam: z (1 - z) x 4, along the edge
-                      "mul r20.x, r20.x, r19.z\n"
-                      "mul r20.x, r20.x, c40.z\n"
-                      "mul r20.x, r20.x, c40.w\n"
-                      "add r20.x, r20.x, r20.x\n"
-                      "add r20.x, r20.x, r20.x\n"
-                      "add r0.xyz, r0, r20.x\n"
-                      "mul r19.z, r20.x, c42.x\n");
-            t->insert(dclS, "dcl_2d s4\n");  // (from the back: the earlier positions stay valid)
-            t->insert(dclV, "dcl_texcoord8 v7\n");
-            t->insert(def, "def c42, 0.5, 0.5, 0.333, 0.45\n");
+                       "mad_sat oC0.w, r15.w, c37.x, r15.z\n");
         }
         char g[16];
         std::snprintf(g, sizeof(g), "%.3f", g_cfg.waterGlint < 0 ? 0.0f : g_cfg.waterGlint > 1 ? 1.0f : g_cfg.waterGlint);

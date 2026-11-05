@@ -179,6 +179,7 @@ inline const KnownKey kKnownKeys[] = {
     {"Graphics", "WaterShoreWidth", "How deep (world units) the water is where it is fully there; shallower it fades.", "qol/water.cpp"},
     {"Graphics", "WaterShoreFoam", "Brightness of the foam line along the shore (0 = none).", "qol/water.cpp"},
     {"Graphics", "WetHarry", "1 = after swimming Harry drips (drops that ripple the water they land in) and looks wet until he dries.", "qol/wet.cpp"},
+    {"Graphics", "WetDropStyle", "The drops off a wet Harry: 0 = the Expanded Edition's bead, 1 = the game's own water droplet, landing in its rain splash.", "qol/wet.cpp"},
     {"Graphics", "WetDryTime", "Seconds until Harry is dry again after leaving the water.", "qol/wet.cpp"},
     {"Graphics", "WaterShowUnder", "With WaterClarity: 1 = the water writes no depth, so effects under it (eels, the raft's wake, splashes) are drawn through it.", "core/config.cpp"},
     {"Graphics", "WaterLimbs", "1 = Harry's hands and feet make ripples on hi-res water where they hit it at speed (a kick, a punch, waving).", "core/config.cpp"},

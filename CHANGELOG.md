@@ -3,6 +3,19 @@
 Pitfall: The Lost Expedition — Expanded Edition (ptlefix). Newest first; the README says what it
 is and how to install it.
 
+## 0.62.2
+
+- **Shoreline rebuilt as a pass of its own** (the water stayed solid blue on NVIDIA with DXVK in 0.62.0/.1). The
+  water's own shaders are back to exactly 0.61's. After each see-through water surface is drawn, its flat rectangle
+  is drawn once more with the Expanded Edition's shoreline shader: where the bottom under the water is shallow, the
+  scene as it was before the water (copied once a frame) is drawn back over it, so the water thins out towards the
+  land along an uneven edge with a faint foam line. Applies live again (no restart).
+- **The game's own droplet.** *Drops* (Graphics > Water, [Graphics] WetDropStyle): the game's water droplet
+  (particle_water, read from its textures at start, nothing shipped) by default, or the Expanded Edition's bead.
+- **Splashes where the drops land:** the game's rain splash (its four frames) plays on the ground under Harry.
+- **Wet hair:** Harry's three hair tufts hang lower and barely bounce while he is wet (more weight and damping on
+  their springs), easing back as he dries.
+
 ## 0.62.1
 
 - **Hi-res water solid blue (NVIDIA with DXVK).** 0.62.0's shoreline worked out each pixel's screen

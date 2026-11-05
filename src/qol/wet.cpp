@@ -17,7 +17,10 @@
 #include "../core/config.h"
 #include "../core/log.h"
 
+#include <vector>
+
 namespace headlook { int Body(float (*out)[3]); }
+namespace gametex { bool Load(const char* name, std::vector<uint32_t>& px, UINT& w, UINT& h); }
 namespace water {
 bool SurfaceAt(float x, float y, float* z);
 void QueueDrip(float x, float y, float amp);
@@ -59,6 +62,66 @@ uint32_t g_rng = 0x12345678;
 float Rnd() {  // 0..1
     g_rng = g_rng * 1664525u + 1013904223u;
     return static_cast<float>((g_rng >> 8) & 0xFFFF) / 65535.0f;
+}
+
+// 0.62.2: the drops can use the game's own water droplet (particle_water) and land in the game's rain splash
+// (0_jm_rain splasha..d, four frames side by side in one texture), both read from its textures.arc at start
+// ([Graphics] WetDropStyle 1, the default; 0 = the Expanded Edition's bead)
+struct Splash {
+    float p[3];
+    double t0;
+    float size;
+};
+constexpr int kMaxSplash = 96;
+Splash g_splash[kMaxSplash];
+int g_splashNext = 0;
+constexpr double kSplashLife = 0.24;
+volatile LONG g_artState = 0;  // 0 not asked, 1 loading, 2 done
+std::vector<uint32_t> g_dropPx, g_splashPx;
+UINT g_dropW = 0, g_dropH = 0, g_splashW = 0, g_splashH = 0;
+DWORD WINAPI LoadArt(void*) {
+    UINT w = 0, h = 0;
+    if (!gametex::Load("particle_water", g_dropPx, g_dropW, g_dropH)) g_dropPx.clear();
+    static const char* const kFrames[4] = {"0_jm_rain splasha", "0_jm_rain splashb", "0_jm_rain splashc", "0_jm_rain splashd"};
+    std::vector<uint32_t> f[4];
+    bool ok = true;
+    for (int i = 0; i < 4 && ok; ++i) ok = gametex::Load(kFrames[i], f[i], w, h) && w == 16 && h == 16;
+    if (ok) {
+        g_splashW = 64, g_splashH = 16;
+        g_splashPx.assign(64 * 16, 0);
+        for (int i = 0; i < 4; ++i)
+            for (int y = 0; y < 16; ++y) std::memcpy(&g_splashPx[y * 64 + i * 16], &f[i][y * 16], 16 * 4);
+    }
+    InterlockedExchange(&g_artState, 2);
+    return 0;
+}
+IDirect3DTexture9* Upload(IDirect3DDevice9* d, const std::vector<uint32_t>& px, UINT w, UINT h) {
+    if (px.empty() || !w || !h) return nullptr;
+    IDirect3DTexture9* t = nullptr;
+    if (FAILED(d->CreateTexture(w, h, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &t, nullptr)) || !t) return nullptr;
+    D3DLOCKED_RECT lr;
+    if (FAILED(t->LockRect(0, &lr, nullptr, 0))) {
+        t->Release();
+        return nullptr;
+    }
+    for (UINT y = 0; y < h; ++y) std::memcpy(static_cast<uint8_t*>(lr.pBits) + y * lr.Pitch, &px[y * w], w * 4);
+    t->UnlockRect(0);
+    return t;
+}
+IDirect3DTexture9 *g_gameDrop = nullptr, *g_gameSplash = nullptr;
+IDirect3DDevice9* g_artDev = nullptr;
+void GameArt(IDirect3DDevice9* d) {
+    if (InterlockedCompareExchange(&g_artState, 1, 0) == 0) {
+        HANDLE t = CreateThread(nullptr, 0, LoadArt, nullptr, 0, nullptr);
+        if (t) CloseHandle(t);
+        else g_artState = 2;
+    }
+    if (g_artState != 2 || g_artDev == d) return;
+    g_artDev = d;
+    g_gameDrop = Upload(d, g_dropPx, g_dropW, g_dropH);
+    g_gameSplash = Upload(d, g_splashPx, g_splashW, g_splashH);
+    LOG("wet: the game's droplet %s, its rain splash %s", g_gameDrop ? "loaded" : "NOT found (the Expanded Edition's drop is used)",
+        g_gameSplash ? "loaded" : "NOT found (no splashes)");
 }
 
 IDirect3DTexture9* g_tex = nullptr;
@@ -162,6 +225,11 @@ void Draw(IDirect3DDevice9* d, const float* view, const float* proj) {
         float floorZ = body[0][2];
         for (int i = 0; i < n; ++i) floorZ = body[i][2] < floorZ ? body[i][2] : floorZ;
         floorZ -= 0.45f;  // the lowest joint is an ankle: the ground is a little under it
+        const uintptr_t hp = *reinterpret_cast<const volatile uintptr_t*>(0x917034);
+        if (hp > 0x10000 && !IsBadReadPtr(reinterpret_cast<void*>(hp + 0x870), 12)) {
+            const float fz = *reinterpret_cast<const float*>(hp + 0x878);  // where his feet stand
+            if (std::isfinite(fz) && std::fabs(fz - floorZ) < 1.5f) floorZ = fz + 0.02f;
+        }
         g_spawnAcc += dt * 45.0 * std::pow(wetK, 1.6);  // drops a second
         int budget = 12;
         while (g_spawnAcc >= 1.0 && budget-- > 0) {
@@ -200,6 +268,11 @@ void Draw(IDirect3DDevice9* d, const float* view, const float* proj) {
             dr.alive = false;
         } else if (dr.p[2] < dr.floor || dr.p[2] < z0 - 50) {
             dr.alive = false;
+            const bool airborne = st == 9 || st == 10 || st == 11 || st == 27 || st == 90;  // (jumping: no ground under the drop)
+            if (!airborne && dr.p[2] > z0 - 50) {
+                Splash& sp = g_splash[g_splashNext++ % kMaxSplash];
+                sp.p[0] = dr.p[0], sp.p[1] = dr.p[1], sp.p[2] = dr.floor, sp.t0 = now, sp.size = 0.18f + dr.size * 2.5f;
+            }
         }
         if (dr.alive) ++alive;
     }
@@ -211,7 +284,12 @@ void Draw(IDirect3DDevice9* d, const float* view, const float* proj) {
             if (logs++ < 6) LOG("wet: wetness %.2f, %d body points, %d drops falling%s", wetK, n, alive, view ? "" : " (no view matrix: not drawn)");
         }
     }
-    if (!alive || !d || !view || !proj || !MakeTexture(d)) return;
+    int splashes = 0;
+    for (const Splash& sp : g_splash)
+        if (sp.t0 > 0 && now - sp.t0 < kSplashLife) ++splashes;
+    if ((!alive && !splashes) || !d || !view || !proj || !MakeTexture(d)) return;
+    GameArt(d);
+    const bool gameStyle = g_cfg.wetDropStyle == 1 && g_gameDrop;
 
     // camera position and the screen's axes, world space, from the view matrix (rows: right, up, back)
     const float right[3] = {view[0], view[1], view[2]};
@@ -221,7 +299,7 @@ void Draw(IDirect3DDevice9* d, const float* view, const float* proj) {
         DWORD c;
         float uv[2];
     };
-    static DV verts[kMax * 6];
+    static DV verts[kMax * 6 + kMaxSplash * 6];
     int nv = 0;
     float lit = g_light * 0.9f + 0.25f;
     lit = lit < 0.3f ? 0.3f : lit > 1.1f ? 1.1f : lit;
@@ -243,15 +321,40 @@ void Draw(IDirect3DDevice9* d, const float* view, const float* proj) {
             sl = std::sqrt(s[0] * s[0] + s[1] * s[1] + s[2] * s[2]);
             if (sl < 1e-3f) continue;
         }
-        const float w = dr.size / sl, len = dr.size + sp * 0.012f;
+        // the game's droplet is a round sprite with some margin: bigger, and only a little stretched by the fall
+        const float sz = gameStyle ? dr.size * 2.2f : dr.size;
+        const float w = sz / sl, len = gameStyle ? sz + sp * 0.004f : sz + sp * 0.012f;
         float c0[3], c1[3];
-        for (int k = 0; k < 3; ++k) c0[k] = dr.p[k] - a[k] * len, c1[k] = dr.p[k] + a[k] * dr.size;
-        const DV q[4] = {{{c0[0] - s[0] * w, c0[1] - s[1] * w, c0[2] - s[2] * w}, col, {0, 0}},
-                         {{c0[0] + s[0] * w, c0[1] + s[1] * w, c0[2] + s[2] * w}, col, {1, 0}},
-                         {{c1[0] + s[0] * w, c1[1] + s[1] * w, c1[2] + s[2] * w}, col, {1, 1}},
-                         {{c1[0] - s[0] * w, c1[1] - s[1] * w, c1[2] - s[2] * w}, col, {0, 1}}};
+        for (int k = 0; k < 3; ++k) c0[k] = dr.p[k] - a[k] * len, c1[k] = dr.p[k] + a[k] * sz;
+        const float vt = gameStyle ? 1.0f : 0.0f, vb = 1.0f - vt;  // (the game's droplet: its round end leads)
+        const DV q[4] = {{{c0[0] - s[0] * w, c0[1] - s[1] * w, c0[2] - s[2] * w}, col, {0, vt}},
+                         {{c0[0] + s[0] * w, c0[1] + s[1] * w, c0[2] + s[2] * w}, col, {1, vt}},
+                         {{c1[0] + s[0] * w, c1[1] + s[1] * w, c1[2] + s[2] * w}, col, {1, vb}},
+                         {{c1[0] - s[0] * w, c1[1] - s[1] * w, c1[2] - s[2] * w}, col, {0, vb}}};
         verts[nv++] = q[0], verts[nv++] = q[1], verts[nv++] = q[2];
         verts[nv++] = q[0], verts[nv++] = q[2], verts[nv++] = q[3];
+    }
+    const int nDrop = nv;
+    // the splashes: four frames over their short life, upright facing the camera, standing on the ground
+    if (g_gameSplash) {
+        const float up[3] = {0, 0, 1};
+        float s[3] = {up[1] * back[2] - up[2] * back[1], up[2] * back[0] - up[0] * back[2], up[0] * back[1] - up[1] * back[0]};
+        float sl = std::sqrt(s[0] * s[0] + s[1] * s[1] + s[2] * s[2]);
+        if (sl > 1e-3f)
+            for (float& x : s) x /= sl;
+        for (const Splash& sp : g_splash) {
+            if (sp.t0 <= 0 || now - sp.t0 >= kSplashLife || sl <= 1e-3f) continue;
+            const int fr = static_cast<int>((now - sp.t0) / kSplashLife * 4) & 3;
+            const float u0 = fr * 0.25f, u1 = u0 + 0.25f, hw = sp.size * 0.5f, ht = sp.size;
+            const float* o = sp.p;
+            const DV q[4] = {{{o[0] - s[0] * hw, o[1] - s[1] * hw, o[2]}, col, {u0, 1}},
+                             {{o[0] + s[0] * hw, o[1] + s[1] * hw, o[2]}, col, {u1, 1}},
+                             {{o[0] + s[0] * hw, o[1] + s[1] * hw, o[2] + ht}, col, {u1, 0}},
+                             {{o[0] - s[0] * hw, o[1] - s[1] * hw, o[2] + ht}, col, {u0, 0}}};
+            if (nv + 6 > kMax * 6 + kMaxSplash * 6) break;
+            verts[nv++] = q[0], verts[nv++] = q[1], verts[nv++] = q[2];
+            verts[nv++] = q[0], verts[nv++] = q[2], verts[nv++] = q[3];
+        }
     }
     if (!nv) return;
 
@@ -324,7 +427,14 @@ void Draw(IDirect3DDevice9* d, const float* view, const float* proj) {
     d->SetSamplerState(0, D3DSAMP_MAGFILTER, D3DTEXF_LINEAR);
     d->SetSamplerState(0, D3DSAMP_MIPFILTER, D3DTEXF_NONE);
     d->SetSamplerState(0, D3DSAMP_SRGBTEXTURE, 0);
-    d->DrawPrimitiveUP(D3DPT_TRIANGLELIST, static_cast<UINT>(nv / 3), verts, sizeof(DV));
+    if (nDrop) {
+        d->SetTexture(0, gameStyle ? g_gameDrop : g_tex);
+        d->DrawPrimitiveUP(D3DPT_TRIANGLELIST, static_cast<UINT>(nDrop / 3), verts, sizeof(DV));
+    }
+    if (nv > nDrop) {
+        d->SetTexture(0, g_gameSplash);
+        d->DrawPrimitiveUP(D3DPT_TRIANGLELIST, static_cast<UINT>((nv - nDrop) / 3), verts + nDrop, sizeof(DV));
+    }
     for (int i = 0; i < kNRs; ++i) d->SetRenderState(kRs[i], rs[i]);
     for (int i = 0; i < kNTs; ++i) d->SetTextureStageState(0, kTs[i], ts[i]);
     for (int i = 0; i < kNSs; ++i) d->SetSamplerState(0, kSs[i], ss[i]);

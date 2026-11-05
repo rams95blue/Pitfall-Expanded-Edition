@@ -718,12 +718,10 @@ void TabGraphics() {
             Help("The see-through water writes no depth, so the effects drawn after it under the surface (the eels', the\n"
                  "raft's wake, splashes) are no longer hidden behind it.");
             ImGui::Checkbox("Soft, uneven shoreline", &g_cfg.waterShore);
-            RESTART(waterShore);
             Help("Where the flat water meets the bank it used to end in a hard straight line. On, it fades out as it gets\n"
                  "shallow (from the depth of what is under each pixel), along an edge the water's texture and waves push in\n"
                  "and out, with a faint foam line. Needs a readable depth (MSAA through the Vulkan renderer, or MSAA off with\n"
-                 "'Effects under the water show through it'). Turning it on takes a restart (it is built into the water's shaders);\n"
-                 "off applies live.");
+                 "'Effects under the water show through it'). Applies live.");
             if (g_cfg.waterShore) {
                 ImGui::SetNextItemWidth(220 * g_scale);
                 ImGui::SliderFloat("Shore fade depth", &g_cfg.waterShoreWidth, 0.2f, 4.0f, "%.1f units");
@@ -740,6 +738,11 @@ void TabGraphics() {
         if (g_cfg.wetHarry) {
             ImGui::SetNextItemWidth(220 * g_scale);
             ImGui::SliderFloat("Drying time", &g_cfg.wetDryTime, 5.0f, 120.0f, "%.0f s");
+            static const char* dropItems[] = {"Expanded Edition (bead)", "The game's droplet"};
+            ImGui::SetNextItemWidth(220 * g_scale);
+            ImGui::Combo("Drops", &g_cfg.wetDropStyle, dropItems, 2);
+            Help("The drops falling off Harry: a clear bead drawn by the Expanded Edition, or the game's own water droplet\n"
+                 "(read from its textures, as its art draws water), landing in the game's rain splash on the ground.");
         }
         ImGui::Checkbox("Underwater look", &g_cfg.underwaterLook);
         Help("With the camera under the water (swimming, diving), the picture turns blue-green and murky: colours\n"

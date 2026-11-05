@@ -294,4 +294,44 @@ float4 main(float2 uv : TEXCOORD0) : COLOR0 {
 }
 )";
 
+
+// 0.62.2 the hi-res water's shoreline (water.cpp ShorePass), drawn over each see-through water patch right after
+// it: its flat rectangle at the surface's base height, with the game's world-view-projection (c88..c91) and the
+// patch's height offset (c64.y). Where the bottom under the surface is shallow the scene as it was before the
+// water (s6) is drawn back over the water, so the water fades out towards the land along an edge the water's
+// texture layer (s2, sampled twice and subtracted: zero on average) pushes in and out, with a faint foam line.
+// (0.62.0/.1 did this inside the water's own pixel shader: on NVIDIA with DXVK that shader turns solid blue
+// whenever a texture coordinate is computed in it.)
+inline const char kShoreVS[] = R"(
+float4 wvp[4] : register(c88);
+float4 ofs : register(c64);
+struct VO { float4 p : POSITION; float4 w : TEXCOORD0; };
+VO main(float3 p : POSITION) {
+    float4 q = float4(p.x, p.y, p.z + ofs.y, 1);
+    VO o;
+    o.p = float4(dot(q, wvp[0]), dot(q, wvp[1]), dot(q, wvp[2]), dot(q, wvp[3]));
+    o.w = float4(q.xyz, o.p.w);
+    return o;
+}
+)";
+inline const char kShorePS[] = R"(
+sampler2D layer : register(s2);
+sampler2D depthTex : register(s5);
+sampler2D bgTex : register(s6);
+float4 S0 : register(c200);  // projection A, B (view distance = B / (d - A)), 1/width, 1/height
+float4 S1 : register(c201);  // eye height, 1/band depth, foam, edge noise (units)
+float4 S2 : register(c202);  // noise scale (1/units), its drift x, y
+float4 main(float4 w : TEXCOORD0, float2 vp : VPOS) : COLOR {
+    float2 uv = (vp + 0.5) * S0.zw;
+    float d = tex2D(depthTex, uv).r;
+    float zs = S0.y / (d - S0.x);
+    float h = (zs / w.w - 1) * abs(S1.x - w.z);
+    float n = tex2D(layer, w.xy * S2.x + S2.yz).g - tex2D(layer, w.xy * (S2.x * 0.37) - S2.yz * 0.6 + 0.31).g;
+    float e = saturate((h + n * S1.w) * S1.y);
+    float foam = e * (1 - e) * 4 * S1.z;
+    float3 bg = tex2D(bgTex, uv).rgb;
+    return float4(bg + foam * 0.45, saturate(1 - e + foam * 0.35));
+}
+)";
+
 }  // namespace ssao
