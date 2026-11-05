@@ -3,6 +3,16 @@
 Pitfall: The Lost Expedition — Expanded Edition (ptlefix). Newest first; the README says what it
 is and how to install it.
 
+## 0.61.0
+
+**"Effects under the water show through it" no longer costs frames** (Graphics > Water). To keep the scenery
+behind see-through water from drawing over it, the water's depth was drawn a second time from its own mesh. At
+*Water wave detail* 8x a water surface is a grid of up to 2048 x 2048 cells, so that second pass rasterised
+millions of tiny triangles again: over Jungle Valley's river it alone took 75 fps down to about 53, whatever the
+reflection setting. The hi-res water is flat (its waves are added in the shader), so its depth is now drawn as
+one rectangle over the same area, two triangles instead of millions. Water whose corners can't be read keeps the
+old pass.
+
 ## 0.60.0
 
 **Water reflections: one setting instead of three** (Graphics > Water > *Water reflections*). *Skip hidden and

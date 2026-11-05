@@ -1332,14 +1332,11 @@ const DWORD kDepthPS[] = {0xFFFF0300, 0x05000051, 0xA00F0000, 0, 0, 0, 0,  // de
 IDirect3DDevice9* g_depthDev = nullptr;
 IDirect3DVertexShader9* g_depthVS = nullptr;
 IDirect3DPixelShader9* g_depthPS = nullptr;
+void EnsureDepthShaders(IDirect3DDevice9* d);
 template <class F>
 void DepthPass(IDirect3DDevice9* d, F draw) {
     if (!g_cfg.waterShowUnder) return;
-    if (d != g_depthDev) {
-        g_depthDev = d, g_depthVS = nullptr, g_depthPS = nullptr;
-        const bool ok = SUCCEEDED(d->CreateVertexShader(kDepthVS, &g_depthVS)) && SUCCEEDED(d->CreatePixelShader(kDepthPS, &g_depthPS));
-        LOG("water: depth pass shaders %s", ok ? "made (the see-through water's depth drawn cheaply)" : "NOT made: the water's own shaders draw its depth");
-    }
+    EnsureDepthShaders(d);
     IDirect3DVertexShader9* vs = nullptr;
     IDirect3DPixelShader9* ps = nullptr;
     const bool cheap = g_depthVS && g_depthPS;
@@ -1371,6 +1368,142 @@ void DepthPass(IDirect3DDevice9* d, F draw) {
     d->SetRenderState(D3DRS_ALPHABLENDENABLE, ab);
     d->SetRenderState(D3DRS_DEPTHBIAS, bias);
 }
+// 0.61: the depth of a patch as one flat rectangle. Even with the cheap shaders the depth pass drew the whole
+// water mesh again: at Water wave detail 8x a patch is a grid of up to 2048x2048 cells, millions of tiny
+// triangles rasterised a second time with MSAA, which alone cost 75 -> 53 fps over Jungle Valley's river. The
+// hi-res patches are flat rectangles (the waves are added in the vertex shader), so their depth is drawn as two
+// triangles over the same area at the patch's base height (pushed back as before; the waves' crests are no more
+// than the push). The rectangle comes from the first and last vertex of the draw (the grid's opposite
+// corners), read once from the vertex buffer. Where that can't be read the mesh pass is the fallback.
+const DWORD kQuadVS[] = {
+    0xFFFE0300,
+    0x0200001F, 0x80000000, 0x900F0000,  // dcl_position0 v0
+    0x0200001F, 0x80000000, 0xE00F0000,  // dcl_position0 o0
+    0x05000051, 0xA00F005F, 0x00000000, 0x3F000000, 0x3F800000, 0x40000000,  // def c95, 0, 0.5, 1, 2
+    0x02000001, 0x80070000, 0x90E40000,              // mov r0.xyz, v0
+    0x03000002, 0x80040000, 0x80AA0000, 0xA0550040,  // add r0.z, r0.z, c64.y
+    0x02000001, 0x80080000, 0xA0AA005F,              // mov r0.w, c95.z
+    0x03000009, 0xE0010000, 0x80E40000, 0xA0E40058,  // dp4 o0.x, r0, c88
+    0x03000009, 0xE0020000, 0x80E40000, 0xA0E40059,  // dp4 o0.y, r0, c89
+    0x03000009, 0xE0040000, 0x80E40000, 0xA0E4005A,  // dp4 o0.z, r0, c90
+    0x03000009, 0xE0080000, 0x80E40000, 0xA0E4005B,  // dp4 o0.w, r0, c91
+    0x0000FFFF};
+IDirect3DVertexShader9* g_quadVS = nullptr;
+struct PatchRect {
+    IDirect3DVertexBuffer9* vb;
+    UINT off, stride, mn, nv;
+    INT base;
+    bool ok;
+    float q[4][3];
+};
+std::vector<PatchRect> g_rects;
+void EnsureDepthShaders(IDirect3DDevice9* d) {
+    if (d == g_depthDev) return;
+    g_depthDev = d, g_depthVS = nullptr, g_depthPS = nullptr, g_quadVS = nullptr;
+    g_rects.clear();
+    const bool ok = SUCCEEDED(d->CreateVertexShader(kDepthVS, &g_depthVS)) && SUCCEEDED(d->CreatePixelShader(kDepthPS, &g_depthPS));
+    const bool quad = SUCCEEDED(d->CreateVertexShader(kQuadVS, &g_quadVS));
+    LOG("water: depth pass shaders %s%s", ok ? "made (the see-through water's depth drawn cheaply)" : "NOT made: the water's own shaders draw its depth",
+        quad ? ", flat rectangle shader made" : "");
+}
+// the position of vertex i of stream 0 (the declaration's POSITION, float3/float4), from the buffer
+bool ReadPos(IDirect3DVertexBuffer9* vb, UINT at, WORD posOff, float* out) {
+    void* p = nullptr;
+    if (FAILED(vb->Lock(at + posOff, 12, &p, D3DLOCK_READONLY)) || !p) return false;
+    std::memcpy(out, p, 12);
+    vb->Unlock();
+    return std::isfinite(out[0]) && std::isfinite(out[1]) && std::isfinite(out[2]);
+}
+const PatchRect* RectOf(IDirect3DDevice9* d, INT base, UINT mn, UINT nv) {
+    IDirect3DVertexBuffer9* vb = nullptr;
+    UINT off = 0, stride = 0;
+    if (FAILED(d->GetStreamSource(0, &vb, &off, &stride)) || !vb) return nullptr;
+    vb->Release();  // (the game keeps it bound)
+    for (const PatchRect& r : g_rects)
+        if (r.vb == vb && r.off == off && r.stride == stride && r.base == base && r.mn == mn && r.nv == nv) return r.ok ? &r : nullptr;
+    if (g_rects.size() > 64) g_rects.clear();
+    PatchRect r = {vb, off, stride, mn, nv, base, false, {}};
+    // where the position is in a vertex
+    WORD posOff = 0xFFFF;
+    IDirect3DVertexDeclaration9* decl = nullptr;
+    if (SUCCEEDED(d->GetVertexDeclaration(&decl)) && decl) {
+        D3DVERTEXELEMENT9 el[MAXD3DDECLLENGTH + 1];
+        UINT n = 0;
+        if (SUCCEEDED(decl->GetDeclaration(el, &n)))
+            for (UINT i = 0; i < n && el[i].Stream != 0xFF; ++i)
+                if (el[i].Stream == 0 && el[i].Usage == D3DDECLUSAGE_POSITION && el[i].UsageIndex == 0 &&
+                    (el[i].Type == D3DDECLTYPE_FLOAT3 || el[i].Type == D3DDECLTYPE_FLOAT4))
+                    posOff = el[i].Offset;
+        decl->Release();
+    }
+    D3DVERTEXBUFFER_DESC vd = {};
+    float a[3], b[3];
+    if (posOff != 0xFFFF && nv >= 4 && stride >= 12 && SUCCEEDED(vb->GetDesc(&vd)) && (vd.Pool != D3DPOOL_DEFAULT || !(vd.Usage & D3DUSAGE_WRITEONLY)) &&
+        ReadPos(vb, off + static_cast<UINT>(base + static_cast<INT>(mn)) * stride, posOff, a) &&
+        ReadPos(vb, off + static_cast<UINT>(base + static_cast<INT>(mn + nv - 1)) * stride, posOff, b)) {
+        const float dx = std::fabs(b[0] - a[0]), dy = std::fabs(b[1] - a[1]);
+        r.ok = dx > 0.5f && dy > 0.5f && dx < 20000.0f && dy < 20000.0f && std::fabs(b[2] - a[2]) < 0.05f;
+        if (r.ok) {
+            const float z = a[2];
+            const float x0 = std::fmin(a[0], b[0]), x1 = std::fmax(a[0], b[0]), y0 = std::fmin(a[1], b[1]), y1 = std::fmax(a[1], b[1]);
+            const float q[4][3] = {{x0, y0, z}, {x1, y0, z}, {x1, y1, z}, {x0, y1, z}};
+            std::memcpy(r.q, q, sizeof(q));
+        }
+    }
+    static int logs = 0;
+    if (logs++ < 8)
+        LOG("water: patch depth %s (%.0f x %.0f units, %u vertices)", r.ok ? "as a flat rectangle" : "from its mesh (corners not readable)",
+            r.ok ? r.q[2][0] - r.q[0][0] : 0.0f, r.ok ? r.q[2][1] - r.q[0][1] : 0.0f, nv);
+    g_rects.push_back(r);
+    return g_rects.back().ok ? &g_rects.back() : nullptr;
+}
+// true when the depth was drawn as a rectangle (false: draw it from the mesh)
+bool QuadDepth(IDirect3DDevice9* d, INT base, UINT mn, UINT nv) {
+    if (!g_cfg.waterShowUnder) return true;
+    EnsureDepthShaders(d);
+    if (!g_quadVS || !g_depthPS) return false;
+    const PatchRect* r = RectOf(d, base, mn, nv);
+    if (!r) return false;
+    IDirect3DVertexBuffer9* vb = nullptr;
+    UINT off = 0, stride = 0;
+    d->GetStreamSource(0, &vb, &off, &stride);
+    IDirect3DVertexDeclaration9* decl = nullptr;
+    d->GetVertexDeclaration(&decl);
+    IDirect3DVertexShader9* vs = nullptr;
+    IDirect3DPixelShader9* ps = nullptr;
+    d->GetVertexShader(&vs);
+    d->GetPixelShader(&ps);
+    DWORD cw = 0, zw = 0, ab = 0, bias = 0, cull = 0;
+    d->GetRenderState(D3DRS_COLORWRITEENABLE, &cw);
+    d->GetRenderState(D3DRS_ZWRITEENABLE, &zw);
+    d->GetRenderState(D3DRS_ALPHABLENDENABLE, &ab);
+    d->GetRenderState(D3DRS_DEPTHBIAS, &bias);
+    d->GetRenderState(D3DRS_CULLMODE, &cull);
+    const float bb = 0.0015f;
+    d->SetRenderState(D3DRS_COLORWRITEENABLE, 0);
+    d->SetRenderState(D3DRS_ZWRITEENABLE, TRUE);
+    d->SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE);
+    d->SetRenderState(D3DRS_DEPTHBIAS, *reinterpret_cast<const DWORD*>(&bb));
+    d->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
+    d->SetVertexShader(g_quadVS);
+    d->SetPixelShader(g_depthPS);
+    d->SetFVF(D3DFVF_XYZ);
+    oDPUP(d, D3DPT_TRIANGLEFAN, 2, r->q, sizeof(float) * 3);
+    d->SetStreamSource(0, vb, off, stride);  // (DrawPrimitiveUP unbinds stream 0)
+    d->SetVertexDeclaration(decl);
+    d->SetVertexShader(vs);
+    d->SetPixelShader(ps);
+    d->SetRenderState(D3DRS_COLORWRITEENABLE, cw);
+    d->SetRenderState(D3DRS_ZWRITEENABLE, zw);
+    d->SetRenderState(D3DRS_ALPHABLENDENABLE, ab);
+    d->SetRenderState(D3DRS_DEPTHBIAS, bias);
+    d->SetRenderState(D3DRS_CULLMODE, cull);
+    if (vb) vb->Release();
+    if (decl) decl->Release();
+    if (vs) vs->Release();
+    if (ps) ps->Release();
+    return true;
+}
 void Restore(IDirect3DDevice9* d, const Blend& b) {
     if (!b.on) return;
     d->SetRenderState(D3DRS_ALPHABLENDENABLE, b.ab);
@@ -1385,7 +1518,7 @@ HRESULT STDMETHODCALLTYPE DIP_H(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, INT bas
     const Blend b = SeeThrough(d);
     const HRESULT hr = oDIP(d, t, base, mn, nv, start, cnt);
     EndQuery(q, refl);
-    if (b.on) DepthPass(d, [&] { oDIP(d, t, base, mn, nv, start, cnt); });
+    if (b.on && !QuadDepth(d, base, mn, nv)) DepthPass(d, [&] { oDIP(d, t, base, mn, nv, start, cnt); });
     Restore(d, b);
     return hr;
 }
