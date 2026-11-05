@@ -352,6 +352,7 @@ void DrawStatus() {
     const float fps = ImGui::GetIO().Framerate;
     snprintf(buf, sizeof(buf), "%.0f fps   %.1f ms", fps, fps > 0 ? 1000.0f / fps : 0.0f);
     rows.push_back({"FRAME", buf, -1, fps >= 55 ? IM_COL32(150, 230, 150, 255) : fps >= 30 ? IM_COL32(240, 220, 120, 255) : IM_COL32(240, 120, 110, 255)});
+    rows.push_back({"BUILD", "Expanded Edition " PTLEFIX_VERSION, -1, cDim});  // (which version a screenshot or report is from)
     // size
     float w = 0;
     for (const Row& r : rows) {

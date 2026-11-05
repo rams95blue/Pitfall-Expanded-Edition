@@ -3,6 +3,20 @@
 Pitfall: The Lost Expedition — Expanded Edition (ptlefix). Newest first; the README says what it
 is and how to install it.
 
+## 0.58.0
+
+**Fixed: big water cost a lot of GPU time since 0.53** (Jungle Valley's river: about 42 fps on an RTX 3060
+where 0.52 ran about 70). The per-version traces showed the frames waiting on the GPU, not on draw calls. Since
+0.53 the see-through water draws its depth in a second pass so sky and cloud domes don't cover it. That pass
+ran the full water shaders a second time: every vertex of a mesh up to 2048x2048 cells and every pixel at full
+resolution with MSAA, all for nothing but the depth. It now uses a depth-only pair of shaders: the same wave
+height and position, and no colour work.
+
+**Status panel**: a BUILD line with the version, so screenshots and reports show which build they are from.
+
+**The simple FPS counter** in the top-left corner is off by default (Display > *Show FPS*). The status panel
+is unchanged.
+
 ## 0.57.0
 
 **Water reflections cost less by default.** In Jungle Valley three or four water surfaces each redraw the scene

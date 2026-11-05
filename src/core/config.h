@@ -29,7 +29,7 @@ struct FixConfig {
     float fovExtra = 30.0f;    // degrees added to the vertical FOV (live)
     bool cameraFade = false;  // the game fades objects that come between the camera and Harry (0x46D110)
     bool cutsceneFov = false; // cinematics keep the game's own FOV (no FovExtra)
-    bool showFps = true;
+    bool showFps = false;  // (0.58: off by default; the status panel shows the frame rate too)
     bool showTimer = false;   // speedrun-style timer without loads (overlay.cpp)
     bool showStatus = true;   // [Display] ShowStatus: the status panel (level, Harry, mods in use, fps)
     bool showHarry = true;   // Harry's state / speed / position under the FPS counter

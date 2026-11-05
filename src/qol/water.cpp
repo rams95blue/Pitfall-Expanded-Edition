@@ -1296,9 +1296,55 @@ Blend SeeThrough(IDirect3DDevice9* d) {
 // are drawn after it), then its depth alone, pushed back a little (D3DRS_DEPTHBIAS: about a unit near the
 // camera, more far away): what is just under the surface still shows, but the sky and cloud domes drawn
 // after the water no longer cover it (b52's cloud dome was drawn over all of the water in 0.51-0.52)
+// 0.58: the depth pass drew the water a second time with its own shaders: the whole water vertex shader
+// (normals, eye and reflection vectors per vertex of a mesh of up to 2048x2048 cells) and the whole water
+// pixel shader at full resolution with MSAA, though nothing but its depth is kept. With 0.53 that put about
+// 8 ms on the GPU per frame where the water is big (Jungle Valley's river: 75 -> 42 fps on an RTX 3060).
+// It now uses a depth-only pair: the same position (wave height from the simulation texture, the patch's
+// offset c64, world-view-projection c88..c91, as the water shader computes it) and a pixel shader that
+// writes nothing.
+const DWORD kDepthVS[] = {
+    0xFFFE0300,
+    0x0200001F, 0x80000000, 0x900F0000,  // dcl_position0 v0
+    0x0200001F, 0x80000005, 0x900F0002,  // dcl_texcoord0 v2
+    0x0200001F, 0x90000000, 0xA00F0800,  // dcl_2d s0
+    0x0200001F, 0x80000000, 0xE00F0000,  // dcl_position0 o0
+    0x05000051, 0xA00F005E, 0x3F000000, 0x3F000000, 0x41200000, 0x41700000,  // def c94, 0.5, 0.5, 10, 15
+    0x05000051, 0xA00F005F, 0x00000000, 0x3F000000, 0x3F800000, 0x40000000,  // def c95, 0, 0.5, 1, 2
+    0x0300005F, 0x800F0000, 0x90E40002, 0xA0E40800,  // texldl r0, v2, s0
+    0x03000005, 0x80010000, 0xA0FF005E, 0x80000000,  // mul r0.x, c94.w, r0.x
+    0x03000002, 0x80040000, 0x80000000, 0x90AA0000,  // add r0.z, r0.x, v0.z
+    0x03000002, 0x80040000, 0x80AA0000, 0xA0550040,  // add r0.z, r0.z, c64.y
+    0x02000001, 0x80030000, 0x90E40000,              // mov r0.xy, v0
+    0x02000001, 0x80080000, 0xA0AA005F,              // mov r0.w, c95.z
+    0x03000009, 0xE0010000, 0x80E40000, 0xA0E40058,  // dp4 o0.x, r0, c88
+    0x03000009, 0xE0020000, 0x80E40000, 0xA0E40059,  // dp4 o0.y, r0, c89
+    0x03000009, 0xE0040000, 0x80E40000, 0xA0E4005A,  // dp4 o0.z, r0, c90
+    0x03000009, 0xE0080000, 0x80E40000, 0xA0E4005B,  // dp4 o0.w, r0, c91
+    0x0000FFFF};
+const DWORD kDepthPS[] = {0xFFFF0300, 0x05000051, 0xA00F0000, 0, 0, 0, 0,  // def c0, 0, 0, 0, 0
+                          0x02000001, 0x800F0800, 0xA0E40000,                // mov oC0, c0
+                          0x0000FFFF};
+IDirect3DDevice9* g_depthDev = nullptr;
+IDirect3DVertexShader9* g_depthVS = nullptr;
+IDirect3DPixelShader9* g_depthPS = nullptr;
 template <class F>
 void DepthPass(IDirect3DDevice9* d, F draw) {
     if (!g_cfg.waterShowUnder) return;
+    if (d != g_depthDev) {
+        g_depthDev = d, g_depthVS = nullptr, g_depthPS = nullptr;
+        const bool ok = SUCCEEDED(d->CreateVertexShader(kDepthVS, &g_depthVS)) && SUCCEEDED(d->CreatePixelShader(kDepthPS, &g_depthPS));
+        LOG("water: depth pass shaders %s", ok ? "made (the see-through water's depth drawn cheaply)" : "NOT made: the water's own shaders draw its depth");
+    }
+    IDirect3DVertexShader9* vs = nullptr;
+    IDirect3DPixelShader9* ps = nullptr;
+    const bool cheap = g_depthVS && g_depthPS;
+    if (cheap) {
+        d->GetVertexShader(&vs);
+        d->GetPixelShader(&ps);
+        d->SetVertexShader(g_depthVS);
+        d->SetPixelShader(g_depthPS);
+    }
     DWORD cw = 0, zw = 0, ab = 0, bias = 0;
     d->GetRenderState(D3DRS_COLORWRITEENABLE, &cw);
     d->GetRenderState(D3DRS_ZWRITEENABLE, &zw);
@@ -1310,6 +1356,12 @@ void DepthPass(IDirect3DDevice9* d, F draw) {
     d->SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE);
     d->SetRenderState(D3DRS_DEPTHBIAS, *reinterpret_cast<const DWORD*>(&b));
     draw();
+    if (cheap) {
+        d->SetVertexShader(vs);
+        d->SetPixelShader(ps);
+        if (vs) vs->Release();
+        if (ps) ps->Release();
+    }
     d->SetRenderState(D3DRS_COLORWRITEENABLE, cw);
     d->SetRenderState(D3DRS_ZWRITEENABLE, zw);
     d->SetRenderState(D3DRS_ALPHABLENDENABLE, ab);
