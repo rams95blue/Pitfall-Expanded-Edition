@@ -717,10 +717,28 @@ void TabGraphics() {
             ImGui::Checkbox("Effects under the water show through it", &g_cfg.waterShowUnder);
             Help("The see-through water writes no depth, so the effects drawn after it under the surface (the eels', the\n"
                  "raft's wake, splashes) are no longer hidden behind it.");
+            ImGui::Checkbox("Soft, uneven shoreline", &g_cfg.waterShore);
+            Help("Where the flat water meets the bank it used to end in a hard straight line. On, it fades out as it gets\n"
+                 "shallow (from the depth of what is under each pixel), along an edge the water's texture and waves push in\n"
+                 "and out, with a faint foam line. Needs a readable depth (MSAA through the Vulkan renderer, or MSAA off with\n"
+                 "'Effects under the water show through it'). Applies live.");
+            if (g_cfg.waterShore) {
+                ImGui::SetNextItemWidth(220 * g_scale);
+                ImGui::SliderFloat("Shore fade depth", &g_cfg.waterShoreWidth, 0.2f, 4.0f, "%.1f units");
+                ImGui::SetNextItemWidth(220 * g_scale);
+                ImGui::SliderFloat("Shore foam", &g_cfg.waterShoreFoam, 0.0f, 1.0f, g_cfg.waterShoreFoam <= 0.001f ? "off" : "%.2f");
+            }
         }
         ImGui::Checkbox("Harry stirs the water", &g_cfg.waterLimbs);
         Help("His hands make ripples on hi-res water where they hit it at speed (a punch, waving them), and his feet\n"
              "in a kick (walking, the game's own splashes are kept).");
+        ImGui::Checkbox("Harry gets wet", &g_cfg.wetHarry);
+        Help("After swimming, water drips off Harry (the drops ripple the water they fall into) and he looks wet, darker,\n"
+             "drying off over the time below. Applies live.");
+        if (g_cfg.wetHarry) {
+            ImGui::SetNextItemWidth(220 * g_scale);
+            ImGui::SliderFloat("Drying time", &g_cfg.wetDryTime, 5.0f, 120.0f, "%.0f s");
+        }
         ImGui::Checkbox("Underwater look", &g_cfg.underwaterLook);
         Help("With the camera under the water (swimming, diving), the picture turns blue-green and murky: colours\n"
              "dimmed, the far blurred, a heavier vignette, as the game's own underwater areas look. Eases in and out.");

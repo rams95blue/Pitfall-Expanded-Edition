@@ -53,6 +53,10 @@
 namespace levels { std::string CurrentTitle(); bool InLevel(); }
 
 namespace headlook { bool Grip(float* pos, float* dir); }
+namespace wet {
+bool Visible();
+void Draw(IDirect3DDevice9* d, const float* view, const float* proj);
+}  // namespace wet
 namespace hud { bool IsUiProjection(const float* c24); bool BookShown(); }
 
 namespace water { void ReleaseQueries(); bool DrawingWater(); }
@@ -629,7 +633,7 @@ void Run() {
     g_inRun = false;
 }
 void RunBody() {
-    if (!g_active || !g_pending || (!Wanted() && !runway::Visible())) {
+    if (!g_active || !g_pending || (!Wanted() && !runway::Visible() && !wet::Visible())) {
         g_done = true;
         return;
     }
@@ -654,6 +658,7 @@ void RunBody() {
         g_sb->Apply();
     }
     if (runway::Visible()) runway::Draw(d, g_viewOk ? g_view : nullptr, g_proj);  // the test map's bhop runway
+    wet::Draw(d, g_viewOk ? g_view : nullptr, g_proj);  // drops off a wet Harry (wet.cpp)
     if (!Wanted()) {
         g_sb->Apply();
         rt->Release();
@@ -1704,6 +1709,64 @@ void ReflectionDrawn(void* s, unsigned long pixels, bool havePixels, unsigned fr
     v->known = true;
 }
 unsigned FrameNo() { return g_frameNo; }
+// 0.62: the scene's depth so far this frame, for the hi-res water's shoreline (water.cpp): a texture of the
+// back buffer's size, or null. With MSAA and the RESZ resolve it is resolved here (once a frame, before the
+// first water draw: the land under the water is all drawn by then); with the redraw copy it is current;
+// without MSAA it is the depth buffer itself, readable only while the draw writes no depth (zwriteOff).
+IDirect3DTexture9* SceneDepth(IDirect3DDevice9* d, bool zwriteOff, float* size) {
+    if (!g_active || !g_depthTex || d != g_dev || g_inRun || g_done || (g_bb && g_curRT != g_bb)) return nullptr;
+    size[0] = static_cast<float>(g_w), size[1] = static_cast<float>(g_h);
+    if (!g_msaa) return zwriteOff && g_curDS == g_depthSurf ? g_depthTex : nullptr;
+    if (g_mirror) return (g_cfg.ao || g_cfg.dof || g_cfg.torchLight) ? g_depthTex : nullptr;
+    if (!g_resz || !g_reszChecked) return nullptr;
+    static unsigned resolved = ~0u;
+    if (resolved == g_frameNo) return g_depthTex;
+    resolved = g_frameNo;
+    // the same resolve as RunBody's, with everything it touches put back (this is mid-frame)
+    DWORD ps = 0, fvf = 0, ze = 0, zw = 0, cw = 0;
+    d->GetRenderState(D3DRS_POINTSIZE, &ps);
+    d->GetRenderState(D3DRS_ZENABLE, &ze);
+    d->GetRenderState(D3DRS_ZWRITEENABLE, &zw);
+    d->GetRenderState(D3DRS_COLORWRITEENABLE, &cw);
+    d->GetFVF(&fvf);
+    IDirect3DVertexDeclaration9* decl = nullptr;
+    d->GetVertexDeclaration(&decl);
+    IDirect3DVertexBuffer9* vb = nullptr;
+    UINT off = 0, stride = 0;
+    d->GetStreamSource(0, &vb, &off, &stride);
+    IDirect3DVertexShader9* vs = nullptr;
+    IDirect3DPixelShader9* pxs = nullptr;
+    d->GetVertexShader(&vs);
+    d->GetPixelShader(&pxs);
+    IDirect3DBaseTexture9* t0 = nullptr;
+    d->GetTexture(0, &t0);
+    d->SetVertexShader(nullptr);
+    d->SetPixelShader(nullptr);
+    d->SetFVF(D3DFVF_XYZ);
+    d->SetTexture(0, g_depthTex);
+    d->SetRenderState(D3DRS_ZENABLE, FALSE);
+    d->SetRenderState(D3DRS_ZWRITEENABLE, FALSE);
+    d->SetRenderState(D3DRS_COLORWRITEENABLE, 0);
+    const float pt[3] = {0, 0, 0};
+    d->DrawPrimitiveUP(D3DPT_POINTLIST, 1, pt, sizeof(pt));
+    d->SetRenderState(D3DRS_POINTSIZE, kReszCode);
+    d->SetRenderState(D3DRS_POINTSIZE, ps);
+    d->SetRenderState(D3DRS_ZENABLE, ze);
+    d->SetRenderState(D3DRS_ZWRITEENABLE, zw);
+    d->SetRenderState(D3DRS_COLORWRITEENABLE, cw);
+    d->SetTexture(0, t0);
+    d->SetStreamSource(0, vb, off, stride);
+    if (decl) d->SetVertexDeclaration(decl);
+    else d->SetFVF(fvf);
+    d->SetVertexShader(vs);
+    d->SetPixelShader(pxs);
+    if (t0) t0->Release();
+    if (vb) vb->Release();
+    if (decl) decl->Release();
+    if (vs) vs->Release();
+    if (pxs) pxs->Release();
+    return g_depthTex;
+}
 bool InOwnPass() { return g_inRun; }
 long ReflectionsCulled() { return g_statReflCulled; }
 void NoteRenderSurface(void* surface) {

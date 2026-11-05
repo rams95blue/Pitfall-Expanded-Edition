@@ -15,6 +15,7 @@
 #include "../core/log.h"
 #include "../core/reimpl.h"
 
+namespace wet { void Shade(float* r); }
 namespace icecube {
 namespace {
 
@@ -40,6 +41,7 @@ void __fastcall HarryLighting(char* self, void* /*edx*/, uint32_t /*unused*/, fl
     TintUpdate(self + 0x900, r);
     r[0] = F(self, 0x914), r[1] = F(self, 0x918), r[2] = F(self, 0x91C);
 
+    wet::Shade(r);  // 0.62: darker while Harry is wet (wet.cpp)
     const uintptr_t rec = *reinterpret_cast<const uintptr_t*>(self + 0x910);
     if (!g_cfg.iceBlockLit || rec != kFrozenRecord || !*reinterpret_cast<const uint8_t*>(self + 0x900)) return;
     // how far the effect has blended in (0..1), from the blue channel

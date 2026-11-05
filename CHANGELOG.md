@@ -3,6 +3,22 @@
 Pitfall: The Lost Expedition — Expanded Edition (ptlefix). Newest first; the README says what it
 is and how to install it.
 
+## 0.62.0
+
+**Harry gets wet** (Graphics > Water > *Harry gets wet*, [Graphics] WetHarry, WetDryTime). After swimming, water
+drips off him: drops fall from his head, arms, hands, backpack, legs and feet, fewer as he dries, and a drop that
+lands on hi-res water makes a small ripple there. His lighting is darker and deeper while he is wet, easing back
+over *Drying time* (30 s by default). The game's own drip particles are only loaded in a few levels (Jungle
+Valley's piranha drip, for one), so the drops are drawn by the Expanded Edition and work everywhere. Harry is lit
+per vertex, so there are no glossy highlights on him yet.
+
+**Soft, uneven shoreline** (Graphics > Water, with *Water clarity*; [Graphics] WaterShore, WaterShoreWidth,
+WaterShoreFoam). Where the flat water met the bank it ended in a ruler-straight cut. The see-through water now
+fades out as it gets shallow, using the depth of what is under each pixel. The water's texture and its waves push
+the edge in and out so it wanders like a real waterline, and a faint foam line runs along it. It needs the scene's
+depth: with MSAA on the Vulkan renderer (DXVK) it is resolved once a frame before the water draws; without MSAA
+it needs *Effects under the water show through it*. Where no depth can be read, it stays off.
+
 ## 0.61.0
 
 **"Effects under the water show through it" no longer costs frames** (Graphics > Water). To keep the scenery

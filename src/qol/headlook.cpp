@@ -37,6 +37,8 @@ struct Rig {
     const void* skeleton = nullptr;
     int neck = -1, head = -1, lcl = -1, rcl = -1, pelvis = -1, hold = -1, rhand = -1;
     int limb[4] = {-1, -1, -1, -1};  // hands and feet (water ripples, water.cpp)
+    int body[16];                     // where drops fall from a wet Harry (wet.cpp), -1 = none
+    int bodyN = 0;
     bool harry = false;
     double lastT = 0;
     float yaw = 0, pitch = 0;           // eased angles (radians)
@@ -137,6 +139,14 @@ void Setup(anim::Controller* c, Rig& r) {
     r.limb[1] = r.rhand;
     r.limb[2] = anim::FindNode(c, "Bip01 L Foot");
     r.limb[3] = anim::FindNode(c, "Bip01 R Foot");
+    static const char* const kBody[] = {"Bip01 Head", "Bip01 L UpperArm", "Bip01 R UpperArm", "Bip01 L Forearm", "Bip01 R Forearm",
+                                        "Bip01 L Hand", "Bip01 R Hand", "Bip01 Spine1", "Bip01 Pelvis", "BackPackBone", "Bip01 L Thigh",
+                                        "Bip01 R Thigh", "Bip01 L Calf", "Bip01 R Calf", "Bip01 L Foot", "Bip01 R Foot"};
+    r.bodyN = 0;
+    for (const char* n : kBody) {
+        const int i = anim::FindNode(c, n);
+        if (i >= 0) r.body[r.bodyN++] = i;
+    }
     r.harry = r.neck >= 0 && r.head > r.neck && r.lcl >= 0 && r.rcl >= 0 && r.pelvis >= 0 && anim::FindNode(c, "BackPackBone") >= 0;
 }
 
@@ -194,6 +204,38 @@ void TrackLimbs(anim::Controller* c, const Rig& r, const float* root) {
     g_limbT = Now();
 }
 }  // namespace
+// ---- the body points drops fall from (wet.cpp, render thread): written here on the game thread
+namespace {
+CRITICAL_SECTION g_bodyCs;
+volatile LONG g_bodyCsInit = 0;
+float g_body[16][3] = {};
+int g_bodyN = 0;
+DWORD g_bodyTick = 0;
+void TrackBody(anim::Controller* c, const Rig& r, const float* root) {
+    const float rt = std::sqrt(root[12] * root[12] + root[13] * root[13] + root[14] * root[14]);
+    if (rt < 5.0f || r.bodyN == 0) return;  // world-space computes only
+    static int logged = 0;
+    if (logged++ == 0) LOG("headlook: %d body points tracked (drops off a wet Harry)", r.bodyN);
+    float p[16][3];
+    for (int i = 0; i < r.bodyN; ++i) Joint(c, r.body[i], p[i]);
+    if (InterlockedCompareExchange(&g_bodyCsInit, 1, 0) == 0) InitializeCriticalSection(&g_bodyCs), g_bodyCsInit = 2;
+    if (g_bodyCsInit != 2) return;
+    EnterCriticalSection(&g_bodyCs);
+    std::memcpy(g_body, p, sizeof(float) * 3 * static_cast<size_t>(r.bodyN));
+    g_bodyN = r.bodyN;
+    g_bodyTick = GetTickCount();
+    LeaveCriticalSection(&g_bodyCs);
+}
+}  // namespace
+// Harry's body points (head, arms, hands, back, legs, feet: world space); their count, 0 if stale (any thread)
+int Body(float (*out)[3]) {
+    if (g_bodyCsInit != 2) return 0;
+    EnterCriticalSection(&g_bodyCs);
+    const int n = GetTickCount() - g_bodyTick < 1000 ? g_bodyN : 0;
+    std::memcpy(out, g_body, sizeof(float) * 3 * static_cast<size_t>(n));
+    LeaveCriticalSection(&g_bodyCs);
+    return n;
+}
 // the four limbs (left hand, right hand, left foot, right foot) and when they were taken
 double Limbs(float (*out)[3]) {
     std::memcpy(out, g_limbs, sizeof(g_limbs));
@@ -238,6 +280,7 @@ void Apply(anim::Controller* c, const float* root) {
     TrackMud(c, r, root);
     TrackHand(c, r, root);
     TrackLimbs(c, r, root);
+    TrackBody(c, r, root);
     if (!g_cfg.headLook) return;
     // the angles: once per frame, in the level's own terms (Z up): Harry's facing (+0x850)
     // against the camera's forward

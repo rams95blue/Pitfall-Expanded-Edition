@@ -118,6 +118,11 @@ struct FixConfig {
     // one height shares one; 2 fast: also one reflection a frame, the others take turns (ssao.cpp)
     int waterReflections = 1;
     bool iceBlockLit = true;        // [Graphics] IceBlockLighting: the ice block Harry is frozen in gets his light mask (qol/icecube.cpp)
+    bool waterShore = true;         // [Graphics] WaterShore: see-through water fades out by its depth at the shore, uneven, with foam (qol/water.cpp)
+    float waterShoreWidth = 1.2f;   // [Graphics] WaterShoreWidth: how deep (units) the water is where it is fully there
+    float waterShoreFoam = 0.35f;   // [Graphics] WaterShoreFoam: the foam line's brightness (0 = none)
+    bool wetHarry = true;           // [Graphics] WetHarry: after the water Harry drips and looks wet until he dries (qol/wet.cpp)
+    float wetDryTime = 30.0f;       // [Graphics] WetDryTime: seconds until he is dry
     bool waterShowUnder = true;     // [Graphics] WaterShowUnder: with WaterClarity, the water writes no depth: effects drawn after it under the surface (eels, the raft's wake) show
     bool waterLimbs = true;         // [Graphics] WaterLimbs: Harry's hands and feet make ripples where they hit the water
     bool underwaterLook = true;     // [Graphics] UnderwaterLook: with the camera under the water, the picture tinted and murky (postfx.cpp)

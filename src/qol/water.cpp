@@ -51,6 +51,7 @@ namespace ssao {
 bool IsReflectionSurface(void* s);
 void ReflectionDrawn(void* s, unsigned long pixels, bool havePixels, unsigned frame);
 unsigned FrameNo();
+IDirect3DTexture9* SceneDepth(IDirect3DDevice9* d, bool zwriteOff, float* size);
 }  // namespace ssao
 namespace water { void ReleaseQueries(); }
 
@@ -302,6 +303,39 @@ void LimbRipples(void* self) {
     }
 }
 
+// ---- 0.62: drops falling off a wet Harry (wet.cpp, render thread) that land on hi-res water: a small ripple each,
+// made here on the game thread by the patch they fell in
+struct DripHit {
+    float x, y, amp;
+};
+std::vector<DripHit> g_drips;
+CRITICAL_SECTION g_dripLock;
+volatile LONG g_dripLockInit = 0;
+void DripLock() {
+    if (InterlockedCompareExchange(&g_dripLockInit, 1, 0) == 0) InitializeCriticalSection(&g_dripLock), g_dripLockInit = 2;
+    while (g_dripLockInit != 2) Sleep(0);
+    EnterCriticalSection(&g_dripLock);
+}
+void DripRipples(void* self) {
+    if (g_dripLockInit != 2 || g_drips.empty()) return;
+    const uint8_t* hp = static_cast<uint8_t*>(self) + kHiRes;
+    const float cx = F32(hp, 0x1C4), cy = F32(hp, 0x1C8), hx = F32(hp, 0x1DC) / 2, hy = F32(hp, 0x1E0) / 2;
+    DripLock();
+    for (size_t i = 0; i < g_drips.size();) {
+        const DripHit& h = g_drips[i];
+        if (std::fabs(h.x - cx) <= hx && std::fabs(h.y - cy) <= hy) {
+            const float pos[2] = {h.x, h.y}, vel[2] = {0, 0};
+            oAddRipple(self, pos, vel, h.amp, 0.5f);
+            g_drips[i] = g_drips.back();
+            g_drips.pop_back();
+        } else {
+            ++i;
+        }
+    }
+    if (g_drips.size() > 64) g_drips.clear();  // fell where no patch is updated
+    LeaveCriticalSection(&g_dripLock);
+}
+
 void __fastcall Update_H(void* self, void*) {
     if (g_testReq.pending) {
         const uint8_t* h = static_cast<uint8_t*>(self) + kHiRes;
@@ -318,6 +352,7 @@ void __fastcall Update_H(void* self, void*) {
         }
     }
     LimbRipples(self);
+    DripRipples(self);
     if (!g_testSteer.empty()) {
         if (Seconds() > g_testUntil) g_testSteer.clear();
         else
@@ -1511,12 +1546,68 @@ void Restore(IDirect3DDevice9* d, const Blend& b) {
     d->SetRenderState(D3DRS_DESTBLEND, b.db);
     d->SetRenderState(D3DRS_ZWRITEENABLE, b.zw);
 }
+// 0.62 [Graphics] WaterShore: where the flat water meets the land it ended in a hard, ruler-straight line (the
+// plane cutting the bank). The see-through water now fades out by how deep the water is under each pixel (the
+// scene's depth there, ssao::SceneDepth, against the surface's own), the edge pushed in and out by the water's
+// texture layer and its waves so it wanders like a real waterline, with a faint foam line along it.
+// kPS1/kPS2 read c38 (projection A, B; 1/width, 1/height), c39 (the view-projection's w row: view depth),
+// c40 (eye height, 1/band width, foam, on) and s4 (the depth texture); c40.w = 0 turns it off.
+struct ShoreState {
+    bool set = false;
+    IDirect3DBaseTexture9* old = nullptr;
+    DWORD ss[5] = {};
+};
+const D3DSAMPLERSTATETYPE kShoreSs[5] = {D3DSAMP_MINFILTER, D3DSAMP_MAGFILTER, D3DSAMP_MIPFILTER, D3DSAMP_ADDRESSU, D3DSAMP_ADDRESSV};
+ShoreState Shore(IDirect3DDevice9* d, const Blend& b) {
+    ShoreState s;
+    if (!g_waterVS || g_curVS != g_waterVS || !g_cfg.waterShader) return s;
+    // off: harmless values (no division by zero in the shader, whatever s4 holds)
+    float c[16] = {-1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0};
+    IDirect3DTexture9* depth = nullptr;
+    float size[2] = {};
+    if (b.on && g_cfg.waterShore) depth = ssao::SceneDepth(d, g_cfg.waterShowUnder != 0, size);
+    float vp[8] = {}, eye[4] = {};
+    if (depth && SUCCEEDED(d->GetVertexShaderConstantF(78, vp, 2)) && SUCCEEDED(d->GetVertexShaderConstantF(65, eye, 1))) {
+        // clip z = A * view z + B, and the w row is view z: A from the largest of the w row's xyz, B from the rest
+        int k = 0;
+        for (int i = 1; i < 3; ++i)
+            if (std::fabs(vp[4 + i]) > std::fabs(vp[4 + k])) k = i;
+        if (std::fabs(vp[4 + k]) > 1e-6f) {
+            const float A = vp[k] / vp[4 + k], B = vp[3] - A * vp[7];
+            const float width = g_cfg.waterShoreWidth < 0.1f ? 0.1f : g_cfg.waterShoreWidth;
+            const float cc[16] = {A, B, 1.0f / size[0], 1.0f / size[1], vp[4], vp[5], vp[6], vp[7], eye[2], 1.0f / width, g_cfg.waterShoreFoam, 1.0f,
+                                  width * 0.6f, 6.0f, 0, 0};
+            std::memcpy(c, cc, sizeof(c));
+            s.set = true;
+            d->GetTexture(4, &s.old);
+            for (int i = 0; i < 5; ++i) d->GetSamplerState(4, kShoreSs[i], &s.ss[i]);
+            d->SetTexture(4, depth);
+            d->SetSamplerState(4, D3DSAMP_MINFILTER, D3DTEXF_POINT);
+            d->SetSamplerState(4, D3DSAMP_MAGFILTER, D3DTEXF_POINT);
+            d->SetSamplerState(4, D3DSAMP_MIPFILTER, D3DTEXF_NONE);
+            d->SetSamplerState(4, D3DSAMP_ADDRESSU, D3DTADDRESS_CLAMP);
+            d->SetSamplerState(4, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP);
+            static int logged = 0;
+            if (logged++ < 2) LOG("water: shoreline from the scene depth (%.0fx%.0f, A %.4f B %.3f)", size[0], size[1], A, B);
+        }
+    }
+    d->SetPixelShaderConstantF(38, c, 4);  // every water draw (all zero: off)
+    return s;
+}
+void Unshore(IDirect3DDevice9* d, ShoreState& s) {
+    if (!s.set) return;
+    d->SetTexture(4, s.old);
+    for (int i = 0; i < 5; ++i) d->SetSamplerState(4, kShoreSs[i], s.ss[i]);
+    if (s.old) s.old->Release();
+}
 HRESULT STDMETHODCALLTYPE DIP_H(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, INT base, UINT mn, UINT nv, UINT start, UINT cnt) {
     BeforeDraw(d);
     void* refl = nullptr;
     IDirect3DQuery9* q = BeginQuery(d, refl);
     const Blend b = SeeThrough(d);
+    ShoreState sh = Shore(d, b);
     const HRESULT hr = oDIP(d, t, base, mn, nv, start, cnt);
+    Unshore(d, sh);
     EndQuery(q, refl);
     if (b.on && !QuadDepth(d, base, mn, nv)) DepthPass(d, [&] { oDIP(d, t, base, mn, nv, start, cnt); });
     Restore(d, b);
@@ -1527,7 +1618,9 @@ HRESULT STDMETHODCALLTYPE DP_H(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, UINT sta
     void* refl = nullptr;
     IDirect3DQuery9* q = BeginQuery(d, refl);
     const Blend b = SeeThrough(d);
+    ShoreState sh = Shore(d, b);
     const HRESULT hr = oDP(d, t, start, cnt);
+    Unshore(d, sh);
     EndQuery(q, refl);
     if (b.on) DepthPass(d, [&] { oDP(d, t, start, cnt); });
     Restore(d, b);
@@ -1542,6 +1635,25 @@ HRESULT STDMETHODCALLTYPE DP_H(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, UINT sta
 // 40 units under it count (not a cave far below a pond). With no patch known (classic water), while
 // Harry dives.
 bool DrawingWater() { return g_waterVS && g_curVS == g_waterVS; }
+// the surface height of the hi-res water at (x, y), if a patch there was updated in the last seconds (any thread)
+bool SurfaceAt(float x, float y, float* z) {
+    if (!g_patchLockInit) return false;
+    bool found = false;
+    EnterCriticalSection(&g_patchLock);
+    for (const PatchSeen& p : g_patchesSeen)
+        if (std::fabs(x - p.pos[0]) <= p.w / 2 && std::fabs(y - p.pos[1]) <= p.h / 2) {
+            *z = p.pos[2], found = true;
+            break;
+        }
+    LeaveCriticalSection(&g_patchLock);
+    return found;
+}
+// a drop landing on the water at (x, y): a ripple of that strength on the patch there (next update)
+void QueueDrip(float x, float y, float amp) {
+    DripLock();
+    g_drips.push_back({x, y, amp});
+    LeaveCriticalSection(&g_dripLock);
+}
 void ReleaseQueries() {
     for (OccQ& o : g_occPending) o.q->Release();
     for (IDirect3DQuery9* q : g_occFree) q->Release();
@@ -1715,9 +1827,16 @@ void Install() {
         // threshold the water's constant small ripples stay under, capped by [Graphics] WaterWaveStrength
         // (0.51 added the raw slope x4: ripples are everywhere, so the water came out opaque again).
         // c36 / c37 come from WaterConstants() on every water draw: both apply live.
+        // 0.62 [Graphics] WaterShore (see Shore()): r19.w the fade by the depth under the surface, r19.z the foam's
+        // alpha, r20.x the foam added to the colour
         for (std::string* t : {&ps1, &ps2}) {
+            const size_t col = t->find("mov_pp oC0.xyz, r0\n");
+            const size_t dclV = t->find("dcl_texcoord4 v6.xyz\n");
+            const size_t dclS = t->find("dcl_2d s2\n");
+            const size_t def = t->find("def c34");
             const size_t at = t->find("mov_pp oC0.w, c8.x\n");
-            if (at == std::string::npos) continue;
+            if (col == std::string::npos || dclV == std::string::npos || dclS == std::string::npos || def == std::string::npos || at == std::string::npos)
+                continue;
             t->replace(at, std::strlen("mov_pp oC0.w, c8.x\n"),
                        "mul r15.xy, r4, r4\n"
                        "add r15.x, r15.x, r15.y\n"
@@ -1725,7 +1844,40 @@ void Install() {
                        "rcp r15.y, r15.y\n"
                        "mad_sat r15.w, r15.y, c36.z, c36.w\n"
                        "mad r15.z, r4.z, c36.y, c36.x\n"
-                       "mad_sat oC0.w, r15.w, c37.x, r15.z\n");
+                       "mad_sat r20.w, r15.w, c37.x, r15.z\n"
+                       "mad_sat oC0.w, r20.w, r19.w, r19.z\n");
+            t->insert(col,
+                      "add r16.xy, vPos.xy, c42.xy\n"
+                      "mul r16.xy, r16.xy, c38.zw\n"
+                      "texld r17, r16, s4\n"
+                      "add r17.x, r17.x, -c38.x\n"
+                      "rcp r17.x, r17.x\n"
+                      "mul r17.x, r17.x, c38.y\n"       // the scene's view depth under this pixel
+                      "mov r18.xyz, v4\n"
+                      "mov r18.w, c8.x\n"
+                      "dp4 r18.x, r18, c39\n"          // the surface's view depth
+                      "rcp r18.y, r18.x\n"
+                      "mad r18.z, r17.x, r18.y, c8.w\n"
+                      "add r18.w, c40.x, -v4.z\n"
+                      "mul r18.z, r18.z, r18_abs.w\n"  // how far the bottom is under the surface (vertically)
+                      "dp3 r19.x, r2, c42.z\n"         // the texture layer and the waves push the edge about
+                      "add r19.x, r19.x, -c42.w\n"
+                      "mad r19.x, r4.x, c41.y, r19.x\n"
+                      "mul r19.x, r19.x, c41.x\n"
+                      "add r19.y, r18.z, r19.x\n"
+                      "mul_sat r19.z, r19.y, c40.y\n"
+                      "lrp r19.w, c40.w, r19.z, c8.x\n"
+                      "add r20.x, c8.x, -r19.z\n"      // foam: z (1 - z) x 4, along the edge
+                      "mul r20.x, r20.x, r19.z\n"
+                      "mul r20.x, r20.x, c40.z\n"
+                      "mul r20.x, r20.x, c40.w\n"
+                      "add r20.x, r20.x, r20.x\n"
+                      "add r20.x, r20.x, r20.x\n"
+                      "add r0.xyz, r0, r20.x\n"
+                      "mul r19.z, r20.x, c42.x\n");
+            t->insert(dclS, "dcl_2d s4\n");  // (from the back: the earlier positions stay valid)
+            t->insert(dclV, "dcl vPos.xy\n");
+            t->insert(def, "def c42, 0.5, 0.5, 0.333, 0.45\n");
         }
         char g[16];
         std::snprintf(g, sizeof(g), "%.3f", g_cfg.waterGlint < 0 ? 0.0f : g_cfg.waterGlint > 1 ? 1.0f : g_cfg.waterGlint);

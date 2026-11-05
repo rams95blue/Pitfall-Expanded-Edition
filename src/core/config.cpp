@@ -157,6 +157,11 @@ void LoadConfig(const char* ini) {
     c.waterLimbs = GetBool("Graphics", "WaterLimbs", c.waterLimbs);
     c.waterWaveStrength = GetFloat("Graphics", "WaterWaveStrength", c.waterWaveStrength);
     c.waterShowUnder = GetBool("Graphics", "WaterShowUnder", c.waterShowUnder);
+    c.waterShore = GetBool("Graphics", "WaterShore", c.waterShore);
+    c.waterShoreWidth = GetFloat("Graphics", "WaterShoreWidth", c.waterShoreWidth);
+    c.waterShoreFoam = GetFloat("Graphics", "WaterShoreFoam", c.waterShoreFoam);
+    c.wetHarry = GetBool("Graphics", "WetHarry", c.wetHarry);
+    c.wetDryTime = GetFloat("Graphics", "WetDryTime", c.wetDryTime);
     c.iceBlockLit = GetBool("Graphics", "IceBlockLighting", c.iceBlockLit);
     c.waterReflections = GetInt("Graphics", "WaterReflections", -1);
     if (c.waterReflections < 0) {  // an ini from before 0.60: both old switches off = every frame, else balanced
@@ -493,6 +498,11 @@ bool SaveConfig() {
     ok &= PutInt("Graphics", "WaterLimbs", c.waterLimbs);
     ok &= PutFloat("Graphics", "WaterWaveStrength", c.waterWaveStrength);
     ok &= PutInt("Graphics", "WaterShowUnder", c.waterShowUnder);
+    ok &= PutInt("Graphics", "WaterShore", c.waterShore);
+    ok &= PutFloat("Graphics", "WaterShoreWidth", c.waterShoreWidth);
+    ok &= PutFloat("Graphics", "WaterShoreFoam", c.waterShoreFoam);
+    ok &= PutInt("Graphics", "WetHarry", c.wetHarry);
+    ok &= PutFloat("Graphics", "WetDryTime", c.wetDryTime);
     ok &= PutInt("Graphics", "IceBlockLighting", c.iceBlockLit);
     ok &= PutInt("Graphics", "WaterReflections", c.waterReflections);
     ok &= PutFloat("Graphics", "WaterClarity", c.waterClarity);
