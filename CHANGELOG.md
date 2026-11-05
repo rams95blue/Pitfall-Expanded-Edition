@@ -16,7 +16,7 @@ is and how to install it.
 - **Shoreline:** it only fades the water near land now (the bottom has to reach the surface somewhere around the
   pixel). In the ice caves the shallow water Harry wades in was shallow everywhere and came out see-through with
   noise across it. The edge noise is smaller. New defaults: fade depth 4 units, foam 0.10.
-- **Effects at the water's surface (the eels', the raft's) show again.** The flat depth 0.61 draws for see-through
+- **Effects at the water's surface (the eels', the raft's) hidden again (likely cause fixed).** The flat depth 0.61 draws for see-through
   water sat at the surface's resting height, and the waves dip below it (deepest in the wakes those effects sit
   in): it is now 2.5 units lower.
 - **The electric shock lit like the ice:** the shock turned Harry flat cyan the way the frozen effect turned the
