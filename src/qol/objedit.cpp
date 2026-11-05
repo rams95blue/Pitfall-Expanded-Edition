@@ -523,11 +523,6 @@ void HideHarryFromBeasts(bool on) {
         if (!b || !Readable(b + 0x669, 1)) continue;
         if (!g_safeWas.count(b)) g_safeWas[b] = *reinterpret_cast<uint8_t*>(b + 0x669);
         *reinterpret_cast<uint8_t*>(b + 0x669) = 1;
-        // 0.53: and one already after Harry lets go of him (the flag alone only stops new attacks of some
-        // beasts: the ones chasing kept chasing): its target (+0x37C) cleared through SetBeastTarget 0x4189B0
-        const uintptr_t harry = *reinterpret_cast<const volatile uintptr_t*>(0x917034);
-        if (harry && Readable(b + 0x37C, 4) && *reinterpret_cast<const uintptr_t*>(b + 0x37C) == harry && patch::MatchesHex(0x4189B0, "55 8B EC"))
-            reinterpret_cast<void(__thiscall*)(void*, void*)>(0x4189B0)(reinterpret_cast<void*>(b), nullptr);
     }
     static size_t told = static_cast<size_t>(-1);
     if (g_safeWas.size() != told) told = g_safeWas.size(), LOG("objedit: %u enem%s don't see Harry", static_cast<unsigned>(told), told == 1 ? "y" : "ies");

@@ -78,6 +78,7 @@ struct FixConfig {
     float iconScale = 1.0f;
     bool receivedBox = true;  // [HUD] ReceivedBox: a new item or move shows in the game's own box (as the original), with the jingle
     bool pickupJingle = true;  // [HUD] PickupJingle: the game's "jingle" (heard only with the canteen) when any new item or move is received
+    int pictureShape = 1;  // [Display] PictureShape: full-screen pictures (menu backgrounds, movies, loading screens) on a wide screen: 0 stretched, 1 fill the width (top/bottom cut), 2 4:3 with black bars
     bool hudNotes = true;     // [HUD] Notes: speed / camera notes drawn as part of the HUD (top-left, below the hearts)
 
     // [Graphics] TorchLight: the torch Harry holds lights what is near and casts shadows (ssao.cpp)

@@ -223,7 +223,7 @@ int16_t State(void* h) { return *reinterpret_cast<int16_t*>(static_cast<char*>(h
 // "falling" the camera stops orbiting and hangs back (the death-fall view).
 bool __fastcall Switch_H(void* h, void* edx, int state, int run) {
     const bool harry = h == reinterpret_cast<void*>(*reinterpret_cast<volatile uintptr_t*>(0x917034));
-    if (harry && verbose::On() && state != State(h)) {  // (a switch to the current state is ignored by the game: CheckStateChanges asks for walkrun every frame the stick is held)
+    if (harry && verbose::On() && state != State(h) && !(g_noclip && !g_allowSwitch)) {  // (not the ones noclip refuses: every frame)  // (a switch to the current state is ignored by the game: CheckStateChanges asks for walkrun every frame the stick is held)
         auto name = [](int st) -> const char* {
             if (st < 0 || st > 200) return "?";
             const uintptr_t p = *reinterpret_cast<const uintptr_t*>(0x8EAB38 + static_cast<uintptr_t>(st) * 0x30 + 4);

@@ -186,6 +186,7 @@ inline const KnownKey kKnownKeys[] = {
     {"HUD", "HideDelay", "", "core/config.cpp"},
     {"HUD", "Notes", "", "core/config.cpp"},
     {"HUD", "TipsInHud", "", "core/config.cpp"},
+    {"Display", "PictureShape", "Full-screen pictures (the title and book backgrounds, movies, loading screens) on a wide screen: 0 = stretched, 1 = fill the width (top and bottom cut), 2 = 4:3 with black bars.", "core/config.cpp"},
     {"HUD", "TipSeconds", "", "core/config.cpp"},
     {"HUD", "GameTipSeconds", "", "core/config.cpp"},
     {"HUD", "SpeedNoteSeconds", "", "core/config.cpp"},

@@ -33,6 +33,7 @@ namespace levels { void Tick(); }
 namespace objedit { void Tick(); }
 
 namespace input {
+void TakeHandDelta(int* dx, int* dy);
 namespace {
 
 using Poll_t = void(__cdecl*)();
@@ -64,6 +65,7 @@ double NowSec() {
     return static_cast<double>(t.QuadPart) / static_cast<double>(f.QuadPart);
 }
 volatile LONG g_mouseDx = 0, g_mouseDy = 0;
+volatile LONG g_handDx = 0, g_handDy = 0;  // 0.54: the same motion for the hands (the camera keeps its own)
 Monitor g_mon;
 volatile bool g_steering = false;
 
@@ -599,6 +601,50 @@ void IcePicks(void* self) {
     if (!once) once = true, LOG("input: ice picks on the movement keys (each stroke goes to the pick whose turn it is)");
 }
 
+// The raft (states 107-110): each arm paddles on its own stick's up/down (left stick, left arm; right
+// stick, right arm), which on the keys was W / S for one arm and the arrow keys for the other. 0.54: the
+// look-left key and move-left (Q / A) swing the left arm forward / back, look-right and move-right
+// (E / D) the right arm, and with the steer key (middle mouse) held the mouse paddles: up and down both
+// arms, sideways one arm forward and the other back (turning). Q / E don't turn the camera there.
+bool OnRaft() {
+    const uintptr_t h = *reinterpret_cast<const volatile uintptr_t*>(0x917034);
+    if (h < 0x10000 || IsBadReadPtr(reinterpret_cast<void*>(h + 0x3DC), 2)) return false;
+    const int16_t st = *reinterpret_cast<const int16_t*>(h + 0x3DC);
+    return st >= 107 && st <= 110;
+}
+void Raft(void* self) {
+    static float mf = 0, mt = 0;  // the mouse's paddle stroke (forward, turn), leaking back to rest
+    if (!OnRaft()) {
+        mf = mt = 0;
+        return;
+    }
+    auto key = [](int slot) {
+        const bindings::Bind& b = bindings::g_binds[slot];
+        return (b.primary && Down(b.primary)) || (b.secondary && Down(b.secondary));
+    };
+    const float lk = (key(14) ? 1.0f : 0.0f) - (key(2) ? 1.0f : 0.0f);
+    const float rk = (key(15) ? 1.0f : 0.0f) - (key(3) ? 1.0f : 0.0f);
+    if (g_steering) {
+        int dx = 0, dy = 0;
+        TakeHandDelta(&dx, &dy);
+        const float k = 0.01f * g_cfg.mouseSens;
+        mf = mf * 0.8f + static_cast<float>(g_cfg.mouseInvertY ? dy : -dy) * k;
+        mt = mt * 0.8f + static_cast<float>(g_cfg.mouseInvertX ? -dx : dx) * k;
+    } else {
+        mf *= 0.8f, mt *= 0.8f;
+    }
+    auto clamp = [](float v) { return v > 1.0f ? 1.0f : v < -1.0f ? -1.0f : v; };
+    float l = clamp(mf + mt), r = clamp(mf - mt);
+    if (lk != 0) l = lk;
+    if (rk != 0) r = rk;
+    if (l != 0 && std::fabs(l) >= std::fabs(F(self, 0x60))) F(self, 0x60) = F(self, 0x74) = l;
+    if (r != 0 && std::fabs(r) >= std::fabs(F(self, 0x68))) F(self, 0x68) = F(self, 0x7C) = r;
+    if (key(2) || key(3)) F(self, 0x5C) = F(self, 0x70) = 0;  // A / D paddle: no sideways stick
+    if (key(14) || key(15)) U(self, 0x58) &= ~0x0Cu, U(self, 0x6C) &= ~0x0Cu;  // Q / E paddle: no camera turn
+    static bool told = false;
+    if (!told) told = true, LOG("input: raft: Q/A and E/D paddle the left and right arms, middle mouse + mouse paddles");
+}
+
 void __fastcall PCController_Update_Hook(void* self, void* /*edx*/) {
     Update_Orig(self);
     BookKeys(self);
@@ -624,6 +670,7 @@ void __fastcall PCController_Update_Hook(void* self, void* /*edx*/) {
         }
     }
     xpad::Apply(self);
+    Raft(self);
 
     // Under water the game steers like a plane (stick forward = nose down). [Controls] SwimInvert=0
     // (default) turns that round: forward / W swims up. States: submerge 89, swimufo 111.
@@ -679,16 +726,17 @@ void __fastcall PCController_Update_Hook(void* self, void* /*edx*/) {
         float dt = last.QuadPart ? static_cast<float>(now.QuadPart - last.QuadPart) / static_cast<float>(freq.QuadPart) : 0.0f;
         if (dt > 0.1f) dt = 0.1f;
         last = now;
-        if (g_steering && !looking && g_cfg.steerTarget == 0) {
+        if (g_steering && !looking && g_cfg.steerTarget == 0 && !OnRaft()) {
             // Hands: the right stick (arrow keys) is where Harry reaches / grabs. The mouse moves a
-            // virtual stick that stays where it is put while the button is held.
+            // virtual stick that stays where it is put while the button is held. (0.54: from its own
+            // copy of the motion: the camera keeps turning with the mouse meanwhile)
             if (!wasSteering) {
                 int ox, oy;
-                TakeMouseDelta(&ox, &oy);
+                TakeHandDelta(&ox, &oy);
                 sx = sy = 0;
             }
             int dx = 0, dy = 0;
-            TakeMouseDelta(&dx, &dy);
+            TakeHandDelta(&dx, &dy);
             const float k = 0.006f * g_cfg.mouseSens;  // ~170 counts = full reach
             sx += static_cast<float>(g_cfg.mouseInvertX ? -dx : dx) * k;
             sy += static_cast<float>(g_cfg.mouseInvertY ? dy : -dy) * k;
@@ -817,6 +865,16 @@ void AddMouseDelta(int dx, int dy) {
     if (dx > 400 || dx < -400 || dy > 400 || dy < -400) return;
     InterlockedExchangeAdd(&g_mouseDx, dx);
     InterlockedExchangeAdd(&g_mouseDy, dy);
+    InterlockedExchangeAdd(&g_handDx, dx);
+    InterlockedExchangeAdd(&g_handDy, dy);
+}
+// the mouse motion since the last call, for Harry's hands (steering, the raft's paddles): taken apart
+// from the camera's, so the camera can turn with the same motion (0.54)
+void TakeHandDelta(int* dx, int* dy) {
+    *dx = InterlockedExchange(&g_handDx, 0);
+    const int raw = InterlockedExchange(&g_handDy, 0);
+    const float r = g_cfg.mouseSensY > 0.05f ? g_cfg.mouseSensY : 1.0f;
+    *dy = static_cast<int>(std::lround(static_cast<float>(raw) * r));
 }
 
 const Monitor& GetMonitor() { return g_mon; }

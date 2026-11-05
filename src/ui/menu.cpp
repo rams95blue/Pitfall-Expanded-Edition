@@ -320,6 +320,13 @@ void TabDisplay() {
         }
     }
     ImGui::SeparatorText("Camera");
+    {
+        static const char* kShape[] = {"Stretched (as the game did)", "Fill the width (top and bottom cut)", "4:3 with black bars"};
+        ImGui::SetNextItemWidth(260 * g_scale);
+        ImGui::Combo("Full-screen pictures", &g_cfg.pictureShape, kShape, 3);
+        Help("The title and book menu backgrounds, the movies and the loading screens are 4:3 pictures the game stretched\n"
+             "across a wide screen. Fill keeps their shape and fills the width; bars shows all of them. Applies live.");
+    }
     ImGui::Checkbox("Hor+ widescreen", &g_cfg.widescreen);
     RESTART(widescreen);
     ImGui::SetNextItemWidth(220 * g_scale);
@@ -864,9 +871,10 @@ void TabControls() {
         }
     }
     ImGui::Checkbox("Hold a button to use the mouse for Harry's hands", &g_cfg.grabSteer);
-    Help("While the key is held the camera stays still and the mouse moves Harry's hands like the item\n"
-         "(arrow) keys: reach and grab in the direction you move the mouse; let go to drop the hands.\n"
-         "'Movement' instead moves Harry like the movement keys. The key does nothing else in game.");
+    Help("While the key is held the mouse moves Harry's hands like the item (arrow) keys: reach and grab in the\n"
+         "direction you move the mouse, let go to drop the hands; the camera keeps turning with it. On the raft it\n"
+         "paddles (up and down both arms, sideways to turn). 'Movement' instead moves Harry like the movement keys\n"
+         "(the camera stays still then). The key does nothing else in game.");
     if (g_cfg.grabSteer) {
         ImGui::SameLine();
         KeyButton("steer", &g_cfg.steerKey, "Steer");

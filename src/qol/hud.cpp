@@ -322,6 +322,18 @@ using DIPUP_t = HRESULT(STDMETHODCALLTYPE*)(IDirect3DDevice9*, D3DPRIMITIVETYPE,
 DIPUP_t g_orig = nullptr;
 std::vector<uint8_t> g_buf;
 
+bool OurCode(uintptr_t ret) {
+    static uintptr_t lo = 0, hi = 0;
+    if (!lo) {
+        HMODULE m = nullptr;
+        GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, reinterpret_cast<LPCSTR>(&OurCode), &m);
+        lo = reinterpret_cast<uintptr_t>(m);
+        const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(m);
+        const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS*>(reinterpret_cast<const char*>(m) + dos->e_lfanew);
+        hi = lo + nt->OptionalHeader.SizeOfImage;
+    }
+    return ret >= lo && ret < hi;
+}
 bool From2DLayer(uintptr_t ret) {
     return (ret >= 0x69C2A0 && ret < 0x69C760) || (ret >= 0x69C760 && ret < 0x69CC60) || (ret >= 0x69E900 && ret < 0x69EE00);
 }
@@ -353,14 +365,19 @@ HRESULT STDMETHODCALLTYPE DIPUP_Hook(IDirect3DDevice9* dev, D3DPRIMITIVETYPE typ
     // screen are the HUD's.
     if (From2DLayer(ret) && !OnScreen(dev)) return g_orig(dev, type, minIdx, numVerts, primCount, idx, idxFmt, verts, stride);
     if (screenshot::Hidden() && !g_bookLast && From2DLayer(ret)) return D3D_OK;  // HUD hidden (menus still show)
-    if (!verts || stride < 16 || !From2DLayer(ret)) return g_orig(dev, type, minIdx, numVerts, primCount, idx, idxFmt, verts, stride);
+    // the full-screen pictures (the title and book backgrounds, movies, loading screens) come through the
+    // game's sprite drawing, outside its own code (the return address is in the D3DX / d3d9 module): only
+    // those are reshaped (PictureShape), with the 2D layer's vertex format
+    const bool picSite = g_cfg.pictureShape != 0 && stride == 28 && !(ret >= 0x400000 && ret < 0x95B000) && !OurCode(ret) && OnScreen(dev);
+    if (!verts || stride < 16 || (!From2DLayer(ret) && !picSite)) return g_orig(dev, type, minIdx, numVerts, primCount, idx, idxFmt, verts, stride);
     D3DVIEWPORT9 vp;
     if (FAILED(dev->GetViewport(&vp)) || !vp.Height) return g_orig(dev, type, minIdx, numVerts, primCount, idx, idxFmt, verts, stride);
     const float W = static_cast<float>(vp.Width), H = static_cast<float>(vp.Height);
     const float w43 = H * 4.0f / 3.0f;
     const bool squeeze = g_cfg.hud43 && g_cfg.widescreen && w43 < W - 0.5f;
     const bool move = Active() && !g_bookLast && !g_widgets.empty();
-    if (!squeeze && !move) return g_orig(dev, type, minIdx, numVerts, primCount, idx, idxFmt, verts, stride);
+    const bool pictures = g_cfg.pictureShape != 0 && w43 < W - 0.5f;
+    if (!squeeze && !move && !pictures) return g_orig(dev, type, minIdx, numVerts, primCount, idx, idxFmt, verts, stride);
     const UINT n = minIdx + numVerts;
     const auto* src = static_cast<const uint8_t*>(verts);
     float lo = 1e9f, hi = -1e9f, ylo = 1e9f, yhi = -1e9f;
@@ -372,8 +389,33 @@ HRESULT STDMETHODCALLTYPE DIPUP_Hook(IDirect3DDevice9* dev, D3DPRIMITIVETYPE typ
         if (y > yhi) yhi = y;
     }
     const float x0 = static_cast<float>(vp.X), y0 = static_cast<float>(vp.Y);
-    if (lo <= x0 + 1.0f && hi >= x0 + W - 1.0f)  // full-width background / fade / movie
-        return g_orig(dev, type, minIdx, numVerts, primCount, idx, idxFmt, verts, stride);
+    if (lo <= x0 + 1.0f && hi >= x0 + W - 1.0f) {  // full-width background / fade / movie
+        // 0.54 [Display] PictureShape: a full-screen picture (the title and book backgrounds, movies, the
+        // loading screens: 4:3 images) keeps its shape instead of being stretched across a wide screen:
+        // 1 fills the width (top and bottom cut off), 2 shows all of it with black bars at the sides.
+        // Fades (no texture) still cover everything.
+        IDirect3DBaseTexture9* t = nullptr;
+        const bool textured = SUCCEEDED(dev->GetTexture(0, &t)) && t;
+        if (t) t->Release();
+        if (!pictures || !textured || ylo > y0 + 1.0f || yhi < y0 + H - 1.0f)
+            return g_orig(dev, type, minIdx, numVerts, primCount, idx, idxFmt, verts, stride);
+        const float cx = x0 + W * 0.5f, cy = y0 + H * 0.5f;
+        if (g_cfg.pictureShape == 2) {
+            const float half = w43 * 0.5f;
+            const D3DRECT bars[2] = {{static_cast<LONG>(x0), static_cast<LONG>(y0), static_cast<LONG>(cx - half), static_cast<LONG>(y0 + H)},
+                                     {static_cast<LONG>(cx + half), static_cast<LONG>(y0), static_cast<LONG>(x0 + W), static_cast<LONG>(y0 + H)}};
+            dev->Clear(2, bars, D3DCLEAR_TARGET, D3DCOLOR_XRGB(0, 0, 0), 1.0f, 0);
+        }
+        g_buf.assign(src, src + n * stride);
+        for (UINT i = minIdx; i < n; ++i) {
+            float& x = *reinterpret_cast<float*>(g_buf.data() + i * stride);
+            float& y = *reinterpret_cast<float*>(g_buf.data() + i * stride + 4);
+            if (g_cfg.pictureShape == 2) x = cx + (x - cx) * (w43 / W);
+            else y = cy + (y - cy) * (W / w43);
+        }
+        return g_orig(dev, type, minIdx, numVerts, primCount, idx, idxFmt, g_buf.data(), stride);
+    }
+    if (!From2DLayer(ret)) return g_orig(dev, type, minIdx, numVerts, primCount, idx, idxFmt, verts, stride);
     const float k = squeeze ? w43 / W : 1.0f;  // the 2D layer's width in the HUD window's NDC
     // 2D pieces drawn on a HUD widget (its counters) move and scale with it; everything else (hint
     // boxes, prompts, menus) stays centred
@@ -384,6 +426,7 @@ HRESULT STDMETHODCALLTYPE DIPUP_Hook(IDirect3DDevice9* dev, D3DPRIMITIVETYPE typ
         rg = WidgetRegion(u * k, yN, 0.06f);
     }
     if (!squeeze && rg < 0) return g_orig(dev, type, minIdx, numVerts, primCount, idx, idxFmt, verts, stride);
+    if (!squeeze && !move) return g_orig(dev, type, minIdx, numVerts, primCount, idx, idxFmt, verts, stride);
     const Xf xf = rg >= 0 ? RegionXf(rg) : Xf();
     g_buf.assign(src, src + n * stride);
     for (UINT i = minIdx; i < n; ++i) {

@@ -3,6 +3,34 @@
 Pitfall: The Lost Expedition — Expanded Edition (ptlefix). Newest first; the README says what it
 is and how to install it.
 
+## 0.54.0
+
+**Fixed: noclip crashed the game** in the story maps (0.53): hidden noclip told the enemies chasing Harry to
+drop him through the game's own target call with no target, which it does not allow. They are only told
+Harry is safe from them again, as in 0.52.
+
+**Fixed: the book menu, loading screens and menu text stretched** (0.53): the new full bright hook sat in
+front of the HUD's and the HUD no longer recognised the game's 2D layer. Full bright is now hooked first.
+That should also be what made the timer of the monkey temple appear wrong until it faded out and in.
+
+**Full-screen pictures keep their shape** (Display > *Full-screen pictures*): the title and book menu
+backgrounds, movies and loading screens are 4:3 pictures the game stretched across a wide screen; they now
+fill the width (top and bottom cut off, the default) or show whole with black bars, or stretch as before.
+
+**The raft**: Q / A swing the left arm forward / back and E / D the right arm (the look-left, move-left,
+look-right and move-right keys; W / S and the arrow keys still work), and with the middle mouse button held
+the mouse paddles: up and down both arms, sideways one forward and one back to turn. Q / E don't turn the
+camera on the raft.
+
+**Middle mouse (Harry's hands)**: the camera now keeps turning with the mouse while you hold it (it froze).
+
+**One Developer tab**: noclip, full bright, the texts tester, the debug box, test mode, the debug views and
+probes and loading any map, together (they were split between Gameplay and Cheats).
+
+**Smaller logs**: the verbose log names each resource read once (the same scripts, particle types and fonts
+were logged tens of thousands of times: 4 MB), noclip's refused state switches are not logged every frame,
+and the reflection culling reports every 2 minutes.
+
 ## 0.53.0
 
 **Water.** Your defaults: clarity 0.80, waves 0.45, *Less repetitive water* off (its "Two scales (works on

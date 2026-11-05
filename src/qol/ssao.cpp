@@ -1361,10 +1361,10 @@ double NowS() {
 }
 // once a frame (Present): the frame's time, and whether the reflections take turns from now on
 void ReflectionRate() {
-    {  // the culling's count, every 10 s while it skips
+    {  // the culling's count, every 2 minutes while it skips
         static double logAt = 0;
         static long logged = 0;
-        if (g_statReflCulled != logged && NowS() - logAt > 10.0) {
+        if (g_statReflCulled != logged && NowS() - logAt > 120.0) {
             logAt = NowS();
             LOG("water: %ld reflection passes skipped so far (water hidden, off screen or far)", g_statReflCulled);
             logged = g_statReflCulled;

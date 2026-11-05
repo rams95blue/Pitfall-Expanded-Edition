@@ -484,6 +484,10 @@ void VerboseRead(const std::string& file, uint64_t off, DWORD n, const char* how
         for (size_t k = 0; k < s.hash.size(); ++k)
             if (off >= s.off[k] && off < static_cast<uint64_t>(s.off[k]) + s.size[k]) {
                 const bool repl = g_replaced.count((static_cast<uint64_t>(si) << 32) | s.hash[k]) != 0;
+                // 0.54: each resource once (the same scripts, particle types and fonts were read and logged
+                // tens of thousands of times: a 4 MB log)
+                static std::set<uint64_t> seen;
+                if (!seen.insert((static_cast<uint64_t>(si) << 32) | s.hash[k]).second) return;
                 verbose::Log("resource", "%s/%08X  %u bytes (read @%u+%lu, %s)%s", s.name.c_str(), static_cast<unsigned>(s.hash[k]),
                              static_cast<unsigned>(s.size[k]), static_cast<unsigned>(off - s.off[k]), static_cast<unsigned long>(n), how,
                              repl ? "  [replaced]" : "");

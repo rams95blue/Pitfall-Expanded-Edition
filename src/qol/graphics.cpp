@@ -314,12 +314,15 @@ HRESULT STDMETHODCALLTYPE CreateDevice_Hook(IDirect3D9* self, UINT adapter, D3DD
         HookDevice(*out);
         overlay::OnDeviceCreated(*out, pp->hDeviceWindow ? pp->hDeviceWindow : focus);
         d3dtrace::OnDevice(*out);
+        // full bright first (innermost): 0.53 hooked it last, so the game called its DIPUP before hud's,
+        // hud saw our code as the caller and stopped recognising the 2D layer: menu text and the book's
+        // 2D parts were drawn stretched across the screen again
+        fullbright::OnDevice(*out);
         ssao::OnDevice(*out);  // before hud: hud's DIPUP hook must be the one the game calls
         hud::OnDevice(*out);  // after the trace so its return-address filter sees game code
         textures::OnDevice(*out);
         chest::OnDevice(*out);
         water::OnDevice(*out);
-        fullbright::OnDevice(*out);
     }
     return hr;
 }

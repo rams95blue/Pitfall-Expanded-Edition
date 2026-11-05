@@ -89,6 +89,7 @@ void LoadConfig(const char* ini) {
     c.hudShowOnHealth = GetBool("HUD", "ShowOnHealth", c.hudShowOnHealth);
     c.hudHideDelay = GetFloat("HUD", "HideDelay", c.hudHideDelay);
     c.hudNotes = GetBool("HUD", "Notes", c.hudNotes);
+    c.pictureShape = GetInt("Display", "PictureShape", c.pictureShape);
     c.tipsHud = GetBool("HUD", "TipsInHud", c.tipsHud);
     c.tipSeconds = GetFloat("HUD", "TipSeconds", c.tipSeconds);
     c.gameTipSeconds = GetFloat("HUD", "GameTipSeconds", c.gameTipSeconds);
@@ -406,6 +407,7 @@ bool SaveConfig() {
     ok &= PutInt("HUD", "ShowOnHealth", c.hudShowOnHealth);
     ok &= PutFloat("HUD", "HideDelay", c.hudHideDelay);
     ok &= PutInt("HUD", "Notes", c.hudNotes);
+    ok &= PutInt("Display", "PictureShape", c.pictureShape);
     ok &= PutInt("HUD", "TipsInHud", c.tipsHud);
     ok &= PutFloat("HUD", "TipSeconds", c.tipSeconds);
     ok &= PutFloat("HUD", "GameTipSeconds", c.gameTipSeconds);

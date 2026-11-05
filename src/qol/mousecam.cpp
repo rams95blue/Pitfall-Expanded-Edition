@@ -273,7 +273,9 @@ float Clamp(float v, float lo, float hi) { return v < lo ? lo : (v > hi ? hi : v
 void __fastcall Follow_Hook(void* self, void* /*edx*/, uint32_t arg) {
     g_lastFollow = Now();
     int dx = 0, dy = 0;
-    if (!input::Steering()) input::TakeMouseDelta(&dx, &dy);  // steering: the mouse is Harry's stick
+    // steering Harry's movement: the mouse is his stick, the camera stays; steering his hands (0.54) or
+    // paddling the raft, the camera keeps turning with the mouse
+    if (!input::Steering() || g_cfg.steerTarget == 0) input::TakeMouseDelta(&dx, &dy);
     float& pitch = F(self, 0x150);
     float& yaw = F(self, 0x154);
     if (g_logged < 3) {

@@ -265,16 +265,9 @@ void RepairLine(uint32_t h, bool proto) {
     if (ImGui::SmallButton(proto ? "Put them back##p" : "Put them back##u")) levelrepair::Clear(h, proto);
 }
 
-void Tab() {
-    ImGui::SeparatorText("Saving");
-    if (ImGui::Button("Save the game here")) ::dev::RequestSaveHere();
-    menu::Help("Opens the game's own save screen anywhere, as a save point does: your progress (items, treasures,\n"
-               "story) is saved. Like the game's own saves, loading it starts you at the area's entrance. Close\n"
-               "this menu first; only in normal play with Harry standing on the ground.");
-    if (const char* m = ::dev::SaveHereMessage(); m && *m) {
-        ImGui::SameLine();
-        ImGui::TextDisabled("%s", m);
-    }
+// 0.54: the testing and map tools live in the Developer tab (cheats.cpp) with noclip and the other
+// developer switches
+void DrawTestingAndMaps() {
     ImGui::SeparatorText("Testing");
     if (ImGui::Button("Play the debug box")) ::levels::Request("box");
     menu::Help("The test ground: a small closed room of plain blocks (steps of 8 to 48 inches, ramps of 15, 30 and\n"
@@ -470,6 +463,18 @@ void Tab() {
         ImGui::TextDisabled("Prototype levels: import them with the launcher (Mods > From the Xbox prototype).");
     }
 
+}
+
+void Tab() {
+    ImGui::SeparatorText("Saving");
+    if (ImGui::Button("Save the game here")) ::dev::RequestSaveHere();
+    menu::Help("Opens the game's own save screen anywhere, as a save point does: your progress (items, treasures,\n"
+               "story) is saved. Like the game's own saves, loading it starts you at the area's entrance. Close\n"
+               "this menu first; only in normal play with Harry standing on the ground.");
+    if (const char* m = ::dev::SaveHereMessage(); m && *m) {
+        ImGui::SameLine();
+        ImGui::TextDisabled("%s", m);
+    }
     ImGui::SeparatorText("Camera");
     ImGui::SetNextItemWidth(260 * menu::Scale());
     ImGui::SliderFloat("Camera distance", &g_camDistance, 0.25f, 4.0f, "%.2fx");
@@ -672,6 +677,7 @@ void Tab() {
 }
 
 }  // namespace
+void TestingAndMaps() { DrawTestingAndMaps(); }
 
 // on the game thread, once per frame (PCController::Update hook)
 void OnGameFrame() {
