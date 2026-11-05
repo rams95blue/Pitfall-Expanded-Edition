@@ -3,6 +3,23 @@
 Pitfall: The Lost Expedition — Expanded Edition (ptlefix). Newest first; the README says what it
 is and how to install it.
 
+## 0.57.0
+
+**Water reflections cost less by default.** In Jungle Valley three or four water surfaces each redraw the scene
+for their reflection, about 1900 draws each. Sharing (0.56) only helps surfaces at the same height, and the
+river there runs at several. *Water reflection updates* now defaults to Auto:
+- At most two reflections are drawn each frame, the biggest on screen first.
+- While the frame rate is below its limit, only one is drawn each frame.
+- The others take turns (the smaller, the less often) and keep their last picture in between.
+- Auto switches on sooner when frames drop (12 slow frames out of 32, was 20).
+- *Every frame* brings back the old behaviour.
+
+**The PC title screen by default** (System > *Title screen*). The Xbox prototype's is still a choice. The
+startup splash already defaulted to the PC's.
+
+**Trace**: each second's line now gives the time spent inside Direct3D's Present (waiting for the GPU or
+VSync). A high value means the GPU is the limit; a low one means the CPU is.
+
 ## 0.56.0
 
 **Faster water with several ponds or river pieces in view.** Every water surface drew the whole scene again

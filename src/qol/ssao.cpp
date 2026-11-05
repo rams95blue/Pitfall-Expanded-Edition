@@ -1183,6 +1183,7 @@ struct DebugDraw {
 // camera means the same picture, so it is copied (StretchRect) and the pass's draws are dropped. And
 // with [Graphics] WaterReflectionCull, past two drawn reflections a frame the others take turns
 // (every other frame).
+int ReflRank(IDirect3DSurface9* s);  // (below, with the visibility records)
 struct ReflDone {
     IDirect3DSurface9* s;
     float cam[32];
@@ -1213,10 +1214,20 @@ void DecideReflection(IDirect3DDevice9* d) {
             }
         }
     }
-    if (g_cfg.waterReflectionCull && g_reflDoneN >= 2 && ((g_frameNo + static_cast<unsigned>(g_reflCurSlot)) & 1u)) {
-        g_reflSkip = true;  // over the budget: kept from the last frame it was drawn
-        ++g_statReflBudget;
-        return;
+    // 0.57: a budget of reflections drawn per frame, the biggest on screen first: two, or one while
+    // frames drop with Auto updates (the default). The others take turns, the smaller the rarer, each
+    // keeping its last picture in between. (0.56 halved them only past two, and only with the culling on.)
+    if (g_cfg.waterReflectionRate != 0) {
+        const int budget = g_cfg.waterReflectionRate == 1 && g_reflHalf ? 1 : 2;
+        const int rank = ReflRank(g_reflCur);  // reflections in view with more of the screen than this one
+        if (rank >= budget || g_reflDoneN >= budget) {
+            const unsigned every = 2u + static_cast<unsigned>(rank > budget ? rank - budget : 0);
+            if ((g_frameNo + static_cast<unsigned>(g_reflCurSlot)) % every != 0) {
+                g_reflSkip = true;  // over the budget: kept from the last frame it was drawn
+                ++g_statReflBudget;
+                return;
+            }
+        }
     }
     if (g_reflDoneN < 8) {
         g_reflDone[g_reflDoneN].s = g_reflCur;
@@ -1390,6 +1401,14 @@ ReflVis* VisOf(IDirect3DSurface9* s, bool add) {
         if (!v.s) return &(v = ReflVis{}, v.s = s, v);
     return nullptr;
 }
+int ReflRank(IDirect3DSurface9* s) {
+    const ReflVis* me = VisOf(s, false);
+    const DWORD mine = me && me->known ? me->pixels : 0;
+    int rank = 0;
+    for (const ReflVis& v : g_reflVis)
+        if (v.s && v.s != s && v.known && g_frameNo - v.drawn <= 3 && v.pixels > mine) ++rank;
+    return rank;
+}
 long g_statReflCulled = 0;
 bool ReflWanted(IDirect3DSurface9* s, int slot) {
     if (!g_cfg.waterReflectionCull) return true;
@@ -1442,7 +1461,7 @@ void ReflectionRate() {
     else if (g_cfg.waterReflectionRate == 1) {
         int n = 0;
         for (uint32_t b = slow; b; b &= b - 1) ++n;
-        if (!g_reflHalf) g_reflHalf = active && n >= 20;  // most of the last half second slow, with reflections drawn
+        if (!g_reflHalf) g_reflHalf = active && n >= 12;  // (0.57: 12 of 32, was 20)  // most of the last half second slow, with reflections drawn
         else if (!active) g_reflHalf = false;              // no water in view: back to every frame
     } else g_reflHalf = false;
     if (g_reflHalf != was) {
@@ -1531,7 +1550,7 @@ HRESULT STDMETHODCALLTYPE SetRT_H(IDirect3DDevice9* d, DWORD i, IDirect3DSurface
     if (i == 0 && !g_inRun) {
         const int slot = s ? ReflSlot(s) : -1;
         g_inRefl = slot >= 0;
-        g_reflSkip = g_inRefl && g_reflHalf && ((static_cast<unsigned>(slot) + g_frameNo) & 1u);
+        g_reflSkip = g_inRefl && g_cfg.waterReflectionRate == 2 && g_reflHalf && ((static_cast<unsigned>(slot) + g_frameNo) & 1u);
         if (g_inRefl && !g_reflSkip && !ReflWanted(s, slot)) g_reflSkip = true, ++g_statReflCulled;
         g_reflDecide = g_inRefl && !g_reflSkip;
         g_reflCur = s, g_reflCurSlot = slot;
@@ -1620,7 +1639,11 @@ HRESULT STDMETHODCALLTYPE Present_H(IDirect3DDevice9* d, const RECT* a, const RE
     g_maskUsed = false;
     g_probeErase = 0;
 
-    return oPresent(d, a, b, w, r);
+    if (!diag::On()) return oPresent(d, a, b, w, r);
+    const double t0 = NowS();
+    const HRESULT hr = oPresent(d, a, b, w, r);
+    diag::NotePresentWait(NowS() - t0);
+    return hr;
 }
 
 HRESULT STDMETHODCALLTYPE SetDS_H(IDirect3DDevice9* d, IDirect3DSurface9* s) {

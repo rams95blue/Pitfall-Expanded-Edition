@@ -132,7 +132,7 @@ struct FixConfig {
     bool waterShader = true;  // improved hi-res water pixel shader (sun glint, Schlick Fresnel)
     float waterGlint = 0.2f;
     float waterSplash = 1.5f;     // hi-res water: a splash's (ripple, wake) size in world units (0 = the game's own: a square pit)
-    int waterReflectionRate = 0;  // 0 every frame (default, 0.50), 1 auto (every other frame while frames drop), 2 every other frame (ssao.cpp)
+    int waterReflectionRate = 1;  // 0 every frame, 1 auto (default 0.57: two reflections a frame, one while frames drop, the biggest first), 2 every other frame (ssao.cpp)
     int waterDetail = 8;          // hi-res water simulation grid multiplier (1 original, 2 double, up to 1024 cells)      // sun glint strength in the improved water shader (0 = none)
     int fog = 1;              // hidden in the launcher (part of the intended look)
     int particles = 1;        // hidden
@@ -207,7 +207,7 @@ struct FixConfig {
     bool pauseOnFocusLoss = true;
     bool branding = true;         // "Expanded Edition" on the main menu, painted onto the game's texture
     int splash = 0;               // [System] Splash: the picture at launch (Data\Splash.arc): 0 the PC's, 1 Xbox prototype's title, 2 PlayStation demo's, 3 Wii's, 4 mods\ports\splash_custom.png
-    int titleScreen = 1;          // [System] TitleScreen: 0 the PC's, 1 the Xbox prototype's "Pitfall Harry" (imported)
+    int titleScreen = 0;          // [System] TitleScreen: 0 the PC's (default 0.57), 1 the Xbox prototype's "Pitfall Harry" (imported)
     bool devFeatures = kDevFeaturesDefault;  // cheats and developer tools (noclip, object editor...) (launcher: System)
     bool tempMapEdits = false;    // story map edits (F1 > Objects) are deleted when the game closes
     bool mods = true;             // load Game\\mods\\data overlays (tools/arc/modpack.py)

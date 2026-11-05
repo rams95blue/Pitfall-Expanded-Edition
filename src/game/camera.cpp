@@ -113,6 +113,12 @@ namespace cutscenes { bool Active(); }
 namespace shadows { void PauseBackdropPatch(); }
 namespace camfov {
 bool Letterboxed() { return g_letterboxNow; }
+// the ECamera (+0x10) of one of the gameplay / cutscene cameras seen applying a perspective
+bool IsGameCamera(const void* cam) {
+    for (EGameCamera* c : g_cams)
+        if (c && reinterpret_cast<const char*>(c) + 0x10 == cam) return true;
+    return false;
+}
 // game thread (Present): a cinematic started or ended -> re-apply the cameras' projections
 // The camera's occlusion fade (0x46D110): an object its ray to Harry hits, with flag 0x200 / 0x1000,
 // is faded (to nothing for some types). [Display] CameraFade=0 turns the branch at 0x46D57D

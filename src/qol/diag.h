@@ -23,5 +23,6 @@ void Flush();
 void Event(const char* fmt, ...);
 void CountDraw();
 void OnPresent(IDirect3DDevice9* dev);
+void NotePresentWait(double seconds);  // time spent inside Direct3D's Present (GPU or VSync wait)
 
 }  // namespace diag
