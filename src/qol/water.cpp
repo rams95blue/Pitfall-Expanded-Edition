@@ -1528,12 +1528,14 @@ bool QuadDepth(IDirect3DDevice9* d, INT base, UINT mn, UINT nv) {
     d->SetVertexShader(g_quadVS);
     d->SetPixelShader(g_depthPS);
     d->SetFVF(D3DFVF_XYZ);
-    // 0.62.3: a little under the patch's resting height. The waves (the simulation's height, up to 15 units a
-    // step) dip below it, deepest in the eels' and the raft's own wakes, and the flat depth hid the effects they
-    // leave at the surface there (0.61-0.62.2; the mesh depth of 0.58-0.60 followed the waves)
+    // 0.62.3: under the patch's resting height. The waves dip below it, deepest in the eels' and the raft's own
+    // wakes, and the flat depth hid the effects they leave there (0.61-0.62.2). 0.63.1: 25 units under it, not 2.5:
+    // the eels' glow under the water still vanished up close (the depth bias pushes the depth back by more far
+    // away than near). The depth is only there to keep the sky and cloud domes drawn later off the water, and
+    // those are much further away.
     float q[4][3];
     std::memcpy(q, r->q, sizeof(q));
-    for (auto& v : q) v[2] -= 2.5f;
+    for (auto& v : q) v[2] -= 25.0f;
     oDPUP(d, D3DPT_TRIANGLEFAN, 2, q, sizeof(float) * 3);
     d->SetStreamSource(0, vb, off, stride);  // (DrawPrimitiveUP unbinds stream 0)
     d->SetVertexDeclaration(decl);
@@ -1617,6 +1619,7 @@ bool ShorePrepare(IDirect3DDevice9* d, const Blend& b) {
     g_shoreDepth = ssao::SceneDepth(d, true, g_shoreSize);
     return g_shoreDepth && ShoreBackground(d, static_cast<UINT>(g_shoreSize[0]), static_cast<UINT>(g_shoreSize[1]));
 }
+bool SetHarryConstant(IDirect3DDevice9* d, bool waterSpace, float* eyeOut);
 void ShorePass(IDirect3DDevice9* d, INT base, UINT mn, UINT nv) {
     IDirect3DTexture9* depth = g_shoreDepth;
     const float size[2] = {g_shoreSize[0], g_shoreSize[1]};
@@ -1633,8 +1636,17 @@ void ShorePass(IDirect3DDevice9* d, INT base, UINT mn, UINT nv) {
     const float t = static_cast<float>(std::fmod(Seconds(), 1000.0));
     const float noise = width * 0.4f < 1.0f ? width * 0.4f : 1.0f;
     const float c[16] = {A, B, 1.0f / size[0], 1.0f / size[1], eye[2], 1.0f / width, g_cfg.waterShoreFoam, noise,
-                         0.11f, t * 0.013f, t * 0.009f, 0.04f, 0, 0, 0, 0};
+                         0.11f, t * 0.013f, t * 0.009f, 0.04f, 0, 1.0f, 0, 0};
     d->SetPixelShaderConstantF(200, c, 4);
+    // 0.63.1: the eye from the draw's own matrix (c65 is not the eye: the game leaves it at 0, and the depth under
+    // the surface came out on the scale of the water's height above the map's zero: wrong near zero, the debug box)
+    float e2[3];
+    if (SetHarryConstant(d, true, e2)) {
+        const float s1[4] = {e2[2], c[5], c[6], c[7]};
+        const float s3[4] = {0, 10.0f, 0, 0};  // (the tuned look: the water was about ten times the eye's height from zero)
+        d->SetPixelShaderConstantF(201, s1, 1);
+        d->SetPixelShaderConstantF(203, s3, 1);
+    }
     // what this pass changes, put back after it
     static const D3DRENDERSTATETYPE kRs[] = {D3DRS_ZENABLE, D3DRS_ZWRITEENABLE, D3DRS_ZFUNC, D3DRS_CULLMODE, D3DRS_ALPHABLENDENABLE, D3DRS_SRCBLEND,
                                              D3DRS_DESTBLEND, D3DRS_BLENDOP, D3DRS_SEPARATEALPHABLENDENABLE, D3DRS_ALPHATESTENABLE,
@@ -1707,6 +1719,84 @@ void ShorePass(IDirect3DDevice9* d, INT base, UINT mn, UINT nv) {
     if (logged++ == 0) LOG("water: shoreline drawn (%.0fx%.0f, projection A %.4f B %.3f)", size[0], size[1], A, B);
 }
 // ---- mud (0.63 [Graphics] MudShore): the game's mud and quicksand surfaces, known by their textures
+// 4 x 4 inverse (row-major, Gauss-Jordan); false if singular
+bool Invert4(const float* m, float* out) {
+    double a[4][8];
+    for (int r = 0; r < 4; ++r)
+        for (int c = 0; c < 8; ++c) a[r][c] = c < 4 ? m[r * 4 + c] : (c - 4 == r ? 1.0 : 0.0);
+    for (int c = 0; c < 4; ++c) {
+        int p = c;
+        for (int r = c + 1; r < 4; ++r)
+            if (std::fabs(a[r][c]) > std::fabs(a[p][c])) p = r;
+        if (std::fabs(a[p][c]) < 1e-12) return false;
+        if (p != c)
+            for (int k = 0; k < 8; ++k) std::swap(a[p][k], a[c][k]);
+        const double iv = 1.0 / a[c][c];
+        for (int k = 0; k < 8; ++k) a[c][k] *= iv;
+        for (int r = 0; r < 4; ++r)
+            if (r != c && a[r][c] != 0.0) {
+                const double f = a[r][c];
+                for (int k = 0; k < 8; ++k) a[r][k] -= f * a[c][k];
+            }
+    }
+    for (int r = 0; r < 4; ++r)
+        for (int c = 0; c < 4; ++c) out[r * 4 + c] = static_cast<float>(a[r][c + 4]);
+    return true;
+}
+// c204 / c205 for the shore and mud passes: where Harry and the eye are (ssao_shaders.h LandAt). The shore pass
+// works in the water mesh's own space (kShoreVS passes its vertices on as they are), so for it both are taken
+// there: inverse(world-view-projection, c88) * view-projection (c76) * the point. (The same space as the world for
+// the game's water and the debug box's ponds as they are now; kept general.) Returns false without an eye.
+bool ToWaterSpace(const float* vp, const float* inv, float* p) {
+    float clip[4], o[4];
+    for (int r = 0; r < 4; ++r) clip[r] = vp[r * 4] * p[0] + vp[r * 4 + 1] * p[1] + vp[r * 4 + 2] * p[2] + vp[r * 4 + 3];
+    for (int r = 0; r < 4; ++r) o[r] = inv[r * 4] * clip[0] + inv[r * 4 + 1] * clip[1] + inv[r * 4 + 2] * clip[2] + inv[r * 4 + 3] * clip[3];
+    if (std::fabs(o[3]) < 1e-6f) return false;
+    p[0] = o[0] / o[3], p[1] = o[1] / o[3], p[2] = o[2] / o[3];
+    return true;
+}
+// The eye of a draw, from its own projection matrix m (clip = m * point): the point that projects to x = y = w = 0
+// (rows 0, 1 and 3 of m, solved). In the space m takes points from: the water mesh's for its world-view-projection,
+// the world for a view-projection. (The main camera that ssao.cpp keeps can be the mirrored camera of a reflection
+// drawn just before; this is the camera of the draw itself.)
+bool EyeOf(const float* m, float* eye) {
+    const float* r[3] = {m, m + 4, m + 12};
+    const double a = r[0][0], b = r[0][1], c = r[0][2], e = r[1][0], f = r[1][1], g = r[1][2], h = r[2][0], i = r[2][1], j = r[2][2];
+    const double det = a * (f * j - g * i) - b * (e * j - g * h) + c * (e * i - f * h);
+    if (std::fabs(det) < 1e-12) return false;
+    const double y0 = -r[0][3], y1 = -r[1][3], y2 = -r[2][3];
+    eye[0] = static_cast<float>((y0 * (f * j - g * i) - b * (y1 * j - g * y2) + c * (y1 * i - f * y2)) / det);
+    eye[1] = static_cast<float>((a * (y1 * j - g * y2) - y0 * (e * j - g * h) + c * (e * y2 - y1 * h)) / det);
+    eye[2] = static_cast<float>((a * (f * y2 - y1 * i) - b * (e * y2 - y1 * h) + y0 * (e * i - f * h)) / det);
+    return std::isfinite(eye[0]) && std::isfinite(eye[1]) && std::isfinite(eye[2]);
+}
+// c204 / c205 for the shore and mud passes: where Harry and the eye are (ssao_shaders.h LandAt). The shore pass
+// works in the water mesh's own space (kShoreVS passes its vertices on as they are), so for it Harry is taken
+// there: inverse(world-view-projection, c88) * view-projection (c76) * his position, and the eye comes from c88.
+// The mud pass works in the world (its view-projection: c32). Returns false without an eye.
+bool SetHarryConstant(IDirect3DDevice9* d, bool waterSpace, float* eyeOut) {
+    float c[8] = {0, 0, 0, 0, 0, 0, 0, 0};
+    const uintptr_t h = *reinterpret_cast<const volatile uintptr_t*>(0x917034);
+    if (h >= 0x10000 && !IsBadReadPtr(reinterpret_cast<const void*>(h + 0x870), 12)) {
+        std::memcpy(c, reinterpret_cast<const void*>(h + 0x870), 12);
+        c[3] = std::isfinite(c[0]) && std::isfinite(c[1]) && std::isfinite(c[2]) ? 1.0f : 0.0f;
+    }
+    bool eye = false;
+    if (waterSpace) {
+        float vp[16], wvp[16], inv[16];
+        if (SUCCEEDED(d->GetVertexShaderConstantF(76, vp, 4)) && SUCCEEDED(d->GetVertexShaderConstantF(88, wvp, 4)) && Invert4(wvp, inv)) {
+            if (c[3] > 0 && !ToWaterSpace(vp, inv, c)) c[3] = 0;
+            eye = EyeOf(wvp, c + 4);
+        }
+    } else {
+        float vp[16];
+        eye = SUCCEEDED(d->GetVertexShaderConstantF(32, vp, 4)) && EyeOf(vp, c + 4);
+    }
+    if (!eye) c[3] = 0;  // (no eye: Harry can't be told apart)
+    d->SetPixelShaderConstantF(204, c, 2);
+    if (eye && eyeOut) std::memcpy(eyeOut, c + 4, 12);
+    return eye;
+}
 bool MudTexture(uint32_t h) {
     switch (h) {
         case 0xF913E49A:  // a_jj_quicksand
@@ -1734,7 +1824,7 @@ unsigned g_mudFrame = ~0u;
 IDirect3DTexture9* g_mudDepth = nullptr;
 bool g_mudDepthLater = false;  // no MSAA: the mud's own depth is written after the pass
 float g_mudSize[2] = {};
-bool MudPrepare(IDirect3DDevice9* d) {
+bool MudPrepare(IDirect3DDevice9* d, bool indexed) {
     if (!g_cfg.mudShore) return false;
     IDirect3DBaseTexture9* tex = nullptr;
     d->GetTexture(0, &tex);
@@ -1746,7 +1836,13 @@ bool MudPrepare(IDirect3DDevice9* d) {
     IDirect3DVertexShader9* vs = nullptr;
     d->GetVertexShader(&vs);
     if (vs) vs->Release();
-    if (ab || !vs) return false;
+    if (!vs) return false;
+    // 0.63.1: the blended mud too (some pools are drawn only that way, Flooded Monkey Courtyard's), but not the
+    // blended second layer some mud gets on top of its main draw (DrawPrimitive, a lightmap layer: the croc pits of
+    // Mama-Oullo Tower): its own vertex layout is not the level's, and the pass drew it in blocks, seams across the mud
+    if (ab && !indexed) return false;
+    DWORD zw = 0;
+    d->GetRenderState(D3DRS_ZWRITEENABLE, &zw);
     if (d != g_mudDev) {
         g_mudDev = d, g_mudVSh = nullptr, g_mudPSh = nullptr, g_mudFrame = ~0u;
         const bool ok = SUCCEEDED(d->CreateVertexShader(reinterpret_cast<const DWORD*>(ssao::kMudVS_bin), &g_mudVSh)) &&
@@ -1757,7 +1853,7 @@ bool MudPrepare(IDirect3DDevice9* d) {
     const bool first = ssao::FrameNo() != g_mudFrame;
     g_mudFrame = ssao::FrameNo();
     g_mudDepth = ssao::SceneDepth(d, true, g_mudSize, false, first);
-    g_mudDepthLater = ssao::DepthIsBuffer();
+    g_mudDepthLater = ssao::DepthIsBuffer() && zw;
     return g_mudDepth && ShoreBackground(d, static_cast<UINT>(g_mudSize[0]), static_cast<UINT>(g_mudSize[1]), first);
 }
 template <class F>
@@ -1770,8 +1866,8 @@ void MudPass(IDirect3DDevice9* d, F draw) {
         draw();
         d->SetRenderState(D3DRS_COLORWRITEENABLE, cw);
     };
-    float vp[8] = {}, cam[3] = {}, fwd[3] = {};
-    if (FAILED(d->GetVertexShaderConstantF(34, vp, 2)) || !ssao::MainCamera(cam, fwd)) return depthOnly();
+    float vp[8] = {}, cam[3] = {};
+    if (FAILED(d->GetVertexShaderConstantF(34, vp, 2))) return depthOnly();
     // clip z = A * view z + B (the w row, c35, is view z)
     int k = 0;
     for (int i = 1; i < 3; ++i)
@@ -1781,6 +1877,9 @@ void MudPass(IDirect3DDevice9* d, F draw) {
     const float band = g_cfg.mudShoreWidth < 0.1f ? 0.1f : g_cfg.mudShoreWidth;
     const float c[8] = {A, B, 1.0f / g_mudSize[0], 1.0f / g_mudSize[1], cam[2], 1.0f / band, band * 0.35f, g_cfg.mudShoreDark};
     d->SetPixelShaderConstantF(200, c, 2);
+    if (!SetHarryConstant(d, false, cam)) return depthOnly();
+    const float m1[4] = {cam[2], c[5], c[6], c[7]};
+    d->SetPixelShaderConstantF(201, m1, 1);
     static const D3DRENDERSTATETYPE kRs[] = {D3DRS_ZFUNC, D3DRS_ZWRITEENABLE, D3DRS_ALPHABLENDENABLE, D3DRS_SRCBLEND, D3DRS_DESTBLEND, D3DRS_BLENDOP,
                                              D3DRS_SEPARATEALPHABLENDENABLE, D3DRS_ALPHATESTENABLE, D3DRS_COLORWRITEENABLE, D3DRS_FOGENABLE,
                                              D3DRS_SRGBWRITEENABLE, D3DRS_DEPTHBIAS};
@@ -1836,7 +1935,7 @@ void MudPass(IDirect3DDevice9* d, F draw) {
     if (logged++ == 0) LOG("water: mud edge drawn (projection A %.4f B %.3f)", A, B);
 }
 HRESULT STDMETHODCALLTYPE DIP_H(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, INT base, UINT mn, UINT nv, UINT start, UINT cnt) {
-    const bool mud = MudPrepare(d);
+    const bool mud = MudPrepare(d, true);
     DWORD mudZw = TRUE;
     if (mud && g_mudDepthLater) d->GetRenderState(D3DRS_ZWRITEENABLE, &mudZw), d->SetRenderState(D3DRS_ZWRITEENABLE, FALSE);
     BeforeDraw(d);
@@ -1854,7 +1953,7 @@ HRESULT STDMETHODCALLTYPE DIP_H(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, INT bas
     return hr;
 }
 HRESULT STDMETHODCALLTYPE DP_H(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, UINT start, UINT cnt) {
-    const bool mud = MudPrepare(d);
+    const bool mud = MudPrepare(d, false);
     DWORD mudZw = TRUE;
     if (mud && g_mudDepthLater) d->GetRenderState(D3DRS_ZWRITEENABLE, &mudZw), d->SetRenderState(D3DRS_ZWRITEENABLE, FALSE);
     BeforeDraw(d);

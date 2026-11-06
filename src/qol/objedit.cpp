@@ -60,6 +60,11 @@ bool InLevel();
 void Request(const char* name);
 }  // namespace levels
 namespace dev { void GoTo(const char* map, const float* pos); }
+namespace texpick {
+void Panel(bool* armed);
+void DrawMarker();
+void Request(float x, float y);
+}  // namespace texpick
 
 namespace objedit {
 namespace {
@@ -80,6 +85,8 @@ struct Obj {
     float loadPos[3] = {};  // where it was when the map loaded
     bool cine = false;      // an in-engine cutscene (EICinematic, type 0x90DA34)
     int played = 0;         // times it has played (+0x27C)
+    bool hasBox = false;    // static instances: their bounding box (+0x3C min, +0x48 max), when GetPosition is its centre
+    float bmin[3] = {}, bmax[3] = {};
 };
 
 struct Action {
@@ -98,6 +105,11 @@ bool g_harryOk = false;
 std::vector<Action> g_actions;  // queued (under g_cs)
 volatile DWORD g_wantTick = 0;  // the tab or the labels want fresh data
 bool g_labels = false, g_labelsClosed = false, g_hideCams = true;
+// 0.63.1: what the labels say, which kinds are listed, boxes, the memory view, the texture picker
+int g_labelInfo = 1;  // 0 name, 1 + class, 2 + distance, 3 everything
+bool g_showKind[5] = {true, true, true, true, true};  // static, character, platform, camera (g_hideCams), beast
+bool g_boxes = false, g_selBox = true, g_memView = false, g_pickArmed = false, g_pickTab = false;
+int g_memSize = 0x100;
 float g_labelRange = 60.0f;
 uintptr_t g_sel = 0;
 float g_moveDur = 0.0f;
@@ -160,6 +172,99 @@ const char* ClassName(uint32_t vt) {
     // the classes the game registers (tools/re, also the level studio's): their main vtables
     for (unsigned i = 0; i < studio::kClassCount; ++i)
         if (studio::kClasses[i].vtable == vt) return studio::kClasses[i].name;
+    return nullptr;
+}
+
+// 0.63.1: what the common classes are in the game (tooltips in the list and the Selected panel)
+const char* ClassInfo(const std::string& c) {
+    static const struct { const char* cls; const char* what; } k[] = {
+        {"EIHarry", "Harry, the player."},
+        {"EIPlayerStart", "Where Harry starts the map (or arrives from another one)."},
+        {"EISavePoint", "A save spot (the Shaman's)."},
+        {"EIAreaBox", "A trigger volume: the map's scripts react when something enters or leaves it."},
+        {"EIDangerZone", "An area that hurts Harry while he is in it."},
+        {"EIMarker", "A named point the map's scripts use (spawns, targets, paths)."},
+        {"EIGamePlatform", "A platform that moves (lifts, rafts, falling floors). Moves live."},
+        {"EIAnimPlatform", "A platform moved by an animation."},
+        {"EIPlatform", "A platform."},
+        {"EIHavokPlatform", "A physics-driven platform (Havok)."},
+        {"EILadder", "A ladder or climbable wall."},
+        {"EILever", "A lever Harry can pull."},
+        {"EIUseable", "Something Harry can use (press the action button near it)."},
+        {"EIGrabable", "Something Harry can grab and carry."},
+        {"EIBreakable", "Something that breaks when hit."},
+        {"EITreasureIdol", "A treasure idol to collect."},
+        {"EIWaterPatch", "A body of water: its surface and swimming area."},
+        {"EIWaterType", "Settings for a kind of water."},
+        {"EIWavePatch", "A patch of moving waves on the water."},
+        {"EIQuicksandPatch", "Quicksand or mud Harry sinks into."},
+        {"EIWell", "A well."},
+        {"EICharacter", "A character (scripted, moved by SetPosition)."},
+        {"EINPCBeast", "A non-player creature that is not hostile."},
+        {"EINative", "A native (villager)."},
+        {"EIExplorer", "An explorer (NPC)."},
+        {"EIShaman", "The Shaman."},
+        {"EIStClair", "St. Claire."},
+        {"EIHenchman", "One of St. Claire's henchmen."},
+        {"EIMole", "Lonnie the mole (Mole's dig site)."},
+        {"EICrocs", "Crocodiles."},
+        {"EIPiranha", "Piranhas."},
+        {"EIElectricEel", "Electric eels."},
+        {"EIScorps", "Scorpions."},
+        {"EIBats", "Bats."},
+        {"EIPenguins", "Penguins."},
+        {"EIPorcupine", "A porcupine."},
+        {"EIHowlerMonkey", "A howler monkey."},
+        {"EISwingMonkey", "A monkey that swings on vines."},
+        {"EIYoYoMonkey", "A monkey that drops on a rope."},
+        {"EITucoTuco", "Tuco-tucos (the burrowing rodents)."},
+        {"EIWallTucoTuco", "A tuco-tuco that pops out of a wall."},
+        {"EIAmbientTucoTuco", "Ambient tuco-tucos (scenery)."},
+        {"EIAmbientBeast", "Ambient wildlife (scenery)."},
+        {"EIButterfly", "Butterflies (scenery)."},
+        {"EIPlant", "A plant that reacts to Harry."},
+        {"EIPlantNox", "A poisonous plant."},
+        {"EISupai", "A Supai warrior."},
+        {"EIPusca", "Pusca (boss)."},
+        {"EIPuscaMinion", "One of Pusca's minions."},
+        {"EIPitMonster", "The pit monster."},
+        {"EISnowBowler", "A snow bowler (throws snowballs)."},
+        {"EISnowScarab", "A snow scarab."},
+        {"EISpinja", "A spinja (spinning enemy)."},
+        {"EIBushNinja", "A bush ninja (hides in bushes)."},
+        {"EIProjectileGen", "Launches projectiles (darts, rocks) on a timer."},
+        {"EIProjectile", "A projectile."},
+        {"EIHavokRope", "A physics rope."},
+        {"EIHavokVine", "A physics vine Harry can swing on."},
+        {"EIHavokRigidBody", "A physics object (Havok rigid body)."},
+        {"EIPitfallRigidBody", "A physics object."},
+        {"EIHavokCloth", "A physics cloth (flags, banners)."},
+        {"EIPitfallCloth", "A cloth."},
+        {"EIHavokPhantom", "An invisible physics trigger."},
+        {"EIConstraintTether", "A physics tether between two objects."},
+        {"EIParticleEmitSurface", "A particle emitter on a surface (mist, splashes)."},
+        {"EIParticleEmitSpline", "A particle emitter along a path."},
+        {"EIParticleEmitDanger", "A particle effect that hurts (steam, fire)."},
+        {"EIParticleEmitLimpet", "A particle emitter attached to something."},
+        {"EILightRay", "A light shaft (scenery)."},
+        {"EILightbeam", "A light beam (puzzles)."},
+        {"EISun", "The map's sun."},
+        {"EIShadowSpot", "A blob shadow."},
+        {"EIDynamicModel", "A model that can be moved or animated by scripts."},
+        {"EIScriptAnim", "An object animated by the map's scripts."},
+        {"EIProxAnimObj", "An object that plays an animation when Harry comes near."},
+        {"EIWebEffector", "A spider web."},
+        {"EICinematic", "An in-engine cutscene."},
+        {"EIAnimLod", "A model with distance levels of detail."},
+        {"EICoverObject", "Cover for enemies."},
+        {"EIGassregion", "A gas area."},
+    };
+    for (const auto& e : k)
+        if (c == e.cls) return e.what;
+    if (c.compare(0, 8, "EICamera") == 0) return "A camera: how the view follows Harry in an area (the map switches between them).";
+    if (c.compare(0, 8, "EIGames") == 0) return "Part of a native game (the villages' minigames).";
+    if (c.compare(0, 8, "EIPlayer") == 0) return "A form Harry can be played as.";
+    if (c.compare(0, 11, "EIEvilHarry") == 0) return "Evil Harry (boss).";
     return nullptr;
 }
 
@@ -246,6 +351,14 @@ void Enumerate(std::vector<Obj>& out) {
             }
             o.name = GuessName(o.key, c);
             o.hasPos = GetPos(o.inst, o.pos);
+            if (o.hasPos && Readable(o.inst + 0x3C, 24)) {  // (static instances: GetPosition answers the box's centre)
+                const float* b = reinterpret_cast<const float*>(o.inst + 0x3C);
+                bool ok = true;
+                for (int i = 0; i < 3 && ok; ++i)
+                    ok = std::isfinite(b[i]) && std::isfinite(b[i + 3]) && b[i] <= b[i + 3] && b[i + 3] - b[i] < 5000.0f &&
+                         std::fabs((b[i] + b[i + 3]) * 0.5f - o.pos[i]) < 0.01f;
+                if (ok) o.hasBox = true, std::memcpy(o.bmin, b, 12), std::memcpy(o.bmax, b + 3, 12);
+            }
             if (c && std::strncmp(c, "EICamera", 8) == 0) o.kind = kCamera;
             else if (IsA(o.inst, kTypeCharacter)) o.kind = kCharacter;
             else if (IsA(o.inst, kTypePlatform)) o.kind = kPlatform;
@@ -344,7 +457,7 @@ void DrawLabels(const std::vector<Obj>& objs, bool interactive) {
     struct Mark { const Obj* o; float x, y, d; };
     std::vector<Mark> marks;
     for (const Obj& o : objs) {
-        if (!o.hasPos || (g_hideCams && o.kind == kCamera)) continue;
+        if (!o.hasPos || (g_hideCams && o.kind == kCamera) || !g_showKind[o.kind]) continue;
         Mark k{&o, 0, 0, 0};
         if (postfx::WorldToScreen(o.pos, &k.x, &k.y, &k.d) && k.d <= g_labelRange) marks.push_back(k);
     }
@@ -368,7 +481,19 @@ void DrawLabels(const std::vector<Obj>& objs, bool interactive) {
                                                : IM_COL32(150, 255, 150, 220);
         dl->AddCircleFilled(ImVec2(k.x, k.y), (sel ? 5.0f : 3.5f) * sc, col, 10);
         if (sel) dl->AddCircle(ImVec2(k.x, k.y), 11 * sc, col, 20, 2 * sc);
-        const char* t = o.name.c_str();
+        std::string text = o.name;
+        char ex[96];
+        if (g_labelInfo >= 1) text += "  " + o.cls;
+        if (g_labelInfo >= 2 && o.dist < 1e8f) std::snprintf(ex, sizeof(ex), "  %.1f", o.dist), text += ex;
+        if (g_labelInfo >= 3) {
+            std::snprintf(ex, sizeof(ex), "\n%s  %08X  (%.1f, %.1f, %.1f)", kKindName[o.kind], static_cast<unsigned>(o.key), o.pos[0], o.pos[1], o.pos[2]);
+            text += ex;
+            if (o.cine) std::snprintf(ex, sizeof(ex), "  played %d", o.played), text += ex;
+            const float mv = std::sqrt((o.pos[0] - o.loadPos[0]) * (o.pos[0] - o.loadPos[0]) + (o.pos[1] - o.loadPos[1]) * (o.pos[1] - o.loadPos[1]) +
+                                       (o.pos[2] - o.loadPos[2]) * (o.pos[2] - o.loadPos[2]));
+            if (mv > 0.05f) std::snprintf(ex, sizeof(ex), "  moved %.1f", mv), text += ex;
+        }
+        const char* t = text.c_str();
         const ImVec2 ts = ImGui::CalcTextSize(t);
         const ImVec4 r(k.x + 7 * sc - 2, k.y - ts.y * 0.5f - 1, k.x + 7 * sc + ts.x + 2, k.y + ts.y * 0.5f + 1);
         bool overlap = false;
@@ -379,9 +504,77 @@ void DrawLabels(const std::vector<Obj>& objs, bool interactive) {
         dl->AddRectFilled(ImVec2(r.x, r.y), ImVec2(r.z, r.w), IM_COL32(0, 0, 0, 150), 3);
         dl->AddText(ImVec2(r.x + 2, r.y + 1), col, t);
     }
-    if (interactive && best && ImGui::IsMouseClicked(0) && !ImGui::IsWindowHovered(ImGuiHoveredFlags_AnyWindow) &&
-        !ImGui::IsAnyItemActive())
+    if (interactive && best && !g_pickArmed && !(g_pickTab && ImGui::GetIO().KeyCtrl) && ImGui::IsMouseClicked(0) &&
+        !ImGui::IsWindowHovered(ImGuiHoveredFlags_AnyWindow) && !ImGui::IsAnyItemActive())
         g_sel = best;
+}
+
+// a box's 12 edges on the picture (edges with an end behind the camera are left out)
+void DrawBox(const float* mn, const float* mx, ImU32 col, float thick) {
+    ImDrawList* dl = ImGui::GetBackgroundDrawList();
+    ImVec2 c[8];
+    bool ok[8];
+    for (int i = 0; i < 8; ++i) {
+        const float p[3] = {(i & 1) ? mx[0] : mn[0], (i & 2) ? mx[1] : mn[1], (i & 4) ? mx[2] : mn[2]};
+        float d;
+        ok[i] = postfx::WorldToScreen(p, &c[i].x, &c[i].y, &d);
+    }
+    static const int e[12][2] = {{0, 1}, {2, 3}, {4, 5}, {6, 7}, {0, 2}, {1, 3}, {4, 6}, {5, 7}, {0, 4}, {1, 5}, {2, 6}, {3, 7}};
+    for (const auto& k : e)
+        if (ok[k[0]] && ok[k[1]]) dl->AddLine(c[k[0]], c[k[1]], col, thick);
+}
+void DrawBoxes(const std::vector<Obj>& objs) {
+    for (const Obj& o : objs) {
+        const bool sel = o.inst == g_sel;
+        if (!o.hasBox || (!sel && (!g_boxes || o.dist > g_labelRange || !g_showKind[o.kind] || (g_hideCams && o.kind == kCamera)))) continue;
+        if (sel && !g_selBox && !g_boxes) continue;
+        DrawBox(o.bmin, o.bmax, sel ? IM_COL32(255, 230, 60, 255) : o.cls == "EIAreaBox" ? IM_COL32(255, 160, 60, 170) : IM_COL32(150, 255, 150, 140),
+                sel ? 2.0f : 1.0f);
+    }
+}
+
+// the instance's memory, live (render thread: read only, every row checked first)
+void MemView(uintptr_t inst) {
+    ImGui::SetNextItemWidth(160);
+    ImGui::SliderInt("Bytes", &g_memSize, 0x40, 0x1000, "0x%X", ImGuiSliderFlags_Logarithmic);
+    g_memSize = (g_memSize + 15) & ~15;
+    ImGui::SameLine();
+    char a[16];
+    std::snprintf(a, sizeof(a), "%08X", static_cast<unsigned>(inst));
+    if (ImGui::Button("Copy address")) ImGui::SetClipboardText(a);
+    ImGui::TextDisabled("Hover a row for its values as floats and integers. Live: it changes as the game runs.");
+    if (!ImGui::BeginChild("mem", ImVec2(0, 220), ImGuiChildFlags_Borders)) {
+        ImGui::EndChild();
+        return;
+    }
+    ImGuiListClipper clip;
+    clip.Begin(g_memSize / 16);
+    while (clip.Step())
+        for (int r = clip.DisplayStart; r < clip.DisplayEnd; ++r) {
+            const uintptr_t at = inst + static_cast<uintptr_t>(r) * 16;
+            if (!Readable(at, 16)) {
+                ImGui::TextDisabled("+%03X  (not readable)", r * 16);
+                continue;
+            }
+            const uint8_t* b = reinterpret_cast<const uint8_t*>(at);
+            char line[96];
+            int n = std::snprintf(line, sizeof(line), "+%03X ", r * 16);
+            for (int i = 0; i < 16; ++i) n += std::snprintf(line + n, sizeof(line) - n, "%s%02X", (i & 3) ? "" : " ", b[i]);
+            ImGui::TextUnformatted(line);
+            if (ImGui::IsItemHovered()) {
+                ImGui::BeginTooltip();
+                for (int i = 0; i < 4; ++i) {
+                    float f;
+                    uint32_t u;
+                    std::memcpy(&f, b + i * 4, 4);
+                    std::memcpy(&u, b + i * 4, 4);
+                    const char* cn = ClassName(u);
+                    ImGui::Text("+%03X  float %-12g  int %-11d  %08X%s%s", r * 16 + i * 4, f, static_cast<int>(u), u, cn ? "  vtable of " : "", cn ? cn : "");
+                }
+                ImGui::EndTooltip();
+            }
+        }
+    ImGui::EndChild();
 }
 
 // ---------------------------------------------------------------- animation debugger
@@ -868,7 +1061,7 @@ void TestMapPanel() {
     if (ImGui::IsItemHovered()) ImGui::SetTooltip("A 3000-unit flat strip next to the test map for practising chained hops.");
     ImGui::Checkbox("Show jiggle springs (bone -> simulated point)", &g_cfg.jiggleView);
     ImGui::SameLine();
-    if (ImGui::Button("Shake everyone")) jiggle::Kick(4.0f);
+    if (ImGui::Button("Shake everyone's jiggle bones")) jiggle::Kick(4.0f);
     ImGui::Checkbox("Animation test (the cast cycles through its own animations)", &g_animTest);
     ImGui::TextDisabled("[TestMap] Cast=0 in ptlefix.ini turns the cast off.");
 }
@@ -880,12 +1073,51 @@ void SelectedPanel(const Obj* s, const std::vector<Obj>& objs, const float* hp, 
     }
     ImGui::Text("%s  (%s, %s)  hash %08X  @%08X", s->name.c_str(), s->cls.c_str(), kKindName[s->kind], static_cast<unsigned>(s->key),
                 static_cast<unsigned>(s->inst));
+    if (const char* what = ClassInfo(s->cls)) ImGui::TextDisabled("%s", what);
+    {  // 0.63.1: more about it
+        std::string is;
+        if (s->kind == kCharacter) is += "character (SetPosition), ";
+        if (s->kind == kPlatform) is += "platform (MoveTo), ";
+        if (s->kind == kBeast) is += "beast (enemy / creature AI), ";
+        if (s->cine) is += "cutscene, ";
+        if (s->hasBox) is += "static with a bounding box, ";
+        if (!is.empty()) is.resize(is.size() - 2);
+        ImGui::TextDisabled("vtable %06X   GetPosition %06X   %s", static_cast<unsigned>(s->vt), static_cast<unsigned>(Virt(s->inst, 0x88)), is.c_str());
+        if (s->hasBox)
+            ImGui::TextDisabled("Box (%.2f, %.2f, %.2f) to (%.2f, %.2f, %.2f), size %.2f x %.2f x %.2f", s->bmin[0], s->bmin[1], s->bmin[2], s->bmax[0],
+                                s->bmax[1], s->bmax[2], s->bmax[0] - s->bmin[0], s->bmax[1] - s->bmin[1], s->bmax[2] - s->bmin[2]);
+        if (s->cine) ImGui::TextDisabled("Played %d time(s) this visit.", s->played);
+        if (s->cls == "EIHarry" && Readable(s->inst + 0x870, 0x10) && Readable(s->inst + 0x634, 8) && Readable(s->inst + 0x3DC, 2))
+            ImGui::TextDisabled("Health %d / %d   state %d", *reinterpret_cast<const int*>(s->inst + 0x638), *reinterpret_cast<const int*>(s->inst + 0x634),
+                                *reinterpret_cast<const int16_t*>(s->inst + 0x3DC));
+    }
     if (!s->hasPos) {
         ImGui::TextDisabled("No position.");
+        if (g_memView) MemView(s->inst);
         return;
     }
     const bool isHarry = s->cls == "EIHarry";
     ImGui::Text("Position (%.2f, %.2f, %.2f)", s->pos[0], s->pos[1], s->pos[2]);
+    {
+        const float dx = s->pos[0] - s->loadPos[0], dy = s->pos[1] - s->loadPos[1], dz = s->pos[2] - s->loadPos[2];
+        const float mv = std::sqrt(dx * dx + dy * dy + dz * dz);
+        ImGui::SameLine();
+        if (s->dist < 1e8f && !isHarry) ImGui::TextDisabled("  %.1f from Harry", s->dist);
+        if (mv > 0.05f) {
+            ImGui::SameLine();
+            ImGui::TextDisabled("  moved %.1f since the map loaded (from %.1f, %.1f, %.1f)", mv, s->loadPos[0], s->loadPos[1], s->loadPos[2]);
+        }
+        char cmd[96];
+        std::snprintf(cmd, sizeof(cmd), "pos %.2f %.2f %.2f", s->pos[0], s->pos[1], s->pos[2] + 0.3f);
+        if (ImGui::SmallButton("Copy as a pos command")) ImGui::SetClipboardText(cmd);
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s\n(for ptlefix_cmd.txt: puts Harry there)", cmd);
+        ImGui::SameLine();
+        if (ImGui::SmallButton("Copy name and hash")) {
+            char b[160];
+            std::snprintf(b, sizeof(b), "%s %08X %s", s->name.c_str(), static_cast<unsigned>(s->key), s->cls.c_str());
+            ImGui::SetClipboardText(b);
+        }
+    }
     if (!isHarry && ImGui::Button("Teleport Harry here")) {
         const float p[3] = {s->pos[0], s->pos[1], s->pos[2] + 0.3f};
         Queue(Action::Teleport, 0, p);
@@ -954,6 +1186,13 @@ void SelectedPanel(const Obj* s, const std::vector<Obj>& objs, const float* hp, 
         AnimPanel(*s);
     }
     if (!g_mapMsg.empty()) ImGui::TextWrapped("%s", g_mapMsg.c_str());
+    ImGui::SeparatorText("Debug");
+    if (s->hasBox) {
+        ImGui::Checkbox("Outline its box", &g_selBox);
+        ImGui::SameLine();
+    }
+    ImGui::Checkbox("Memory view", &g_memView);
+    if (g_memView) MemView(s->inst);
 }
 
 void Tab() {
@@ -990,9 +1229,9 @@ void Tab() {
         ImGui::SameLine();
         ImGui::TextDisabled("  Harry (%.1f, %.1f, %.1f)", hp[0], hp[1], hp[2]);
     }
-    ImGui::Checkbox("Labels", &g_labels);
+    ImGui::Checkbox("Name labels over objects", &g_labels);
     ImGui::SameLine();
-    ImGui::Checkbox("Keep with the menu closed", &g_labelsClosed);
+    ImGui::Checkbox("Keep labels with the menu closed", &g_labelsClosed);
     ImGui::SameLine();
     ImGui::Checkbox("Hide cameras", &g_hideCams);
     ImGui::SameLine();
@@ -1000,14 +1239,56 @@ void Tab() {
     ImGui::SliderFloat("##range", &g_labelRange, 5, 500, "range %.0f", ImGuiSliderFlags_Logarithmic);
     ImGui::SameLine();
     if (ImGui::Button("Copy list")) ImGui::SetClipboardText(ListText(objs, map).c_str());
+    ImGui::SetNextItemWidth(170);
+    static const char* const kInfo[] = {"Labels: name", "Labels: + class", "Labels: + distance", "Labels: everything"};
+    ImGui::Combo("##labelinfo", &g_labelInfo, kInfo, 4);
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("What the labels over the objects say. Everything adds the kind, the name hash, the position, how far it has\n"
+                          "moved since the map loaded and, for cutscenes, how many times they have played.");
+    ImGui::SameLine();
+    ImGui::Checkbox("Outline boxes", &g_boxes);
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("Draws the bounding box of the static objects within the label range: trigger volumes (EIAreaBox,\n"
+                          "orange), ladders, danger zones... The selected one is always outlined in yellow.");
     ImGui::SetNextItemWidth(220);
     ImGui::InputTextWithHint("##filter", "filter: name, class or kind", g_filter, sizeof(g_filter));
+    ImGui::SameLine();
+    ImGui::TextDisabled("Show:");
+    static const char* const kKindShow[] = {"static", "characters", "platforms", "", "beasts"};
+    for (int k : {1, 4, 2, 0}) {
+        ImGui::SameLine();
+        ImGui::Checkbox(kKindShow[k], &g_showKind[k]);
+    }
+    if (ImGui::CollapsingHeader("Classes in this map")) {
+        std::map<std::string, int> per;
+        for (const Obj& o : objs) ++per[o.cls];
+        if (ImGui::BeginTable("cls", 3, ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_BordersInnerV, ImVec2(0, 160))) {
+            ImGui::TableSetupScrollFreeze(0, 1);
+            ImGui::TableSetupColumn("Class", ImGuiTableColumnFlags_WidthFixed, 170);
+            ImGui::TableSetupColumn("#", ImGuiTableColumnFlags_WidthFixed, 34);
+            ImGui::TableSetupColumn("What it is");
+            ImGui::TableHeadersRow();
+            for (const auto& e : per) {
+                ImGui::TableNextRow();
+                ImGui::TableNextColumn();
+                if (ImGui::Selectable(e.first.c_str(), false, ImGuiSelectableFlags_SpanAllColumns)) lstrcpynA(g_filter, e.first.c_str(), sizeof(g_filter));
+                ImGui::TableNextColumn();
+                ImGui::Text("%d", e.second);
+                ImGui::TableNextColumn();
+                const char* w = ClassInfo(e.first);
+                ImGui::TextDisabled("%s", w ? w : "");
+            }
+            ImGui::EndTable();
+        }
+        ImGui::TextDisabled("Click a class to filter the list by it.");
+    }
     if (g_labels) DrawLabels(objs, true);
+    DrawBoxes(objs);
     if (g_cfg.jiggleView) DrawJiggle();
 
     std::sort(objs.begin(), objs.end(), [](const Obj& a, const Obj& b) { return a.dist < b.dist; });
     auto match = [](const Obj& o) {
-        if (g_hideCams && o.kind == kCamera) return false;
+        if ((g_hideCams && o.kind == kCamera) || !g_showKind[o.kind]) return false;
         if (!g_filter[0]) return true;
         std::string f = g_filter, n = o.name + " " + o.cls + " " + kKindName[o.kind];
         for (auto& c : f) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
@@ -1032,6 +1313,8 @@ void Tab() {
             ImGui::PopID();
             ImGui::TableNextColumn();
             ImGui::TextUnformatted(o.cls.c_str());
+            if (ImGui::IsItemHovered())
+                if (const char* w = ClassInfo(o.cls)) ImGui::SetTooltip("%s", w);
             ImGui::TableNextColumn();
             ImGui::TextUnformatted(kKindName[o.kind]);
             ImGui::TableNextColumn();
@@ -1043,6 +1326,7 @@ void Tab() {
     const Obj* s = nullptr;
     for (const Obj& o : objs)
         if (o.inst == g_sel) s = &o;
+    g_pickTab = false;
     if (ImGui::BeginTabBar("objtabs")) {
         if (ImGui::BeginTabItem("Selected")) {
             SelectedPanel(s, objs, hp, hok);
@@ -1064,7 +1348,23 @@ void Tab() {
             TestMapPanel();
             ImGui::EndTabItem();
         }
+        if (ImGui::BeginTabItem("Texture picker")) {
+            g_pickTab = true;
+            texpick::Panel(&g_pickArmed);
+            ImGui::EndTabItem();
+        }
         ImGui::EndTabBar();
+    }
+    if (g_pickTab) {
+        texpick::DrawMarker();
+        if ((g_pickArmed || ImGui::GetIO().KeyCtrl) && ImGui::IsMouseClicked(0) && !ImGui::IsWindowHovered(ImGuiHoveredFlags_AnyWindow) &&
+            !ImGui::IsAnyItemActive()) {
+            const ImVec2 m = ImGui::GetMousePos();
+            texpick::Request(m.x, m.y);
+            g_pickArmed = false;
+        }
+    } else {
+        g_pickArmed = false;
     }
 }
 

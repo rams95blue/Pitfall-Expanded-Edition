@@ -60,6 +60,7 @@ namespace modcheck { std::vector<std::pair<std::string, std::string>> Live(); }
 namespace textures { void Counts(int& available, int& replaced); }
 namespace dsmix { int HiResFound(); int HiResActive(); }
 namespace screenshot { void OnPresent(IDirect3DDevice9* dev); }
+namespace texpick { bool OnPresent(IDirect3DDevice9* dev); }
 namespace bhop { int Chain(); }
 namespace tuning { extern float g_camDistance; }
 namespace overlay {
@@ -844,6 +845,7 @@ void RenderOverlay(IDirect3DDevice9* dev) {
 
 HRESULT STDMETHODCALLTYPE Present_Hook(IDirect3DDevice9* dev, const RECT* src, const RECT* dst, HWND wnd, const RGNDATA* dirty) {
     InterlockedIncrement(&g_presentCalls);
+    if (::texpick::OnPresent(dev)) return D3D_OK;  // the texture picker's capture frame: one pixel, never shown
     {  // native d3d9 rewrites entries of the device's table after creation: put our hooks back quickly
         static unsigned k = 0;
         if ((++k & 15) == 0) {

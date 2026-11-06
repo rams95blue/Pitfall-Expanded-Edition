@@ -3,6 +3,49 @@
 Pitfall: The Lost Expedition — Expanded Edition (ptlefix). Newest first; the README says what it
 is and how to install it.
 
+## 0.63.1
+
+- **Texture picker** (F1 > Objects > *Texture picker*, with *Debug and cheat features* on). Click *Pick*, then any
+  spot of the game's picture (or Ctrl + click while the tab is open): every texture drawn there is listed by the
+  game's own name (the name in textures.arc, e.g. a_aj_mud_wallows), with its hash (the export / replacement name),
+  size, format, the draw call, the game's call site and whether it is blended. The one you see is marked SEEN,
+  blended ones OVER IT, covered ones HIDDEN; hovering a thumbnail shows the whole texture, *Copy* puts the list on
+  the clipboard. How: the frame after the click is drawn with a one-pixel scissor and an occlusion query around
+  each of the game's draws; that frame is never shown. The names come from reading textures.arc once in the
+  background. Also the `pick <x> <y>` test command, which logs the result.
+- **Objects tab, more for debugging:** labels can show the class, the distance, or everything (kind, name hash,
+  position, how far it has moved since the map loaded, how often a cutscene has played); filters by kind; a
+  *Classes in this map* table with what each class is in the game (click one to filter by it, the class column
+  has the same as a tooltip); *Outline boxes* draws the bounding boxes of static objects (trigger volumes in
+  orange), the selected one in yellow. *Selected* adds the vtable and GetPosition addresses, the box and its
+  size, Harry's health and state, the distance to Harry and how far it has moved, *Copy as a pos command*,
+  *Copy name and hash*, and a live *Memory view* of the object (hover a row for its values as floats, integers
+  and vtables).
+- **Shoreline in the debug box (and any water near the map's zero):** the depth under the surface was worked out
+  on the scale of the water's height above the map's zero (the eye position the pass read, c65, is left at 0 by
+  the game). Water near zero, the debug box's, faded in odd places. It now takes the eye from the water draw's own
+  matrix, scaled to keep the look the retail maps had.
+- **No halo around Harry in the water:** swimming, his body just under the surface and his head just above it
+  were taken for land, and the water around him faded in a dark jagged outline. Depth samples that fall in the
+  column Harry stands in are no longer land (the soft mud edges likewise, for Harry sinking).
+- **Soft mud edges:** only on flat mud. The water-mud texture also covers river banks and walls (Native Jungle),
+  and the pass showed what was behind them through them. The blended mud (pools drawn only that way) gets it too;
+  the blended lightmap layer some mud has on top of its main draw (the croc pits in Mama-Oullo Tower) does not:
+  the pass drew it in blocks, with seams across the mud. The croc pits now get the soft edge from their main
+  draw. (The texture picker showed the croc pits use a_aj_mud_wallows, already in the list, so telling the mud by
+  what Harry sinks in was not needed.)
+- **Effects at the water's surface (eels, raft):** the flat depth for see-through water sits 25 units below the
+  surface now (2.5 in 0.62.3): up close, the eels' effects still went behind it and vanished.
+- **Give everything** also fills Harry's health to the most heart containers he can have (and saves it) and
+  the canteen.
+- **Animation lighting fix** (renamed from *Light the ice block Harry is frozen in (and the shock)*): its help says
+  what it does, and it now covers the third flat tint, poison's green, besides the frozen blue and the shock's
+  cyan. The red flash when Harry is hurt is left as it is.
+- **Wording in the menu:** *Water glide*, *Bottom text position*, *Text wrap width*, *Text outline*, *Dark band
+  behind the text*, *Camera hold after mouse look*, *Less reverb under the open sky*, *Preview a reverb room*,
+  *Drop style*, *Shake everyone's jiggle bones*, *Name labels over objects*, *Keep labels with the menu closed*.
+- The main view is noted for the object labels on frames with no effect drawn too (they could miss it).
+
 ## 0.63.0
 
 **Soft mud edges** (Graphics > Water > *Soft mud edges*, [Graphics] MudShore, MudShoreWidth, MudShoreDark). The

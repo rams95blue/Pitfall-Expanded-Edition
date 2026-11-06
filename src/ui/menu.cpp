@@ -503,18 +503,18 @@ void TabHud() {
          "Size, ink and edge colours and time for each. Applies live.");
     if (ImGui::TreeNode("Bottom-centre layout")) {
         ImGui::SetNextItemWidth(200 * g_scale);
-        ImGui::SliderFloat("Lowest text ends at", &g_cfg.bottomMargin, 0.5f, 0.98f, "%.2f of the height");
+        ImGui::SliderFloat("Bottom text position", &g_cfg.bottomMargin, 0.5f, 0.98f, "%.2f of the height");
         ImGui::SetNextItemWidth(200 * g_scale);
         ImGui::SliderFloat("Gap between texts", &g_cfg.bottomGap, 0.0f, 1.5f, "%.2f lines");
         ImGui::SetNextItemWidth(200 * g_scale);
-        ImGui::SliderFloat("Widest line", &g_cfg.bottomWidth, 0.3f, 0.98f, "%.2f of the width");
+        ImGui::SliderFloat("Text wrap width", &g_cfg.bottomWidth, 0.3f, 0.98f, "%.2f of the width");
         static const char* kFonts[] = {"Journal hand (the game's)", "Plain"};
         ImGui::SetNextItemWidth(200 * g_scale);
         ImGui::Combo("Font", &g_cfg.bottomFont, kFonts, 2);
         ImGui::SetNextItemWidth(200 * g_scale);
-        ImGui::SliderFloat("Edge thickness", &g_cfg.bottomEdge, 0.0f, 3.0f, g_cfg.bottomEdge <= 0.01f ? "none" : "%.1fx");
+        ImGui::SliderFloat("Text outline", &g_cfg.bottomEdge, 0.0f, 3.0f, g_cfg.bottomEdge <= 0.01f ? "none" : "%.1fx");
         ImGui::SetNextItemWidth(200 * g_scale);
-        ImGui::SliderFloat("Backdrop", &g_cfg.bottomBackdrop, 0.0f, 1.0f, g_cfg.bottomBackdrop <= 0.001f ? "none" : "%.2f");
+        ImGui::SliderFloat("Dark band behind the text", &g_cfg.bottomBackdrop, 0.0f, 1.0f, g_cfg.bottomBackdrop <= 0.001f ? "none" : "%.2f");
         Help("Backdrop: a dark rounded band behind each text, for bright scenes. Applies live.");
         ImGui::TreePop();
     }
@@ -602,11 +602,11 @@ void TabGraphics() {
     ImGui::SliderFloat("AO distance", &g_cfg.aoDistance, 20.0f, 300.0f, "%.0f units");
     Help("AO fades out by this distance and pixels beyond it skip the occlusion pass entirely (faster in wide views).\n"
          "Harry is about 6 units tall. Note the bigger cost with MSAA is the depth copy (see 'AO with MSAA').");
-    ImGui::Checkbox("Light the ice block Harry is frozen in (and the shock)", &g_cfg.iceBlockLit);
-    Help("While Harry is frozen the game replaces his light with a strong flat blue, and the ice block he is in is\n"
-         "lit the same way: it shows as one saturated blue shape with no shading. On, the level's own light is kept with\n"
-         "a little blue on top and a cold tint, so the block's faces shade. The electric shock's flat cyan gets the same\n"
-         "treatment. Applies live.");
+    ImGui::Checkbox("Animation lighting fix", &g_cfg.iceBlockLit);
+    Help("During some of his animations the game replaces Harry's lighting with one flat colour: frozen in ice (blue,\n"
+         "the ice block too), the electric shock (cyan) and poison (green). He then shows as a single saturated shape\n"
+         "with no shading. On, the level's own light is kept under a tint of that colour, so his body (and the ice\n"
+         "block's faces) still shade. The red flash when he is hurt is left as it is. Applies live.");
     TriState("Detailed shadows", &g_cfg.shadows);
     RESTART(shadows);
     static const char* shItems[] = {"Original (64)", "256", "512", "1024", "2048"};
@@ -759,7 +759,7 @@ void TabGraphics() {
                  "where the light falls on it.");
             static const char* dropItems[] = {"Expanded Edition (bead)", "The game's droplet"};
             ImGui::SetNextItemWidth(220 * g_scale);
-            ImGui::Combo("Drops", &g_cfg.wetDropStyle, dropItems, 2);
+            ImGui::Combo("Drop style", &g_cfg.wetDropStyle, dropItems, 2);
             Help("The drops falling off Harry: a clear bead drawn by the Expanded Edition, or the game's own water droplet\n"
                  "(read from its textures, as its art draws water), landing in the game's rain splash on the ground.");
         }
@@ -953,7 +953,7 @@ void TabControls() {
     ImGui::Checkbox("Mouse aims in Look / sling mode", &g_cfg.mouseInLook);
     Help("While the Look button is held (first person, sling aiming) the mouse turns the view.");
     ImGui::SetNextItemWidth(220 * g_scale);
-    ImGui::SliderFloat("Camera stays put for", &g_cfg.mouseHold, 0.0f, 30.0f, g_cfg.mouseHold <= 0 ? "until moved" : "%.1f s");
+    ImGui::SliderFloat("Camera hold after mouse look", &g_cfg.mouseHold, 0.0f, 30.0f, g_cfg.mouseHold <= 0 ? "until moved" : "%.1f s");
     Help("After you turn the camera (mouse or right stick) it stays there this long, then the game's\n"
          "automatic follow camera swings back behind Harry. 0 = it stays until you move it again.");
     ImGui::Checkbox("Free camera pitch", &g_cfg.cameraFreePitch);
@@ -1258,7 +1258,7 @@ void TabAudio() {
     ImGui::BeginDisabled(!g_cfg.audioMixer);
     ImGui::Checkbox("Environment reverb", &g_cfg.reverb);
     ImGui::SameLine();
-    ImGui::Checkbox("Less under the open sky", &g_cfg.reverbOpen);
+    ImGui::Checkbox("Less reverb under the open sky", &g_cfg.reverbOpen);
     if (g_host == Host::Game && ssao::Openness() >= 0) {
         ImGui::SameLine();
         ImGui::TextDisabled("(open now: %d%%)", static_cast<int>(ssao::Openness() * 100 + 0.5f));
@@ -1287,7 +1287,7 @@ void TabAudio() {
             int& o = dsmix::Override();
             const char* cur = o < 0 ? "the map's" : dsmix::EnvNameAt(o);
             ImGui::SetNextItemWidth(220 * g_scale);
-            if (ImGui::BeginCombo("Try a room", cur)) {
+            if (ImGui::BeginCombo("Preview a reverb room", cur)) {
                 if (ImGui::Selectable("the map's", o < 0)) o = -1;
                 for (int i = 0; i < dsmix::EnvCount(); ++i)
                     if (ImGui::Selectable(dsmix::EnvNameAt(i), o == i)) o = i;

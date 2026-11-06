@@ -632,8 +632,21 @@ void Run() {
     RunBody();
     g_inRun = false;
 }
+// the main view for postfx::WorldToScreen (labels, the texture picker's mud look-up), also on frames with no
+// effect to draw (0.63.1: it was only noted when some effect was on)
+void NoteViewOnly() {
+    if (!g_viewOk) return;
+    postfx::Frame f = {};
+    f.vp = reinterpret_cast<const _D3DVIEWPORT9*>(&g_projVP);
+    f.w = g_w;
+    f.h = g_h;
+    f.proj = g_proj;
+    f.view = g_view;
+    postfx::NoteView(f);
+}
 void RunBody() {
     if (!g_active || !g_pending || (!Wanted() && !runway::Visible() && !wet::Visible())) {
+        if (g_active && g_pending) NoteViewOnly();
         g_done = true;
         return;
     }
@@ -660,6 +673,7 @@ void RunBody() {
     if (runway::Visible()) runway::Draw(d, g_viewOk ? g_view : nullptr, g_proj);  // the test map's bhop runway
     wet::Draw(d, g_viewOk ? g_view : nullptr, g_proj);  // drops off a wet Harry (wet.cpp)
     if (!Wanted()) {
+        NoteViewOnly();
         g_sb->Apply();
         rt->Release();
         if (ds) ds->Release();

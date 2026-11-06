@@ -6,7 +6,8 @@
 // level's ambient is kept with a little of the blue added, the level's lights get a cold tint, and when
 // fewer than two lights reach Harry a soft key light from above is added, so the block's faces shade.
 // Off: the game's own result. 0.62.3: the electric shock's (record 0x910E28: colour 0, 2, 2: Harry came out flat
-// cyan the same way) gets the same treatment with an electric tint. Poison (0x910DB0) and hurt are left as they are.
+// cyan the same way) gets the same treatment with an electric tint. 0.63.1: the poison's (0x910DB0, flat green)
+// too. The hurt flash (0x910E00, red) is left as it is: it is meant to be a strong flash.
 #include <windows.h>
 
 #include <cmath>
@@ -27,7 +28,8 @@ const auto Gather = reinterpret_cast<Gather_t>(0x614590);
 using TintUpdate_t = void(__thiscall*)(void*, float*);
 const auto TintUpdate = reinterpret_cast<TintUpdate_t>(0x54AA00);
 constexpr uintptr_t kFrozenRecord = 0x910DD8;
-constexpr uintptr_t kShockRecord = 0x910E28;  // (flags 0x20010000 in 0x547400's choice)
+constexpr uintptr_t kShockRecord = 0x910E28;   // (flags 0x20010000 in 0x547400's choice)
+constexpr uintptr_t kPoisonRecord = 0x910DB0;  // (flags 0x200000: colour 0.2, 1.3, 0.2)
 
 float& F(void* p, int off) { return *reinterpret_cast<float*>(static_cast<char*>(p) + off); }
 
@@ -47,17 +49,17 @@ void __fastcall HarryLighting(char* self, void* /*edx*/, uint32_t /*unused*/, fl
     // penguin and scorpion he becomes): Harry's own only
     if (reinterpret_cast<uintptr_t>(self) == *reinterpret_cast<const volatile uintptr_t*>(0x917034)) wet::Shade(r);
     const uintptr_t rec = *reinterpret_cast<const uintptr_t*>(self + 0x910);
-    const bool shock = rec == kShockRecord;
-    if (!g_cfg.iceBlockLit || (rec != kFrozenRecord && !shock) || !*reinterpret_cast<const uint8_t*>(self + 0x900)) return;
-    // how far the effect has blended in (0..1), from the blue channel (the shock's: green, it is cyan)
+    const bool shock = rec == kShockRecord, poison = rec == kPoisonRecord;
+    if (!g_cfg.iceBlockLit || (rec != kFrozenRecord && !shock && !poison) || !*reinterpret_cast<const uint8_t*>(self + 0x900)) return;
+    // how far the effect has blended in (0..1), from the blue channel (the shock's and the poison's: green)
     const float* col = reinterpret_cast<const float*>(rec + 0x10);
-    const int ch = shock ? 1 : 2;
+    const int ch = shock || poison ? 1 : 2;
     const float span = col[ch] - level[ch];
     float k = std::fabs(span) > 1e-4f ? (r[ch] - level[ch]) / span : 1.0f;
     k = k < 0 ? 0 : k > 1 ? 1 : k;
     if (k <= 0) return;
-    static const float kIce[3] = {0.70f, 0.86f, 1.0f}, kSpark[3] = {0.62f, 1.0f, 1.0f};
-    const float* kCold = shock ? kSpark : kIce;
+    static const float kIce[3] = {0.70f, 0.86f, 1.0f}, kSpark[3] = {0.62f, 1.0f, 1.0f}, kSick[3] = {0.72f, 1.0f, 0.68f};
+    const float* kCold = shock ? kSpark : poison ? kSick : kIce;
     for (int i = 0; i < 3; ++i) {
         r[i] = level[i] + k * (col[i] * 0.16f);  // the level's ambient, a little blue on top
         const float t = 1.0f + k * (kCold[i] * 1.9f - 1.0f);

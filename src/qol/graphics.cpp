@@ -23,6 +23,7 @@
 
 namespace water { void OnDevice(IDirect3DDevice9* dev); }
 namespace wet { void OnDevice(IDirect3DDevice9* dev); }
+namespace texpick { void OnDevice(IDirect3DDevice9* dev); void OnDeviceLost(); }
 namespace fullbright { void OnDevice(IDirect3DDevice9* dev); }
 namespace farlayers { void OnDevice(IDirect3DDevice9* dev); }
 namespace d3dtrace { void OnDevice(IDirect3DDevice9* dev); }
@@ -234,6 +235,7 @@ HRESULT STDMETHODCALLTYPE Reset_Hook(IDirect3DDevice9* dev, D3DPRESENT_PARAMETER
     ApplyPresentOverrides(*pp, pp->hDeviceWindow);
     overlay::BeforeReset();
     ssao::BeforeReset();
+    texpick::OnDeviceLost();
     HRESULT hr = g_origReset(dev, pp);
     if (FAILED(hr)) {
         LOG("d3d: Reset with overrides failed (%08lX), retrying game params", static_cast<unsigned long>(hr));
@@ -327,6 +329,7 @@ HRESULT STDMETHODCALLTYPE CreateDevice_Hook(IDirect3D9* self, UINT adapter, D3DD
         chest::OnDevice(*out);
         water::OnDevice(*out);
         wet::OnDevice(*out);  // (outermost: Harry's draws get the wet pass after the others' work)
+        if (g_cfg.devFeatures) texpick::OnDevice(*out);  // (outermost of all: it needs the game's call sites)
     }
     return hr;
 }

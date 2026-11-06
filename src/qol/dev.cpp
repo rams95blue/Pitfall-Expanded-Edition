@@ -56,6 +56,7 @@ namespace exits { void Tick(void* harry); }
 namespace water { void TestRipple(float x, float y, float vx, float vy, int n); }
 namespace bookmenu { bool HasBook(); }
 
+namespace texpick { void Request(float x, float y); }
 namespace dev {
 namespace {
 
@@ -74,8 +75,8 @@ volatile LONG g_giveAll = 0;   // F1 > Tuning "Give everything" (GiveAll, game t
 // Everything for testing: every inventory item (sling, torch, pickaxes, dynamite, shield, raft, gas
 // mask, canteen, smoke bomb: the table at 0x8EEB94, 9 x 0x1C: item, name, id hash...; 0x5076F0 is the
 // item's Add, what HarryAddInventoryItem does), the canteen full (+0x78 uses, +0x7C most), the six
-// heroic upgrades (+0x1904 .. +0x192C, every 8 bytes) and full health ([0x9170A0] +0x638, the most
-// from Harry's vf +0x1E0).
+// heroic upgrades (+0x1904 .. +0x192C, every 8 bytes), every heart container (the most health, +0x634) and
+// full health ([0x9170A0] +0x638).
 void GiveAll(void* h) {
     using Add_t = void(__thiscall*)(void*);
     int n = 0;
@@ -98,8 +99,23 @@ void GiveAll(void* h) {
         const uintptr_t pl = *reinterpret_cast<const volatile uintptr_t*>(0x9170A0);
         if (pl >= 0x10000 && !IsBadReadPtr(reinterpret_cast<void*>(pl + 0x638), 4) && most > 0 && most <= 20)
             *reinterpret_cast<int32_t*>(pl + 0x638) = most;
+        // 0.63.1: every heart container too: the most health the game allows (0x8EA1B8, 10; a heart pickup adds one
+        // up to it at 0x52E36B), kept in the save as the heart pickup keeps it (save variable 1, 0x65FD10)
+        const int32_t cap = *reinterpret_cast<const int32_t*>(0x8EA1B8);
+        if (cap > 0 && cap <= 20) {
+            int32_t* mx = reinterpret_cast<int32_t*>(static_cast<char*>(h) + 0x634);
+            *mx = cap;
+            *reinterpret_cast<int32_t*>(static_cast<char*>(h) + 0x638) = cap;
+            if (pl >= 0x10000 && pl != reinterpret_cast<uintptr_t>(h) && !IsBadReadPtr(reinterpret_cast<void*>(pl + 0x638), 4))
+                *reinterpret_cast<int32_t*>(pl + 0x634) = cap, *reinterpret_cast<int32_t*>(pl + 0x638) = cap;
+            void* save = *reinterpret_cast<void* const*>(0x920058);
+            if (save) {
+                const int key = reinterpret_cast<int(__cdecl*)(int)>(0x5E36C0)(1);
+                reinterpret_cast<void(__thiscall*)(void*, int, int32_t*)>(0x65FD10)(save, key, mx);
+            }
+        }
     }
-    LOG("dev: everything given (%d items, heroics, canteen full, health full)", n);
+    LOG("dev: everything given (%d items, heroics, canteen full, every heart container, health full)", n);
 }
 const char* g_saveMsg = "";
 float g_speed = 30.0f;
@@ -353,6 +369,9 @@ void PollCommandFile(void* h) {
         LOG("dev: command: heroics");
     } else if (std::strncmp(line, "give", 4) == 0) {  // "give": everything (GiveAll)
         GiveAll(h);
+    } else if (std::strncmp(line, "pick ", 5) == 0) {  // "pick <x> <y>": the texture picker at that spot (menu coordinates), logged
+        float x = 0, y = 0;
+        if (std::sscanf(line + 5, "%f %f", &x, &y) == 2) texpick::Request(x, y);
     } else if (std::strncmp(line, "objs", 4) == 0) {  // instances near Harry, logged
         objedit::LogNear(line[4] ? static_cast<float>(std::atof(line + 4)) : 30.0f);
     } else if (std::strncmp(line, "testmode", 8) == 0) {  // "testmode off", or "testmode <keep list>" (e.g. torch,ao)

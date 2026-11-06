@@ -833,7 +833,7 @@ void OnDevice(IDirect3DDevice9* dev) {
         CreateDirectoryA((g_dir + "dump").c_str(), nullptr);
     }
     if (g_cfg.mods) ScanReplacements();  // with the other mods ([System] Mods), from every root
-    if (!g_dump && g_files.empty() && !g_cfg.branding && !g_cfg.wetHarry && !g_cfg.mudShore) {  // (wet.cpp tells Harry's textures by their hash)
+    if (!g_dump && g_files.empty() && !g_cfg.branding && !g_cfg.wetHarry && !g_cfg.mudShore && !g_cfg.devFeatures) {  // (and the texture picker)  // (wet.cpp tells Harry's textures by their hash)
         LOG("textures: nothing to dump or replace, not hooked");
         return;
     }

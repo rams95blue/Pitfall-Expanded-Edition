@@ -343,30 +343,47 @@ sampler2D bgTex : register(s6);
 float4 S0 : register(c200);  // projection A, B (view distance = B / (d - A)), 1/width, 1/height
 float4 S1 : register(c201);  // eye height, 1/band depth, foam, edge noise (units)
 float4 S2 : register(c202);  // noise scale (1/units), its drift x, y, land search radius (uv at 10 units away)
-float4 S3 : register(c203);  // darkening towards the edge (mud), 0
-// how deep the bottom is under the surface at uv (vertically), for a surface pixel at view distance zw
+float4 S3 : register(c203);  // darkening towards the edge (mud), depth scale, 0, 0
+float4 HP : register(c204);  // Harry: x, y, z (his feet, in the water mesh's own space, as w), 1 (0: no Harry)
+float4 EY : register(c205);  // the eye, in the same space
+float Land(float h) { return saturate((0.6 - h) / 0.5) * saturate((h + 2.0) / 0.5); }
+// how likely the scene at uv is land, for a surface pixel at w (view distance w.w): how deep the bottom is under
+// the surface there (vertically), and 0.63.1: not Harry. Swimming, his body is just under the surface and his head
+// just above it, both looked like land, and the water around him faded in a dark jagged halo. The scene point is
+// put back in the world along the pixel's ray; a point in the column Harry stands in is his.
+float LandAt(float2 uv, float4 w, float hgt) {
+    float k = S0.y / (tex2D(depthTex, uv).r - S0.x) / w.w;
+    float3 p = EY.xyz + (w.xyz - EY.xyz) * k;
+    float2 dxy = p.xy - HP.xy;
+    float his = HP.w * step(HP.z - 0.5, p.z) * step(p.z, HP.z + 6.5) * step(dot(dxy, dxy), 4.0);
+    return Land((k - 1) * hgt) * (1 - his);
+}
 float Depth(float2 uv, float zw, float hgt) {
     float zs = S0.y / (tex2D(depthTex, uv).r - S0.x);
     return (zs / zw - 1) * hgt;
 }
 float4 main(float4 w : TEXCOORD0, float2 vp : VPOS) : COLOR {
     float2 uv = (vp + 0.5) * S0.zw;
-    float hgt = abs(S1.x - w.z);
+    // 0.63.1: S1.x is now the eye's height (it was c65, which the game leaves at 0: the scale was the water's own
+    // height above the map's zero, which happened to suit most maps and broke water near zero, the debug box's);
+    // S3.y keeps the depths on the scale the shore's settings were tuned on
+    float hgt = abs(S1.x - w.z) * S3.y;
     float h = Depth(uv, w.w, hgt);
     // 0.62.3: only near land. A shallow pool (the ice caves' water Harry wades in) is shallow everywhere and came
     // out see-through with noise across it: the fade now needs the bottom to reach the surface (land) somewhere
     // around the pixel, looked for at eight points
     float r = clamp(S2.w * 10 / w.w, 0.002, 0.1);
-    float m = 1e6;
-    m = min(m, Depth(uv + float2(r, 0), w.w, hgt));
-    m = min(m, Depth(uv - float2(r, 0), w.w, hgt));
-    m = min(m, Depth(uv + float2(0, r), w.w, hgt));
-    m = min(m, Depth(uv - float2(0, r), w.w, hgt));
-    m = min(m, Depth(uv + float2(r, r) * 0.7, w.w, hgt));
-    m = min(m, Depth(uv - float2(r, r) * 0.7, w.w, hgt));
-    m = min(m, Depth(uv + float2(r, -r) * 0.7, w.w, hgt));
-    m = min(m, Depth(uv + float2(-r, r) * 0.7, w.w, hgt));
-    float nearLand = saturate((0.6 - min(m, h)) / 0.5);
+    // 0.63.1: land is ground at or a little above the surface; something well in front of it (Harry standing at
+    // the edge, a post) is not, and the water around his outline faded in a jagged halo
+    float nearLand = LandAt(uv, w, hgt);
+    nearLand = max(nearLand, LandAt(uv + float2(r, 0), w, hgt));
+    nearLand = max(nearLand, LandAt(uv - float2(r, 0), w, hgt));
+    nearLand = max(nearLand, LandAt(uv + float2(0, r), w, hgt));
+    nearLand = max(nearLand, LandAt(uv - float2(0, r), w, hgt));
+    nearLand = max(nearLand, LandAt(uv + float2(r, r) * 0.7, w, hgt));
+    nearLand = max(nearLand, LandAt(uv - float2(r, r) * 0.7, w, hgt));
+    nearLand = max(nearLand, LandAt(uv + float2(r, -r) * 0.7, w, hgt));
+    nearLand = max(nearLand, LandAt(uv + float2(-r, r) * 0.7, w, hgt));
     float n = tex2D(layer, w.xy * S2.x + S2.yz).g - tex2D(layer, w.xy * (S2.x * 0.37) - S2.yz * 0.6 + 0.31).g;
     float e = lerp(1, saturate((h + n * S1.w) * S1.y), nearLand);
     float foam = e * (1 - e) * 4 * S1.z;
@@ -400,26 +417,42 @@ sampler2D depthTex : register(s5);
 sampler2D bgTex : register(s6);
 float4 S0 : register(c200);  // projection A, B, 1/width, 1/height
 float4 M1 : register(c201);  // eye height, 1/band depth, edge noise (units), darkening
+float4 HP : register(c204);  // Harry: x, y, z (his feet), 1 (0: no Harry)
+float4 EY : register(c205);  // the eye
 float Depth(float2 uv, float zw, float hgt) {
     float zs = S0.y / (tex2D(depthTex, uv).r - S0.x);
     return (zs / zw - 1) * hgt;
+}
+float Land(float h) { return saturate((0.6 - h) / 0.5) * saturate((h + 2.0) / 0.5); }
+// (as the shore's: Harry sinking in the mud is not land)
+float LandAt(float2 uv, float4 w, float hgt) {
+    float k = S0.y / (tex2D(depthTex, uv).r - S0.x) / w.w;
+    float3 p = EY.xyz + (w.xyz - EY.xyz) * k;
+    float2 dxy = p.xy - HP.xy;
+    float his = HP.w * step(HP.z - 0.5, p.z) * step(p.z, HP.z + 6.5) * step(dot(dxy, dxy), 4.0);
+    return Land((k - 1) * hgt) * (1 - his);
 }
 float4 main(float2 uv : TEXCOORD0, float4 w : TEXCOORD1, float2 vp : VPOS) : COLOR {
     float2 suv = (vp + 0.5) * S0.zw;
     float hgt = abs(M1.x - w.z);
     float h = Depth(suv, w.w, hgt);
     float r = clamp(0.4 / w.w, 0.002, 0.1);
-    float m = 1e6;
-    m = min(m, Depth(suv + float2(r, 0), w.w, hgt));
-    m = min(m, Depth(suv - float2(r, 0), w.w, hgt));
-    m = min(m, Depth(suv + float2(0, r), w.w, hgt));
-    m = min(m, Depth(suv - float2(0, r), w.w, hgt));
-    m = min(m, Depth(suv + float2(r, r) * 0.7, w.w, hgt));
-    m = min(m, Depth(suv - float2(r, r) * 0.7, w.w, hgt));
-    m = min(m, Depth(suv + float2(r, -r) * 0.7, w.w, hgt));
-    m = min(m, Depth(suv + float2(-r, r) * 0.7, w.w, hgt));
-    float nearLand = saturate((0.6 - min(m, h)) / 0.5);
+    // 0.63.1: land is ground at or a little above the surface; something well in front of it (Harry standing at
+    // the edge, a post) is not, and the water around his outline faded in a jagged halo
+    float nearLand = LandAt(suv, w, hgt);
+    nearLand = max(nearLand, LandAt(suv + float2(r, 0), w, hgt));
+    nearLand = max(nearLand, LandAt(suv - float2(r, 0), w, hgt));
+    nearLand = max(nearLand, LandAt(suv + float2(0, r), w, hgt));
+    nearLand = max(nearLand, LandAt(suv - float2(0, r), w, hgt));
+    nearLand = max(nearLand, LandAt(suv + float2(r, r) * 0.7, w, hgt));
+    nearLand = max(nearLand, LandAt(suv - float2(r, r) * 0.7, w, hgt));
+    nearLand = max(nearLand, LandAt(suv + float2(r, -r) * 0.7, w, hgt));
+    nearLand = max(nearLand, LandAt(suv + float2(-r, r) * 0.7, w, hgt));
     float n = tex2D(mudTex, uv * 1.7).g - tex2D(mudTex, uv * 0.53 + 0.31).g;
+    // 0.63.1: flat mud only (its normal from the slopes of its world position): the water-mud texture also covers
+    // river banks and walls (Native Jungle), and the pass showed what was behind them through them
+    float3 nrm = normalize(cross(ddx(w.xyz), ddy(w.xyz)));
+    nearLand *= saturate((abs(nrm.z) - 0.85) / 0.1);
     float e = lerp(1, saturate((h + n * M1.z) * M1.y), nearLand);
     float a = 1 - e;                 // how much of the ground shows through
     float rim = nearLand * saturate(1.3 - e);

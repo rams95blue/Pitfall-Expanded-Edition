@@ -660,7 +660,7 @@ void Tab() {
                "stopping dead. The swim strokes take over once he is slower than them.");
     if (g_cfg.waterMomentum) {
         ImGui::SetNextItemWidth(200 * menu::Scale());
-        ImGui::SliderFloat("Glide", &g_cfg.waterGlide, 0.3f, 6.0f, "%.1f s to half speed");
+        ImGui::SliderFloat("Water glide", &g_cfg.waterGlide, 0.3f, 6.0f, "%.1f s to half speed");
     }
 
     ImGui::SeparatorText("Harry");
