@@ -1,0 +1,8 @@
+[user]
+	name = Claude
+	email = noreply@anthropic.com
+[init]
+	defaultBranch = master
+[core]
+	checkStat = minimal
+	trustctime = false
