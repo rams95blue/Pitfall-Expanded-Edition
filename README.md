@@ -1,3 +1,5 @@
+![Pitfall: The Lost Expedition — Expanded Edition](.github/art/banner.jpg)
+
 # Pitfall: The Lost Expedition — Expanded Edition
 
 *(ptle-pc: decompilation + the ptlefix engine mod for the 2004 PC port)*
